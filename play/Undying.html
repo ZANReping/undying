@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>不死实验 · UNDYING</title>
-<link rel="icon" href="data:,">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiI+PHJlY3Qgd2lkdGg9IjMyIiBoZWlnaHQ9IjMyIiByeD0iNiIgZmlsbD0iIzFiMjAyYyIvPjxwYXRoIGQ9Ik0xNCA1SDhMMyAxNWw3IDExaDVMMjggNk0xOCAyN2g2bDUtMTAtNi0xMGgtNUw1IDI2IiBmaWxsPSJub25lIiBzdHJva2U9IiNmYTc3NzYiIHN0cm9rZS13aWR0aD0iMyIvPjwvc3ZnPg==">
 <style>*{box-sizing:border-box}
 :root{--gold:#ffae37;--cyan:#53e9f5;--ink:#101116;--muted:#a3a6b2;color-scheme:dark}
 body{margin:0;background-color:#0c0d11;background-image:radial-gradient(ellipse at top,#282a32a0,transparent 75%),repeating-linear-gradient(135deg,#ffffff03 0 1px,transparent 1px 5px);min-height:100vh;min-height:100dvh;display:grid;place-items:center;color:#e7e8ed;font:bold 16px 'Microsoft YaHei','PingFang SC','Noto Sans CJK SC',sans-serif;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
@@ -18833,7 +18833,7 @@ function makeTurnover(T,camera,ward,carrying){
 <script>// Goal-directed pose assistance. All distances use the live chain lengths.
 // The reference frame follows the actual support. Motors act before the
 // ordinary length, angular and contact constraints on every solver pass.
-function createPostures(T,state,place){
+function createPostures(T,state,place,camera){
  const V=T.Vector3,Q=T.Quaternion,pi=Math.PI,up=new V(0,0,1)
  const hip=new V(),offset=new V(),axis=new V(),target=new V(),basis=new V(),anterior=new V(),rotate=new Q()
  let task=null,watch=null
@@ -19138,7 +19138,7 @@ function createPostures(T,state,place){
  }
  // Look along the free side of the new stance. The same monitor
  // can be moved, hidden, or replaced by very different scene furniture.
- function viewpoint(h,dest,tilt,range){
+ function viewpoint(h,dest,tilt,range,legs,preferred){
   const f=simulation.fixtures
   const items=f?f.items.concat([...f.furniture]):[]
   const {site:s,kind}=h
@@ -19148,12 +19148,15 @@ function createPostures(T,state,place){
   for(const l of h.links)if(l.c.id>=5){
    const u=l.c.nodes[0].bx-314
    const ankle=p.clone().add(new V(u*forward.y,-u*forward.x,0))
-   const dirs=jointsFor(kind,l.c.id,s,h.mirror,h.height)
+   const dirs=jointsFor(kind,l.c.id,s,h.mirror,h.height),leg=[]
+   legs.push(leg)
    for(let j=0;j<3;j++){
     ankle.addScaledVector(dirs[j],l.c.edges[j].len)
-    rays.push([ankle.clone(),j===0?1:.76])
+    leg.push(ankle.clone())
+    rays.push([leg[j],j===0?1:.76])
    }
   }
+  if(preferred!==undefined)return preferred
   // Prefer a three-quarter side view when the shank lies directly
   // behind the thigh. The front view hides the knee fold and heel.
   const first=kind==='seiza'?1.04:.46
@@ -19175,7 +19178,74 @@ function createPostures(T,state,place){
   }
   return best
  }
- function cameraMove(h){
+ // Fit load-bearing poses in the part of the canvas the player can see.
+ // This runs on selection or refit only. Project the end pose, not the
+ // current animated mesh, so breathing and camera motion do not feed back.
+ function fitKneeling(h,legs,dest,turn,tilt,zoom){
+  const rect=id=>el(id)?.getBoundingClientRect?.()
+  const box=rect('unit'),bay=rect('bay')
+  if(!box?.width||!box.height||!bay?.width)return zoom
+  const sx=x=>(x-box.left)/box.width-.5,sy=y=>(y-box.top)/box.height-.5
+  const portrait=rect('portrait'),speech=rect('speech'),bar=rect('drag'),button=rect('poseButton')
+  if(!portrait||!speech||!bar)return zoom
+  const pad=.015,left=sx(bay.left)+pad,right=sx(bay.right)-pad
+  const high=sy(bar.bottom)+pad,low=button?.height?sy(button.top)-pad:.36
+  const west=sx(portrait.right)+pad,east=sx(speech.left)-pad
+  const footL=sy(portrait.top)-pad,footR=sy(speech.top)-pad
+  const frame=new Q().setFromEuler(new T.Euler(tilt,0,turn,'ZXY'))
+  const inv=frame.clone().invert()
+  const samples=[]
+  function mark(p,r){
+   const local=new V(p.x,-p.y,p.z).sub(dest).applyQuaternion(inv)
+   samples.push({x:local.x,y:-local.y,z:local.z,r})
+  }
+  const {site:s,height}=h
+  const forward=new V(-Math.sin(s.turn),Math.cos(s.turn),0)
+  mark(new V(s.x,s.y,s.z+height+216).addScaledVector(forward,38),52)
+  for(const [knee,ankle,tip] of legs){
+   mark(knee,22)
+   mark(ankle,16)
+   mark(ankle.clone().lerp(tip,.5).setZ(s.z+4),17)
+   // The articulated toe pad projects beyond the guide ray. Account
+   // for that overhang and the rise of the ankle on a loaded foot.
+   const end=tip.clone().addScaledVector(axis.subVectors(tip,ankle).setZ(0).normalize(),13)
+   end.z=s.z+7
+   mark(end,13)
+  }
+  // Intersect legal pan intervals in camera space. Prefer the current
+  // framing, with a small shift before backing the camera farther out.
+  const cone=2*Math.tan(camera.fov*pi/360)
+  for(let n=0;n<=26;n++){
+   const distance=zoom*(1+.015*n)
+   let du=-Infinity,dv=Infinity,top=-Infinity,bottom=Infinity
+   for(const p of samples){
+    p.width=(distance-p.z)*cone
+    du=Math.max(du,p.x+p.r-right*p.width)
+    dv=Math.min(dv,p.x-p.r-left*p.width)
+    top=Math.max(top,high*p.width-p.y+p.r)
+    bottom=Math.min(bottom,low*p.width-p.y-p.r)
+   }
+   if(du>dv||bottom<top)continue
+   for(let j=0;j<=5;j++){
+    const y=lerp(clamp(0,top,bottom),top,j/5)
+    let min=du,max=dv
+    for(const p of samples){
+     if(p.y+p.r+y>footL*p.width)max=Math.min(max,p.x-p.r-west*p.width)
+     if(p.y+p.r+y>footR*p.width)min=Math.max(min,p.x+p.r-east*p.width)
+    }
+    if(min>max)continue
+    dest.add(axis.set(clamp(0,min,max),y,0).applyQuaternion(frame))
+    return distance
+   }
+  }
+  return zoom
+ }
+ function tracking(a){
+  return a&&!grab&&a.last===state.turn&&a.range===state.distance&&a.slope===state.tilt&&
+   a.spin===state.roll&&state.center.equals(a.old)
+ }
+
+ function cameraMove(h,preferred){
   const {site,kind,height}=h
   const edge=kind==='cross'&&site.ledge
   const shift=kind==='stand'?0:kind==='kneel'?-22:kind==='cross'?(edge?24:96):14
@@ -19183,8 +19253,10 @@ function createPostures(T,state,place){
   const middle=(height+263-(edge?166:0))/2-(folded?14:0)
   const dest=new V(site.x-shift*Math.sin(site.turn),-site.y-shift*Math.cos(site.turn),site.z+middle)
   const tilt=kind==='stand'?1.315:1.22
-  const zoom=kind==='stand'?1216:edge?1114:kind==='kneel'?942:kind==='cross'?864:kind==='duck'?813:826
-  return {center:state.center.clone(),dest,first:state.turn,angle:wrap(viewpoint(h,dest,tilt,zoom)-state.turn),roll:state.roll,
+  let zoom=kind==='stand'?1216:edge?1114:kind==='kneel'?942:kind==='cross'?864:kind==='duck'?813:826
+  const legs=[],turn=viewpoint(h,dest,tilt,zoom,legs,preferred)
+  if(folded||kind==='kneel')zoom=fitKneeling(h,legs,dest,turn,tilt,zoom)
+  return {center:state.center.clone(),dest,first:state.turn,angle:wrap(turn-state.turn),roll:state.roll,
    pitch:state.tilt,tilt,distance:state.distance,zoom,
    old:state.center.clone(),last:state.turn,range:state.distance,slope:state.tilt,spin:state.roll}
  }
@@ -19192,15 +19264,14 @@ function createPostures(T,state,place){
   const a=h.camera
   if(!a)return
   // A manual orbit, reset, pan or zoom always takes priority.
-  if(grab||a.last!==state.turn||a.range!==state.distance||a.slope!==state.tilt||
-     a.spin!==state.roll||!state.center.equals(a.old)){h.camera=null;return}
+  if(!tracking(a)){h.camera=h.framed=null;return}
   state.center.lerpVectors(a.center,a.dest,p)
   a.last=state.turn=a.first+a.angle*p
   a.slope=state.tilt=lerp(a.pitch,a.tilt,p)
   a.spin=state.roll=a.roll*(1-p)
-  a.range=state.distance=lerp(a.distance,a.zoom,p)+Math.sin(pi*p)*180
+  a.range=state.distance=lerp(a.distance,a.zoom,p)+(h.refitStep==null?Math.sin(pi*p)*180:0)
   a.old.copy(state.center);place()
-  if(p>=1)h.camera=null
+  if(p>=1){h.framed=a;h.camera=null}
  }
  // Transfer weight between two kneeling stances around the loaded
  // knees. A changed surface, a foot-led move or a free leg requires
@@ -19247,9 +19318,8 @@ function createPostures(T,state,place){
    kind==='kneel'?L+(instep(5).knee+instep(6).knee)*.5-.42:26
  }
  function fitted(id){return simulation.skin?.shoeOn?.(id)||null}
- // Refit the legs without moving the camera, resetting the pose or
- // re-gripping a limb that the player has already freed. A fitting is
- // replaced only once the new shoe has its own material and hull.
+ // Preserve any manual camera and any limbs the player has freed.
+ // Wait until a new shoe has both a material and a contact hull.
  function refit(h){
   if(h.kind==='cross')return
   const a=fitted(5),b=fitted(6)
@@ -19259,6 +19329,7 @@ function createPostures(T,state,place){
    const height=stanceHeight(h.kind,thigh.len,shin.len)
    h.shoeA=a;h.shoeB=b;h.mobility=s.mobility;h.softness=s.softness
    h.refitFrom=h.end.z+h.offset
+   const reframe=Math.abs(height-h.height)>.25&&tracking(h.camera||h.framed)
    h.refitStep=0;h.offset=0;h.height=height
    for(let i=0;i<h.links.length;i++){
     const link=h.links[i]
@@ -19268,10 +19339,12 @@ function createPostures(T,state,place){
     next.from=measure(next,next.start,next.source)
     h.links[i]=next
    }
+   if(reframe)h.camera=cameraMove(h,state.turn)
   }
   if(h.refitStep==null)return
   const p=footSoft(0,24,++h.refitStep)
   h.end.z=lerp(h.refitFrom,h.site.z+h.height,p)
+  if(h.camera)follow(h,p)
   for(const link of h.links)if(!link.free&&link.c.id>=5)interpolate(link,p)
   if(p>=1)h.refitStep=null
  }
@@ -19312,7 +19385,7 @@ function createPostures(T,state,place){
   }
   const phase=Math.min(1,++h.tick/h.steps),d=trunk.upper
   const p=h.progress=phase*phase*(3-2*phase)
-  if(h.camera)follow(h,p)
+  if(h.camera&&h.refitStep==null)follow(h,p)
   h.q.slerpQuaternions(h.begin,h.goal,p)
   const floor=deck(h.site.x,h.site.y,h.end.z)
   if(Math.abs(floor-h.site.z)>28){release();return}
@@ -19518,7 +19591,7 @@ function createControls(T,model,ward){
  let last=null,gesture='',mode=false,ignoreClick=false,carrying=null
  const fixtures=ward.fixtures
  const turns=simulation.turnover=makeTurnover(T,camera,ward,()=>carrying)
- const postures=simulation.postures=createPostures(T,state,place)
+ const postures=simulation.postures=createPostures(T,state,place,camera)
  function markLine(pair){
   const mark=el('gripLine')
   if(!pair){mark.hidden=true;return}
