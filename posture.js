@@ -321,7 +321,9 @@ function createPostures(T,state,place,camera){
    rotation=clamp(Math.atan2(y,Math.max(.03,x)),-1.16,1.16)*footSoft(.19,.47,Math.hypot(x,y))
   }
   c.resting=null
-  const link={c,start,diff,source:c.axial||0,rotation,weight:0,carry:!!previous,free:false,
+  const n=c.nodes[0]
+  const link={c,start,diff,pivot:new V(n.x,n.y,nodeHeight(c.id,n)),travel:new V(),
+   source:c.axial||0,rotation,weight:0,carry:!!previous,free:false,
    returning:0,twist:c.axial||0,blend:1,step:[new V(),new V(),new V()],goals:[new V(),new V(),new V()]}
   if(c.id<3){
    link.lap=onLap(kind,c.id,mirror)
@@ -754,6 +756,10 @@ function createPostures(T,state,place,camera){
   if(!l)return
   const n=c.nodes[0]
   target.set(n.x,n.y,nodeHeight(c.id,n))
+  // anchorRoot overwrites the Verlet history of a mounted joint.
+  // Recover its actual displacement for the relative velocity below.
+  l.travel.subVectors(target,l.pivot)
+  l.pivot.copy(target)
   for(let i=0;i<3;i++){
    const p=l.goals[i],v=bodyVector(axis,trunk.upper,p.x,p.y,p.z,false,c.id<3?128:278)
    l.step[i].copy(target.add(v))
@@ -795,7 +801,10 @@ function createPostures(T,state,place,camera){
   const power=task.tone*l.weight
   if(!power)return
   const returning=!!l.returning
-  const lift=-fallSpeed(0)*power
+  // Free flight accelerates all links equally. Only compensate gravity
+  // relative to a supported or hand-carried trunk.
+  const load=task.carried||task.frame.grounded?1:task.frame.support||0
+  const lift=-fallSpeed(0)*power*load
   l.effort=0
   // Balance a loaded foot over its full surface. If the toes alone
   // touch, let the ankle and metatarsals share the load first.
@@ -828,6 +837,7 @@ function createPostures(T,state,place,camera){
    // Estimate angular speed from the two joint velocities. Gravity
    // compensation is tangential only. Contact has the last word.
    velocity.set(b.x-b.px-a.x+a.px,b.y-b.py-a.y+a.py,b.lift-b.prevLift-a.lift+a.prevLift)
+   if(!i)velocity.sub(l.travel)
    velocity.multiplyScalar(-damping/len)
    if(!i)velocity.z+=lift*(1-damping)*.88/len
    else if(shift)velocity.z-=shift*(i===1?1:.63)/len

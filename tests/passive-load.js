@@ -86,11 +86,15 @@
  }
  // Move in the air on a single grip. Torques may hold joint angles,
  // but a floating limb cannot supply an external reaction force.
- const h=start('seiza'),home=pelvis(),p=bodyPoint(new V(),d,314,237,0)
- grab={n:d,c:spine,spatial:true,x:d.x+21,y:d.y+5,startX:d.x,startY:d.y,
-  zero:d.z,roll:0,height:d.z+70,world:new V(p.x,-p.y,p.z)}
- run(30)
- grab=null
+ function carry(dx,dz,steps){
+  const p=bodyPoint(new V(),d,314,237,0)
+  grab={n:d,c:spine,spatial:true,x:d.x+dx,y:d.y+5,startX:d.x,startY:d.y,
+   zero:d.z,roll:0,height:d.z+dz,world:new V(p.x,-p.y,p.z)}
+  run(steps)
+  grab=null
+ }
+ const h=start('seiza'),home=pelvis()
+ carry(21,70,30)
  const high=pelvis()
  assert(high.z>home.z+56)
  const v=d.vz
@@ -106,6 +110,20 @@
  U.release();s.roomHidden.bed=true;a.ward.syncEquipment()
  run(16)
  assert(pelvis().z<home.z-35,'ghost support after hiding bed')
+ // Fall to a second level, away from carts. A damper using global
+ // velocity can fold both knees up, leaving the load on the toes.
+ const transfer=start('seiza')
+ const origin=pelvis()
+ s.roomHidden={iv:true,supply:true,monitor:true,chart:true}
+ a.ward.syncEquipment()
+ carry(265,104,58)
+ run(130)
+ const foot=pelvis()
+ assert(U.active===transfer&&foot.x>origin.x+235,'replayed pose path across decks')
+ assert(foot.z-wardFloorZ>45&&foot.z-wardFloorZ<79,'missed floor')
+ const knees=[5,6].map(id=>joint(id,1).z-wardFloorZ)
+ console.log('lower deck knee heights',knees.map(v=>v.toFixed(1)))
+ assert(knees.every(h=>h>12&&h<45),'knees rose in free fall '+knees)
  // Measure gravity-driven rolling from rest, with no manual impulses.
  for(const floor of [false,true]){
   const h=start(floor?'duck':'seiza',floor)
