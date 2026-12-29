@@ -2,7 +2,7 @@
 Requires Python 3.9 or newer. Files are recreated without recompressing ZIPs.
 """
 from pathlib import Path, PurePosixPath
-import argparse, hashlib, json, os, sys, zlib, tempfile
+import argparse, hashlib, json, zlib
 from functools import lru_cache
 
 def digest(data):
@@ -73,4 +73,3 @@ if __name__ == '__main__':
     root = Path(__file__).resolve().parent
     restore(json.loads((root/'snapshot.json').read_text(encoding='utf8')),
             lambda name: (root/name).read_bytes(), args.output, args.only)
-
