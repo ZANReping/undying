@@ -144,13 +144,19 @@ def build(name,create):
         if create:
             with tempfile.TemporaryDirectory(dir=OUT) as work:
                 archive(out,ios_project(folder,Path(work)))
+        if create or out.exists():
             with ZipFile(out) as z:
-                for name in ('Undying','MoltenVK'):
-                    prefix='Undying-iOS/'+name+'.xcframework/'
+                for framework in ('Undying','MoltenVK'):
+                    prefix='Undying-iOS/'+framework+'.xcframework/'
                     lib,=plistlib.loads(z.read(prefix+'Info.plist'))['AvailableLibraries']
                     assert lib['LibraryIdentifier']=='ios-arm64'
-                    assert z.getinfo(prefix+'ios-arm64/'+lib['LibraryPath']).file_size>0
+                    relative=framework+'.xcframework/ios-arm64/'+lib['LibraryPath']
+                    with z.open('Undying-iOS/'+relative) as stream:
+                        assert hashlib.file_digest(stream,'sha256').hexdigest()==digest(folder/relative)
                 assert not any('-simulator/' in m for m in z.namelist())
+                for relative in ('Undying.pck','Undying.xcodeproj/project.pbxproj','Undying/bin/libundying.ios.arm64.a'):
+                    with z.open('Undying-iOS/'+relative) as stream:
+                        assert hashlib.file_digest(stream,'sha256').hexdigest()==digest(folder/relative)
     else:
         folder=OUT/name
         executable,lib=DESKTOP[name]

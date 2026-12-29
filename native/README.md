@@ -95,6 +95,8 @@ native/out/Linux/Undying.x86_64 -- --verify
 native/out/Linux/Undying.x86_64 --resolution 400x800 -- --verify --touch --check-idle --check-scale
 ```
 
+[原生发行文件归档](https://github.com/ZANReping/undying/tree/build-native-30.20.0)与[本版源码](https://github.com/ZANReping/undying/tree/native-30.20.0)使用独立标签。`native-builds` 分支仅保存发行文件、安装说明和校验值。备份新版本时，先核对 `SHA256SUMS.txt`，再把清单列出的五个文件与清单、说明一起归档。通过发布链接重新下载并比对校验值，私钥与密码始终留在签名环境。
+
 `--verify` 使用单独的测试存档，检查窗口、画面、菜单、工具栏、手势、切后台和重新读取存档，截图存放在应用数据目录的 `checks` 子目录。还可按 [核心测试说明](core/README.md) 编译 Linux 运行器，执行下列无窗口测试。
 
 ```sh
