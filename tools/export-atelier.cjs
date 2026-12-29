@@ -7,7 +7,7 @@ const src=require('./glb/rig-source.cjs')
 const out=path.resolve(process.argv[2]||'dist/Undying-atelier-r30.glb')
 const doc={asset:{version:'2.0',generator:'Undying R30 · Atelier'},scene:0,
  scenes:[{name:'外套、头饰与美甲',nodes:[]}],nodes:[],meshes:[],materials:[],accessors:[],buffers:[],bufferViews:[],
- extras:{units:'metres',pose:'Separated by item; independent left and right cuff shape keys',source:'millinery.js, craft.js, lacquer.js, coat.js, coat-pattern.js'}}
+ extras:{units:'metres',pose:'Separated by item, one pose per sleeve or front at a time',source:'millinery.js, craft.js, lacquer.js, coat.js, coat-pattern.js'}}
 const {add,blob,finish}=require('./glb/binary.cjs')(doc)
 const metre=.002899628132581711,clamp=(n,a=0,b=100)=>Math.min(b,Math.max(a,n))
 function group(name,x,y){
@@ -138,18 +138,23 @@ function coats(avatar,styles,config){
   const origin=new THREE.Box3().setFromBufferAttribute(mesh.geometry.attributes.position).getCenter(new V())
   const shape=primitive(mesh.geometry,origin,mirror,mesh.material.name,1,-1,()=>exportCloth(item,sampler))
   place(row,item.label,.68*(j-1),0,[shape],{key:style,slot:'coat',price:0})
-  // Sample the two extended cuffs with the same pattern and tension
-  // solver as play. Morph deltas use the primitive's reflected metre
-  // frame. Sub-millimetre residual motion on unrelated panels is omitted.
-  const garment=doc.meshes.at(-1)
-  garment.weights=[0,0]
-  garment.extras={targetNames:['右袖 · 盖过指尖','左袖 · 盖过指尖']}
+  // Sample poses from the same spring and contact solver as play.
+  // Match the first two keys of earlier exports and use one independent
+  // pose per side. A zip pose includes both tapes and the actual slider.
+  const garment=doc.meshes.at(-1),samples=[]
+  for(const [n,label] of [[100,'盖过指尖'],[-70,'手肘'],[-100,'上臂']]){
+   for(const side of [0,1])samples.push({name:(side?'左袖':'右袖')+' · '+label,cuffs:side?[0,n]:[n,0]})
+  }
+  if(item.fabric.zip)for(const zip of [50,100])samples.push({name:zip===50?'拉链 · 半开':'拉链 · 敞开',zip})
+  garment.weights=samples.map(()=>0)
+  garment.extras={targetNames:samples.map(v=>v.name)}
   const {position,normal}=mesh.geometry.attributes
   const base=position.array.slice(),rest=normal.array.slice()
   shape.targets=[]
-  for(const side of [0,1]){
-   s.coat=config({style,cuffs:side?[0,100]:[100,0]})
-   for(let i=0;i<55;i++)avatar.coats.update(1214+(55*side+i)*17,null,null)
+  let time=1197
+  for(const {cuffs,zip} of samples){
+   s.coat=config({style,cuffs,zip})
+   for(let i=0;i<65;i++)avatar.coats.update(time+=17,null,null)
    assert.equal(avatar.coats.item,item)
    const d=new Float32Array(base.length),n=new Float32Array(base.length)
    for(let k=0;k<d.length;k+=3){

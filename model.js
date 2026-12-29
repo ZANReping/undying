@@ -5,23 +5,28 @@ let avatar=null
 // including droplets, periodic contact checks and the blink envelope.
 function createFrameBudget(touch){
  let input=-Infinity,lastActive=-Infinity,activeSince=-1,immediate=false
- let cost=0,loaded=false
- // Measure work spent on the interactive view, excluding time waiting
- // for the next vsync. This is a load estimate, not a temperature sensor.
- // A single shader compile, tab change or menu must not latch the cap.
- const clock={period:0,cool:false,quiet:false,elapsed:0,limited:false,
- sample(ms){
+ let cost=0,loaded=false,deadline=-1,previous=-1
+ // Active work and time waiting for vsync are different measurements.
+ // Use the former to reduce secondary work before limiting presentation.
+ const clock={period:0,cool:false,quiet:false,elapsed:0,limited:false,renderBound:false,
+ sample(ms,scene){
   if(!touch||!Number.isFinite(ms))return
-  cost+=.067*(clamp(ms,0,34)-cost)
-  loaded=cost>(loaded?8.5:13.6)
+  cost+=.067*(clamp(ms,0,42)-cost)
+  loaded=cost>(loaded?16.5:23.5)
+  if(scene){
+   const cpu=scene.posed-scene.start
+   // A heavy contact or skinning step gets no cheaper at half resolution.
+   clock.renderBound=!(cpu>15&&ms-cpu<Math.min(9,.45*cpu))
+  }
  },request(t,urgent=false){
   input=t;immediate=immediate||urgent
- },due(t,last,panel,focus,settled,blink,auto,save){
-  const delta=t-last
-  if(last<0||panel||!auto||delta>480){
+ },due(t,last,panel,focus,settled,blink,auto,save,fast=false){
+  const delta=t-last,reset=last<0||delta>480
+  if(reset||panel||!auto){
    cost=0;loaded=false;activeSince=-1
+   clock.renderBound=false
   }
-  if(last>=0&&delta<15)return false
+  if(last>=0&&delta<7)return false
   const busy=focus||t-input<670
   if(busy){
    if(t-lastActive>300||activeSince<0)activeSince=t
@@ -30,20 +35,45 @@ function createFrameBudget(touch){
   const idle=!panel&&!busy&&t-input>1550&&!blink
   const quiet=idle&&settled
   const sustained=touch&&auto&&busy&&t-activeSince>=3400
-  const cool=!panel&&(save||auto&&touch&&idle||sustained)
-  const limited=!panel&&sustained&&loaded
-  // No extra delay on the first frame of a gesture. A resumed panel
-  // also must not be mistaken for a burst of slow display frames.
-  const period=panel||!auto&&!save?15:quiet?(save?98:touch?82:65):
-   idle?(save?48.5:32):save||limited?32:15
-  if(last>=0&&delta<period&&!immediate)return false
-  clock.elapsed=last<0||panel?0:
+  const limited=!panel&&!fast&&!save&&sustained&&loaded
+  const cool=!panel&&(save||auto&&touch&&(idle||busy&&cost>11))
+  // Carry fractional vsync time forward. With a fixed minimum gap a
+  // 90 Hz display discarded every second frame even on an empty scene.
+  const period=panel||!auto&&!save?15:quiet?(save?98:fast?32:touch?82:65):
+   idle?(save?48.5:fast?15:32):save||limited?32:15
+  const span=period===15?1000/60:period===32?1000/30:period===48.5?50:
+   period===65?1000/15:period===82?1000/12:100
+  const changed=previous!==period||reset
+  const target=changed?last+span:deadline
+  if(!reset&&!immediate&&t+.01<target-1.55)return false
+  deadline=(immediate||reset||t-target>span*.88||target>t+2?t:target)+span
+  previous=period
+  clock.elapsed=reset||panel?0:
    clock.period>15?Math.max(16.667,clock.limited?cost:0,delta-(clock.period-15)):delta
   clock.period=period;clock.cool=cool;clock.quiet=quiet;clock.limited=limited
   immediate=false
   return true
  }}
  return clock
+}
+
+// The long edge trades pixels with the short one; the square here is
+// an *area* budget. A setting change may allocate once. Changing frame
+// cost only affects the viewport and never reallocates the targets.
+function wardBuffer(maxSize,software,quality,save){
+ if(quality==='sharp')return software?maxSize:Math.min(1472,Math.ceil(maxSize*1.27))
+ if(quality==='light')return Math.min(save?708:920,maxSize)
+ return save?Math.min(708,maxSize):maxSize
+}
+function wardPixels(max,css,quality,software,adaptive,active,level,cpuBound){
+ if(!adaptive||!active||quality==='sharp')return max
+ if(software)return Math.min(max,level===3?380:level?416:488)
+ if(!level)return max
+ const light=quality==='light'
+ const fraction=cpuBound?.94:level===3?(light?.68:.77):level===2?(light?.77:.86):(light?.88:.94)
+ // A native phone should not drop below one rendered pixel per CSS
+ // pixel, even in motion. Higher-density displays keep more detail.
+ return Math.min(max,Math.max(Math.round(css*(light?1.08:1.43)),Math.round(max*fraction)))
 }
 
 
@@ -69,7 +99,7 @@ function makeWardScene(){
  const scale=software?1.15:1.85
  // Allocate color, depth, stencil and MSAA targets at the explicit
  // power-saving ceiling. A scissor alone keeps the large framebuffer.
- const maxSize=Math.round(627*scale),size=s.economy?Math.min(708,maxSize):maxSize
+ const maxSize=Math.round(627*scale),size=wardBuffer(maxSize,software,s.quality,s.economy)
  renderer.setSize(size,size,false)
  const display=makeWardDisplay(renderer,size)
  renderer.setClearColor(0,0)
@@ -110,12 +140,16 @@ function* assembleAvatar(stage=makeWardScene()){
  Object.assign(keyLight.shadow.camera,{left:-480,right:480,bottom:-510,top:510,near:165,far:1610})
  keyLight.shadow.camera.updateProjectionMatrix()
  const touch=typeof window!=='undefined'&&!!window.matchMedia?.('(pointer:coarse)')?.matches
+ simulation.touchDisplay=touch
  const density=typeof devicePixelRatio==='number'?devicePixelRatio:1
- let targets,adaptive,save
+ let targets,adaptive,save,preset
  function configureTargets(){
-  if(targets&&adaptive===s.far&&save===s.economy)return
-  adaptive=s.far;save=s.economy
+  if(targets&&adaptive===s.far&&save===s.economy&&preset===s.quality)return
+  adaptive=s.far;save=s.economy;preset=s.quality
   targets=wardTargets(touch,software,density,adaptive!==false,!!save)
+  if(touch&&preset==='light'){
+   targets.shadow=Math.min(targets.shadow,1152);targets.inset=Math.min(targets.inset,256)
+  }
   const shadow=keyLight.shadow,r=targets.shadow
   if(shadow.mapSize.x===r)return
   shadow.mapSize.set(r,r)
@@ -227,7 +261,9 @@ function* assembleAvatar(stage=makeWardScene()){
   // surface while the body solver sleeps, refreshing slow breathing and
   // hair motion independently. Never omit a blink or a contact frame.
   patient.dyes.refresh()
-  const stamp=fitToken()+'|'+patient.dyes.version+'|'+s.detail+'|'+markRevision+'|'+s.motion+'|'+(s.health<=0?2:+isDown())
+  // The outer layer has its own solver. A zipper step or a saved
+  // cuff setting does not change the skin, shoes or underlying outfit.
+  const stamp=fitToken(false)+'|'+patient.dyes.version+'|'+s.detail+'|'+markRevision+'|'+s.motion+'|'+(s.health<=0?2:+isDown())
   const face=faceState
   // A quiet island solves a periodic contact check, then goes back
   // to sleep. Refresh the slow pose on the first following display
@@ -236,10 +272,12 @@ function* assembleAvatar(stage=makeWardScene()){
   // breath. Refresh these with the quiet pose until a meaningful change
   // in their own velocities or head orientation needs a full upload.
   const strands=patient.hair.extra.motion,cloth=patient.fabric.stats
-  const flowing=strands?.moving&&strands.gap>.0049||
-   patient.fabric.moving&&(cloth.speed>(quietView?.24:.115)||cloth.velocity>(quietView?.055:.039))
+  const remote=touch&&s.far!==false&&restIsland.asleep&&restIsland.still&&restIsland.quiet>=16
+  const calm=quietView||remote
+  const flowing=strands?.moving&&strands.gap>(remote?.008:.0049)||
+   patient.fabric.moving&&(cloth.speed>(calm?.24:.115)||cloth.velocity>(calm?.055:.039))
   const drift=Math.abs(poseRoll-f.roll)+Math.abs(poseTilt-f.tilt)+Math.abs(poseTurn-f.turn)
-  const wait=flowing?0:restIsland.quiet<8?32:s.motion?quietView?204:economy?148:110:244
+  const wait=flowing?0:restIsland.quiet<8?32:s.motion?quietView?204:remote?177:economy?148:110:244
   const reuse=restIsland.asleep&&poseEpoch===restIsland.epoch&&stamp===poseStamp&&
    !dialog.open&&!inside&&!grab&&drift<.014&&!loose.moving&&!loose.held&&!patient.precision.current&&
    !patient.nails?.pulling&&!patient.footwear?.moving&&!patient.footwear?.hold&&!waking.active&&
@@ -307,7 +345,12 @@ function* assembleAvatar(stage=makeWardScene()){
    const steady=shadowProps===ward.props.revision&&!dialog.open&&ward.room.visible
    if(steady&&quietView&&t-lastShadow<(economy?490:315))return
    if(!moving&&shadowProps===ward.props.revision&&t-lastShadow<(software?450:economy?220:82))return
-   if(economy&&!dialog.open&&ward.room.visible&&t-lastShadow<62)return
+   if(!dialog.open&&ward.room.visible){
+    // On phones, avoid a second full geometry pass for every pointer
+    // event. Changes to lights, attachment or topology bypass this gate.
+    if(economy&&t-lastShadow<62)return
+    if(touch&&adaptive!==false&&t-lastShadow<(preset==='light'?51:32))return
+   }
    // GPU pressure can outlast the pointer. Pace only the secondary
    // directional map, never the mattress contact mask or the pose.
    // A new topology or light frustum always refreshes immediately.
@@ -479,7 +522,11 @@ function* assembleAvatar(stage=makeWardScene()){
   const move=Math.abs(gaze.x-prevX)+Math.abs(gaze.y-prevY)+Math.abs(faceState.orientation-prevTurn)*6
   const hauling=busyPose()
   const loaded=slowScene&&s.far!==false
-  const due=distant?360:move>.022?(loaded?122:hauling||economy?96:software?83:32):
+  const mobile=touch&&s.far!==false
+  // Cap readbacks independently of room presentation. Never delay a
+  // changed status or topology. Keep at least two samples per blink.
+  if(mobile&&!change&&age>=0&&age<(loaded||economy?76:49))return
+  const due=distant?360:move>.022?(loaded?122:hauling||economy?96:software?83:mobile?68:32):
    quietView?600:software?510:economy?320:loaded?252:164
   if(age>=0&&!change&&!express&&age<due)return
   const {x,y,z}=skull.position
@@ -548,7 +595,7 @@ function* assembleAvatar(stage=makeWardScene()){
  }
  // Limit fill rate only during sustained slow manipulation. Isolated
  // long tasks and resuming a tab never trigger a quality change.
- let interval=16.67,samples=0,slowScene=false,pressure=0,quality=0,motionView=false,economy=false,quietView=false
+ let interval=16.67,samples=0,slowScene=false,pressure=0,quality=0,motionView=false,economy=false,quietView=false,computeHeavy=0
  function busyPose(){
   if(s.far===false)return false
   const d=trunk.upper
@@ -559,15 +606,16 @@ function* assembleAvatar(stage=makeWardScene()){
   economy=!!pacer?.cool
   quietView=!!pacer?.quiet
   simulation.idleBudget=quietView
+  computeHeavy+=.22*((pacer?.renderBound===false?1:0)-computeHeavy)
   if(!Number.isFinite(dt)||dt<1||s.far===false||dialog.open){
-   interval=16.67;samples=pressure=quality=0;slowScene=motionView=false;return
+   interval=16.67;computeHeavy=samples=pressure=quality=0;slowScene=motionView=false;return
   }
   interval+=.14*(Math.min(dt,70)-interval)
   samples++
   // A pile of colliders often costs the most just after release. Let
   // pressure decay through that settling phase, but restore full quality
   // once the solver sleeps even on displays capped to 30 Hz.
-  const working=grab||controls.carrying||ward.props.casting||loose.moving||loose.held||
+  const working=grab||controls.moving||controls.carrying||coats?.moving||ward.props.casting||loose.moving||loose.held||
    patient.footwear?.moving||patient.precision.current||simulation.hinge||workshop?.active||workshop?.bath?.moving||
    typeof actions!=='undefined'&&actions.active||
    !restIsland.asleep&&!restIsland.still&&(simulation.contacts>=4||
@@ -580,21 +628,13 @@ function* assembleAvatar(stage=makeWardScene()){
   motionView=slowScene&&interval>(motionView?26:32)
   quality=!slowScene?0:interval>(quality===2?43:50)?2:interval>(quality?30:36)?1:0
  }
- function roomPixels(native){
-  const max=Math.min(size,native,economy?(s.economy?708:894):size)
-  const busy=busyPose()
-  if(!controls.moving&&!busy)return max
-  // The lifted figure changes shadow, contact and cloth together. Do
-  // not wait eight slow frames to reduce oversampling on touch devices.
-  if(busy){
-   const severe=quality===2&&controls.state.distance>=610
-   const budget=software?(severe?352:392):Math.max(448,Math.round(max*(severe?.55:quality?.64:.81)))
-   return Math.min(max,budget)
-  }
-  if(software)return Math.min(444,max)
-  if(!s.far||samples<8||interval<24)return max
-  const target=interval>40?.67:interval>31?.76:.88
-  return Math.min(max,Math.max(576,Math.round(max*target)))
+ function roomPixels(native,css){
+  const max=Math.min(size,native)
+  // Pacing secondary passes, waiting in the background or letting an
+  // object settle never changes the resolution of the resting camera.
+  const busy=controls.moving||busyPose()||slowScene
+  const level=slowScene?quality+1:0
+  return wardPixels(max,css,s.quality,software,s.far!==false,busy,level,computeHeavy>.5)
  }
  function render(t,initial=false,clock){
   configureTargets()
@@ -603,8 +643,8 @@ function* assembleAvatar(stage=makeWardScene()){
   // heat and overload still change only the viewport and scissor.
   const frame=typeof roomFrame!=='undefined'&&roomFrame.width?roomFrame:null
   if(dialog.open)display.hold()
-  const stretch=!frame||dialog.open||s.economy?1:frame.stretch
-  const next=s.economy?Math.min(708,maxSize):maxSize
+  const stretch=!frame||dialog.open?1:frame.stretch
+  const next=wardBuffer(maxSize,software,s.quality,s.economy)
   const extent=Math.round(next*stretch),short=Math.floor(next/stretch)
   const wide=frame&&frame.width>frame.height
   const width=wide?extent:short,height=wide?short:extent
@@ -751,10 +791,11 @@ function* assembleAvatar(stage=makeWardScene()){
   const long=frame?Math.max(frame.width,frame.height):size
   const ratio=typeof devicePixelRatio==='number'?devicePixelRatio:1
   const limit=frame?Math.min(width*long/frame.width,height*long/frame.height):size
-  const res=Math.round(Math.min(limit,stretch*roomPixels(Math.max(576,Math.ceil(long*ratio*1.15/stretch)))))
+  const res=Math.round(Math.min(limit,stretch*roomPixels(Math.max(576,Math.ceil(long*ratio*1.15/stretch)),frame?long/stretch:0)))
   const w=frame?Math.max(1,Math.round(res*frame.width/long)):res
   const h=frame?Math.max(1,Math.round(res*frame.height/long)):res
   renderer.setViewport(0,0,w,h);renderer.setScissor(0,0,w,h);renderer.setScissorTest(true)
+  if(clock){clock.width=w;clock.height=h}
   instruments?.update(t)
   const pixels=frame?res*frame.span/long:res
   const geometry=distanceView.select(controls.state.distance,pixels,motionView)

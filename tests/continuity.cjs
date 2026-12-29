@@ -6,7 +6,12 @@ const ctx=new Proxy({canvas:{width:500,height:500}}, {get:(o,k)=>o[k]||function(
 global.Path2D=class{}
 const document={getElementById:()=>({getContext:()=>ctx}),createElement:()=>({getContext:()=>ctx})}
 const clamp=(n,a=0,b=100)=>Math.min(b,Math.max(a,n))
-const el=()=>({}),s={outfit:'sailor',marks:[],health:100,mind:100,motion:true}
+const phone=process.argv.includes('--mobile-view')
+if(phone){
+ globalThis.devicePixelRatio=3
+ globalThis.window={devicePixelRatio:3,matchMedia:()=>({matches:true}),addEventListener(){}}
+}
+const el=()=>phone?{classList:{remove(){}}}:{},s={outfit:'sailor',marks:[],health:100,mind:100,motion:true}
 const cut=p=>s.marks.find(m=>m.id==p)
 const hitAt=-5000,heal=false,flashPoint=[0,0]
 let markRevision=0
@@ -24,6 +29,9 @@ const {position,rest,normal}=g.attributes,idsByPosition=new Map(),seams=[]
  process.argv.includes('--frame-cost')?fs.readFileSync(require('node:path').join(__dirname,'frame-cost.js'),'utf8'):
  process.argv.includes('--manicure')?fs.readFileSync(require('node:path').join(__dirname,'manicure.js'),'utf8'):
  process.argv.includes('--coat-standby')?fs.readFileSync(require('node:path').join(__dirname,'coat-standby.js'),'utf8'):
+ process.argv.includes('--coat-folds')?fs.readFileSync(require('node:path').join(__dirname,'coat-folds.js'),'utf8'):
+ process.argv.includes('--coat-contact')?fs.readFileSync(require('node:path').join(__dirname,'coat-contact.js'),'utf8'):
+ process.argv.includes('--mobile-view')?fs.readFileSync(require('node:path').join(__dirname,'mobile-view.js'),'utf8'):
  process.argv.includes('--cuffs')?fs.readFileSync(require('node:path').join(__dirname,'cuffs.js'),'utf8'):
  process.argv.includes('--coats')?fs.readFileSync(require('node:path').join(__dirname,'coats.js'),'utf8'):
  process.argv.includes('--millinery')?fs.readFileSync(require('node:path').join(__dirname,'millinery.js'),'utf8'):

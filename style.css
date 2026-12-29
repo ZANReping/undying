@@ -1412,7 +1412,11 @@ dialog:has(#neuroView){width:min(840px,96vw);max-height:96dvh}
 #coatDetail{font-size:var(--small);font-weight:600;color:#e6dfe5}
 #coatOptions .coatSwatches i{width:1.2em;height:1.2em;box-shadow:0 0 0 1px #ffffff80;border-radius:50%}
 #coatOptions .coatFasten:has([hidden]){grid-template-columns:repeat(2,minmax(0,1fr))}
-#coatOptions .cuffRange{display:grid;grid-template-columns:4.25em auto minmax(64px,1fr) 3.5em;gap:7px;align-items:center;font-size:var(--small);font-variant-numeric:tabular-nums}
+#coatOptions .coatStow{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#coatOptions .cuffStops{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;flex:1}
+#closet #coatOptions .coatStow button{font-size:var(--small);font-weight:600;min-height:32px;white-space:nowrap}
+#closet #coatOptions #coatDrop{border-color:#edbd915c;color:#fad4ac;padding:0 .75em}
+#coatOptions .cuffRange{display:grid;grid-template-columns:4.25em auto minmax(60px,1fr) 4em;gap:7px;align-items:center;font-size:var(--small);font-variant-numeric:tabular-nums}
 #coatOptions .cuffRange input{min-width:0;width:100%;height:28px;padding:0;margin:0;touch-action:pan-y;accent-color:#9fe7d3;cursor:pointer}
 #coatOptions .cuffRange output{color:#9fe7d3;text-align:center;font-weight:700}
 #closet #coatOptions #cuffSide{color:#e8effa;min-height:30px;font-size:inherit}

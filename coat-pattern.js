@@ -43,6 +43,133 @@ function coatDye(T,mesh,thread){
   mesh.name=coatLabel(config)
  }
 }
+// Subdivide once along each of the twelve material ribs. A dense
+// sleeve vertex then needs only four lateral weights. Compressed
+// crests turn along the arm before the cloth tucks back underneath.
+// The axial and radial tangents are derived from the same live seam.
+function coatPleats(panels){
+ const start=panels.grid.length,{arms}=panels
+ const rows=arms[0].h*4+1,width=arms[0].w,per=rows*width
+ const head=start+2*per
+ const blend=[0,.25,.5,.75].map(t=>{
+  const a=t*t,b=a*t
+  return [.5*(2*a-t-b),1+1.5*b-2.5*a,.5*(t+4*a-3*b),.5*(b-a)]
+ })
+ const at=(p,i,j)=>start+(p.part-1)*per+width*j+(i+width)%width
+ function update(src,cage){
+  for(const p of arms)for(let j=0;j<p.h;j++){
+   const turn=j>=3&&j<=14&&p.rolled>0
+   const axis=p.rings[j].tangent
+   for(let i=0;i<width;i++){
+    const l=7*p.at(i,j-1),a=7*p.at(i,j),b=a+7*width,r=7*p.at(i,j+2)
+    let target=7*at(p,i,j*4)
+    for(let h=0;h<7;h++)src[target+h]=src[a+h]
+    const dx=src[b]-src[a],dy=src[b+1]-src[a+1],dz=src[b+2]-src[a+2]
+    const span=axis.x*dx+axis.y*dy+axis.z*dz
+    const load=turn?Math.min(cage[a/7].packed,cage[b/7].packed)*footSoft(9.2,3.4,span):0
+    for(let q=1;q<=3;q++){
+     target+=width*7
+     const c=blend[q]
+     for(let k=0;k<7;k++)src[target+k]=src[l+k]*c[0]+src[a+k]*c[1]+src[b+k]*c[2]+src[r+k]*c[3]
+     if(!load)continue
+     const t=(j&1?4-q:q)*.25
+     const radial=t===.25?.028:t===.5?.284:.813
+     const lateral=1-(1-t)**3
+     const d=j&1?1-radial:radial
+     const y=(j&1?-1:1)*(lateral-radial)*span*.92
+     src[target]=lerp(src[target],src[a]+dx*d+axis.x*y,load)
+     src[target+1]=lerp(src[target+1],src[a+1]+dy*d+axis.y*y,load)
+     src[target+2]=lerp(src[target+2],src[a+2]+dz*d+axis.z*y,load)
+    }
+    if(j===p.h-1)for(let k=0;k<7;k++)src[target+width*7+k]=src[b+k]
+   }
+  }
+ }
+ return {head,at,update}
+}
+// Build a small moving frame at each sewn attachment, in the same
+// coordinate system as the simulation grid. Four virtual stencil entries
+// carry a solid slider or a tied bow through both the JS and Wasm paths.
+function coatMounts(T,cage,pleats){
+ const V=T.Vector3,nodes=[],mounts=[]
+ const x=new V(),y=new V(),z=new V(),side=new V(),tmp=new V(),radial=new V(),center=new V(),pivot=new V()
+ function make(panel,u,v,zip=false){
+  const at=pleats.head+nodes.length
+  for(let i=0;i<4;i++){
+   const a=new V()
+   a.axis=new V();a.taut=a.drawn=0
+   nodes.push(a)
+  }
+  const m={panel,u,v,zip,at,point:new V(),normal:new V()}
+  mounts.push(m)
+  return m
+ }
+ function update(g){
+  for(const m of mounts){
+   const p=m.panel,h=p.h
+   const v=m.zip?zipStation(cage.open):m.v
+   const t=v*h,j=Math.min(h-1,Math.floor(t)),l=t-j
+   const roll=m.zip?0:footSoft(.05,.83,p.rolled||0)
+   const u=m.u+(m.zip?0:Math.sign(m.u)*(v<.7?-.061:.017)*roll)
+   const f=u*p.w,i=Math.floor(f),k=f-i
+   const a=g[p.at(i,j)],b=g[p.at(i,j+1)]
+   const c=g[p.at(i+1,j)],d=g[p.at(i+1,j+1)]
+   pivot.lerpVectors(a,b,l).lerp(tmp.lerpVectors(c,d,l),k)
+   y.subVectors(b,a).lerp(tmp.subVectors(d,c),k)
+   x.subVectors(pivot,side.lerpVectors(g[p.at(i-1,j)],g[p.at(i-1,j+1)],l))
+   if(!m.zip){
+    x.lerp(tmp.lerpVectors(c,d,l).sub(pivot),.38)
+    if(roll){
+     // Follow the axis of the whole fold instead of folding the knot
+     // through the trough when its two seam rows touch.
+     center.set(0,0,0);side.set(0,0,0)
+     for(let q=0;q<p.w;q++){
+      center.add(g[p.at(q,j)]);side.add(g[p.at(q,j+1)])
+     }
+     center.multiplyScalar(1/p.w);side.multiplyScalar(1/p.w)
+     y.normalize().lerp(tmp.lerpVectors(p.rings[j].tangent,p.rings[j+1].tangent,l).normalize(),roll).normalize()
+     radial.subVectors(pivot,center.lerp(side,l)).normalize()
+     radial.lerp(tmp.lerpVectors(a.outward,c.outward,k),.77*roll)
+     x.lerp(tmp.crossVectors(y,radial).normalize().multiplyScalar(x.length()),roll)
+    }
+   }
+   y.normalize()
+   z.crossVectors(x,y)
+   if(z.lengthSq()<1e-9)z.copy(a.axis)
+   if(z.lengthSq()<1e-9)z.set(0,0,1)
+   z.normalize()
+   x.crossVectors(y,z)
+   if(x.lengthSq()<1e-8)x.set(Math.abs(z.x)<.6?1:0,Math.abs(z.x)<.6?0:1,0)
+   x.normalize()
+   y.crossVectors(z,x).normalize()
+   if(m.zip){
+    // Ride the left tape after it separates. The pull tab is tangible
+    // and follows the same track, including when the coat lies loose.
+    pivot.addScaledVector(x,-.53).addScaledVector(z,4.08)
+    m.point.copy(pivot).addScaledVector(y,1.55).addScaledVector(z,2.04)
+    m.tip.copy(pivot).addScaledVector(y,8.75).addScaledVector(z,2.38)
+    m.normal.copy(z)
+   }else{
+    let reach=0
+    for(let q=j-2;q<=j+3;q++){
+     const A=g[p.at(i,q)],B=g[p.at(i+1,q)]
+     const dist=tmp.lerpVectors(A,B,k).sub(pivot).dot(z)
+     reach=Math.max(reach,dist,roll*tmp.subVectors(A,pivot).dot(z),roll*tmp.subVectors(B,pivot).dot(z))
+    }
+    pivot.addScaledVector(z,1.59+.82*roll+Math.min(16,reach))
+    x.multiplyScalar(1-.075*roll);y.multiplyScalar(1-.39*roll)
+   }
+   const s=m.at-pleats.head
+   nodes[s].copy(pivot)
+   nodes[s+1].copy(pivot).addScaledVector(x,16)
+   nodes[s+2].copy(pivot).addScaledVector(y,16)
+   nodes[s+3].copy(pivot).addScaledVector(z,16)
+  }
+ }
+ return {make,update,nodes,pleats}
+}
+
+
 function cutCoat(T,config,panels,work){
  const {style}=config,knit=style==='knit',fur=style==='bear',sport=style==='shell'
  const base=0,edge=1,accent=2,patch=3,needle=4,crease=5,shade=6,pearl=7,glint=8,dark=9
@@ -54,12 +181,31 @@ function cutCoat(T,config,panels,work){
  const a=[],b=[]
  // Precompute the bicubic subdivision stencil once per cut. The
  // repeated seam vertices share their node indices, including folds.
+ const pleats=coatPleats(panels),mounts=coatMounts(T,panels,pleats)
+ let anchor=null,zip=null
+ function local(m,x,y,z,ink,u,v){
+  index.push(m.at,m.at+1,m.at+2,m.at+3)
+  weight.push(1-(x+y+z)/16,x/16,y/16,z/16)
+  influence.push(4);thread.push(ink);uv.push(u,v)
+  offset.push(0);relief.push(0)
+ }
  function vertex(p,u,v,h,ink,scale){
+  if(anchor){
+   local(anchor,(u-anchor.u)*126,(v-anchor.v)*149,h-anchor.lift,ink,u*scale,v*scale)
+   return
+  }
   const x=p.wrap?u*p.w:clamp(u,0,1)*p.w,y=clamp(v,0,1)*p.h
   const ix=Math.floor(x),iy=Math.floor(y)
   bs(a,x-ix);bs(b,y-iy)
+  if(p===front&&u>1){a[0]=-(u-1)*p.w;a[1]=1-a[0];a[2]=a[3]=0}
   const start=index.length
-  for(let j=0;j<4;j++)if(b[j])for(let i=0;i<4;i++)if(a[i]){
+  if(p.part===1||p.part===2){
+   const f=y*4,j=Math.floor(f),v=f-j
+   for(let k=0;k<=(v>0?1:0);k++)for(let i=0;i<4;i++)if(a[i]){
+    index.push(pleats.at(p,ix+i-1,j+k))
+    weight.push(a[i]*(k?v:1-v))
+   }
+  }else for(let j=0;j<4;j++)if(b[j])for(let i=0;i<4;i++)if(a[i]){
    index.push(p.at(ix+i-1,iy+j-1))
    weight.push(a[i]*b[j])
   }
@@ -175,7 +321,7 @@ function cutCoat(T,config,panels,work){
   for(const d of [-1,1])band(front,u+d*.05,v,.0,.182,.004,0,edge,.4,7,1,.97)
  }
  cloth(front,knit?80:56,knit?36:34)
- for(const arm of arms)cloth(arm,knit?32:24,32)
+ for(const arm of arms)cloth(arm,knit?32:24,arm.h*4)
  if(cap){
   const n=40
   cloth(cap,n,20)
@@ -222,6 +368,7 @@ function cutCoat(T,config,panels,work){
  if(knit){
   function bow(p,u,v,size){
    const baseHeight=fabric(p,u,v)[0]+2.6
+   anchor=mounts.make(p,u,v);anchor.lift=baseHeight
    const w=.079*size,h=.057*size
    for(const side of [-1,1]){
     grid(10,4,(t,f)=>{
@@ -234,6 +381,7 @@ function cutCoat(T,config,panels,work){
    }
    button(p,u,v,w*.24,h*.225,baseHeight+2,1.75,accent,9,4)
    button(p,u,v,w*.106,h*.097,baseHeight+3.56,.55,pearl,8,3)
+   anchor=null
   }
   for(let i=0;i<4;i++){
    const y=.376+.162*i,u=.991
@@ -273,8 +421,33 @@ function cutCoat(T,config,panels,work){
   grid(56,5,(f,t)=>vertex(cap,f,.019*t,3.8-(fur?9:6.4)*t,edge,6),true)
   band(cap,0,.095,1,0,0,.009,sport?patch:needle,.54,48,2,1.3)
   band(cap,.5,.073,0,.89,.012,0,sport?edge:crease,.82,18,3,.62)
-  band(front,.995,.049,0,.071,.011,0,patch,1.6,6,3,3.72)
-  button(front,.995,.051,.008,.012,5.1,1.4,sport?accent:glint)
+  // Turned-in facing behind the teeth. It remains on just one tape
+  // as the zip separates, so the opening is clear all the way through.
+  grid(3,52,(f,t)=>vertex(front,.989+f*.027,.038+t*.96,-.36+.25*sin(f*PI),sport?accent:edge,4))
+  // A slider shell, hinge, enamel thumb tab and an actual open eye.
+  // The zipper is part of the single cloth draw, including its shadow.
+  zip=mounts.make(front,1,.082,true)
+  zip.tip=new T.Vector3()
+  zip.first=tri.length/3
+  const metal=sport?needle:patch
+  const pebble=(x,y,z,w,h,d,color)=>grid(12,6,(u,v)=>{
+   const r=sin(PI*v)
+   local(zip,x+w*r*cos(tau*u),y+h*r*sin(tau*u),z+d*cos(PI*v),color,u,v)
+  },true)
+  pebble(0,0,.12,2.93,3.84,1.43,metal)
+  pebble(0,-.22,.87,2.18,2.84,.83,sport?accent:glint)
+  pebble(0,.48,1.61,.88,1.81,.97,metal)
+  pebble(0,1.56,1.92,1.93,.68,.68,sport?pearl:glint)
+  grid(20,6,(f,t)=>{
+   const angle=tau*f,across=cos(angle),along=sin(angle)
+   const oval=1.72+.39*along
+   const band=.69*cos(tau*t)
+   local(zip,(oval+band)*across,5.36+(3.77+band)*along,2.19+.65*sin(tau*t),
+    t<.5?metal:sport?edge:accent,f,t)
+  })
+  pebble(0,8.74,2.19,2.07,1.58,.79,sport?edge:accent)
+  pebble(0,8.91,2.87,1.17,.47,.33,sport?needle:pearl)
+  zip.end=tri.length/3
   for(const side of [-1,1]){
    if(fur){
     const x=.5+side*.093
@@ -348,15 +521,18 @@ function cutCoat(T,config,panels,work){
  const mesh=new T.Mesh(g,material)
  const dye=coatDye(T,mesh,new Uint8Array(thread))
  dye(config)
+ // Draw this opaque layer early so hidden skin and base garments can
+ // fail the depth test before running their material shaders.
+ mesh.renderOrder=-1
  mesh.castShadow=mesh.receiveShadow=true;mesh.userData.coat=true
  const pose=coatStencil(T,g,xyz,new Uint16Array(index),new Float32Array(weight),
-  new Uint8Array(influence),new Float32Array(offset),new Float32Array(relief),work)
- return {mesh,pose,dye,dispose(){mesh.removeFromParent();g.dispose();map.dispose();material.dispose()}}
+  new Uint8Array(influence),new Float32Array(offset),new Float32Array(relief),work,mounts)
+ return {mesh,pose,dye,zip,dispose(){mesh.removeFromParent();g.dispose();map.dispose();material.dispose()}}
 }
 // Packed cage and indexed normal pass. The outline, picking and
 // shadows all read the same buffer. A conservative sphere avoids a
 // second Three.js walk through every vertex of every flexible piece.
-function coatStencil(T,g,xyz,index,weights,degree,offset,relief,work){
+function coatStencil(T,g,xyz,index,weights,degree,offset,relief,work,mounts){
  const dst=xyz.array,faces=g.index.array,norm=g.attributes.normal.array
  const bounds=g.boundingSphere=new T.Sphere()
  let count=0
@@ -367,11 +543,13 @@ function coatStencil(T,g,xyz,index,weights,degree,offset,relief,work){
  const src=new Float64Array(7*count)
  const kernel=work&&coatSurfaceKernel(work,src,index,weights,degree,offset,relief,faces,dst,norm,bounds)
  return function pose(cage,origin){
+  mounts.update(cage)
   const o=origin?.pos,q=origin?.q
   const px=o?.x||0,py=o?.y||0,pz=o?.z||0
   const a=-q?.x||0,b=-q?.y||0,c=-q?.z||0,d=q?.w??1
-  for(let i=0,k=0;i<count;i++,k+=7){
-   const p=cage[i],n=p.axis
+  for(let j=0;j<cage.length+mounts.nodes.length;j++){
+   const i=j<cage.length?j:mounts.pleats.head+j-cage.length,k=i*7
+   const p=j<cage.length?cage[j]:mounts.nodes[j-cage.length],n=p.axis
    let x=p.x-px,y=p.y-py,z=p.z-pz,nx=n.x,ny=n.y,nz=n.z
    if(o){
     const tx=2*(b*z-c*y),ty=2*(c*x-a*z),tz=2*(a*y-b*x)
@@ -379,9 +557,16 @@ function coatStencil(T,g,xyz,index,weights,degree,offset,relief,work){
     const dx=2*(b*nz-c*ny),dy=2*(c*nx-a*nz),dz=2*(a*ny-b*nx)
     nx+=d*dx+b*dz-c*dy;ny+=d*dy+c*dx-a*dz;nz+=d*dz+a*dy-b*dx
    }
+   if(!o&&p.packed){
+    // Keep the cable-knit relief on the outside, even when opposite
+    // slopes of a compressed fold have almost parallel tangents.
+    const f=.9*p.packed
+    nx=lerp(nx,p.outward.x,f);ny=lerp(ny,p.outward.y,f);nz=lerp(nz,p.outward.z,f)
+   }
    src[k]=x;src[k+1]=y;src[k+2]=z;src[k+3]=nx;src[k+4]=ny;src[k+5]=nz
    src[k+6]=Math.max(p.taut,p.drawn*.88)
   }
+  mounts.pleats.update(src,cage)
   if(kernel){
    kernel()
    xyz.needsUpdate=true;g.attributes.normal.needsUpdate=true

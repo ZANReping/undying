@@ -1,4 +1,5 @@
 """Verify the packages, archive paths, checksums and local-only launcher."""
+from base64 import b64encode
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -34,9 +35,15 @@ def confirm(folder, browser=False):
         assert len(data['skins'][0]['joints']) == 97
     with ZipFile(folder / SOURCE) as src:
         assert src.testzip() is None
-        assert {f'assets/r30/{style}{tone}.webp' for style in ('knit','bear','shell')
-                for tone in range(3)} <= set(src.namelist())
-        assert {'tests/coats.js', 'tests/cuffs.js', 'tests/coat-standby.js', 'coat-room.js', 'coat-pattern.js', 'coat.js', 'millinery.js', 'lacquer.js', 'woodland.js', 'interiors.js', 'atelier.js',
+        # The illustrated guide must also work without the assets directory.
+        guide = (folder / GUIDE).read_bytes()
+        for style in ('knit', 'bear', 'shell'):
+            for mode in range(5):
+                card = f'assets/r30/{style}{mode}.webp'
+                assert b'data:image/webp;base64,' + b64encode(src.read(card)) in guide, card
+        assert b'Undying.html?trial=30&focus=coats&piece=' in guide
+        assert {'tests/coats.js', 'tests/cuffs.js', 'tests/coat-contact.js', 'tests/coat-folds.js',
+                'tests/mobile-view.js', 'tests/coat-standby.js', 'coat-room.js', 'coat-pattern.js', 'coat.js', 'millinery.js', 'lacquer.js', 'woodland.js', 'interiors.js', 'atelier.js',
                 'tools/build.py', 'tools/export-atelier.cjs', 'tests/portable30.py',
                 'assets/r30/card-cellar.webp', 'changes-r30.html', 'tests/cap.py',
                 'interior-contact.js', 'cue-bank.js', 'tools/action_foley.py', 'assets/action-r30.mp3',

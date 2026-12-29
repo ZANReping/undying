@@ -209,12 +209,23 @@ function createControls(T,model,ward){
   if(inner?.anchor&&!inner.cap&&inner.region===q.region&&inner.c===q.c&&inner.world.distanceToSquared(q.world)<144)return inner
  }
  function hit(x,y,equipment=false,intent='tool'){
+  // The zipper has a touch-sized acquisition radius. Verify visibility
+  // with a real second ray to the tab itself, never pick through a hand,
+  // overlapping sleeve or a piece of furniture.
+  if(equipment&&intent==='tool'&&s.selected===12&&!dragMode&&!mode&&typeof avatar!=='undefined'&&avatar?.coats?.zipAt){
+   const size=clamp(16*627/(target.clientWidth||627),13,31)
+   const pick=avatar.coats.zipAt(x,y,camera,size)
+   if(pick){
+    const seen=hit(pick.x,pick.y,true,'zipAim')
+    if(seen?.item===pick.item&&seen.slider){cast(x,y);return pick}
+   }
+  }
   cast(x,y)
   const list=hitList
   list.length=barriers.length=bodyHits.length=roomHits.length=0
   model.traverseVisible(o=>{if(o.isMesh&&!o.userData.binding&&!(o.userData.sock&&dragMode)
-   &&!(o.userData.coat&&s.grabThroughCoat===true)
-   &&(!(o.userData.millinery||o.userData.coat)||equipment&&(dragMode||intent==='manual'||s.selected===12&&s.tweezerDrag))
+   &&!(o.userData.coat&&s.grabThroughCoat===true&&intent!=='zipAim')
+   &&(!(o.userData.millinery||o.userData.coat)||equipment&&(dragMode||intent==='manual'||intent==='zipAim'||s.selected===12&&s.tweezerDrag))
    &&!(o.userData.lacquer&&(s.selected!==1||dragMode||intent==='manual')))list.push(o)})
   let h=ray.intersectObjects(list,false,bodyHits)[0]
   if(h?.object.userData.sectionMask){
@@ -256,11 +267,18 @@ function createControls(T,model,ward){
     return {patch:front.object,triangle:front.face,world:front.point,distance:front.distance,p:-1}
    }
    const item=equipment&&fixtures.owner(front.object)
+   if(item?.kind==='coat'&&intent==='zipAim'){
+    const z=item.cloth?.fabric.zip
+    return {item,slider:!!z&&front.faceIndex>=z.first&&front.faceIndex<z.end}
+   }
    return item?{item,world:front.point,distance:front.distance,station:front.object.userData.station}:null
   }
   if(!h)return null
   const pt=h.point
-  if(h.object.userData.coat&&avatar?.coats?.item)return {item:avatar.coats.item,world:pt,distance:h.distance}
+  if(h.object.userData.coat&&avatar?.coats?.item){
+   const item=avatar.coats.item,z=item.fabric.zip
+   return {item,world:pt,distance:h.distance,slider:!!z&&h.faceIndex>=z.first&&h.faceIndex<z.end}
+  }
   const headpiece=h.object.userData.millinery
   if(headpiece&&avatar?.headwear)return {item:avatar.headwear.get(headpiece),world:pt,distance:h.distance}
   let o=h.object
@@ -384,13 +402,18 @@ function createControls(T,model,ward){
  function beginProp(q,x,y){
   const pt=new T.Vector3(q.world.x,-q.world.y,q.world.z)
   const item=q.item.attached?q.item:ward.props.begin(q.item,pt)
-  if(item.attached)clothing(item).begin(item,pt)
+  if(item.attached){
+   if(item.coat){
+    const view=new T.Vector3(0,0,-1).applyQuaternion(camera.quaternion);view.y*=-1
+    clothing(item).begin(item,pt,view)
+   }else clothing(item).begin(item,pt)
+  }
   carrying={...q,item,x,y,px:x,py:y,bottom:item.z0,lift:0,raise:0,travel:0,pt,
    depth:-q.world.clone().applyMatrix4(camera.matrixWorldInverse).z}
  }
  function adjustProp(angle=0,height=0,around='roll'){
   const p=carrying
-  if(!p?.item.mobile)return
+  if(!p?.item.mobile||p.zip)return
   if(angle){
    propAxis.set(+(around==='pitch'),+(around==='yaw'),+(around==='roll')).applyQuaternion(camera.quaternion)
    propAxis.y*=-1
@@ -401,6 +424,11 @@ function createControls(T,model,ward){
   moveItem(p.px,p.py)
  }
  function moveItem(x,y){
+  if(carrying?.zip){
+   const open=avatar.coats.pullZip(x,y)
+   hoverLabel(x,y,'拉链 · '+(!open?'已合拢':open===100?'已拉开':'拉开 '+open+'%'),true)
+   return
+  }
   if(carrying?.item.mobile){
    const p=carrying
    p.travel+=Math.hypot(x-p.px,y-p.py);p.px=x;p.py=y
@@ -412,14 +440,13 @@ function createControls(T,model,ward){
     if(!free){
      const grip=clothing(p.item).held,stretch=grip?.stress||0,coat=p.item.coat
      const cuff=grip?.slide
-     const msg=stretch>.22?(coat?'脱下 ':'摘下 ')+Math.round(stretch*100)+'%':
-      cuff?.moved?(cuff.side?'左袖':'右袖')+(cuff.length===100?' · 盖过指尖':cuff.length===0?' · 及腕':' '+cuff.length+'%'):
-      coat?'拉动衣料':'移位'
+     const msg=coat?(cuff?.moved?(cuff.side?'左袖':'右袖')+' · '+coatSleeveLabel(cuff.length):'拉动衣料'):
+      stretch>.22?'摘下 '+Math.round(stretch*100)+'%':'移位'
      hoverLabel(x,y,p.item.label+' · '+msg,true)
      return
     }
     p.item=free;p.bottom=free.z0
-    say(free.kind==='coat'?'已脱下'+free.label+'。拖动可挪动，在衣橱可穿回。':'已摘下'+free.label+'。可继续移动，也可从衣橱戴回。')
+    say('已摘下'+free.label+'。可继续移动，也可从衣橱戴回。')
    }
    // Lift first, then traverse the cart. Along the sightline the same
    // material point stays below the pointer as its elevation changes.
@@ -456,7 +483,8 @@ function createControls(T,model,ward){
  }
  function release(coast=false){
   if(carrying){
-   if(carrying.item.attached)clothing(carrying.item).finish()
+   if(carrying.zip)avatar.coats.endZip()
+   else if(carrying.item.attached)clothing(carrying.item).finish()
    else if(carrying.item.mobile)ward.props.release(coast)
    carrying=null;reticle.style.display='none'
    syncLayout();save()
@@ -472,7 +500,8 @@ function createControls(T,model,ward){
  function cancel(){
   forgetGaze()
   avatar?.workshop?.end(false)
-  if(carrying?.item.attached)clothing(carrying.item).finish(true)
+  if(carrying?.zip)avatar.coats.endZip(true)
+  else if(carrying?.item.attached)clothing(carrying.item).finish(true)
   active.clear();last=null;gesture='';ignoreClick=true;release();actions.cancel()
  }
  function toggle(on){
@@ -748,7 +777,8 @@ function createControls(T,model,ward){
     }
     // An unsplit carrier has no rotational goal, but the second
     // finger must still lift it without handing control to the camera.
-    if(carrying?.item.mobile)gesture='propTwist'
+    if(carrying?.zip){release();gesture='pinch'}
+    else if(carrying?.item.mobile)gesture='propTwist'
     else if(grab&&(grab.edge||grab.n===spine.head||holdsBody(grab))&&gesture==='drag')gesture='twist'
     else if(c?.op.fine&&(pinchCamera||c.look)){
      gesture='gripOrbit'
@@ -788,6 +818,10 @@ function createControls(T,model,ward){
    else if(!mode&&!dragMode&&benchTool(s.selected)&&e.button===0&&avatar.workshop.begin(x,y,q,e))gesture='work'
    else if(!dragMode&&benchTool(s.selected)&&e.button===0&&(!q?.item||s.selected===24))gesture='orbit'
    else if(!dragMode&&s.selected===12&&e.button===2)gesture='orbit'
+   else if(q?.zip&&e.button===0&&avatar.coats.beginZip(q,x,y,camera)){
+    carrying=q;gesture='equipment'
+    hoverLabel(x,y,'拉链 · 沿衣襟滑动',true)
+   }
    else if(q?.item&&s.selected===12&&!dragMode&&e.button===0&&(!s.tweezerDrag||!q.item.mobile)){
     gesture='orbit'
     actions.leave()
@@ -895,7 +929,8 @@ function createControls(T,model,ward){
    else if(q?.station&&dragMode){
     hoverLabel(x,y,q.station==='recycler'?'投入全部保留部位':q.station==='recyclerWear'?'投入服饰':q.station==='recyclerOrgan'?'投入器官':roomKits[q.station].name+' · 单击',true);target.style.cursor='pointer'
    }
-   else if(q?.item)hoverLabel(x,y,q.item.label+(q.item.coat?' · 轻拉衣料，拉远脱下':q.item.attached?' · 轻拖移位，拉远摘下':s.selected===12&&!dragMode&&(!s.tweezerDrag||!q.item.mobile)?' · 拖动转镜':' · 拖动'),true)
+   else if(q?.zip){hoverLabel(x,y,'镊子 · 夹住拉链头',true);target.style.cursor='grab'}
+   else if(q?.item)hoverLabel(x,y,q.item.label+(q.item.coat?' · 拖动衣料，沿手臂推拉袖口':q.item.attached?' · 轻拖移位，拉远摘下':s.selected===12&&!dragMode&&(!s.tweezerDrag||!q.item.mobile)?' · 拖动转镜':' · 拖动'),true)
    else if(q?.attire)hoverLabel(x,y,q.attire.mesh.name+(q.attire.kind==='shoe'?' · 拖动脱下':
     s.selected===7||s.selected===19?' · 请移向袜面内侧':' · 镊子 / 尖嘴钳'),true)
    else if(q&&!dragMode)hoverLabel(x,y,contactLabel(q),false)

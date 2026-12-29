@@ -63,10 +63,12 @@ EXPORTED(raster)
 double raster(const u32 *tri,u32 count,const float *p,u32 length,
               float *depth,float *bottom,int width,int height,int min_y,
               double low,double factor,double offset,double X,double Y,const double *clip){
- // Specialize only the half-unit head map. Undersides and all other
- // grid layouts use the original two-sided walk.
+ // Common head and rotating torso layouts. Fold out the scale and
+ // chart tests, retaining the exact sample order on both surfaces.
  if(!bottom&&width==241&&height==241&&!min_y&&factor==2&&offset==0&&X==-120&&Y==-120&&low==-48)
   return fillMap(tri,count,p,length,depth,0,241,241,0,-48,2,0,-120,-120,1,clip);
+ if(bottom&&factor==1&&!min_y&&low==-48)
+  return fillMap(tri,count,p,length,depth,bottom,width,height,0,-48,1,offset,X,Y,0,0);
  return fillMap(tri,count,p,length,depth,bottom,width,height,min_y,low,factor,offset,X,Y,0,0);
 }
 

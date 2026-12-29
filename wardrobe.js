@@ -263,14 +263,25 @@ const coatRack={
   ['暮橙','#e99966','#333344','#232335','#ffda85']]}
 }
 const coatStyles=Object.keys(coatRack)
+// Sleeve travel is signed. Zero is the old wrist fit, -70 the elbow,
+// -100 the upper arm and +100 the fingertips. Only intermediate zip
+// positions need an extra field, so existing lookbook keys round-trip.
+function coatOpening(item){
+ return item?.open?1:(item?.zip||0)*.01
+}
+function coatSleeveLabel(n){
+ return n===100?'盖过指尖':n>0?'加长 '+n+'%':n===0?'及腕':n<=-96?'上臂':n<=-76?'肘上':n<=-65?'手肘':'上推 '+(-n)+'%'
+}
 function readCoat(data){
  if(!data||!coatStyles.includes(data.style))return null
  const {style,tone}=data
  const cuff=i=>{
   const v=Array.isArray(data.cuffs)?data.cuffs[i]:data.sleeve
-  return Number.isFinite(v)?Math.round(clamp(v,0,100)):0
+  return Number.isFinite(v)?Math.round(clamp(v,-100,100))||0:0
  }
- return {style,tone:Number.isInteger(tone)&&tone>=0&&tone<3?tone:0,open:data.open===true,
+ const zip=style!=='knit'&&Number.isFinite(data.zip)?Math.round(clamp(data.zip,0,100)):0
+ const open=data.open===true||zip===100
+ return {style,tone:Number.isInteger(tone)&&tone>=0&&tone<3?tone:0,open,...(!open&&zip?{zip}:{}),
   hood:style!=='knit'&&data.hood!==false,cuffs:[cuff(0),cuff(1)]}
 }
 function coatCode(item=s.coat){
@@ -278,18 +289,18 @@ function coatCode(item=s.coat){
  const base='@'+coatStyles.indexOf(item.style)+item.tone+Number(item.open)+Number(item.hood)
  // Preserve the four-digit code used by existing outfit saves.
  const [r,l]=item.cuffs||[0,0]
- return r||l?base+'~'+r+'-'+l:base
+ return base+(r||l?'~'+r+'-'+l:'')+(item.zip?'z'+item.zip:'')
 }
 function coatRecord(token){
- const parts=token&&/^[0-2][0-2][01][01](?:~(\d{1,3})-(\d{1,3}))?$/.exec(token)
- if(!parts||+parts[1]>100||+parts[2]>100)return null
+ const parts=token&&/^[0-2][0-2][01][01](?:~(-?\d{1,3})-(-?\d{1,3}))?(?:z([1-9]\d?))?$/.exec(token)
+ if(!parts||Math.abs(+parts[1])>100||Math.abs(+parts[2])>100)return null
  return readCoat({style:coatStyles[token[0]],tone:+token[1],open:token[2]==='1',hood:token[3]==='1',
-  cuffs:[Number(parts[1]),Number(parts[2])]})
+  cuffs:[Number(parts[1]),Number(parts[2])],zip:Number(parts[3])})
 }
 function coatLabel(item=s.coat,full=false){
  if(!item)return ''
  const rack=coatRack[item.style]
- return rack.tones[item.tone][0]+rack.name+(full?(item.open?' · 敞开':' · 合拢')+(item.style==='knit'?'':item.hood?' · 戴帽':' · 落帽'):'')
+ return rack.tones[item.tone][0]+rack.name+(full?(item.open?' · 敞开':item.zip?' · 拉开 '+item.zip+'%':' · 合拢')+(item.style==='knit'?'':item.hood?' · 戴帽':' · 落帽'):'')
 }
 function pinValid(value){
  if(typeof value!=='string'||value.length>160)return false
@@ -307,7 +318,7 @@ function pinValid(value){
  }
  return value===look+':'+color+(stockings?'t'+stockings:'')+pairCode(pairFromToken(pair))+coatCode(coatRecord(coat))
 }
-function fitToken(){return s.outfit+':'+designToken()+pairCode()+coatCode()}
+function fitToken(withCoat=true){return s.outfit+':'+designToken()+pairCode()+(withCoat?coatCode():'')}
 function applyPinnedLook(key){
  if(!pinValid(key))return
  const [base,coat]=key.split('@'),[name,pattern,shod]=base.split(':'),[hue,hosiery]=pattern.split('t')
@@ -797,6 +808,11 @@ function openWardrobe(back=null){
  }
  const finish=()=>{if(returnToFit)openModel('fit',back);else dialog.close()}
  el('close').onclick=el('finishFit').onclick=finish
+ viewerAction(el('coatDrop'),()=>{
+  if(!s.coat||!avatar?.coats?.drop())return
+  wardrobeTitle();save();finish()
+  say('外套已放到身旁。开启拖动可以再次抓起。')
+ })
  function dress(key,tone){
   clearFitting();wearOutfit(key,tone);sync();revealRacks()
  }
@@ -815,7 +831,7 @@ function openWardrobe(back=null){
   shown.title=shown.textContent
   el('resetFit').disabled=coatCode()===coatCode(originalCoat)&&(isCoat||!pending&&!solo&&(s.tights||0)===stockings&&s.outfit===original&&s.palette===colour&&JSON.stringify(readDesigns(s.designs))===JSON.stringify(readDesigns(originalDesigns))&&JSON.stringify(s.footwear)===JSON.stringify(originalPair))
   takeOff.disabled=isCoat?!s.coat:isFeet?!pairCode(selected)&&!(s.tights&&side<0):!s.coat&&s.outfit==='none'&&!pairCode()&&!s.tights
-  takeOff.textContent=isCoat?'脱下外套':isFeet?'脱下鞋袜':'全部脱下'
+  takeOff.textContent=isCoat?'收回衣橱':isFeet?'脱下鞋袜':'全部脱下'
   takeOff.title=isCoat?'只收起这一件外套':isFeet?'只脱下所选范围的鞋袜':'移除全部衣装、外套和鞋袜'
   updateEditor(selected)
   const single=editPart==='tights'

@@ -1797,7 +1797,11 @@ function simulate(idle=false){
  // input, a moving prop and a support or appearance change every
  // simulation step, even during the longer interval between solves.
  const quiet=idle&&sim.idleBudget&&r.still&&r.quiet>=16&&!sim.props?.moving&&!sim.controls?.carrying
- r.asleep=independent&&r.quiet>=8&&r.age<(quiet?16:6)
+ // Dragging cloth or a distant prop on a phone can use the same
+ // support heartbeat. independentDrag still checks the moving bounds
+ // every fixed step, including the first step back into contact range.
+ const remote=idle&&sim.touchDisplay&&r.still&&r.quiet>=16&&!dialog.open
+ r.asleep=independent&&r.quiet>=8&&r.age<(quiet?16:remote?11:6)
  if(r.asleep){
   r.age++;r.steps++
   sim.props.tick()

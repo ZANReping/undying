@@ -393,6 +393,11 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
    if(bottom)bottom.set(backMap.subarray(0,W*H))
    return peak
   }
+  // Only the scalar path writes the destination grids directly. The
+  // native path above fills its scratch maps and overwrites every cell.
+  // Do not clear a second copy of a turning body, hand or head map.
+  if(plane!==surface)depth.fill(empty,0,W*H)
+  if(bottom)bottom.fill(Infinity,0,W*H)
   let peak=empty
   for(let f=0;f<tri.length;f+=3){
    const a=tri[f],b=tri[f+1],c=tri[f+2]
@@ -636,8 +641,7 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
    const length=grid.W*grid.H
    if(!grid.grid||grid.grid.length<length)grid.grid=new Float32Array(Math.ceil(length/2048)*2048)
    if(!grid.bottom||grid.bottom.length<length)grid.bottom=new Float32Array(grid.grid.length)
-   grid.bottom.fill(Infinity,0,length)
-   grid.grid.fill(empty,0,length);grid.zOffset=160-d.z
+   grid.zOffset=160-d.z
    grid.top=raster(t,0,grid,P)-160;grid.low=bottom-d.z
    grid.stride=0
    grid.dx=d.x;grid.dy=d.y;grid.q.copy(f.q)
@@ -746,7 +750,6 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
   if(l.time===tick&&l.e===e)return l
   l.time=tick;l.e=e
   l.x=Math.floor(e.a.x-l.W*.5);l.y=Math.floor(e.a.y-l.H*.5)
-  l.grid.fill(empty)
   prepare(c,l.lo,l.hi,null,tick)
   const table=rows[c.row]
   if(e.tracks)hands.sampleStart(e)
@@ -854,7 +857,6 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
    box[2]=probe.y0-f.y-9;box[3]=probe.y1-f.y+9
   }
   l.fibres=hair?.revision;l.time=tick;l.turn=f.turn;l.tilt=f.tilt;l.roll=f.roll;l.lag=f.lag;l.open=open;l.bite=face.bite;l.left=left;l.right=right
-  l.grid.fill(empty)
   // Rotate into the skull map without translating every point out
   // to room coordinates and back. Same ZXY basis as placeHeadPoint.
   const {c,s,st,ct,sr,cr,lag}=f

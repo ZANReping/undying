@@ -24,8 +24,8 @@ document.addEventListener=()=>{}
    coats.update(time+=16.67,false,null)
   }
  }
- const inRoom=(point,drag=true)=>{
-  Object.assign(controls.state,{turn:0,tilt:0,roll:0,distance:222})
+ const inRoom=(point,drag=true,turn=0,roll=0,distance=222)=>{
+  Object.assign(controls.state,{turn,tilt:0,roll,distance})
   controls.state.center.set(point.x,-point.y,point.z)
   controls.place();a.scene.updateMatrixWorld(true)
   dragMode=drag
@@ -85,6 +85,44 @@ document.addEventListener=()=>{}
   if(cap)assert(crown.distanceTo(grid[cap.at(cap.w/2,4)])>56)
   s.coat=desired;update(61)
   assert(left.distanceTo(right)<6)
+  if(cap){
+   const tab=item.fabric.zip
+   // A touch drag at the tab is cloth in ordinary drag mode. Only
+   // tweezers own the rail, including when tool follow is enabled.
+   const hit=inRoom(tab.point)
+   assert(hit?.slider&&!hit.zip)
+   pointer('down',313,313)
+   assert(coats.held&&!coats.zipper)
+   pointer('move',313,373);update(4)
+   pointer('up',313,373);update(36)
+   assert.equal(item.open,0)
+   for(const target of [.45,.61,1,0]){
+    s.tweezerDrag=target===1
+    s.grabThroughCoat=target===0
+    const turn=target===.45?.28:0,roll=target===.61?1.4:0
+    assert(inRoom(tab.point,false,turn,roll)?.zip||inRoom(tab.tip,false,turn,roll)?.zip,'tab obscured')
+    const x=316,y=312,start=coatCode()
+    pointer('down',x,y)
+    assert(coats.zipper&&controls.carrying===item)
+    const grab=coats.zipper,aim=grab.track[Math.round(target*32)]
+    const x1=aim.x+grab.x,y1=aim.y+grab.y
+    for(let j=1;j<=9;j++){
+     pointer('move',lerp(x,x1,j/9),lerp(y,y1,j/9));update()
+    }
+    assert(Math.abs(item.open-target)<.03)
+    assert.equal(coatCode(),start,'mid-drag changed saved look')
+    const cancel=target===.61
+    pointer(cancel?'cancel':'up',x1,y1);update(32)
+    if(cancel)assert.equal(coatCode(),start)
+    else assert(Math.abs(coatOpening(s.coat)-target)<.03)
+    assert.equal(item.open,coatOpening(s.coat))
+    assert(!coats.zipper&&!coats.held&&!props.held&&!controls.carrying)
+    assert(pinValid(fitToken()))
+    s.tweezerDrag=s.grabThroughCoat=false
+   }
+   dragMode=true
+   console.log('OK',style,'tab, tilted view, partial, cancel, open, closed and tool priority')
+  }else assert(!item.fabric.zip)
   // A small pull deforms one sleeve, leaving the opposite cuff free.
   const wrist=grid[arms[1].at(0,15)],other=grid[arms[0].at(0,15)]
   const center=wrist.clone(),still=other.clone()
@@ -100,8 +138,32 @@ document.addEventListener=()=>{}
   assert(wrist.distanceTo(center)<2,'cloth did not recover')
   const grabPoint=style==='knit'?point:style==='bear'?grid[cap.at(6,2)]:wrist
   coats.begin(item,grabPoint.clone());coats.move(new V(-43,-10,7),0);update(4)
-  const p=coats.move(new V(-198,-18,36),24)
-  assert(p.held&&p.kind==='coat'&&p.group.parent===ward.room&&m.parent===p.group)
+  assert(!coats.move(new V(-198,-18,36),24))
+  update(12)
+  assert(coats.held&&!props.held&&coats.item===item&&coatCode()===coatCode(desired))
+  coats.finish();update(34)
+  assert.equal(coats.item,item)
+  coats.update(time+=16.67,{noCoat:true},null)
+  assert(!m.visible)
+  const p=coats.drop()
+  assert(m.visible,'wardrobe visibility leaked into the room')
+  assert.equal(p.cloth.open,coatOpening(desired))
+  assert(!p.held&&p.kind==='coat'&&p.group.parent===ward.room&&m.parent===p.group)
+  if(cap){
+   const tab=p.cloth.fabric.zip
+   const hit=inRoom(tab.point,false)
+   assert(hit?.zip||inRoom(tab.tip,false)?.zip,'loose tab is not selectable')
+   pointer('down',313.5,313.5)
+   const drag=coats.zipper
+   assert(drag?.prop===p&&controls.carrying===p&&!props.held)
+   const goal=drag.track[16]
+   pointer('move',drag.x+goal.x,drag.y+goal.y)
+   pointer('up',drag.x+goal.x,drag.y+goal.y)
+   assert.equal(s.floorCoats[style].zip,50)
+   assert(!coats.zipper&&!controls.carrying&&!props.held)
+   dragMode=true
+  }
+  props.begin(p,p.pos.clone())
   assert(!s.coat&&!coats.item&&coats.loose.size===1)
   assert.equal(props.list.length,original+1)
   assert.equal(fitToken(),under)
@@ -128,6 +190,7 @@ document.addEventListener=()=>{}
   const stored=coats.loose.get(style),shape=stored.cloth.cage.grid
   assert(stored!==p&&props.list.length===original+1)
   assert(shape[front.at(5,7)].distanceTo(q)<2,'reload lost fold')
+  if(cap)assert.equal(stored.cloth.open,.5,'lost zipper on reload')
   const target=shape[front.at(2,9)]
   const hit=inRoom(target)
   assert.equal(hit?.item?.key,stored.key,'room pick after release')
@@ -155,8 +218,8 @@ document.addEventListener=()=>{}
  assert(count===3&&props.list.length===original)
  assert(!coats.held&&!coats.moving&&!coats.item)
  console.log('OK fit, pick, hood, front, elastic pullback, transfer, free fall, save/load, recovery and reuse')
- // Exercise the touch dispatcher, including release on the same
- // pointer when the item changes from a worn mesh to a loose prop.
+ // Even a large touch displacement keeps ownership until the player
+ // explicitly selects the wardrobe's drop action.
  s.coat=readCoat({style:'shell'})
  update(41)
  const cur=coats.item,at=cur.cage.grid[cur.cage.front.at(2,11)]
@@ -174,6 +237,26 @@ document.addEventListener=()=>{}
  assert(s.coat.cuffs[0]>=95,'sleeve failed to deploy '+s.coat.cuffs)
  update(46)
  console.log('OK close-zoom touch sleeve deployment',s.coat.cuffs)
+ // The other sleeve can be pushed up in one continuous touch drag.
+ const opposite=cur.cage.arms[1],path=opposite.path,cam=controls.camera
+ const hit=inRoom(cur.cage.grid[opposite.at(0,opposite.h)],true,0,0,565)
+ assert.equal(hit?.item,cur)
+ const depth=-hit.world.clone().applyMatrix4(cam.matrixWorldInverse).z
+ const scale=627/(2*depth*Math.tan(cam.fov*Math.PI/360))
+ const toElbow=new V().subVectors(path.elbow,path.wrist).setLength(path.length-path.upper)
+ const toUpper=new V().subVectors(path.shoulder,path.elbow).setLength(path.upper-path.high+4)
+ pointer('down',313.5,313.5)
+ assert.equal(coats.held?.slide?.side,1)
+ let u=0,v=0
+ for(let j=1;j<=24;j++){
+  const go=toElbow.clone().multiplyScalar(Math.min(1,j/16)).addScaledVector(toUpper,Math.max(0,(j-16)/8))
+  u=313.5+go.x*scale;v=313.5+go.y*scale
+  pointer('move',u,v);update()
+  if(j===16)assert(Math.abs(coats.held.slide.length+70)<6)
+ }
+ pointer('up',u,v);update(42)
+ assert.deepEqual(s.coat.cuffs,[100,-100])
+ console.log('OK touch roll to elbow and upper arm',s.coat.cuffs)
  assert.equal(inRoom(at)?.item,cur)
  pointer('down',313.5,313.5);pointer('move',344,313)
  assert.equal(controls.carrying,cur);assert(coats.held&&s.coat)
@@ -183,12 +266,13 @@ document.addEventListener=()=>{}
  update(40);assert.equal(inRoom(at)?.item,cur)
  pointer('down',313.5,313.5)
  for(let i=1;i<=7;i++){pointer('move',313.5+i*35,313);update(1,true)}
- assert(!s.coat&&controls.carrying?.kind==='coat'&&props.held)
+ assert(s.coat&&controls.carrying===cur&&coats.held&&!props.held)
  pointer('up',558.5,313)
- assert(!props.held&&!controls.carrying)
+ assert(!props.held&&!controls.carrying&&coats.item===cur&&s.coat)
+ assert(coats.drop());assert(!s.coat&&!coats.item&&!props.held)
  coats.clear();update()
  assert.equal(props.list.length,original)
- console.log('OK touch pull, release, re-grip, detach and drop')
+ console.log('OK long touch pull, release, re-grip and explicit drop')
  // Place a patch of fabric across a horizontal capsule well away
  // from the nearest table. Let it settle, then remove that support.
  const groups=simulation.groups,x=-254,y=780,z=wardFloorZ+24,r=16

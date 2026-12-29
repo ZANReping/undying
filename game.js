@@ -29,7 +29,7 @@ const tools=[
  ['橡皮擦','清除','轻点移除固定物，按住滑动擦去刺青和颜料。可调范围和擦除对象。',0,0,0,0,0]
 ]
 const clamp=(n,a=0,b=100)=>Math.min(b,Math.max(a,n))
-const initial=()=>({solvent:false,nailLoss:[],tweezerDrag:false,clinic:{},roomHidden:{},coins:0,power:0,training:baseTraining(),folded:false,faceFolded:false,speechFolded:false,pain:0,mind:100,health:100,unlocked:[],pinned:[],marks:[],log:[],total:0,combo:0,last:-1,level:0,taps:0,ending:0,selected:0,sound:true,hurtVoice:true,economy:false,motion:true,detail:true,coma:false,cycles:0,far:true,pixel:false,softness:100,mobility:100,outfit:'sailor',palette:0,designs:{},tights:0,footwear:barePair(),lookbook:[],blade:0,loose:{}})
+const initial=()=>({solvent:false,nailLoss:[],tweezerDrag:false,clinic:{},roomHidden:{},coins:0,power:0,training:baseTraining(),folded:false,faceFolded:false,speechFolded:false,pain:0,mind:100,health:100,unlocked:[],pinned:[],marks:[],log:[],total:0,combo:0,last:-1,level:0,taps:0,ending:0,selected:0,sound:true,hurtVoice:true,economy:false,fastFrames:false,quality:'auto',showPerf:false,motion:true,detail:true,coma:false,cycles:0,far:true,pixel:false,softness:100,mobility:100,outfit:'sailor',palette:0,designs:{},tights:0,footwear:barePair(),lookbook:[],blade:0,loose:{}})
 const key='undying-v2'
 // Optional test session for the release link. Do not read, overwrite
 // or reset normal progress, including when the player changes equipment.
@@ -202,6 +202,7 @@ followPinch.onchange=()=>{
  save();sfx(-1)
 }
 function pinchInstruction(){
+ if(s.coat&&s.coat.style!=='knit')return '夹住拉链头，往下拉开、往上合拢。'+(pinchCamera?'另一指转镜。':'双指开合调高度。')
  if(s.tweezerDrag)return pinchCamera?'夹取并拖动，第二指转镜。':'夹取并拖动，开合升降。'
  return pinchCamera?'夹住后用另一指或 Alt 拖动转镜。':'开合调高度，扭转调弯曲。'
 }
@@ -364,6 +365,7 @@ function hud(){
  const down=isDown()
  el('game').classList.toggle('eco',!!s.economy)
  el('game').classList.toggle('adaptive',s.far!==false)
+ el('game').classList.toggle('liteView',s.quality==='light')
  el('game').classList.toggle('still',!s.motion)
  el('speech').classList.toggle('unconscious',down)
  el('recover').hidden=!down
@@ -921,18 +923,21 @@ function makeFrameMeter(){
   skipped+=(simulation.dropped||0)-clock.prior
   if(count<periods.length&&elapsed<1600)return
   const p95=periods.subarray(0,count).sort()[Math.ceil(count*.95)-1]
-  headline.textContent=(count*1000/elapsed).toFixed(1)+' FPS · P95 '+Math.round(p95)+' ms · 接触峰值 '+peak
+  headline.textContent=(count*1000/elapsed).toFixed(1)+' FPS · '+(clock.width||0)+' × '+(clock.height||0)+' · P95 '+Math.round(p95)+' ms'
   details.textContent='物理 '+(physics/count).toFixed(1)+'　形变 '+(pose/count).toFixed(1)+'　绘制 '+(draw/count).toFixed(1)+' ms'+
-   (skipped?'　丢步 '+skipped:'')
+   '　接触峰值 '+peak+(skipped?'　丢步 '+skipped:'')+(frameBudget.quiet?'　静止降频':s.economy?'　省电':frameBudget.limited?'　自动限帧':'')
   box.hidden=false
   count=elapsed=physics=pose=draw=peak=skipped=0
  }
  reset()
- return {clock,frame,reset}
+ return {clock,frame,reset,remove:()=>box.remove()}
 }
-const frameMeter=new URLSearchParams(location.search).get('perf')==='1'?makeFrameMeter():null
+let frameMeter=s.showPerf===true||new URLSearchParams(location.search).get('perf')==='1'?makeFrameMeter():null
+const renderTiming={start:0,stepped:0,posed:0}
+const coarseScreen=!!window.matchMedia?.('(pointer:coarse)')?.matches
+let lightPanels=false
 let lastFrame=-1
-const frameBudget=createFrameBudget(!!window.matchMedia?.('(pointer:coarse)')?.matches)
+const frameBudget=createFrameBudget(coarseScreen)
 for(const event of ['pointerdown','pointermove','pointerup','pointercancel','keydown','wheel','click']){
  const urgent=event!=='pointermove'&&event!=='wheel'
  document.addEventListener(event,()=>frameBudget.request(performance.now(),urgent),{passive:true,capture:true})
@@ -951,7 +956,11 @@ function animate(t){
  const settled=restIsland.still&&restIsland.quiet>=8&&!avatar.loose.moving&&!simulation.props?.moving&&
   !avatar.coats?.moving&&!avatar.patient.footwear?.moving&&!avatar.workshop?.bath?.moving&&!Object.keys(growing).length
  const blink=s.motion&&(t-faceState.started<224||Math.abs(t-faceState.next)<54)
- if(!frameBudget.due(t,lastFrame,dialog.open,busy,settled,blink,s.far!==false,!!s.economy))return
+ if(!frameBudget.due(t,lastFrame,dialog.open,busy,settled,blink,s.far!==false,!!s.economy,!!s.fastFrames))return
+ const reduce=coarseScreen&&s.far!==false&&!dialog.open&&(!settled||busy||frameBudget.cool&&!frameBudget.quiet)
+ if(reduce!==lightPanels){
+  lightPanels=reduce;el('game').classList.toggle('activeScene',reduce)
+ }
  showTurns()
  avatar.cadence(frameBudget.elapsed,frameBudget)
  lastFrame=t
@@ -975,8 +984,9 @@ function animate(t){
  if(atlasOpening&&t-lastPaint>33)drawWounds()
  const monitor=dialog.open?null:frameMeter
  const workStart=performance.now()
- renderFigure(t,false,monitor?.clock)
- if(!dialog.open)frameBudget.sample(performance.now()-workStart)
+ const timing=monitor?.clock||(coarseScreen&&!dialog.open?renderTiming:null)
+ renderFigure(t,false,timing)
+ if(!dialog.open)frameBudget.sample(performance.now()-workStart,timing)
  monitor?.frame(t)
  waveform(t)
  el('unit').classList.toggle('pulse',t-hitAt<110&&s.motion&&![0,5,7].includes(s.selected))
@@ -1050,15 +1060,57 @@ function endPanel(){
   log(title);save();button('返回实验台 · 自由模式',()=>dialog.close())
  })
 }
+// Frame target and render scale are independent. Preserve the existing
+// battery flag when reading old saves and when leaving this panel.
+function displaySettings(){
+ const box=document.createElement('section')
+ box.className='displaySettings'
+ box.setAttribute('aria-label','画面与性能')
+ box.innerHTML='<div class="displayHeading"><strong>画面与性能</strong><button id="showMeter" type="button" aria-label="显示性能数据">性能数据</button></div>'+
+  '<div class="displayRow" role="group" aria-label="清晰度"><b>清晰度</b><button data-res="light">轻量</button><button data-res="auto">均衡</button><button data-res="sharp">高清</button></div>'+
+  '<div class="displayRow" role="group" aria-label="操作帧率"><b>帧率</b><button data-rate="save">省电 30</button><button data-rate="auto">自动</button><button data-rate="fast">优先 60</button></div>'+
+  '<p aria-live="polite"></p>'
+ panel.append(box)
+ const meter=box.querySelector('#showMeter')
+ function sync(){
+  const rate=s.economy?'save':s.fastFrames?'fast':'auto'
+  const resolution=['light','sharp'].includes(s.quality)?s.quality:'auto'
+  for(const b of box.querySelectorAll('[data-res]'))b.setAttribute('aria-pressed',b.dataset.res===resolution)
+  for(const b of box.querySelectorAll('[data-rate]'))b.setAttribute('aria-pressed',b.dataset.rate===rate)
+  meter.setAttribute('aria-pressed',!!frameMeter)
+  const quality=resolution==='sharp'?'高清保持渲染精度，耗电较高。':resolution==='light'?'轻量降低像素和阴影开销。':s.far===false?'已关闭动态分辨率。':'均衡会在持续掉帧时适当降低分辨率。'
+  const speed=s.economy?'操作时最高 30 帧。':s.fastFrames||s.far===false?'操作时以 60 帧为目标，实际帧率取决于设备。':'操作时以 60 帧为目标，持续高负载时自动限帧。'
+  box.querySelector('p').textContent=s.pixel?'场景像素后期会降低清晰度，选「高清」可自动关闭。':quality+speed
+ }
+ for(const b of box.querySelectorAll('button'))b.onclick=()=>{
+  if(b===meter){
+   s.showPerf=!frameMeter
+   if(frameMeter){frameMeter.remove();frameMeter=null}
+   else frameMeter=makeFrameMeter()
+  }else if(b.dataset.rate){
+   s.fastFrames=b.dataset.rate==='fast';s.economy=b.dataset.rate==='save'
+  }else{
+   s.quality=b.dataset.res
+   if(s.quality==='sharp'&&s.pixel){
+    s.pixel=false
+    el('pixelSetting').querySelector('span').textContent='关闭'
+   }
+  }
+  sfx(-1);hud();save();sync()
+ }
+ sync()
+}
 function settings(){
- openPanel('实验设置','<p>'+(trial?'全工具试用，本次操作不存档。':canSave?'进度自动保存在当前浏览器。':'浏览器存储不可用，关闭后进度会丢失。')+'</p>')
- for(const [k,t] of [['sound','操作音效'],['hurtVoice','受伤人声'],['motion','界面动效、震动、闪光与粒子'],['pixel','场景像素后期'],['detail','血腥细节'],['far','远景与拖动性能优化'],['economy','省电模式 · 30 帧上限']]){
-  button(t+'<span>'+(s[k]?'开启':'关闭')+'</span>',()=>{
+ openPanel('实验设置','<p>R30 · '+document.documentElement.dataset.version+'　'+(trial?'全工具试用，本次操作不存档。':canSave?'进度自动保存在当前浏览器。':'浏览器存储不可用，关闭后进度会丢失。')+'</p>')
+ displaySettings()
+ for(const [k,t] of [['sound','操作音效'],['hurtVoice','受伤人声'],['motion','界面动效、震动、闪光与粒子'],['pixel','场景像素后期'],['detail','血腥细节'],['far','远景与拖动性能优化']]){
+  const toggle=button(t+'<span>'+(s[k]?'开启':'关闭')+'</span>',()=>{
    s[k]=!s[k]
    if(k==='sound'&&!s.sound)actionCues.hush()
    if(k==='hurtVoice'&&!s.hurtVoice)actionCues.hush(true)
    sfx(-1);drawWounds();hud();save();settings()
   })
+  if(k==='pixel')toggle.id='pixelSetting'
  }
  for(const [key,title,min,max] of [['softness','软组织形变',45,155],['mobility','关节活动范围',75,115]]){
   const label=document.createElement('label')
@@ -1088,7 +1140,7 @@ function settings(){
   button('重新试用',()=>location.reload())
   button('返回正常游戏',()=>{
    const url=new URL(location.href)
-   for(const key of ['trial','focus','tool','dress','side','part','view','top','bottom','palette','shoe','sock','shoeTone','sockTone','sockTop','denier','pressure','folds','stack','lace','tights','cut','edit','pair','pose','joints','palm','orbit','piece','tone','hood','sleeve','open'])url.searchParams.delete(key)
+   for(const key of ['trial','focus','tool','dress','side','part','view','top','bottom','palette','shoe','sock','shoeTone','sockTone','sockTop','denier','pressure','folds','stack','lace','tights','cut','edit','pair','pose','joints','palm','orbit','piece','tone','hood','sleeve','open','zip'])url.searchParams.delete(key)
    location.assign(url.href)
   })
   return
@@ -1096,7 +1148,7 @@ function settings(){
  button('清除存档，重新开始',()=>{
   openPanel('确认清除存档？','<p>所有电量、金币、工具解锁和实验记录都会被清除。此操作无法撤销。</p>')
   button('保留进度',settings)
-  button('确认清除',()=>{avatar?.workshop?.eraser.reset();avatar?.field?.reset();avatar?.remnants.clear();s=initial();readSalon();readHeadwear();readLocations();readLacquer();followPinch.checked=false;avatar?.headwear?.sync();avatar?.ward.location?.sync();avatar?.ward.syncEquipment();avatar?.waste.reset();resetCarrier();avatar?.controls.restoreLayout();dialog.close();toggleDrag(false);init()}).classList.add('danger')
+  button('确认清除',()=>{avatar?.workshop?.eraser.reset();avatar?.field?.reset();avatar?.remnants.clear();s=initial();frameMeter?.remove();frameMeter=null;readSalon();readHeadwear();readLocations();readLacquer();followPinch.checked=false;avatar?.headwear?.sync();avatar?.ward.location?.sync();avatar?.ward.syncEquipment();avatar?.waste.reset();resetCarrier();avatar?.controls.restoreLayout();dialog.close();toggleDrag(false);init()}).classList.add('danger')
  }).classList.add('danger')
 }
 el('settings').onclick=settings
@@ -1167,7 +1219,8 @@ el('help').onclick=()=>{
  <p><b>08　查看模型</b><br>
  点「3D」旋转、缩放模型。在「面部」预览眨眼或咬牙，在「上身」原位换装，选择右脚或左脚，点「内侧」看足弓和拇趾，点「足底」看趾垫。<br>
  <b>分层衣橱</b>　按 C 或点衣橱，左右滑动选择外衣和内搭的上身、下身。选定单品后在「款式」里改剪裁和细节。点「单看内衣」隐藏外衣，点「查看叠穿」恢复。带锁单品可先试穿，点「购买并穿上」才扣金币，一次解锁该单品的四种款式。<br>
- <b>外套</b>　可在原有穿搭上加一件开衫、绒外套或冲锋衣，调节颜色、衣襟和连帽。切到「拖动」，轻拉袖口或衣襟可调整衣料，拉远至进度满即可脱下。松开后外套留在场景里，可以再次抓起。想直接拖动角色，就在衣橱开启「隔衣拖动」。再选同款会将它穿回，点「脱下外套」会直接收进衣橱。<br>
+ <b>外套</b>　在衣橱叠穿一件外套。切到「拖动」，沿手臂把袖口推到手肘或上臂，反向拉到指尖。拉动衣料不会脱下外套。开启「隔衣拖动」可直接拖动角色。<br>
+ <b>衣襟与收纳</b>　熊耳绒外套和拼色冲锋衣可用镊子夹住拉链头，朝下摆拉开，朝领口合拢。松手可停在中途。开衫的纽扣在衣橱调整。选「脱到场内」可将外套留在场景里，再选同款穿回。选「收回衣橱」直接收纳。<br>
  <b>鞋袜</b>　先选双脚或单脚，再选择种类和款式。黑丝、白丝和肉丝有四种蕾丝或素面，渔网独立调节。泡泡袜可调长度、层数和堆叠位置。连裤袜会同时穿到两腿。<br>
  <b>近景操作</b>　用「拖动」抓住鞋跟向外拉，继续沿脚掌拖过鞋尖。用镊子短拉袜面可起褶，顺腿拉动袜口可调高度，穿鞋时最低到鞋口。松手停住，反向拉回。脱鞋后把袜口拉过脚尖即可脱袜。袜段可分开夹取，两头开口的从任一端都能拉下。地上的袜子也能用镊子夹起、折叠或展开。尖嘴钳可撕开袜面，衣橱里的「换新袜」可修复所选侧。<br>
   点「脱下」移除单件，「还原」恢复刚打开衣橱时的搭配。点星标收藏当前搭配，包含各单品的款式和左右脚的设置。整套快换会直接返回。<br>
@@ -1274,12 +1327,13 @@ function frameTrial(){
   if(focus==='coats'){
    const piece=query.get('piece')
    s.coat=readCoat({style:coatStyles.includes(piece)?piece:'knit',tone:Number(query.get('tone')),
-    open:query.get('open')==='1',hood:query.get('hood')!=='0',sleeve:Number(query.get('sleeve'))})
+    open:query.get('open')==='1',hood:query.get('hood')!=='0',sleeve:Number(query.get('sleeve')),zip:Number(query.get('zip'))})
    s.grabThroughCoat=false
    return ()=>{
+    if(s.coat.style!=='knit')select(12,true)
     toggleDrag(true)
     openWardrobe({coats:true})
-    say('外套试穿 · 点「完成」后沿手臂拉动袖口，可收短或盖过指尖。拉远衣襟可脱下。')
+    say('点「完成」后沿手臂推拉袖口。'+(s.coat.style==='knit'?'拉动衣料不会脱下外套。':'退出拖动，换镊子夹住拉链头上下拉动。'))
    }
   }
   if(focus==='postures'){

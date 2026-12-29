@@ -624,6 +624,34 @@ dialog::backdrop{background:#03091342;backdrop-filter:blur(7px);-webkit-backdrop
 #panel #closet .angles{background-color:#091327b3;border-color:#c7deff3b;border-radius:14px}
 #panel #closet .angles button{color:#eef6ff}
 #closetCurrent{color:#c5d7e9}
+#panel .displaySettings{
+ margin:14px 0 16px;padding:13px;display:grid;gap:10px;border:1px solid #d4e8ff28;border-radius:18px;
+ background:linear-gradient(140deg,#90ddff12,#d5ecff06);box-shadow:inset 0 1px #fff1
+}
+.displayHeading{display:flex;justify-content:space-between;align-items:center;gap:5px}
+.displayHeading strong{font-size:15px;font-weight:600;letter-spacing:.04em}
+#panel .displaySettings button{
+ font-weight:500;line-height:1.25;font-family:inherit;font-size:13px;white-space:nowrap;min-width:0;
+ color:#cddbf1;background:transparent;border:1px solid transparent;border-radius:10px;min-height:36px;padding:4px 2px
+}
+#panel .displaySettings button[aria-pressed=true]{
+ color:var(--champagne);background:linear-gradient(155deg,#ffdf9b36,#ffbd5c17);
+ border-color:#ffd88768;box-shadow:inset 0 1px #fff2,0 2px 7px #020a1829
+}
+#panel #showMeter{display:flex;align-items:center;gap:6px;border-radius:100px;padding:4px 10px;min-height:32px;background-color:#09122644}
+#showMeter:before{content:"";width:7px;height:7px;border-radius:50%;background:#92a1b5}
+#showMeter[aria-pressed=true]:before{background:var(--ice);box-shadow:0 0 7px #70edcc69}
+.displayRow{
+ display:grid;grid-template-columns:4.2em repeat(3,minmax(0,1fr));align-items:center;padding:3px;
+ background:#020c2047;border:1px solid #e8f2ff0d;border-radius:13px;font-size:13px
+}
+.displayRow b{font-weight:500;color:#f0f5ff;text-align:center}
+#panel .displaySettings p{font-size:12px;line-height:1.55;text-align:left;margin:0 3px;text-wrap:pretty}
+@media(max-width:370px){
+ #panel .displaySettings{padding:9px}
+ .displayRow{grid-template-columns:3.8em repeat(3,minmax(0,1fr));font-size:12px}
+ #panel .displayRow button{font-size:12px}
+}
 #panel .jointSetting{padding:12px}
 #panel input[type=range],#panel input[type=checkbox]{accent-color:var(--gold)}
 #panel .shopBar{background:#172338cc;border:0;border-radius:15px;padding:6px;box-shadow:0 3px 18px #02071635}
@@ -673,6 +701,13 @@ dialog::backdrop{background:#03091342;backdrop-filter:blur(7px);-webkit-backdrop
 #game [data-edge]{display:flex;align-items:center;justify-content:center;opacity:.72}
 #game #hudFoot:has(#workOptions:not([hidden]),#toolDetails:not([hidden])) #speech:not(.unconscious,.mini){pointer-events:none}
 #game:has(.unconscious) #east{--messageExtra:40px}
+/* Don't resample the moving WebGL surface through every HUD backdrop
+   on a phone. Keep the tinted gradients, edge highlights and contrast. */
+@media (pointer:coarse){
+ #game:is(.activeScene,.liteView) :is(.glass,#workOptions,#toolDetails,#toolProgress,#bladeSetup,#lidTape){
+  --shade:rgba(8,18,35,.63);-webkit-backdrop-filter:none;backdrop-filter:none
+ }
+}
 #game.still *,#game.eco *{transition-duration:0s!important;animation-duration:0s!important}
 #game.eco :is(.glass,#workOptions,#toolDetails,#toolProgress,#bladeSetup,#lidTape){
  --shade:rgba(10,20,38,.82);backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:0 3px 12px #0307124a,inset 0 1px #fff3

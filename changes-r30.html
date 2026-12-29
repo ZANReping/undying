@@ -110,7 +110,7 @@ footer a{color:var(--gold);white-space:nowrap}strong{color:#f7ead2}
 #outerwear{padding:6px 0 24px}
 #outerwear p{max-width:48em}
 #outerwear .line{margin:7px 0 10px}
-#outfitMode{display:flex;align-items:center;gap:5px}
+#outfitMode{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
 #outfitMode button{min-height:40px;padding-inline:14px}
 #outerCards{margin-top:18px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(5px,1.8vw,16px)}
 #outerCards a{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
@@ -121,7 +121,7 @@ footer a{color:var(--gold);white-space:nowrap}strong{color:#f7ead2}
 #outerCards small{color:var(--gold);padding-bottom:12px;font-size:clamp(11px,2.8vw,14px)}
 #outerwear .note{font-size:13px;margin:10px 0 0}
 @media(max-width:525px){
- #outfitMode{width:100%}#outfitMode button{flex:1;padding-inline:0;font-size:12px}
+ #outfitMode{width:100%}#outfitMode button{flex:1;min-width:40px;padding-inline:0;font-size:12px}
  #outerCards b,#outerCards small{text-align:center}
  #outerCards b{padding-top:7px}#outerCards small{padding-bottom:8px}
  #outerCards a{border-radius:9px}#outerCards small span{display:none}
@@ -136,14 +136,14 @@ footer a{color:var(--gold);white-space:nowrap}strong{color:#f7ead2}
 <main>
  <p class="lead">实机指南　/　以下试用均不读写正式存档，临时金币只在当前页面有效。</p>
  <section id="outerwear">
-  <div class="kicker">R30　/　3019.6　　衣橱</div>
+  <div class="kicker">R30　/　3019.7　　衣橱</div>
   <div class="line">
-   <h1>外套与袖长</h1>
+   <h1>袖褶与拉链</h1>
    <div id="outfitMode" role="group" aria-label="比较外套的袖长、配色和穿法"></div>
   </div>
-  <p>点一件外套试穿。点「完成」回到场景，开启「拖动」。抓住袖口向指尖拉，衣褶会舒展，松手保留袖长。往回推可收短，拉远衣襟就能脱下。</p>
+  <p>点一件外套试穿，点「完成」回到场景。抓住袖口向手肘或上臂推，衣料会逐层堆起。向指尖拉，衣褶就会展开。退出拖动，用镊子夹住拉链头，朝下摆拉开，往领口合拢。</p>
   <div id="outerCards" aria-live="polite"></div>
-  <p class="note">上图为游戏网格的独立渲染。每款都能独立调左右袖长、换色和敞开衣襟。开启「隔衣拖动」后，可以直接移动穿着外套的角色。</p>
+  <p class="note">上图用游戏模型单独渲染。拉动衣料不会脱下外套。要把外套留在场景中，点衣橱里的「脱到场内」。手机可在「设置 → 画面与性能」分别选择清晰度和帧率。</p>
  </section>
  <section class="intro"><div class="kicker">全屏操作</div>
  <h2>收起界面，保持取景</h2>
@@ -284,17 +284,18 @@ function choices(parent,list,draw,thumb=false){
  set(0)
 }
 const outerwear=[
- ['knit','蝴蝶结开衫',['奶油白','樱桃粉','月光蓝'],['assets/r30/knit0.webp','assets/r30/knit1.webp','assets/r30/knit2.webp']],
- ['bear','熊耳绒外套',['香草白','太妃糖','雾藕紫'],['assets/r30/bear0.webp','assets/r30/bear1.webp','assets/r30/bear2.webp']],
- ['shell','拼色冲锋衣',['黑白','松石','暮橙'],['assets/r30/shell0.webp','assets/r30/shell1.webp','assets/r30/shell2.webp']]
+ ['knit','蝴蝶结开衫',['奶油白','樱桃粉','月光蓝'],['assets/r30/knit0.webp','assets/r30/knit1.webp','assets/r30/knit2.webp','assets/r30/knit3.webp','assets/r30/knit4.webp']],
+ ['bear','熊耳绒外套',['香草白','太妃糖','雾藕紫'],['assets/r30/bear0.webp','assets/r30/bear1.webp','assets/r30/bear2.webp','assets/r30/bear3.webp','assets/r30/bear4.webp']],
+ ['shell','拼色冲锋衣',['黑白','松石','暮橙'],['assets/r30/shell0.webp','assets/r30/shell1.webp','assets/r30/shell2.webp','assets/r30/shell3.webp','assets/r30/shell4.webp']]
 ]
-choices($('#outfitMode'),[[0,'及腕'],[1,'半掌敞穿'],[2,'盖过指尖']],([tone])=>{
- const open=tone===1
+choices($('#outfitMode'),[[3,'手肘'],[4,'上臂'],[0,'及腕'],[1,'半掌'],[2,'盖手']],([mode])=>{
+ const tone=mode<3?mode:0,open=mode===1,hood=!open&&mode!==4,sleeve=[0,50,100,-70,-100][mode]
  $('#outerCards').replaceChildren(...outerwear.map(([piece,name,colors,images])=>{
   const a=document.createElement('a'),b=document.createElement('b'),img=new Image(),label=document.createElement('small')
-  a.href='index.html?trial=30&focus=coats&piece='+piece+'&tone='+tone+'&open='+Number(open)+'&hood='+Number(!open)+'&sleeve='+(tone*50)
-  img.alt=colors[tone]+name+['，袖口及腕','，袖口遮半掌','，袖口盖过指尖'][tone]+(open?'，敞开衣襟':'，合拢衣襟')
-  img.src=images[tone];img.width=624;img.height=720
+  const zip=piece==='knit'?0:mode===3?48:mode===4?85:0
+  a.href='index.html?trial=30&focus=coats&piece='+piece+'&tone='+tone+'&open='+Number(open)+'&hood='+Number(hood)+'&sleeve='+sleeve+'&zip='+zip
+  img.alt=colors[tone]+name+['，袖口及腕','，袖口遮半掌','，袖口盖过指尖','，袖口推至手肘','，袖口推至上臂'][mode]+(open?'，敞开衣襟':zip?'，拉开 '+zip+'%':'，合拢衣襟')
+  img.src=images[mode];img.width=624;img.height=720
   b.textContent=name
   label.innerHTML=colors[tone]+'<span>　试穿</span> ↗'
   a.append(img,b,label)

@@ -68,7 +68,7 @@ var el=()=>({setAttribute(){}}),save=()=>{}
     assert(!coats.move(d.clone().multiplyScalar(j/8),0,0,false,.43*j/8))
     pose()
    }
-   assert(coats.held.stress<.3,'pay out sleeve before stripping')
+   assert(coats.held.stress<.3,'excess load while sliding the cuff')
    release(cancel)
   }
   // The full 2D swipe can exceed the previous screen-space tear-off
@@ -110,12 +110,17 @@ var el=()=>({setAttribute(){}}),save=()=>{}
    a.ward.props.tick();pose()
    for(const compare of oracles)compare()
   }
-  // An intentional long pull can still remove a fully extended sleeve.
+  // No gesture can undress the wearer, even past full extension.
   coats.begin(item,at(0).clone())
   const delta=arms[0].direction.clone().multiplyScalar(155)
   delta.y*=-1
-  const prop=coats.move(delta,0)
-  assert(prop?.held&&prop.kind==='coat'&&!s.coat)
+  assert(!coats.move(delta,0))
+  pose(8)
+  assert(coats.held&&s.coat&&coats.item===item)
+  release()
+  assert(coats.item===item&&s.coat)
+  const prop=coats.drop()
+  assert(!prop.held&&prop.kind==='coat'&&!s.coat)
   assert.deepEqual(s.floorCoats[style].cuffs,[100,0])
   a.ward.props.release(false);pose()
   for(const compare of oracles)compare()

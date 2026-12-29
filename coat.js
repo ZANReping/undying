@@ -12,9 +12,9 @@ function coatCage(T,config){
   for(let j=0;j<=h;j++)for(let i=0;i<stride;i++){
    const q=new V()
    q.k=grid.length;q.part=part;q.u=i/w;q.v=j/h
-   q.prev=new V();q.ref=new V();q.last=new V();q.axis=new V()
+   q.prev=new V();q.prior=new V();q.ref=new V();q.last=new V();q.axis=new V();q.outward=new V()
    q.drag=0;q.mobility=1;q.free=0;q.floor=-Infinity
-   q.drawn=0
+   q.drawn=q.packed=0
    grid.push(q)
   }
   p.end=grid.length
@@ -130,8 +130,9 @@ function coatEase(T,patient,front,grid){
     let amount=0
     for(let r=Math.max(1,j-1);r<=Math.min(front.h,j+1);r++){
      const c=r*stride+i
-     const at=Math.max(support[c],i?support[c-1]*.74:open<.21?support[c+front.w]:0,
-      i<front.w?support[c+1]*.74:open<.21?support[c-front.w]:0)
+     const closed=frame[r].angle<=.004
+     const at=Math.max(support[c],i?support[c-1]*.74:closed?support[c+front.w]:0,
+      i<front.w?support[c+1]*.74:closed?support[c-front.w]:0)
      amount=Math.max(amount,at*(r===j?1:.83))
     }
     offset[k]=amount
@@ -139,7 +140,7 @@ function coatEase(T,patient,front,grid){
   }
   for(let k=stride;k<end;k++)if(offset[k]>.01)grid[k].ref.addScaledVector(grid[k].axis,offset[k])
  }
- return {ring,apply}
+ return {ring,apply,frame}
 }
 
 // Extend the sleeve along the wrist and the actual hand, including its
@@ -188,13 +189,183 @@ function coatHand(T,patient){
  return {size,clearance}
 }
 
+// The seam is a strip of fixed material. Shorten its projected length by
+// taking up slack, starting nearest the cuff. For each compressed span,
+// its lost axial length sets the radial height of the next fold. The last
+// span is the ribbed cuff, which is much stiffer than the sleeve above it.
+function sleeveStrip(T,arm){
+ const count=arm.h,rest=new Float64Array(count+1),rise=new Float64Array(count+1)
+ const arc=new Float64Array(count+1),capacity=new Float64Array(count+1)
+ const weight=new Float64Array(count+1),V=T.Vector3
+ const path=arm.path={shoulder:new V(),elbow:new V(),wrist:new V(),arc,rise,rest}
+ return function gather(b0,b1,b2,scale,roll){
+  const upper=Math.max(1,b0.distanceTo(b1)),lower=Math.max(1,b1.distanceTo(b2))
+  path.shoulder.copy(b0);path.elbow.copy(b1);path.wrist.copy(b2)
+  path.upper=upper;path.lower=lower
+  path.wristAt=upper+lower
+  path.length=upper+lower*(.91*scale-.48)/.52
+  path.high=upper*.59
+  path.cuff=roll<.7?lerp(path.length,upper,roll/.7):lerp(upper,path.high,(roll-.7)/.3)
+  if(roll<=0)return path
+  for(let j=3;j<=count;j++){
+   const at=((j-2)/(count-2)-.09)*scale
+   rest[j]=at<.48?upper*at/.48:upper+lower*(at-.48)/.52
+  }
+  let room=0
+  for(let j=4;j<=count;j++){
+   const d=rest[j]-rest[j-1]
+   // A double layer is stiffer near a bound seam. Alternate the
+   // amount of space left at the fold, even when the sleeve is full.
+   const seam=.067*Math.cos(1.42*j+.45)+.037*Math.sin(.84*j)
+   capacity[j]=Math.max(0,d*(j===count?.37:j===count-1?.66:lerp(.55,.797,roll)+seam))
+   // The slack propagates up the arm. Keep a clear first shoulder row.
+   const v=(j-4)/(count-4)
+   weight[j]=capacity[j]*(.065+v*v*(.36+.64*v))
+   room+=capacity[j]
+  }
+  const draw=Math.min(room,path.length-path.cuff)
+  let left=draw
+  // A saturated span stops contributing. The remaining spans share
+  // the load, without bisection, tolerances or frame-rate dependence.
+  for(let pass=0;pass<count;pass++){
+   let total=0
+   for(let j=4;j<=count;j++)total+=weight[j]
+   if(!total)break
+   let more=false
+   const amount=left/total
+   for(let j=4;j<=count;j++)if(weight[j]){
+    const requested=amount*weight[j]
+    if(requested>capacity[j]){
+     arc[j]=capacity[j];left-=capacity[j];weight[j]=0;more=true
+    }else arc[j]=requested
+   }
+   if(!more)break
+  }
+  arc[3]=rest[3];rise[3]=0
+  for(let j=4;j<=count;j++){
+   const d=rest[j]-rest[j-1],projected=d-arc[j]
+   rise[j]=Math.sqrt(Math.max(0,(d-projected)*(d+projected)))
+   arc[j]=arc[j-1]+projected
+  }
+  return path
+ }
+}
+
+
+// Only a soft mattress yields under an already compressed stack of
+// layers. Leave clearance behind the inner garment at the same contact.
+function clothIndent(p){
+ return p.outward&&p.part===0?3.65*footSoft(-.15,-.7,p.outward.z):0
+}
+function zipStation(open){return .082+.864*open}
+function closureSpread(open,v){
+ // The tapes diverge above the slider and meet at the teeth below it.
+ const top=zipStation(open)
+ const mouth=footSoft(0,.23,open)*footSoft(top+.012,top-.27,v)
+ return mouth+(1-mouth)*footSoft(.94,1,open)
+}
+// Rings share a single armhole with the coat. Past the seam each
+// cross section has its own compressible padding. Fit the whole sleeve
+// against the other sleeve and the changing shape of the torso before
+// solving the springs. Contact surfaces follow the bones in world space.
+function coatLayers(T,cage,frames){
+ const {arms,grid}=cage
+ const V=T.Vector3,normal=new V(),delta=new V()
+ for(const a of arms){
+  a.rings=Array.from({length:a.h+1},(_,j)=>({
+   at:a.at(0,j),center:new V(),tangent:new V(),arm:a,planes:[],used:0
+  }))
+ }
+ function section(arm,j,o,d,at,r){
+  const ring=arm.rings[j]
+  ring.center.copy(o);ring.tangent.copy(d)
+  ring.used=0;ring.r=r
+  ring.yoke=footSoft(.075,.37,at)
+  ring.atArm=at
+  ring.width=lerp(11.2,7.3,footSoft(.36,1,at))
+ }
+ // A plane is shared by all the points on the facing arc. Clipping
+ // each point to a separate sphere forms spikes at a crossed wrist.
+ function plane(f,n,d,weight){
+  const a=f.planes[f.used++]??={axis:new V()}
+  a.axis.copy(n);a.offset=n.dot(f.center)-d;a.weight=weight
+ }
+ function separate(a,b){
+  const d2=a.center.distanceToSquared(b.center),range=a.r+b.r+6
+  if(d2>=range*range||d2<.0001)return
+  const d=Math.sqrt(d2)
+  normal.subVectors(a.center,b.center).multiplyScalar(1/d)
+  // Share the clearance in proportion to the supported arm tissue,
+  // leaving the thicker padding on the outside of the bend.
+  const mid=d*a.width/(a.width+b.width)
+  const gap=Math.min(1.86,.083*d)
+  plane(a,normal,mid-gap,1)
+  plane(b,normal.negate(),d-mid-gap,1)
+ }
+ function torso(f){
+  if(!f.yoke||trunk.parts.length||trunk.upper.gone)return
+  const p=f.center
+  // Find the transverse plane of the nearest spine ring. This does
+  // not depend on a lying, seated, or standing orientation.
+  let best=Infinity,row=0
+  for(let j=0;j<frames.length;j++){
+   const m=frames[j]
+   const q=Math.abs(delta.subVectors(p,m.center).dot(m.y))
+   if(q<best){row=j;best=q}
+  }
+  if(best>22)return
+  const m=frames[row]
+  delta.subVectors(p,m.center)
+  const x=delta.dot(m.x),z=delta.dot(m.z)
+  const w=m.width,h=z>0?m.front:-m.back
+  const r=x*x/(w*w)+z*z/(h*h)
+  if(r<.04||r>5.4)return
+  normal.copy(m.x).multiplyScalar(x/(w*w)).addScaledVector(m.z,z/(h*h)).normalize()
+  const distance=normal.dot(delta)*(1-1/Math.sqrt(r))
+  if(distance>=f.r+3)return
+  const room=Math.max(f.width*.78,distance+.45)
+  plane(f,normal,room,f.yoke*footSoft(22,5,best))
+ }
+ function project(p,fit=false){
+  const ring=p.ring
+  if(!ring||!ring.used)return
+  const at=fit?p.ref:p
+  for(let j=0;j<ring.used;j++){
+   const plane=ring.planes[j],n=plane.axis
+   const d=plane.offset-at.dot(n)
+   if(d<=0)continue
+   if(fit)at.addScaledVector(n,plane.weight*d)
+   else{
+    // Preserve a gradually sewn armpit while limiting any *new*
+    // intrusion caused by a transverse pull across the body.
+    const rest=Math.max(0,plane.offset-p.ref.dot(n))
+    if(d>rest)at.addScaledVector(n,(d-rest)*plane.weight)
+   }
+  }
+ }
+ function fit(){
+  for(const arm of arms)for(const f of arm.rings)torso(f)
+  for(const a of arms[0].rings)for(const b of arms[1].rings)separate(a,b)
+  for(const arm of arms)for(const f of arm.rings){
+   for(let i=0;i<arm.w;i++){
+    const p=grid[f.at+i]
+    p.ring=f
+    project(p,true)
+   }
+  }
+ }
+ cage.separate=project
+ return {section,fit}
+}
+
 function coatForm(T,config,cage,patient){
  const {grid,front,arms,cap,springs}=cage
  const {cos,sin,sqrt,PI}=Math,tau=PI*2,V=T.Vector3,soft=footSoft
  const knit=config.style==='knit',fur=config.style==='bear'
  const padding=fur?3.45:knit?0:1.8
  const ease=coatEase(T,patient,front,grid),hand=coatHand(T,patient)
- const bendAxis=new V(),handTurn=new T.Quaternion()
+ const layers=coatLayers(T,cage,ease.frame)
+ const bendAxis=new V(),handTurn=new T.Quaternion(),gathers=arms.map(p=>sleeveStrip(T,p))
  // Horizontal sections of the pattern at collar, yoke, armholes,
  // waist and hip. Offsets are eased further over thick underlayers.
  // Each row gives the height, half width, front, and back of a form.
@@ -235,8 +406,9 @@ function coatForm(T,config,cage,patient){
    const f=row[2]+padding+extra+long*(skirt?3:0)+long*extend*.16
    const b=row[3]-padding*.81
    const neckline=knit?21*Math.max(0,1-t/.358):3.44*soft(.117,0,t)
-   const lapel=knit?1.06:.27
-   const opening=lerp(neckline-lapel,Math.max(neckline,8+12*t+1.34*sin(8*t)),open)
+   const lapel=knit?1.06:.51
+   const spread=knit?open:closureSpread(open,t)
+   const opening=lerp(neckline-lapel,Math.max(neckline,8+12*t+1.34*sin(8*t)),spread)
    const angle=Math.asin(clamp(opening/w,-.92,.92))
    ease.ring(j,p0,X,Y,Z,y,w,f,b,angle)
    for(let i=0;i<=front.w;i++){
@@ -248,10 +420,10 @@ function coatForm(T,config,cage,patient){
     const slope=soft(.28,0,t)
     const dy=slope*((1-ax)*Math.max(0,sz)*(knit?3:6.8)+ax*2.11)+(u===1?-.17:0)
      +soft(.77,1,t)*(2.2*sin(6*theta+.58)+1.04*sin(3*theta)+(knit?0:4.6*(1-sz)))
-    const lip=(u===0?1:u===1?-1:0)*(.64-open*.39)
+    const lip=(u===0?1:u===1?-1:0)*(.64-spread*.39)
     q.ref.copy(p0).addScaledVector(X,x).addScaledVector(Z,z+lip).addScaledVector(Y,dy)
     q.axis.copy(X).multiplyScalar(sx*.8).addScaledVector(Z,sz).addScaledVector(Y,-.48*slope).normalize()
-    const float=soft(.14,1,t)+open*soft(.12,0,Math.min(u,1-u))*.41
+    const float=soft(.14,1,t)+spread*soft(.12,0,Math.min(u,1-u))*.41
     q.free=1.09+float*(knit?6.33:fur?4.29:8.3)
     q.mobility=lerp(.34,1,Math.min(1,.27+float))
    }
@@ -281,9 +453,15 @@ function coatForm(T,config,cage,patient){
   const forearm=Math.max(1,b2.distanceTo(b1))
   const scale=knit?1.137:fur?1.146:1.128
   const plain=forearm*(.91*scale-1)/.52
+  const roll=p.rolled=Math.max(0,-ratio)
+  ratio=Math.max(0,ratio)
+  const path=gathers[id-1](b0,b1,b2,scale,roll)
   hand.size(p,id,b2,lower,!cut?nodes[3]:null,ratio,plain)
   const extra=ratio*p.reach
   const bend=16*soft(0,.42,ratio)
+  const flex=delta.subVectors(lower,upper)
+  const axial=roll>0?p.axial??=new Float64Array(p.w):null
+  if(axial)axial.fill(0)
   // Minimum-rotation transport around the elbow keeps the underarm
   // seam on the same side through pronation and deep flexion.
   spin.setFromUnitVectors(Y,upper)
@@ -292,7 +470,14 @@ function coatForm(T,config,cage,patient){
   for(let j=0;j<=p.h;j++){
    const v=Math.max(0,(j-2)/(p.h-2))
    const easing=soft(.34,.96,v)
-   const at=(v-.09)*scale+extra*easing*.52/forearm
+   let at=(v-.09)*scale+extra*easing*.52/forearm
+   let fold=0,packing=0
+   if(roll>0&&j>=4){
+    const s=path.arc[j]
+    at=s<path.upper?.48*s/path.upper:.48+.52*(s-path.upper)/forearm
+    fold=j<p.h?.5*(path.rise[j]+path.rise[j+1]):0
+    packing=soft(.05,8.8,fold)
+   }
    const turn=soft(.296,.677,at)
    axis.lerpVectors(upper,lower,turn)
    if(axis.lengthSq()<.003)axis.copy(turn<.5?upper:lower)
@@ -331,14 +516,59 @@ function coatForm(T,config,cage,patient){
     const full=Math.max(clear,16.2+padding*.63-3.6*soft(43,58,past))
     r=lerp(r,Math.max(r,full),bridge)
    }
+   // Feed the strip up from the cuff in pairs of crests and valleys.
+   // Their oblique paths and the load of the fabric vary around a ring.
+   // Preserve the mouth of the sleeve when it reaches the upper arm.
+   const liveRadius=lerp(17.25,11.8,soft(.29,1,at))+padding*.82
+   const worn=soft(.02,.54,roll)
+   const bunch=packing*Math.min(1,roll*7)
+   const tall=(j&1)===0&&j<16
+   if(roll>0)r=lerp(r,Math.max(liveRadius+.78,r-4.8*puff),worn)
+   layers.section(p,j,p1,axis,at,r+2.1+1.43*fold)
    for(let i=0;i<p.w;i++){
     const a=grid[p.at(i,j)],u=a.u*tau
     const x=sin(u),z=cos(u)
-    a.drawn=release
-    const ripples=(sin(5*u+v*2)*.56+cos(3*u+v*11)*.51)*(1-.8*release)
-    guide(a,p1,j<2?(j?13.8+ripples:.32):r+ripples,x,z,-cap)
-    a.free=1.57+puff*3+(v>limit?8.7:.86)
-    a.mobility=v<.132?.47:.8
+    a.packed=bunch
+    a.drawn=release+.86*bunch
+    const ripples=(sin(5*u+v*2)*.56+cos(3*u+v*11)*.51)*(1-.8*release-.69*bunch)
+    let crest=0,bias=0
+    if(fold>.001){
+     const sag=-(x*across.z+z*out.z)
+     const turn=sgn*u+.28*j
+     const w=sin(turn*2+.38*j)+.44*cos(3*turn-.34*j)
+     const valley=.5+.5*cos(1.64*j+sgn*u*2+.44*sin(3*u))
+     const arc=path.arc[j],span=path.cuff
+     const loose=Math.min(4.6,Math.max(0,(span-arc)*.4),Math.max(0,arc*.44))
+     const loft=fur?1.13:knit?1.09:1.05
+     const shoulder=soft(3,6,j),cuff=soft(17,14,j)
+     // Let the ridges fan out around the elbow. The material that
+     // bears against the arm tucks in. Broad waves travel diagonally
+     // round the sleeve without reversing the order of adjacent rows.
+     const wave=.5+.5*sin(2.3*j+sgn*u+.72*cos(2*u))
+     const under=soft(4,8,j)*Math.min(1,roll*2)
+     const around=sgn*u
+     const hinge=soft(.29,0,Math.abs(at-.48))
+     const inside=hinge*clamp((x*across.dot(flex)+z*out.dot(flex))*.77,-1,1)
+     // Both sides share the material length. A crease leans toward
+     // the heavier side and tucks against the inside of the elbow.
+     // Neighbouring crests taper into each other across the seam.
+     const diagonal=sin(1.18*j+around+.64*sin(2*around+.57*j))
+     const high=.99-.23*valley+.14*w+.11*sag+.14*wave+.205*diagonal-.21*inside
+     const low=lerp(.06+.082*valley,-.16+.13*wave,under)+.06*inside
+     crest=fold*loft*(tall?Math.min(1.37,high):low)*(.85+.15*shoulder)*cuff
+     const tilt=loose*(.83*sin(around+v*4.85)+.52*cos(2*u-3.28*v)+.52*sag-.42*inside)
+     const drift=fold*(.22*cos(1.05*j+around+.27*w)+.038*w-.131*axis.z)
+     const pitch=arc-path.arc[j-1]
+     const aim=(tilt+drift)*bunch*shoulder*cuff
+     const room=Math.max(0,(span-arc)*.65)
+     // Limit the change of axial offset along each material rib to
+     // preserve row order without pinning the crests to rigid rings.
+     bias=axial[i]=clamp(aim,Math.max(-room,axial[i]-.71*pitch),Math.min(room,axial[i]+.87*pitch))
+    }
+    guide(a,p1,j<2?(j?13.8+ripples:.32):r+ripples+crest,x,z,-cap)
+    if(bias)a.ref.addScaledVector(axis,bias)
+    a.free=(1.57+puff*3)*(1-.68*bunch)+(v>limit?8.7:.86)
+    a.mobility=v<.132?.47:.8-.17*bunch
    }
   }
  }
@@ -386,12 +616,23 @@ function coatForm(T,config,cage,patient){
  let previousClosure=0
  function fit(open,up,first=false,cuffs=config.cuffs||[0,0]){
   const dress=dressFit(s.outfit)
+  cage.open=open
   shell(open,dress)
   ease.apply(open)
   sleeve(arms[0],1,dress,cuffs[0]*.01);sleeve(arms[1],2,dress,cuffs[1]*.01)
   if(cap)hood(headPose(),neckJoint.mark?0:up)
+  layers.fit()
   let shift=0
   for(const p of grid){
+   // Shading normals change as the cloth is pulled. The inside of a
+   // garment remains on the same side of its posed support surface.
+   p.outward.copy(p.axis)
+   if(p.ref.z<5&&!belowBed(p.ref.x,p.ref.y,p.ref.z)){
+    const floor=footBed(p.ref.x,p.ref.y)+.72-clothIndent(p)
+    const gap=p.ref.z-floor
+    if(gap<2)p.ref.z=floor+(gap<=-2?0:(gap+2)**2*.125)
+   }
+   p.ref.z=Math.max(wardFloorZ+.73,p.ref.z)
    if(first){
     p.prev.copy(p.ref);p.copy(p.ref);p.last.copy(p.ref)
    }else shift=Math.max(shift,p.ref.distanceToSquared(p.last))
@@ -402,14 +643,212 @@ function coatForm(T,config,cage,patient){
    for(const e of springs){
     const d=e.p.ref.distanceTo(e.q.ref)
     if(first)e.rest=Math.max(.6,d)
-    e.len=e.seam?d:clamp(d,e.rest*.38,e.rest*1.76)
-    e.active=e.seam!==2||open<.13
+    const folded=e.p.packed>.01||e.q.packed>.01
+    e.len=e.seam||folded?d:clamp(d,e.rest*.38,e.rest*1.76)
+    e.active=e.seam!==2||(knit?open<.13:open<.99&&e.p.v>=zipStation(open)-.014)
    }
    previousClosure=open
   }
   return shift
  }
  return fit
+}
+
+// Share the room's oriented boxes, cylinders, curved rails and the
+// moving limb capsules. Collision chunks follow the cloth, not the
+// prop's small pick-up handle. Only test shapes touched by a swept row.
+function coatWorld(grid,style){
+ const radius=style==='bear'?1.68:style==='knit'?1.3:1.12
+ const a={x:0,y:0,z:0,k:0},b={x:0,y:0,z:0,k:1}
+ const probe={a,b,x:0,y:0,z:0,l2:0,r:radius,g:{c:{id:1}}}
+ const hit={depth:0},room=[],rows=[],box={},observed=[]
+ const stats={contacts:0,sweeps:0,tests:0}
+ let revision=-1,stamp=-1,active=false
+ for(let i=0;i<grid.length;){
+  const first=i,part=grid[i].part
+  while(i<grid.length&&grid[i].part===part&&i-first<12)i++
+  rows.push({first,end:i,part})
+ }
+ function matches(g,B){
+  return g.x0<=B.x1&&g.x1>=B.x0&&g.y0<=B.y1&&g.y1>=B.y0&&g.z0<=B.z1&&g.z1>=B.z0
+ }
+ function bounds(){
+  let X=Infinity,Y=X,Z=X,R=-X,S=R,U=R
+  for(let k=0;k<rows.length;k++){
+   const row=rows[k]
+   let x=Infinity,y=x,z=x,r=-x,s=r,u=r
+   for(let i=row.first;i<row.end;i++){
+    const p=grid[i],q=p.prev
+    x=Math.min(x,p.x,q.x);y=Math.min(y,p.y,q.y);z=Math.min(z,p.z,q.z)
+    r=Math.max(r,p.x,q.x);s=Math.max(s,p.y,q.y);u=Math.max(u,p.z,q.z)
+   }
+   const gap=radius+1.5
+   row.x0=x-gap;row.x1=r+gap;row.y0=y-gap;row.y1=s+gap;row.z0=z-gap;row.z1=u+gap
+   X=Math.min(X,x);Y=Math.min(Y,y);Z=Math.min(Z,z)
+   R=Math.max(R,r);S=Math.max(S,s);U=Math.max(U,u)
+  }
+  box.x0=X-4;box.y0=Y-4;box.z0=Z-4
+  box.x1=R+4;box.y1=S+4;box.z1=U+4
+ }
+ function sample(pair,shape,x,y,z){
+  a.x=x;a.y=y;a.z=z
+  probe.x=probe.y=probe.z=probe.l2=hit.depth=0
+  pair(probe,shape,hit)
+  return hit.depth
+ }
+ // Resolve the first surface reached, independent of the order of
+ // the rail segments, pads and moving objects in the scene. A later
+ // segment must not deflect a sleeve that never reached it.
+ const candidates=[],first={time:1}
+ function sweep(p,fc,loose){
+  const q=p.prev,dx=p.x-q.x,dy=p.y-q.y,dz=p.z-q.z
+  const d2=dx*dx+dy*dy+dz*dz
+  // Short displacements cannot cross a full contact diameter. Resolve
+  // them at the endpoint and avoid re-injecting static spring tension.
+  if(d2<=4*radius*radius)return
+  const x0=Math.min(q.x,p.x)-radius,x1=Math.max(q.x,p.x)+radius
+  const y0=Math.min(q.y,p.y)-radius,y1=Math.max(q.y,p.y)+radius
+  const z0=Math.min(q.z,p.z)-radius,z1=Math.max(q.z,p.z)+radius
+  first.time=1
+  for(let i=0;i<candidates.length;i++){
+   const v=candidates[i]
+   if(x0>v.x1||x1<v.x0||y0>v.y1||y1<v.y0||z0>v.z1||z1<v.z0)continue
+   const body=!!v.g?.spans,pair=body?closestContact:fc.pair
+   stats.tests++
+   if(sample(pair,v,p.x,p.y,p.z)>0&&dx*hit.x+dy*hit.y+dz*hit.z<0)continue
+   a.x=q.x;a.y=q.y;a.z=q.z;b.x=p.x;b.y=p.y;b.z=p.z
+   probe.x=dx;probe.y=dy;probe.z=dz;probe.l2=d2;hit.depth=0
+   pair(probe,v,hit)
+   if(hit.depth<=0||hit.k<.00001)continue
+   let lo=0,hi=hit.k
+   const overlap=sample(pair,v,q.x,q.y,q.z)
+   if(overlap>.001)continue
+   for(let j=0;j<9;j++){
+    const t=(lo+hi)*.5
+    if(sample(pair,v,q.x+dx*t,q.y+dy*t,q.z+dz*t))hi=t
+    else lo=t
+    if(lo>=first.time)break
+   }
+   if(hi>=first.time)continue
+   const d=sample(pair,v,q.x+dx*hi,q.y+dy*hi,q.z+dz*hi)
+   const along=dx*hit.x+dy*hit.y+dz*hit.z
+   if(d<=0||along>=0)continue
+   first.time=hi;first.depth=d-(1-hi)*along;first.body=body
+   first.x=hit.x;first.y=hit.y;first.z=hit.z
+  }
+  if(first.time<1){
+   project(p,first,loose,first.body)
+   stats.sweeps++
+  }
+ }
+ function project(p,contact,loose,body){
+  let depth=contact.depth
+  if(depth<.0001)return
+  const {x,y,z}=contact,q=p.prev
+  if(!loose&&body){
+   const n=p.outward,dot=x*n.x+y*n.y+z*n.z
+   // Facing fabrics share pressure. A limb above a coat cannot
+   // push a lapel through its own underlying shirt or the torso.
+   if(dot<0){
+    const gap=(p.x-p.ref.x)*n.x+(p.y-p.ref.y)*n.y+(p.z-p.ref.z)*n.z+(p.ring?2.2:1.27)
+    depth=Math.min(depth,Math.max(0,gap/-dot))
+    if(depth<.0001)return
+   }
+  }
+  p.x+=depth*x;p.y+=depth*y;p.z+=depth*z
+  const normal=(p.x-q.x)*x+(p.y-q.y)*y+(p.z-q.z)*z
+  const f=loose?.26:.16
+  q.x+=f*(p.x-q.x)+(1-f)*normal*x
+  q.y+=f*(p.y-q.y)+(1-f)*normal*y
+  q.z+=f*(p.z-q.z)+(1-f)*normal*z
+  stats.contacts++
+ }
+ function include(g){
+  return !g.off&&g.kind!=='coat'&&g.group?.visible!==false&&matches(g,box)&&
+   (g.tag!=='frame'||box.z0< -54)
+ }
+ function solve(loose,handle){
+  stats.contacts=stats.sweeps=stats.tests=0
+  const fc=simulation.fixtures
+  if(!fc?.pair)return
+  bounds()
+  room.length=0
+  for(const g of fc.parts)if(include(g))room.push(g)
+  for(const g of simulation.groups||[]){
+   if(g.off||!g.spans||!matches(g,box)||g.tag!=='limb'&&g.tag!=='head')continue
+   // The fitted sleeve and shoulder yoke already model both its own
+   // arm and the opposite sleeve. Keep exposed arms and hands solid.
+   room.push(g)
+  }
+  if(!room.length)return
+  for(let k=0;k<rows.length;k++){
+   const row=rows[k]
+   candidates.length=0
+   for(let j=0;j<room.length;j++){
+    const g=room[j]
+    if(!matches(g,row))continue
+    const body=!!g.spans
+    if(body&&!loose){
+     if(g.tag==='head'&&row.part===3&&!neckJoint.mark)continue
+     if(g.c&&!g.c.free&&row.part===g.c.id)continue
+     // The upper arm shares a sewn armhole with the front. Its
+     // interior is not a separate solid that can push a seam inside out.
+     if(g.c?.id<3&&!g.c.free&&!g.i&&!row.part)continue
+    }
+    const list=body?g.spans:g.volumes
+    for(let m=0;m<list.length;m++){
+     const v=list[m]
+     if(body&&(!v.r||!v.g)||!matches(v,row)||g.tag==='frame'&&v.z1> -40)continue
+     candidates.push(v)
+    }
+   }
+   if(!candidates.length)continue
+   for(let i=row.first;i<row.end;i++){
+    const p=grid[i]
+    if(loose&&p===handle)continue
+    sweep(p,fc,loose)
+    for(let m=0;m<candidates.length;m++){
+     const v=candidates[m]
+     if(p.x>v.x1+radius||p.x<v.x0-radius||p.y>v.y1+radius||p.y<v.y0-radius||p.z>v.z1+radius||p.z<v.z0-radius)continue
+     stats.tests++
+     const body=!!v.g?.spans
+     if(sample(body?closestContact:fc.pair,v,p.x,p.y,p.z))project(p,hit,loose,body)
+    }
+   }
+  }
+ }
+ // Only examine moving props inside the sleeping coat's bounds. A
+ // distant glass or another loose coat must not wake the whole rack.
+ function snapshot(){
+  bounds()
+  const fc=simulation.fixtures
+  revision=fc?.revision;stamp=simulation.props?.revision
+  let i=0
+  for(const g of fc?.parts||[])if(g.mobile&&include(g)){
+   const q=observed[i++]??={}
+   q.g=g;q.x=g.x0;q.y=g.y0;q.z=g.z0;q.r=g.x1;q.s=g.y1;q.u=g.z1
+   if(g.q){q.a=g.q.x;q.b=g.q.y;q.c=g.q.z;q.d=g.q.w}
+  }
+  observed.length=i
+  active=true
+ }
+ function changed(){
+  if(!active)return false
+  const fc=simulation.fixtures
+  if(revision!==fc?.revision)return true
+  const rev=simulation.props?.revision
+  if(stamp===rev)return false
+  stamp=rev
+  let count=0
+  for(const g of fc?.parts||[])if(g.mobile&&include(g)){
+   const r=observed[count++]
+   if(!r||g!==r.g||Math.max(Math.abs(g.x0-r.x),Math.abs(g.y0-r.y),Math.abs(g.z0-r.z),
+      Math.abs(g.x1-r.r),Math.abs(g.y1-r.s),Math.abs(g.z1-r.u))>.37||
+     g.q&&Math.abs(g.q.x*r.a+g.q.y*r.b+g.q.z*r.c+g.q.w*r.d)<.9999)return true
+  }
+  return count!==observed.length
+ }
+ return {solve,snapshot,changed,stats}
 }
 
 // A loose sleeve can rest on a different object from its grab point.
@@ -496,10 +935,11 @@ function coatSupports(grid){
 // with different stretch, damping and gravity per textile.
 function coatMotion(T,config,cage){
  const {grid,springs}=cage
- for(const p of grid){p.taut=0;p.load=0;p.gather=0}
+ for(const p of grid){p.taut=0;p.load=0;p.gather=0;p.prior??=new T.Vector3()}
  const knit=config.style==='knit',fur=config.style==='bear'
  const viscous=knit?.866:fur?.812:.902,gravity=knit?.53:fur?.61:.42
  const V=T.Vector3,vec=new V(),base=new V()
+ const world=coatWorld(grid,config.style)
  const rigid=knit?.91:fur?.94:1
  let quiet=0,flux=0,support=null
  // The weave straightens under in-plane extension. Measure the load
@@ -540,8 +980,9 @@ function coatMotion(T,config,cage){
  }
  function level(p,old,hard){
   const {x,y,z}=p
-  let floor=belowBed(x,y,Math.max(z,old))?wardFloorZ:footBed(x,y)
-  if(hard&&z<28&&old> -52&&simulation.fixtures)floor=Math.max(floor,simulation.fixtures.railHeight(x,y,.76))
+  let floor=belowBed(x,y,Math.max(z,old))?wardFloorZ:footBed(x,y)-(hard?0:clothIndent(p))
+  // Rails are swept volumes in world.solve(). Using their top as a
+  // floor as well would pull a fold up through the bottom of a grip.
   if(hard&&simulation.fixtures&&z<128)floor=simulation.fixtures.deckHeight(x,y,Math.max(z,old)+2,floor)
   return floor
  }
@@ -554,30 +995,32 @@ function coatMotion(T,config,cage){
  // One-sided contact against the current material form. Tangential
  // slip and outward billow are independent of the normal clearance.
  function limit(p,loosen){
-  const {axis:n,ref:q}=p
+  const {outward:n,ref:q}=p
   let x=p.x-q.x,y=p.y-q.y,z=p.z-q.z
-  const gap=x*n.x+y*n.y+z*n.z,depth=-1.39-gap
+  const gap=x*n.x+y*n.y+z*n.z
+  const depth=-1.06-loosen*(p.part===3?2.2:p.ring?2.7:1.42)-gap
   if(depth>0){
-   const k=depth*(1-loosen)
-   x+=k*n.x;y+=k*n.y;z+=k*n.z
+   x+=depth*n.x;y+=depth*n.y;z+=depth*n.z
   }
   const r=p.free+loosen*152,l=x*x+y*y+z*z
   if(l>r*r){const f=r/Math.sqrt(l);x*=f;y*=f;z*=f}
   p.set(q.x+x,q.y+y,q.z+z)
+  if(p.ring?.used)cage.separate(p)
   if(p.z<8||p.z<q.z-7){
-   const low=level(p,p.prev.z,loosen>.07)
-   grounded(p,Math.min(q.z+1.08+loosen*36,low+.85),.37)
+   const low=level(p,p.prev.z,false)
+   grounded(p,low+.74,.37)
   }
  }
  function step(hold,warp=false){
   const stress=hold?.stress||0
-  const free=footSoft(.25,1,stress)
+  const free=.058*footSoft(.25,1,stress)
   const stiff=fur?.125:knit?.101:.076
   const tug=hold?footSoft(.8,10.5,hold.delta.length()):0
   for(const p of grid){
    p.load=tug*p.gather
    const q=p.ref,dx=q.x-p.last.x,dy=q.y-p.last.y,dz=q.z-p.last.z
    const prev=p.prev
+   p.prior.copy(p)
    if(warp){prev.copy(q);p.copy(q)}
    else{
     vec.subVectors(p,prev).multiplyScalar(viscous).clampLength(0,16)
@@ -588,20 +1031,24 @@ function coatMotion(T,config,cage){
     p.add(vec);p.z-=gravity*p.mobility
     const local=hold?p.drag:0
     const grip=free+(1-free)*local
-    const k=stiff+(1-p.mobility)*.42
+    const k=stiff+(1-p.mobility)*.42+.17*(p.packed||0)
     base.copy(q)
-    if(hold)base.addScaledVector(hold.slide?.drive||hold.delta,free*(.71+.28*local)+local*(1-free))
+    if(hold)base.addScaledVector(hold.drive||hold.delta,free*(.71+.28*local)+local*(1-free))
     p.lerp(base,k*(1-grip)+(.41+.43*local)*grip)
    }
    p.last.copy(q)
   }
   solve(hold?4:2,false,hold?.node,hold?.goal)
+  for(const p of grid)limit(p,hold?free+(1-free)*p.drag:0)
+  world.solve(false,null)
   flux=0
   for(const p of grid){
-   if(hold?.node!==p)limit(p,hold?free+(1-free)*p.drag:0)
-   flux=Math.max(flux,p.distanceToSquared(p.prev),.38*smoothFold(p))
+   // Friction modifies the previous position to damp velocity. Use
+   // the actual change of shape, including corrections at contacts.
+   flux=Math.max(flux,p.distanceToSquared(p.prior),.38*smoothFold(p))
   }
   quiet=!hold&&flux<.008?quiet+1:0
+  if(quiet===7)world.snapshot()
  }
  function nearest(point){
   let node=grid[0],best=Infinity
@@ -616,7 +1063,8 @@ function coatMotion(T,config,cage){
   for(const p of grid){
    const distance=p.distanceToSquared(node)
    const same=p.part===node.part
-   p.drag=Math.exp(-distance/(same?1730:805))
+   const connection=same?1:p.part===0||node.part===0?.28:.045
+   p.drag=connection*Math.exp(-distance/(same?1730:805))
    p.gather=Math.min(.97,p.drag*(same?2.06:.37))
   }
   return {node,stress:0,point:node.clone(),goal:node.clone(),delta:new V()}
@@ -626,6 +1074,7 @@ function coatMotion(T,config,cage){
   support.begin()
   const drift=carry.lengthSq(),drag=drift>.08?.933:fur?.739:.788
   for(const p of grid){
+   p.prior.copy(p)
    p.load=pressure>.09 ? Math.min(1,drift*.45)*p.gather : 0
    vec.subVectors(p,p.prev).multiplyScalar(drag).clampLength(0,15.5)
    p.prev.copy(p);p.add(vec)
@@ -637,6 +1086,7 @@ function coatMotion(T,config,cage){
    if(p.z<p.floor)p.z=p.floor
   }
   solve(5,true,handle,goal)
+  world.solve(true,handle)
   flux=0
   let energy=0
   for(const p of grid){
@@ -651,32 +1101,98 @@ function coatMotion(T,config,cage){
     p.prev.x+=(p.x-p.prev.x)*.41
     p.prev.y+=(p.y-p.prev.y)*.41
    }
-   const speed=p.distanceToSquared(p.prev)
+   const speed=p.distanceToSquared(p.prior)
    flux=Math.max(flux,speed,.36*smoothFold(p));energy+=speed
   }
   quiet=flux<.046||flux<.31&&energy<.0042*grid.length?quiet+1:0
-  if(quiet>=7)support.sleep()
+  if(quiet===7){support.sleep();world.snapshot()}
  }
  function rest(){
   quiet=8;flux=0
   support??=coatSupports(grid)
-  support.restore()
+  support.restore();world.snapshot()
  }
- return {step,falling,grasp,nearest,rest,wake(){quiet=0},get unsupported(){return support?.shifted()},get moving(){return quiet<7},get speed(){return flux}}
+ return {step,falling,grasp,nearest,rest,contact:world.stats,wake(){quiet=0},get unsupported(){return world.changed()||support?.shifted()},get moving(){return quiet<7},get speed(){return flux}}
 }
 
 // The wrist and hem can come to rest several hand spans apart. One
 // small prop carries the point in the player's hand; the rest folds
 // over world contacts instead of rotating as one large invisible box.
+// Each drag starts with a snapshot of the arm in display space. Grip
+// travel follows the three links even when the elbow points across the
+// camera. The perpendicular component is still a physical cloth tug.
+function sleeveTravel(T,arm,side,start,view){
+ const {path,direction,reach}=arm,V=T.Vector3
+ const fore=path.length-path.upper,total=path.length-path.high
+ const signed=n=>n>=0?n*reach*.01:n>=-70?n*fore/70:-fore+(n+70)*(total-fore)/30
+ const amount=d=>d>=0?100*d/reach:d>=-fore?70*d/fore:-70+30*(d+fore)/(total-fore)
+ const upper=new V().subVectors(path.elbow,path.shoulder).normalize()
+ const lower=new V().subVectors(path.wrist,path.elbow).normalize()
+ const axis=direction.clone(),initial=signed(start)
+ const points=[new V(),lower.clone().multiplyScalar(-fore),new V(),axis.clone().multiplyScalar(reach)]
+ points[0].copy(points[1]).addScaledVector(upper,fore-total)
+ const coord=[-total,-fore,0,reach]
+ const center=(v,out)=>{
+  if(v>=0)return out.copy(axis).multiplyScalar(v)
+  if(v>=-fore)return out.copy(lower).multiplyScalar(v)
+  return out.copy(points[1]).addScaledVector(upper,v+fore)
+ }
+ const origin=center(initial,new V())
+ const a=new V(),b=new V(),diff=new V(),rem=new V()
+ const slide={side,start,length:Math.round(start),drive:new V(),moved:false,travel:initial,feed}
+ function feed(delta,depth){
+  const plane=view&&!depth
+  let cost=Infinity,nearest=initial
+  for(let k=0;k<3;k++){
+   a.subVectors(points[k],origin).sub(delta)
+   b.subVectors(points[k+1],points[k])
+   if(plane){
+    a.addScaledVector(view,-view.dot(a));b.addScaledVector(view,-view.dot(b))
+   }
+   const l=b.lengthSq(),u=clamp(-a.dot(b)/Math.max(.1,l),0,1)
+   const here=lerp(coord[k],coord[k+1],u)
+   const dist=a.addScaledVector(b,u).lengthSq()+.008*(here-slide.travel)**2
+   if(dist<cost){cost=dist;nearest=here}
+  }
+  // Keep the wrist easy to find from a fully extended sleeve. Resist
+  // accidental sliding when the player is pulling sideways or lifting.
+  const stride=nearest-initial,length=delta.length()
+  const tangent=nearest<=-fore?upper:nearest>0?axis:lower
+  const axial=footSoft(.36,.78,Math.max(Math.abs(stride),Math.abs(delta.dot(tangent)))/Math.max(.1,length))
+  let travel=initial+axial*Math.sign(stride)*Math.max(0,Math.abs(stride)-1.3)
+  if(initial>0&&Math.abs(travel)<(travel<0?12:2))travel=0
+  if(initial<0&&Math.abs(travel)<3)travel=0
+  if(travel< -total+2)travel=-total
+  if(travel>reach-2)travel=reach
+  let n=clamp(Math.round(amount(travel)),-100,100)||0
+  if(Math.abs(n+70)<=2)n=-70
+  slide.length=n;slide.travel=signed(n)
+  slide.moved=Math.abs(n-start)>.5
+  center(slide.travel,diff).sub(origin)
+  rem.copy(delta).sub(diff)
+  if(plane)rem.addScaledVector(view,-view.dot(rem))
+  if(n===-100&&rem.dot(upper)<0)rem.addScaledVector(upper,-rem.dot(upper))
+  slide.drive.copy(rem)
+  return slide.drive
+ }
+ return slide
+}
+
+
 function makeOuterwear(T,model,ward,patient){
  const V=T.Vector3,props=ward.props,loose=new Map()
- let worn=null,held=null,owner=null,revision=0,moving=false,work
+ let worn=null,held=null,owner=null,revision=0,moving=false,work,zipper=null
  function tailor(config){
   const item={attached:true,mobile:true,coat:true,label:coatLabel(config),config,
-   key:coatCode(config),open:Number(config.open),up:Number(config.hood),time:0,cuffs:(config.cuffs||[0,0]).slice()}
+   key:coatCode(config),open:coatOpening(config),up:Number(config.hood),time:0,cuffs:(config.cuffs||[0,0]).slice()}
   const cage=item.cage=coatCage(T,config)
   item.fit=coatForm(T,config,cage,patient)
-  item.fit(item.open,item.up,true)
+  if(item.cuffs.some(n=>n<0)){
+   // A rolled coat loaded from a save still owns a full length strip.
+   item.fit(item.open,item.up,true,[0,0])
+   item.fit(item.open,item.up)
+   for(const p of cage.grid){p.copy(p.ref);p.last.copy(p);p.prev.copy(p)}
+  }else item.fit(item.open,item.up,true)
   item.motion=coatMotion(T,config,cage)
   if(work===undefined)work=makeCoatSpace()
   item.fabric=cutCoat(T,config,cage,work)
@@ -728,16 +1244,25 @@ function makeOuterwear(T,model,ward,patient){
    // Relax stored unfastened edges after the sleeves leave the wrists.
    for(const p of grid)p.prev.lerp(p,.79)
   }
+  // The fitting room may have hidden the coat to inspect the inner
+  // layer, or be halfway through a fastener transition. Neither preview
+  // state belongs to a prop released into the room.
+  fabric.mesh.visible=true
+  item.open=cage.open=coatOpening(config)
   // Remove the guided stretch on release. A long sleeve carries its
   // deployed warp into the room instead of snapping back to the length
   // it happened to have on first equipping this style.
-  for(const q of grid)q.drawn=0
+  for(const q of grid)q.drawn=q.packed=0
+  for(const arm of cage.arms)arm.rolled=0
   for(const e of cage.springs){
-   if(e.seam===2)e.active=false
+   if(e.seam===2){
+    e.active=!!fabric.zip&&item.open<.99&&e.p.v>=zipStation(item.open)-.014
+    e.len=1.29
+   }
    else if(e.seam)e.len=Math.min(9.5,Math.max(.65,e.p.distanceTo(e.q)*.71))
    else{
     const arm=e.p.part===1||e.p.part===2
-    const deployed=arm&&Math.max(e.p.v,e.q.v)>.34
+    const deployed=arm&&item.cuffs[e.p.part-1]>0&&Math.max(e.p.v,e.q.v)>.34
     e.len=(deployed?e.len:e.rest)*(config.style==='shell'?.99:.972)
    }
   }
@@ -810,7 +1335,7 @@ function makeOuterwear(T,model,ward,patient){
   return p
  }
  function hydrate(){
-  held=null
+  held=zipper=null
   if(worn){worn.fabric.dispose();worn=null}
   for(const k of loose.keys())remove(k,false)
   owner=s
@@ -828,9 +1353,9 @@ function makeOuterwear(T,model,ward,patient){
  function advance(item,t,first,reuse){
   const {config,motion}=item
   const dt=first?1:clamp((t-item.time)/16.667,0,3)
-  const tension=held?.stress||0
-  const q=config.open?1:footSoft(.09,.47,tension)
-  const h=config.hood&&!neckJoint.mark?1-footSoft(.15,.63,tension):0
+  const zip=zipper?.item===item
+  const q=zip?zipper.value:coatOpening(config)
+  const h=config.hood&&!neckJoint.mark?1:0
   let tailoring=false
   const slide=held?.slide
   for(let i=0;i<2;i++){
@@ -840,15 +1365,17 @@ function makeOuterwear(T,model,ward,patient){
    tailoring=true
    item.cuffs[i]=Math.abs(left)<.22||!s.motion||slide?goal:goal-left*Math.pow(.54,dt)
   }
+  if(!motion.moving&&motion.unsupported)motion.wake()
   if(reuse&&!first&&!held&&!tailoring&&!motion.moving&&item.open===q&&item.up===h){
    item.time=t
    return false
   }
   const lerpK=1-Math.pow(.64,dt)
-  item.open=Math.abs(item.open-q)<.005?q:lerp(item.open,q,lerpK)
+  item.open=zip||Math.abs(item.open-q)<.005?q:lerp(item.open,q,lerpK)
   item.up=Math.abs(item.up-h)<.005?h:lerp(item.up,h,lerpK)
-  const change=item.fit(item.open,item.up,first,item.cuffs)
-  if(slide)slide.drive.copy(held.delta).add(slide.rest).sub(held.node.ref)
+  // tailor() has already set the full, uncompressed rest lengths.
+  const change=first?0:item.fit(item.open,item.up,false,item.cuffs)
+  if(held)held.goal.copy(held.node.ref).add(held.offset).add(held.drive)
   // fit() reports the squared shift since the last integrated pose.
   // Tiny changes accumulate across skipped uploads. Preserve the fine
   // threshold when the player or another moving object is nearby.
@@ -865,11 +1392,11 @@ function makeOuterwear(T,model,ward,patient){
   // The springs may still be settling at breathing amplitude. Continue
   // to integrate them on quiet ticks without requesting the active
   // frame rate and another shadow pass. A free coat has its own wake.
-  return !!held||tailoring||motion.moving&&(change>.81||motion.speed>.04||item.open!==q||item.up!==h)
+  return zip||!!held||tailoring||motion.moving&&(change>.81||motion.speed>.04||item.open!==q||item.up!==h)
  }
  function update(t,studio,inside,reuse=false){
   if(owner!==s)hydrate()
-  moving=false
+  moving=!!zipper
   if(!studio&&loose.size){
    returnWorn()
    for(const p of loose.values())if(p.updateCloth())moving=true
@@ -880,8 +1407,8 @@ function makeOuterwear(T,model,ward,patient){
     worn.fabric.dye(config)
     worn.label=coatLabel(config)
    }
-   if(worn.config.open!==config.open||worn.config.hood!==config.hood){
-    if(s.motion===false){worn.open=+config.open;worn.up=+config.hood}
+   if(coatOpening(worn.config)!==coatOpening(config)||worn.config.hood!==config.hood){
+    if(s.motion===false){worn.open=coatOpening(config);worn.up=+config.hood}
     worn.motion.wake();revision++
    }
    worn.config=config;worn.key=coatCode(config)
@@ -901,60 +1428,177 @@ function makeOuterwear(T,model,ward,patient){
   if(worn.fabric.mesh.visible!==visible){worn.fabric.mesh.visible=visible;revision++}
   if(first||visible)if(advance(worn,t,first,reuse))moving=true
  }
- function begin(item,point){
-  if(!worn||item!==worn)return
+ // The pointer owns only the slider. Neither the tweezer follow setting
+ // nor a long stroke transfers ownership to the garment or the person.
+ const projected=new V(),sight=new V(),zipStep=new V()
+ function zipAt(x,y,camera,radius){
+  let best=radius*radius,found
+  function tryItem(item,prop){
+   const zip=item?.fabric.zip
+   if(!zip||!item.fabric.mesh.visible||prop&&!prop.group.visible)return
+   for(const p of [zip.point,zip.tip]){
+    sight.set(p.x,-p.y,p.z)
+    const depth=projected.copy(sight).applyMatrix4(camera.matrixWorldInverse).z
+    if(depth>=-camera.near)continue
+    projected.copy(sight).project(camera)
+    if(Math.abs(projected.z)>1)continue
+    const u=(1+projected.x)*313.5,v=(1-projected.y)*313.5
+    const d=(u-x)**2+(v-y)**2
+    if(d>=best)continue
+    best=d;found={item:prop||item,cloth:item,zip:true,x:u,y:v,world:sight.clone(),distance:camera.position.distanceTo(sight)}
+   }
+  }
+  tryItem(worn,null)
+  for(const p of loose.values())tryItem(p.cloth,p)
+  return found
+ }
+ function beginZip(p,x,y,camera){
+  const item=p.cloth,looseProp=p.item===item?null:p.item
+  if(!item?.fabric.zip||held||zipper)return false
+  const {front,grid}=item.cage,track=[]
+  const start=item.open
+  // Sample the curved seam in the player's view, including tilt and
+  // perspective. Starting anywhere on the tab keeps that grab offset.
+  for(let i=0;i<=32;i++){
+   const t=i/32,j=zipStation(t)*front.h,k=Math.floor(j)
+   const A=grid[front.at(front.w,k)],B=grid[front.at(front.w,k+1)]
+   projected.lerpVectors(A,B,j-k)
+   if(!looseProp)projected.lerp(zipStep.lerpVectors(grid[front.at(0,k)],grid[front.at(0,k+1)],j-k),.5)
+   projected.y*=-1;projected.project(camera)
+   track.push(new T.Vector2((1+projected.x)*313.5,(1-projected.y)*313.5))
+  }
+  const j=Math.min(31,Math.floor(start*32)),origin=track[j].clone().lerp(track[j+1],start*32-j)
+  zipper={item,prop:looseProp,track,x:x-origin.x,y:y-origin.y,start,value:start}
+  moving=true
+  return true
+ }
+ function setLooseZip(p,value){
+  const {cage,motion}=p.cloth
+  p.cloth.open=cage.open=value
+  for(const e of cage.springs)if(e.seam===2){
+   e.active=value<.99&&e.p.v>=zipStation(value)-.014
+   e.len=1.29
+  }
+  motion.wake()
+  refresh(p.cloth,p)
+ }
+ function pullZip(x,y){
+  const g=zipper
+  if(!g)return
+  const track=g.track,u=x-g.x,v=y-g.y
+  let best=Infinity,value=g.value
+  for(let j=0;j<32;j++){
+   const a=track[j],b=track[j+1],dx=b.x-a.x,dy=b.y-a.y
+   const d=dx*dx+dy*dy
+   if(d<.0001)continue
+   const t=clamp(((u-a.x)*dx+(v-a.y)*dy)/d,0,1)
+   const here=(j+t)/32
+   const cost=(a.x+t*dx-u)**2+(a.y+t*dy-v)**2+16*(here-g.value)**2
+   if(cost<best){best=cost;value=here}
+  }
+  value=value<.023?0:value>.977?1:Math.round(value*100)*.01
+  if(value!==g.value){
+   g.value=value
+   if(g.prop)setLooseZip(g.prop,value)
+   else g.item.motion.wake()
+   revision++;moving=true
+  }
+  return Math.round(100*value)
+ }
+ function endZip(cancel=false){
+  if(!zipper)return
+  const {item,prop,start,value}=zipper
+  zipper=null
+  if(prop?loose.get(item.config.style)!==prop:worn!==item)return
+  if(cancel||Math.abs(start-value)<.001){
+   if(prop)setLooseZip(prop,start)
+   else item.motion.wake()
+   return
+  }
+  const config=readCoat({...item.config,open:value===1,zip:Math.round(value*100)})
+  if(prop){
+   item.config=config;item.key=coatCode(config)
+   const row=s.floorCoats?.[config.style]
+   if(row){delete row.zip;Object.assign(row,config)}
+   prop.released()
+  }else if(s.coat?.style===config.style){
+   s.coat=config
+   if(typeof el==='function'&&el('wardrobe')?.setAttribute)wardrobeTitle()
+  }
+  revision++
+  if(typeof save==='function')save()
+ }
+
+ function begin(item,point,view){
+  if(!worn||item!==worn||zipper)return
   held=worn.motion.grasp(point)
   const {node}=held,side=node.part-1,arm=worn.cage.arms[side]
-  if(arm&&node.v>=.82){
+  if(arm&&node.v>=.75){
    const start=worn.cuffs[side]
-   held.slide={side,start,length:Math.round(start),axis:arm.direction.clone(),reach:arm.reach,
-    rest:node.ref.clone(),drive:new V(),moved:false}
+   held.slide=sleeveTravel(T,arm,side,start,view)
   }
+  held.drive=new V()
+  held.offset=node.clone().sub(node.ref)
   worn.motion.wake();moving=true
  }
- function move(delta,height,turn=0,editing=false,travel=0){
+ function move(delta,height=0){
   if(!held||!worn)return
-  const {node}=held,isArm=node.part===1||node.part===2
+  const {drive,slide,node}=held
   const d=held.delta.set(delta.x,-delta.y,delta.z+height)
-  // Net displacement, not the accumulated path length. Tiny repeated
-  // adjustments and a stationary finger cannot strip the garment.
-  const range=(isArm?99:120)*(worn.config.open?.85:1)
-  // Feed the gather over the palm first. Only motion left after paying
-  // out the sleeve counts towards unfastening the coat. Reversing a
-  // gesture takes up the same fabric, independently on either arm.
-  const distance=d.length(),slide=held.slide
-  let pull=distance,paid=0
-  if(slide){
-   const x=d.dot(slide.axis)
-   const axial=footSoft(.50,.83,Math.abs(x)/Math.max(distance,.1))
-   const shift=axial*Math.sign(x)*Math.max(0,Math.abs(x)-2)
-   slide.length=Math.round(clamp(slide.start+100*shift/slide.reach,0,100))
-   slide.moved=Math.abs(slide.length-slide.start)>.5
-   const used=(slide.length-slide.start)*.01*slide.reach
-   paid=Math.abs(used)
-   pull=Math.sqrt(Math.max(0,distance*distance+used*(used-2*x)))
-   slide.drive.copy(d).addScaledVector(slide.axis,-used)
-  }
-  held.stress=clamp(Math.max(pull/range,travel/.36*pull/Math.max(.001,distance)),0,1)
-  d.clampLength(0,range*1.06+paid)
-  held.goal.copy(held.point).add(d)
-  if(held.stress<1)return
-  // Enough travel may arrive within one input frame. Advance the same
-  // springs to the released configuration before handing over the grip.
-  if(slide){
-   worn.cuffs[slide.side]=slide.length
-   worn.config={...worn.config,cuffs:worn.cuffs.map(Math.round)}
-  }
-  worn.fit(1,0,false,worn.cuffs)
-  if(slide)slide.drive.copy(held.delta).add(slide.rest).sub(held.node.ref)
-  for(let i=0;i<3;i++)worn.motion.step(held)
-  const item=worn
-  held=worn=null
-  s.coat=null
-  if(typeof el==='function'&&el('wardrobe')?.setAttribute)wardrobeTitle()
-  const p=free(item,node)
-  return props.begin(p,node.clone())
+  drive.copy(slide?slide.feed(d,height):d)
+  // A sleeve can travel a long way without stretching. Limit the
+  // remaining strain by the size of the panel, not screen distance.
+  // Fast swipes and a sustained pull can never unfasten the garment.
+  const reach=node.part===0?56:node.part===3?36:47
+  const pull=drive.length()
+  const mobile=reach*(worn.open*.15+1)
+  if(pull)drive.multiplyScalar(Math.tanh(pull/mobile)*mobile/pull)
+  held.stress=drive.length()/(mobile+19)
+  held.goal.copy(node.ref).add(held.offset).add(drive)
  }
+ // Only an explicit wardrobe action changes ownership. Move the same
+ // fabric to a clear spot alongside the wearer and release it to gravity.
+ function drop(){
+  if(!s.coat)return null
+  if(owner!==s)hydrate()
+  if(zipper)endZip(true)
+  held=null
+  const config=readCoat(s.coat)
+  if(!config)return null
+  remove(config.style)
+  if(!worn||worn.key!==coatCode(config)){
+   worn?.fabric.dispose()
+   worn=tailor(config)
+  }
+  const item=worn,{grid,front}=item.cage
+  worn=null;s.coat=null
+  const node=grid[front.at(0,9)]
+  const axis=bodyVector(new V(),trunk.upper,1,0,0,false,185)
+  axis.z=0
+  if(axis.lengthSq()<.08)axis.set(1,0,0)
+  axis.normalize()
+  const a=new V(),b=new V()
+  const cost=(out,side)=>{
+   out.copy(axis).multiplyScalar(188*side)
+   out.x=clamp(node.x+out.x,wardWalk.x0+25,wardWalk.x1-25)-node.x
+   out.y=clamp(node.y+out.y,wardWalk.y0+25,wardWalk.y1-25)-node.y
+   let floor=0
+   for(const q of grid){
+    const x=q.x+out.x,y=q.y+out.y
+    let z=belowBed(x,y,q.z)?wardFloorZ:footBed(x,y)
+    z=Math.max(z,simulation.fixtures?.railHeight(x,y,1)??-Infinity)
+    z=simulation.fixtures?.deckHeight(x,y,Math.max(z+120,q.z+60),z)??z
+    floor=Math.max(floor,z-q.z+18)
+   }
+   out.z=Math.min(wardCeilingZ-node.z,Math.max(21,floor))
+   return out.z+Math.max(0,180-Math.hypot(out.x,out.y))*3
+  }
+  const shift=cost(a,1)<=cost(b,-1)?a:b
+  for(const q of grid){q.add(shift);q.prev.copy(q)}
+  item.motion.wake()
+  return free(item,node)
+ }
+
  function finish(cancel=false){
   if(!held)return
   const slide=held.slide
@@ -972,6 +1616,6 @@ function makeOuterwear(T,model,ward,patient){
   for(const k of loose.keys())remove(k)
   delete s.floorCoats
  }
- return {update,begin,move,finish,clear,returnWorn,restore:hydrate,loose,get item(){return worn},get accelerated(){return !!work?.active},
+ return {update,begin,move,finish,zipAt,beginZip,pullZip,endZip,get zipper(){return zipper},drop,clear,returnWorn,restore:hydrate,loose,get item(){return worn},get accelerated(){return !!work?.active},
   get held(){return held},get moving(){return moving},get revision(){return revision}}
 }

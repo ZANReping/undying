@@ -140,9 +140,24 @@ Function('s','assert','"use strict";const el=()=>({setAttribute(){}}),save=()=>{
   assert.deepEqual(s.coat.cuffs,[0,0])
   applyPinnedLook(sleeves)
   assert.deepEqual(s.coat,long)
+  const partial=readCoat({style,tone,hood,cuffs:[-100,-70],zip:46})
+  s.coat=partial
+  const tucked=fitToken()
+  assert.equal(fitToken(false),key.split('@')[0])
+  assert.equal(tucked.split('~').at(-1),'-100--70'+(style==='knit'?'':'z46'))
+  assert(pinValid(tucked))
+  assert(!pinValid(tucked+'z1'))
+  for(const extra of ['~-101-0','~0--102','~-01-0','~0--0','z00','z101','z0','z100','z01','~1-2z45z2']){
+   assert(!pinValid(key+extra),'malformed coat '+key+extra)
+  }
+  s.coat=null;applyPinnedLook(tucked)
+  assert.deepEqual(s.coat,partial)
  }
  assert.deepEqual(readCoat({style:'bear',sleeve:100}).cuffs,[100,100])
  assert.deepEqual(readCoat({style:'bear',cuffs:[NaN,120]}).cuffs,[0,100])
+ assert.deepEqual(readCoat({style:'shell',zip:100,cuffs:[-105,0]}),readCoat({style:'shell',open:true,cuffs:[-100,0]}))
+ assert.equal(coatOpening(readCoat({style:'bear',zip:48})),.48)
+ assert.equal(coatOpening(readCoat({style:'knit',zip:48})),0)
  assert.equal(readCoat({style:'__proto__'}),null)
  applyPinnedLook(covered+':0');assert.equal(s.coat,null)
  console.log('OK all 1200 layered IDs, dyes, thumbnails, suit coverage, ownership and mixed old + new pins')

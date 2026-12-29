@@ -38,11 +38,11 @@
  {
   const pacer=createFrameBudget(true)
   let last=-1,t=0
-  const run=(ms,n,auto=true)=>{
+  const run=(ms,n,auto=true,fast=false)=>{
    let count=0
    while(n-->0){
     t+=step
-    if(!pacer.due(t,last,false,true,false,false,auto,false))continue
+    if(!pacer.due(t,last,false,true,false,false,auto,false,fast))continue
     last=t;pacer.sample(ms);count++
    }
    return count
@@ -51,11 +51,37 @@
   run(1800,1)
   assert(!pacer.limited&&run(4,36)===36)
   run(17,150)
-  assert(pacer.limited&&run(17,120)===60)
+  assert(!pacer.limited&&run(17,120)===120,'17ms should not lock to half rate')
+  run(27,140)
+  assert(pacer.limited&&run(27,120)===60)
+  assert(run(27,120,true,true)===120&&!pacer.limited,'explicit high rate')
   run(2,90)
   assert(!pacer.limited&&run(2,120)===120)
   assert.equal(run(24,188,false),188)
   assert(!pacer.limited)
+ }
+ // A 90 Hz panel used to present 45 Hz regardless of render cost.
+ for(const hz of [60,90,120,144]){
+  const p=createFrameBudget(true)
+  let last=-1,n=0
+  for(let i=0;i<hz*10;i++){
+   const t=i*1000/hz
+   if(p.due(t,last,false,true,false,false,true,false)){
+    p.sample(5);last=t;n++
+   }
+  }
+  assert(Math.abs(n-600)<=1,'unloaded '+hz+' Hz displayed '+n)
+  assert(!p.limited&&!p.cool,'long, light gestures must keep full detail')
+ }
+ const css=844/1.5
+ assert.equal(wardBuffer(1160,false,'sharp',false),1472)
+ assert.equal(wardBuffer(1160,false,'sharp',true),1472)
+ assert.equal(wardBuffer(1160,false,'auto',true),708)
+ for(const level of [0,1,2,3]){
+  assert.equal(wardPixels(1472,css,'sharp',false,true,true,level,false),1472)
+  assert.equal(wardPixels(1160,css,'auto',false,true,false,level,false),1160)
+  assert(wardPixels(1160,css,'auto',false,true,true,level,true)>1085)
+  assert(wardPixels(1160,css,'auto',false,true,true,level,false)>=890)
  }
  let wall=1000,cost=1,elapsed=0
  sim.lag=0;sim.last=wall
