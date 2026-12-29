@@ -363,6 +363,7 @@ function updateEnergy(){
 function hud(){
  const down=isDown()
  el('game').classList.toggle('eco',!!s.economy)
+ el('game').classList.toggle('adaptive',s.far!==false)
  el('game').classList.toggle('still',!s.motion)
  el('speech').classList.toggle('unconscious',down)
  el('recover').hidden=!down

@@ -47,6 +47,15 @@ function createFrameBudget(touch){
 }
 
 
+// Only the small HUD portrait uses this budget. The enlarged face and
+// inspection cameras keep their own full-resolution render targets.
+function wardTargets(touch,software,density,adaptive,save){
+ const mobile=touch&&adaptive
+ const shadow=software||save?1024:mobile?1536:2048
+ const inset=software?260:save?240:mobile?Math.min(420,Math.max(224,32*Math.ceil(108*density/32))):420
+ return {shadow,inset}
+}
+
 // The room uses no character buffers. Build its meshes and collision
 // volumes while the browser is receiving and decoding the scan.
 function makeWardScene(){
@@ -100,8 +109,22 @@ function* assembleAvatar(stage=makeWardScene()){
  keyLight.castShadow=true
  Object.assign(keyLight.shadow.camera,{left:-480,right:480,bottom:-510,top:510,near:165,far:1610})
  keyLight.shadow.camera.updateProjectionMatrix()
- const shadowSize=software?1024:2048
- keyLight.shadow.mapSize.set(shadowSize,shadowSize)
+ const touch=typeof window!=='undefined'&&!!window.matchMedia?.('(pointer:coarse)')?.matches
+ const density=typeof devicePixelRatio==='number'?devicePixelRatio:1
+ let targets,adaptive,save
+ function configureTargets(){
+  if(targets&&adaptive===s.far&&save===s.economy)return
+  adaptive=s.far;save=s.economy
+  targets=wardTargets(touch,software,density,adaptive!==false,!!save)
+  const shadow=keyLight.shadow,r=targets.shadow
+  if(shadow.mapSize.x===r)return
+  shadow.mapSize.set(r,r)
+  // Keep the render target and its texture identity across changes.
+  // Only an explicit setting change can resize a live depth buffer.
+  shadow.map?.setSize(r,r)
+  renderer.shadowMap.needsUpdate=true
+ }
+ configureTargets()
  keyLight.shadow.normalBias=.48;keyLight.shadow.bias=-.00086;keyLight.shadow.radius=1.55
  // The room projection gives a finger or toe only a few shadow texels.
  function focusLight(center,room=false){
@@ -238,7 +261,7 @@ function* assembleAvatar(stage=makeWardScene()){
  }
  function shot(g,x,y,z,span,yaw=0,pitch=0,clear=true,ratio=1,roll=0,isolate=0,basis=null){
   const w=g.canvas.width,h=g.canvas.height
-  const res=g===closeup?(software?260:420):Math.min(size,Math.max(w,h))
+  const res=g===closeup?targets.inset:Math.min(size,Math.max(w,h))
   const sw=Math.round(res*Math.min(ratio,1)),sh=Math.round(res/Math.max(ratio,1))
   renderer.setViewport(0,0,sw,sh)
   renderer.setScissor(0,0,sw+2,sh+2);renderer.setScissorTest(true)
@@ -483,7 +506,7 @@ function* assembleAvatar(stage=makeWardScene()){
    // Present directly at the inset's source resolution. Going through
    // another canvas can synchronously wait on the GPU a second time.
    // Only the pixel filter needs a separate unprocessed frame.
-   const canvas=document.getElementById('face'),side=s.pixel?700:420
+   const canvas=document.getElementById('face'),side=s.pixel?700:targets.inset
    if(canvas.width!==side)canvas.width=canvas.height=side
    closeup=s.pixel?portraitRaw:canvas.getContext('2d')
    faceShot(closeup)
@@ -572,6 +595,7 @@ function* assembleAvatar(stage=makeWardScene()){
   return Math.min(max,Math.max(576,Math.round(max*target)))
  }
  function render(t,initial=false,clock){
+  configureTargets()
   // Redistribute the old square pixel budget along the long edge.
   // Allocate only on an aspect bucket / mode change. Transient motion,
   // heat and overload still change only the viewport and scissor.

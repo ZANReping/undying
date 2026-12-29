@@ -65,6 +65,11 @@ body{
  -webkit-backdrop-filter:blur(var(--blur)) saturate(180%) brightness(.86);backdrop-filter:blur(var(--blur)) saturate(180%) brightness(.86);
  border:1px solid var(--hairline);border-radius:var(--radius,24px);box-shadow:var(--glass-shadow)
 }
+/* Limit the backdrop footprint over the moving 3D scene. Keep modal
+   panels and the full-quality setting independent of touch pacing. */
+@media (pointer:coarse){
+ #game.adaptive :is(.glass,#toolDetails,#workOptions,#toolProgress,#lidTape,#bladeSetup){--blur:16px}
+}
 @supports not ((backdrop-filter:blur(8px)) or (-webkit-backdrop-filter:blur(8px))){
  .glass,#toolDetails,#workOptions,#toolProgress,#lidTape,#bladeSetup,dialog{--shade:#0f1b30eb!important}
 }

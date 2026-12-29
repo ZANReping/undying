@@ -11,6 +11,7 @@ function makeProps(T,room,fixtures,contact){
  const zAxis=new V(0,0,1),assemblies=new Set()
  let handMotion=null,handTrace=null,lastTurn=-Infinity
  let held=null,settled=0,pending=false,revision=0
+ const settleSteps=19
  const finite=(a,n)=>Array.isArray(a)&&a.length===n&&a.every(Number.isFinite)
  function solid(p,b){
   const [w,d,height]=b.size,r=Math.min(b.round||0,w*.49,d*.49,height*.49)
@@ -136,8 +137,36 @@ function makeProps(T,room,fixtures,contact){
  }
  function awaken(p){
   supported.delete(p);bearings.delete(p);p.support=null
-  p.still=0;p.sleep=false;p.dock=null;p.changed=true
+  p.still=0;p.sleep=false;p.dock=null;p.changed=true;p.contactRest=null
   active.add(p)
+ }
+ // A rigid prop can be squeezed against the same support throughout
+ // every limb iteration. Waking it on each pass resets its rest timer.
+ // Retain a shallow contact only if the prop actually settled through
+ // a full set of rigid substeps. Compare with the sleeping witness, not
+ // the previous frame, so even a very slow push will wake it.
+ function press(p,h){
+  const span=h.a
+  if(p.articulation||grab&&span.g?.c===grab.c||h.depth>Math.min(2,p.radius*.18)){
+   wake(p)
+   return
+  }
+  const entry=p.contactRest?.get(span)
+  if(p.sleep){
+   // Pressure growth wakes even under the sliding tolerance. A large
+   // flat object tolerates more tangential skin motion than a vial cap.
+   const slip=Math.min(1.12,.055*p.radius)
+   if(entry&&entry.other===h.b&&h.depth<=entry.depth+.16&&
+      Math.abs(h.x-entry.x)+Math.abs(h.y-entry.y)+Math.abs(h.z-entry.z)<.06&&
+      entry.a.distanceToSquared(span.a)<slip*slip&&entry.b.distanceToSquared(span.b)<slip*slip&&
+      entry.at.distanceToSquared(p.pos)<.04)return
+   wake(p)
+   return
+  }
+  if(p.still!==settleSteps-1||entry&&entry.depth>=h.depth)return
+  p.contactRest??=new WeakMap()
+  p.contactRest.set(span,{a:new V().copy(span.a),b:new V().copy(span.b),at:p.pos.clone(),
+   other:h.b,x:h.x,y:h.y,z:h.z,depth:h.depth})
  }
  function shake(p,x,y){
   if(!p.fluid||p.stowed)return
@@ -593,8 +622,8 @@ function makeProps(T,room,fixtures,contact){
     p.last.copy(p.velocity)
     if(p.articulation)continue
     if(!p.held&&!p.chase&&!p.fitting&&p.grounded&&p.velocity.lengthSq()<.12&&p.spin.lengthSq()<.00012)p.still++
-    else p.still=0
-    if(p.still>=19){
+    else {p.still=0;p.contactRest=null}
+    if(p.still>=settleSteps){
      p.sleep=true;p.velocity.setScalar(0);p.spin.setScalar(0)
      if(p.on&&!p.on.zone&&fixtures.items.includes(p.on)){
       p.dock=p.on;p.local.copy(p.pos).sub(p.on.group.position)
@@ -651,7 +680,7 @@ function makeProps(T,room,fixtures,contact){
    const ok=finite(row?.p,3)&&finite(row?.q,4)
    p.changed=ok;p.dock=ok?fixtures.byName[row.d]||null:p.base
    p.velocity.setScalar(0);p.spin.setScalar(0);p.last.setScalar(0);p.drive.setScalar(0)
-   p.held=false;p.still=0;p.chase=0;p.on=p.supportShape=null
+   p.held=false;p.still=0;p.chase=0;p.on=p.supportShape=p.contactRest=null
    if(ok){
     p.pos.fromArray(row.p).clamp(new V(wardWalk.x0,wardWalk.y0,wardFloorZ),new V(wardWalk.x1,wardWalk.y1,wardPoseZ))
     p.q.fromArray(row.q).normalize()
@@ -679,7 +708,7 @@ function makeProps(T,room,fixtures,contact){
   }else wake(p)
   p.savePose?.();revision++
  }
- const api={syncEquipment,items,list,active,add,remove,shelve,begin,move,turn,release,wake,tick,read,write,saveRest,readRest,moved,transport,clearBed,sync,reshape,shake,fixed,shade,
+ const api={syncEquipment,items,list,active,add,remove,shelve,begin,move,turn,release,wake,press,tick,read,write,saveRest,readRest,moved,transport,clearBed,sync,reshape,shake,fixed,shade,
   get held(){return held},get casting(){return active.size>0},get moving(){return active.size>0||liquids.size>0},get revision(){return revision}}
  fixtures.connect(api)
  return api

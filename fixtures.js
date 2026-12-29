@@ -184,7 +184,7 @@ function createFixtures(T,room){
    if(loose){
     // The lightweight item yields to a hand. Resolve its surface once
     // in the rigid step, not on every pass of the limb solver.
-    if(depth>.27&&(!p.dock||depth>.54))objects?.wake(p)
+    if(depth>.27&&(!p.dock||depth>.54))objects?.press(p,h)
     continue
    }
    const w=contactMass(g,k,z)

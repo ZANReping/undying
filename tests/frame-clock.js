@@ -4,6 +4,13 @@
  s.pain=0;s.far=s.motion=true;faceState.next=Infinity
  markRevision++;rebuildRig()
  const sim=simulation,step=1000/60
+ // Phone portraits stay above their CSS pixel footprint. The enlarged
+ // inspection shot is independent of this budget.
+ assert.deepEqual(wardTargets(false,false,2,true,false),{inset:420,shadow:2048})
+ assert.deepEqual(wardTargets(true,false,3,true,false),{inset:352,shadow:1536})
+ assert.deepEqual(wardTargets(true,false,3,false,false),{inset:420,shadow:2048})
+ assert.deepEqual(wardTargets(true,false,3,true,true),{inset:240,shadow:1024})
+ assert.equal(wardTargets(true,false,5,true,false).inset,420)
  // Count accepted 60Hz display slots. A tap after a pause must wake
  // the renderer immediately and not register as an overloaded frame.
  for(const touch of [true,false]){
@@ -153,7 +160,9 @@
  assert.equal(a.patient.mesh.geometry,g)
  // The manual switch changes the backing store once. A transient
  // cadence change never reallocates depth and multisampling buffers.
- const allocated=[]
+ const allocated=[],shadowResizes=[]
+ const shadow=a.scene.children.find(o=>o.isDirectionalLight&&o.castShadow).shadow
+ shadow.map={setSize(w,h){assert.equal(w,h);shadowResizes.push(w)}}
  r.setSize=(w,h,style)=>{assert(w===h&&style===false);allocated.push(w)}
  s.economy=true
  for(const dt of [17,33,110,26,15]){
@@ -162,6 +171,8 @@
  s.economy=false
  for(let i=0;i<3;i++)frame(20)
  assert.deepStrictEqual(allocated,[708,high])
+ assert.deepEqual(shadowResizes,[1024,2048],'temporary cadence resized the shadow target')
+ shadow.map=null
  assert.equal(viewport,high)
  console.log('Adaptive frame pacing, invalidation, material switches and release OK',high,samples,shadows)
 }

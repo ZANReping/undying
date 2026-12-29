@@ -462,14 +462,17 @@ function sameContacts(c,again){
  const cache=c.contactState
  // This cache lives only between iterations of the same step. The
  // pass after moving the fingers/toes and all public calls bypass it.
+ // Length projection and final contact passes can reuse the bounds
+ // only when the sampled coordinates match exactly.
  // A two-pointer twist changes the cross section even on a fixed axis.
  if(again&&c.mountWeight===c.contactMounted){
+  const eps=again==='exact'?0:.00008
   let equal=true
   for(let i=0,k=0;i<c.nodes.length;i++,k+=4){
    const n=c.nodes[i],spin=i?c.edges[i-1].roll:c.roll
    if(i&&c.edges[i-1].contactMount!==c.edges[i-1].mount||
-      cache[k+3]!== (spin||0)||Math.abs(cache[k]-n.x)>.00008||
-      Math.abs(cache[k+1]-n.y)>.00008||Math.abs(cache[k+2]-(n.lift||0)-(n.z||0))>.00008){equal=false;break}
+      cache[k+3]!== (spin||0)||Math.abs(cache[k]-n.x)>eps||
+      Math.abs(cache[k+1]-n.y)>eps||Math.abs(cache[k+2]-(n.lift||0)-(n.z||0))>eps){equal=false;break}
   }
   if(equal)return true
  }

@@ -997,6 +997,31 @@ function guideElbow(c){
  b.x+=clamp(a.x+nx*u+px*scale-b.x,-32,32)*weight
  b.y+=clamp(a.y+ny*u+py*scale-b.y,-32,32)*weight
 }
+// Passive hip resistance rises only at deep flexion. With a lifted heel,
+// the extension moment at the knee alone can keep a thigh balanced
+// against its stop and feed an endless lateral swing into the foot.
+// Turn the complete unsupported leg about the pelvic axis once per tick.
+// A planted shin, crossed leg or grip takes over before this runs.
+function relaxHip(c){
+ if(c.guide||c.resting||c.bearing?.grip||c.bearing?.layer||grab?.c===c||c.nodes.length<3)return
+ const {id,nodes}=c,[a,b]=nodes,base=limbBase(id)
+ if(b.by!==joints[id][1]||base.gone||!base.frame.grounded)return
+ for(let i=1;i<nodes.length;i++)if(nodes[i].floorLoad>0||nodes[i].supported||nodes[i].lapLoad>0)return
+ const h=nodeHeight(id,a)
+ const v=bodyVector(relativeBone,base,b.x-a.x,b.y-a.y,nodeHeight(id,b)-h,true,278)
+ if(v.z<=0)return
+ const pitch=Math.atan2(v.z,v.y)
+ const range=clamp((s.mobility??100)*.01,.8,1.07)
+ const twist=.015*footSoft(1.52*range,2.12*range,pitch)
+ if(!twist)return
+ const axis=bodyVector(relativeBone,base,1,0,0,false,278)
+ for(let i=1;i<nodes.length;i++){
+  const n=nodes[i],x=n.x-a.x,y=n.y-a.y,z=nodeHeight(id,n)-h
+  n.x+=twist*(axis.z*y-axis.y*z)
+  n.y+=twist*(axis.x*z-axis.z*x)
+  n.lift=Math.max(n.lower??0,n.lift+twist*(axis.y*x-axis.x*y))
+ }
+}
 // At deep flexion gravity pulls a raised heel further past the knee.
 // Passive extension from the front of the thigh keeps the leg from
 // balancing indefinitely at the angular stop. Rotate the *whole* distal
@@ -1027,7 +1052,9 @@ function relaxKnee(c){
 // A damped return torque lets the hand or foot lag behind the parent
 // bone. Apply once per fixed step, independent of constraint iterations.
 function relaxJoint(c){
- if(c.id>=5&&c.overhang&&!c.free&&(trunk.parts.length||neckJoint.mark||turned(trunk.upper)))relaxKnee(c)
+ if(c.id>=5&&c.overhang&&!c.free&&(trunk.parts.length||neckJoint.mark||turned(trunk.upper))){
+  relaxHip(c);relaxKnee(c)
+ }
  const e=c.edges.at(-1),prev=c.edges.at(-2)
  if(!prev||e.a.by!==joints[c.id][2])return
  if(c.free&&c.id<3)return articulation.freeWrist(c,e,prev)
@@ -1463,8 +1490,8 @@ function solveGrab(transfer=false){
 // Evaluate the finger springs once within the constraint loop, using
 // the predicted wrist pose. The remaining passes project the new finger
 // volumes as well, so a sudden curl cannot skip through a nearby surface.
-function advanceDigits(){
- contactBounds()
+function advanceDigits(refit=false){
+ contactBounds(refit)
  for(const c of simulation.chains){
   const e=c.edges.at(-1)
   if(e.b.by!==joints[c.id][3])continue
@@ -1830,7 +1857,7 @@ function simulate(idle=false){
   else if(i<12&&grab?.edge&&grab.line?.weight)alignGripLine(grab)
   if((sim.bonds?.mask&1)&&!(i%2))sim.bonds.project(1,grab?.125:1/6)
   for(const c of sim.dynamic){if(transfer&&c.guide)sim.postures.drive(c,i);solveChain(c);limitTravel(c)}
-  if(i===5)advanceDigits()
+  if(i===5)advanceDigits('exact')
   if(i%2===0||i>=7)collisionPass(i!==0&&i!==6)
  }
  for(const c of sim.dynamic){limitTravel(c);if(c.bearing?.grip)groundFriction(c);fixLength(c)}
@@ -1838,12 +1865,12 @@ function simulate(idle=false){
  // pull. Reproject active contacts only, stopping as soon as they clear.
  if(sim.contacts){
   for(let p=0;p<5;p++){
-   const depth=collisionPass()
+   const depth=collisionPass('exact')
    for(const c of sim.dynamic)finishContacts(c)
    if(depth<.04)break
   }
  }
- contactBounds()
+ contactBounds('exact')
  if(sim.skin)for(let i=0;i<sim.limbCount;i++){
   const g=sim.groups[i]
   if(!g.e.foot)continue
@@ -1924,11 +1951,11 @@ function simulate(idle=false){
  // that contact with the final skin before displaying the frame.
  if(sim.skullContact){
   for(let i=0;i<3;i++){
-   const depth=collisionPass()
+   const depth=collisionPass(i>0&&'exact')
    for(const c of sim.dynamic)finishContacts(c)
    if(depth<.04)break
   }
-  contactBounds()
+  contactBounds('exact')
  }
  simulation.props?.tick()
  const load=connectedGrip(grab)?clamp(Math.hypot(grab.x-grab.n.x,grab.y-grab.n.y)/110,0,1):
