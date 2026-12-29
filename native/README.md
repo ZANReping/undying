@@ -1,0 +1,110 @@
+# 不死实验 · 原生工程 30.20.0
+
+[各平台安装与原有进度迁移](INSTALL.md)　·　[下载发行包](https://github.com/ZANReping/undying/releases/tag/native-30.20.0)　·　[网页源码](../README.md)
+
+## 工程边界
+
+程序使用 Godot 4.7.2 和 C++ GDExtension，在本机运行窗口、菜单、手势、声音、文件和游戏循环。安装包内有游戏所需数据，可以断网启动。没有 WebView、系统浏览器依赖、本地 HTTP 服务或远程脚本下载。
+
+| 路径 | 用途 |
+|---|---|
+| `main.gd`、`loading.gd`、`ui/` | 游戏生命周期、加载进度、界面、手势、键盘和高分屏布局 |
+| `host/` | V8 12.4.254.21、PlutoVG 1.3.3、原生 OpenGL 和 OpenGL ES，主画面及预览纹理 |
+| [core](core/README.md) | C++ 网格、形变、碰撞与布料计算，包含原版连续性测试 |
+| [gameplay](gameplay/README.md) | 复用仓库根目录的 JS 游戏规则和 Three.js 场景，生成只读脚本包 |
+| `sound.gd` | 原版音效素材解码后的 PCM 播放、混音与淡出 |
+| `progress.gd`、`ui/transfer.gd` | 本机进度落盘、中断恢复、存档检查与导入前备份 |
+| `tools/`、`tests/` | 构建、签名、导出、验包和输入回归测试 |
+
+渲染保留原有的相机、材质、动画逻辑和 Three.js 场景组织。Three.js 的图形调用通过 C++ 交给本机驱动。桌面和 Android 共享 GPU 纹理，iOS 使用独立 EAGL 上下文并将画面传给 Godot。iOS 使用 V8 的无 JIT 模式。接口树用于维持原脚本的事件和选项逻辑，所有可见控件由 Godot 绘制。游戏仍含大量 JS 逻辑，移植后的性能依赖设备和场景。
+
+## 从源码构建
+
+在完整仓库的根目录执行下列命令。统一构建机采用 Linux x86-64。需要 Python 3.11 或更新、GCC 与 G++、FFmpeg、Godot **4.7.2 stable** 和该版本的导出模板。安装模板时可在 Godot 中选择「编辑器 → 管理导出模板」。请给 SDK、缓存、对象文件和安装包预留空间。
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python3 -m pip install SCons==4.10.1 fonttools==4.60.1 openstep-parser==2.0.3
+export UNDYING_SDK="$HOME/.cache/undying-sdk"
+python3 native/tools/release.py linux -j2
+```
+
+首次构建会下载固定版本的 godot-cpp、PlutoVG、V8 和字体，按 SHA-256 校验。可通过 `--cache` 指定本地依赖归档目录。使用 `--offline` 可以禁止依赖下载。设置 `GODOT` 可指定编辑器可执行文件。构建工具不会安装系统 SDK 或更改系统环境。检查完成后解压 `native/out/Undying-Linux.zip` 即可运行。
+
+修改根目录的游戏脚本或资源后，重新打包，再从 Godot 启动工程。修改 C++ 代码后也要重新编译扩展。Godot 不支持在游戏运行中热替换这个扩展。
+
+```sh
+python3 native/tools/build.py pack
+python3 native/tools/build.py linux -j2
+godot --path native
+```
+
+`native/host/profile.json` 限定需要的 Godot API。`native/runtime/`、`native/build/`、`native/bin/`、`native/out/` 和 `.godot/` 均为生成目录。更新玩法优先修改仓库根目录对应的实现，再检查 `native/core/bundle.py` 和 `native/gameplay/bundle.py` 的适配区间。新控件还需要在原生界面中检查布局与交互。包内网格、纹理和音效来自同一份游戏资源。
+
+### Android
+
+安装 JDK 17、Android SDK 平台 36、Build Tools 36.0.0、platform-tools 和 NDK r28c。在 Godot 的编辑器设置中填写 Java SDK 与 Android SDK 的路径。设置 `ANDROID_HOME` 以及 `ANDROID_NDK_ROOT`。发行目标为 Android 7.0 及以上，使用 ARM64 或 x86-64 与 OpenGL ES 3.0。
+
+```sh
+python3 native/tools/release.py android -j2
+```
+
+不提供密钥时只生成未签名的 APK。签名需要自己的 Android 密钥库和本地密码文件。把两者保存在工程目录之外，妥善留存供同签名更新使用。下面的文件名是示例。
+
+```sh
+python3 native/tools/release.py android --offline -j2 \
+  --keystore "$HOME/keys/undying.p12" --alias undying \
+  --password-file "$HOME/keys/undying.pass"
+```
+
+签名脚本会检查两套 ABI、资源清单、ZIP 完整性、签名及 16 KiB 对齐。开发密钥和已发版本签名不同时，安装前先手动导出进度。卸载会移除应用数据。
+
+### Windows
+
+Linux 交叉构建使用 LLVM 19 的 clang 和 lld-link，以及按微软条款安装的 x64 MSVC 和 Windows SDK。设置 `UNDYING_LLVM` 指向 LLVM 的 bin 目录。构建脚本读取 `$UNDYING_SDK/msvc` 下列目录。使用 xwin splat 的目录布局时须保留大小写兼容的头文件和导入库。
+
+```text
+msvc/
+  crt/include
+  crt/lib/x86_64
+  sdk/include/{ucrt,um,shared,winrt,cppwinrt}
+  sdk/lib/{ucrt,um}/x86_64
+```
+
+运行 `python3 native/tools/release.py windows -j2`。发布的 ZIP 内含 EXE、DLL、PCK 和说明。保留它们在同一目录。官方导出模板和 V8 库均使用 x86-64。
+
+### macOS 和 iOS
+
+Linux 交叉构建还需要 LLVM 的 clang、ld64.lld、llvm-nm 和 llvm-ar。用 `UNDYING_LLVM`、`UNDYING_NM` 和 `UNDYING_AR` 指定工具目录及后两个工具的路径。构建器会校验并提取 Zig 0.14.1 的 Darwin 头文件与链接描述文件。已安装 Xcode 的 Mac 也可以运行 `setup.py` 和 `build.py` 单独编译对应扩展，使用本机 SDK。
+
+```sh
+python3 native/tools/release.py macos ios -j2
+```
+
+macOS 归档同时包含 Intel 和 Apple 芯片代码。发行前仍需自行完成开发者签名与公证。iOS 导出的是设备版 Xcode 工程，`tools/xcode.py` 补全静态链接入口、系统库和自动签名设置，并检查工程文件、设备架构与「文件」应用共享设置。只有用 Xcode 配置开发团队并完成真机构建和签名后才能安装。
+
+## 验证与发布
+
+```sh
+python3 native/tools/release.py all --offline -j2 \
+  --keystore "$HOME/keys/undying.p12" --password-file "$HOME/keys/undying.pass"
+python3 native/tools/distribute.py all --check
+(cd native/out && sha256sum -c SHA256SUMS.txt)
+native/out/Linux/Undying.x86_64 -- --verify
+native/out/Linux/Undying.x86_64 --resolution 390x844 -- --verify --touch
+```
+
+`--verify` 使用单独的测试存档，检查窗口、画面、菜单、工具栏、手势、切后台和重新读取存档，截图存放在应用数据目录的 `checks` 子目录。还可按 [核心测试说明](core/README.md) 编译 Linux 运行器，执行下列无窗口测试。
+
+```sh
+python3 native/gameplay/check.py /tmp/solver-test
+python3 native/core/tests/profile_cost.py /tmp/solver-test --sample --frames 120
+python3 native/core/tests/profile_cost.py /tmp/solver-test --jitless --frames 60
+python3 native/gameplay/check.py /tmp/solver-test --hud-fixture /tmp/hud.json
+godot --headless --path native --script res://tests/hud_input.gd -- /tmp/hud.json
+godot --headless --path native --script res://tests/save_roundtrip.gd -- /tmp/save.json
+godot --headless --path native --script res://tests/transfer.gd -- /tmp/save.json
+```
+
+最后两项需要提供用于测试的网页完整存档。无窗口计时不含 GPU 绘制及系统界面，不能换算为实际游戏帧率。手机发热、功耗以及发行签名后的系统行为需要在目标硬件上另行验证。

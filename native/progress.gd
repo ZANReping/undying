@@ -1,7 +1,9 @@
 extends RefCounted
 # Never truncate an existing save. A write interrupted before the final
 # rename is recoverable from the staged file or previous generation.
-var base := "user://undying-v2"
+# iOS exposes the Documents folder in Files. Keep automatic saves and
+# recovery checkpoints out of the manual transfer directory.
+var base := "user://.undying-v2" if OS.has_feature("ios") else "user://undying-v2"
 var blocked := false
 var restored := false
 var reason := ""

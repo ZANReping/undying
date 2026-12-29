@@ -210,6 +210,8 @@ void invoke(const Args &info, FunctionBody run) {
 #include "hands.inc"
 #include "contacts.inc"
 #include "surfaces.inc"
+#include "fabric.inc"
+#include "hair.inc"
 
 void createPool(const Args &args) {
     auto isolate = args.GetIsolate();
@@ -255,5 +257,8 @@ void install_solver(v8::Isolate *isolate, v8::Local<v8::Context> context) {
     add("__capsulePair",contacts::solve);
     add("__surfaceNormals",surfaces::normals);
     add("__foldKnee",surfaces::fold);
+    add("__fabricPanel",fabric::panel);
+    add("__strandPose",strands::pose);
+    add("__scalpShade",strands::shade);
     add("__meshPool",createPool);
 }

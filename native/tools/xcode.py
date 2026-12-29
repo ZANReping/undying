@@ -48,6 +48,8 @@ def check(folder, parse=False):
     assert 'register_dynamic_symbol((char *)"undying_library_init"' in (folder/'Undying/dummy.cpp').read_text()
     assert (folder/'Undying.pck').stat().st_size > 15000000
     assert (folder/'Undying/bin'/ARCHIVE).read_bytes()[:8]==b'!<arch>\n'
+    info = plistlib.loads((folder/'Undying/Undying-Info.plist').read_bytes())
+    assert info.get('LSSupportsOpeningDocumentsInPlace') and info.get('UIFileSharingEnabled')
     for f in folder.rglob('*.plist'):
         assert TEAM not in f.read_text('utf-8',errors='ignore'),str(f)
         plistlib.loads(f.read_bytes())

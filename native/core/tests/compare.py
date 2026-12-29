@@ -32,6 +32,17 @@ def script(mode, test, options):
         def function(text, name):
             start = text.index(' function ' + name + '(')
             return text[start:text.index('\n }', start)+3]
+        fabric = (ROOT/'fabric.js').read_text()
+        physics = (ROOT/'physics.js').read_text()
+        begin = physics.index('function overEdge(')
+        panel = physics[begin:physics.index('\n}',begin)+2]+'\n'+function(fabric,'apply')
+        strands = (ROOT/'tresses.js').read_text()
+        hair = (ROOT/'hair.js').read_text()
+        s0 = strands.index('  for(let k=0,j=0;k<index.length',strands.index(' function pose(m,inside,pinched,lag,revision)'))
+        s1 = strands.index('  P.needsUpdate=N.needsUpdate=true',s0)
+        h0 = hair.index('  let dirty=false', hair.index('function makeScalpShade('))
+        h1 = hair.index('  if(!dirty)return',h0)
+        hair_test = (HERE/'hair.js').read_text().replace('// ORIGINAL_STRANDS',strands[s0:s1])
         hand_code = '\n'.join([function(articulation,'delta'),
                                *(function(patient,name) for name in ('rayShift','bendRow','deform','poseDigits'))])
         return '\n'.join([prelude,build(ROOT),(HERE/'unit.js').read_text(),
@@ -45,6 +56,8 @@ def script(mode, test, options):
                           collision[collision.index('function kneePress('):collision.index('function hingeFillet(')],
                           post[post.index('function updateSurfaceNormals('):post.index('function makeMeshPool(')],
                           (HERE/'surfaces.js').read_text(),
+                          (HERE/'fabric.js').read_text().replace('// ORIGINAL_FUNCTIONS', panel),
+                          hair_test.replace('// ORIGINAL_SHADE',hair[h0:h1]),
                           (HERE/'mattress.js').read_text().replace('// SAMPLER', sampler),
                           (HERE/'hands.js').read_text().replace('// ORIGINAL', hand_code)])
     files = []

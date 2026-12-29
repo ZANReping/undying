@@ -1,5 +1,6 @@
 """Replace the web kernel bootstraps in the native source bundle only."""
 from pathlib import Path
+import re
 
 
 def build(root: Path) -> str:
@@ -71,6 +72,42 @@ def transform(name: str, source: str) -> str:
    return __foldKnee(pos,norm,bind,a,f,o.loads)
   }
 """ + source[loop:]
+    elif Path(name).name == "tresses.js":
+        before = source.index(" const matrix=new Float64Array(16),stats=",source.index('function combStrands('))
+        source=source[:before]+""" const nativeStrips=Uint32Array.from(ranges),nativeIndex=new Uint32Array(index.buffer)
+""" + source[before:]
+        call=source.index("  for(let k=0,j=0;k<index.length",source.index(' function pose(m,inside,pinched,lag,revision)'))
+        source=source[:call]+"""  if(typeof __strandPose==='function'){
+   __strandPose(pos,nativeIndex,shape,center,strength,nativeStrips,matrix,out,directions,wardFloorZ)
+   P.needsUpdate=N.needsUpdate=true
+   return
+  }
+""" + source[call:]
+    elif Path(name).name == "hair.js":
+        call=source.index("  for(let j=0;j<near.length",source.index("function makeScalpShade("))
+        source=source[:call]+"""  if(typeof __scalpShade==='function')dirty=__scalpShade(P,F,near,shown)
+  else
+""" + source[call:]
+    elif Path(name).name == "physics.js":
+        # Extract the occupied rectangle from the same support function.
+        # If its shape changes, the cloth code takes the original JS path.
+        match=re.search(r'function overEdge\(x,y\)\{\s+if\(!bedPresent\(\)\)return roomSpan\s+'
+                        r'return Math\.max\(Math\.abs\(x-([\d.]+)\)-([\d.]+),'
+                        r'Math\.abs\(y-([\d.]+)\)-([\d.]+)\)\s*\}',source)
+        if match:
+            source+='\noverEdge.panelRect=new Float64Array(['+','.join(match.groups())+'])\n'
+    elif Path(name).name == "fabric.js":
+        restore=source.index("   for(let j=0;j<ids.length",source.index(" function restore()"))
+        source=source[:restore]+"""   if(typeof __fabricPanel==='function')__fabricPanel(P,ids,base)
+   else
+""" + source[restore:]
+        apply=source.index("  for(let j=0,i=0;j<ids.length",source.index(" function apply(p)"))
+        source=source[:apply]+"""  if(typeof __fabricPanel==='function'&&overEdge.panelRect){
+   __fabricPanel(P,ids,base,w,x,stride,overEdge.panelRect,bedPresent(),wardFloorZ)
+   p.applied=applied=true
+   return
+  }
+""" + source[apply:]
     elif Path(name).name == "collision.js":
         return contacts(source)
     return source

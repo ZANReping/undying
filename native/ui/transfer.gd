@@ -23,8 +23,12 @@ var _files: Dictionary
 var _exporting := false
 var _pending := ""
 var _generation := 0
+const EXCHANGE := "user://存档交换"
+var _shared_files := OS.has_feature("ios")
 
 func _ready() -> void:
+	if _shared_files:
+		DirAccess.make_dir_recursive_absolute(EXCHANGE)
 	hide()
 	S.full(self)
 	mouse_filter = MOUSE_FILTER_STOP
@@ -91,6 +95,8 @@ func _begin(exporting: bool) -> void:
 	_exporting = exporting
 	_title.text = "导出存档" if exporting else "导入存档"
 	_description.text = "保留当前进度的副本。换设备时，可在新设备的实验设置里导入。" if exporting else "选择本机 JSON 存档，或粘贴已复制的存档内容。文件最大 32 MiB。"
+	if _shared_files:
+		_description.text = ("保存后，请在「文件」应用的本机游戏目录下找到「存档交换」，从那里复制到其他设备。" if exporting else "先在「文件」应用中把 JSON 放入本机游戏目录的「存档交换」，再选择文件。最大 32 MiB。")
 	_file.text = "保存 JSON 文件" if exporting else "选择 JSON 文件"
 	_clipboard.text = "复制到剪贴板" if exporting else "从剪贴板粘贴"
 	_clipboard.disabled = not DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD)
@@ -224,7 +230,17 @@ func _choose_file() -> void:
 	_dialog.filters = filters
 	if not _dialog.use_native_dialog:
 		_fallback_chooser()
-	if not OS.has_feature("android"):
+	if _shared_files:
+		# Godot 4.7 uses a sandboxed fallback chooser on iOS. Do not let
+		# that dialog start at the read-only app bundle or device root.
+		if DirAccess.make_dir_recursive_absolute(EXCHANGE) != OK:
+			_dialog.queue_free()
+			_note("无法打开「存档交换」，请检查设备空间。",true)
+			return
+		_dialog.access = FileDialog.ACCESS_USERDATA
+		_dialog.root_subfolder = EXCHANGE
+		_dialog.current_dir = EXCHANGE
+	elif not OS.has_feature("android"):
 		var folder := OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS)
 		if DirAccess.dir_exists_absolute(folder):
 			_dialog.current_dir = folder
