@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import json
 import os
+import plistlib
 from pathlib import Path
 import stat
 import struct
@@ -97,6 +98,31 @@ def archive(file,entries):
         os.replace(temp,file)
     print('Packaged',file.name,file.stat().st_size,'bytes',flush=True)
 
+def ios_project(folder,work):
+    # V8 only targets physical ARM64 devices. Ship exactly the slices Xcode
+    # can select, including the matching xcframework metadata.
+    entries=[(N/'INSTALL.md','Undying-iOS/README.md')]
+    roots={'Undying.xcodeproj','Undying','Undying.pck','PrivacyInfo.xcprivacy'}
+    for f in sorted(folder.rglob('*')):
+        path=f.relative_to(folder)
+        if not f.is_file() or path.parts[0] not in roots:continue
+        if any(p.startswith('.') or p=='xcuserdata' for p in path.parts):continue
+        entries.append((f,'Undying-iOS/'+path.as_posix()))
+    for name in ('Undying.xcframework','MoltenVK.xcframework'):
+        xc=folder/name
+        data=plistlib.loads((xc/'Info.plist').read_bytes())
+        device=[lib for lib in data['AvailableLibraries'] if lib['LibraryIdentifier']=='ios-arm64']
+        assert len(device)==1 and device[0]['SupportedPlatform']=='ios'
+        data['AvailableLibraries']=device
+        info=work/(name+'.plist')
+        info.write_bytes(plistlib.dumps(data))
+        prefix='Undying-iOS/'+name+'/'
+        entries.append((info,prefix+'Info.plist'))
+        for f in sorted((xc/'ios-arm64').rglob('*')):
+            if f.is_file() and not f.name.startswith('.'):
+                entries.append((f,prefix+f.relative_to(xc).as_posix()))
+    return entries
+
 def build(name,create):
     print('Verifying',name,flush=True)
     if name=='Android':
@@ -116,14 +142,15 @@ def build(name,create):
         assert digest(folder/'Undying/bin/libundying.ios.arm64.a')==digest(N/'bin/libundying.ios.arm64.a')
         out=OUT/'Undying-iOS-Xcode.zip'
         if create:
-            entries=[(N/'INSTALL.md','Undying-iOS/README.md')]
-            roots={'Undying.xcodeproj','Undying.xcframework','MoltenVK.xcframework','Undying','Undying.pck','PrivacyInfo.xcprivacy'}
-            for f in sorted(folder.rglob('*')):
-                path=f.relative_to(folder)
-                if not f.is_file() or path.parts[0] not in roots: continue
-                if any(p.startswith('.') or p=='xcuserdata' for p in path.parts):continue
-                entries.append((f,'Undying-iOS/'+path.as_posix()))
-            archive(out,entries)
+            with tempfile.TemporaryDirectory(dir=OUT) as work:
+                archive(out,ios_project(folder,Path(work)))
+            with ZipFile(out) as z:
+                for name in ('Undying','MoltenVK'):
+                    prefix='Undying-iOS/'+name+'.xcframework/'
+                    lib,=plistlib.loads(z.read(prefix+'Info.plist'))['AvailableLibraries']
+                    assert lib['LibraryIdentifier']=='ios-arm64'
+                    assert z.getinfo(prefix+'ios-arm64/'+lib['LibraryPath']).file_size>0
+                assert not any('-simulator/' in m for m in z.namelist())
     else:
         folder=OUT/name
         executable,lib=DESKTOP[name]

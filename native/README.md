@@ -82,7 +82,7 @@ Linux 交叉构建还需要 LLVM 的 clang、ld64.lld、llvm-nm 和 llvm-ar。�
 python3 native/tools/release.py macos ios -j2
 ```
 
-macOS 归档同时包含 Intel 和 Apple 芯片代码。发行前仍需自行完成开发者签名与公证。iOS 导出的是设备版 Xcode 工程，`tools/xcode.py` 补全静态链接入口、系统库和自动签名设置，并检查工程文件、设备架构与「文件」应用共享设置。只有用 Xcode 配置开发团队并完成真机构建和签名后才能安装。
+macOS 归档同时包含 Intel 和 Apple 芯片代码。发行前仍需自行完成开发者签名与公证。iOS 导出的是设备版 Xcode 工程，`tools/xcode.py` 补全静态链接入口、系统库和自动签名设置，并检查工程文件、设备架构与「文件」应用共享设置。最终 ZIP 仅带 ARM64 真机用的框架，并同步更新 XCFramework 描述。只有用 Xcode 配置开发团队并完成真机构建和签名后才能安装。
 
 ## 验证与发布
 

@@ -4,15 +4,15 @@
 
 ## 原生客户端 30.20.0 与网页版 3019.8
 
-[在线游玩](https://undying-zan.zanreping.chatgpt.site)　·　[安装与迁移指南](native/INSTALL.md)　·　[原生工程与构建方法](native/README.md)　·　[校验文件](https://github.com/ZANReping/undying/releases/download/native-30.20.0/SHA256SUMS.txt)
+[在线游玩](https://undying-zan.zanreping.chatgpt.site)　·　[安装与迁移指南](native/INSTALL.md)　·　[原生工程与构建方法](native/README.md)　·　[校验文件](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.0/SHA256SUMS.txt)
 
 | 平台 | 下载 | 使用方式 |
 |---|---|---|
-| Android | [签名 APK](https://github.com/ZANReping/undying/releases/download/native-30.20.0/Undying-Android.apk) | Android 7.0 及以上，ARM64 或 x86-64，OpenGL ES 3.0 |
-| Windows | [Windows x64](https://github.com/ZANReping/undying/releases/download/native-30.20.0/Undying-Windows.zip) | 完整解压后运行 Undying.exe，未做发布者签名 |
-| Linux | [Linux x86-64](https://github.com/ZANReping/undying/releases/download/native-30.20.0/Undying-Linux.zip) | 解压后运行 Undying.x86_64 |
-| macOS | [通用版](https://github.com/ZANReping/undying/releases/download/native-30.20.0/Undying-macOS.zip) | Apple 芯片与 Intel，已做本地临时签名，未公证 |
-| iPhone 和 iPad | [Xcode 真机工程](https://github.com/ZANReping/undying/releases/download/native-30.20.0/Undying-iOS-Xcode.zip) | 包含 ARM64 设备库，在 Mac 上用 Xcode 选择团队后签名安装 |
+| Android | [签名 APK](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.0/Undying-Android.apk) | Android 7.0 及以上，ARM64 或 x86-64，OpenGL ES 3.0 |
+| Windows | [Windows x64](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.0/Undying-Windows.zip) | 完整解压后运行 Undying.exe，未做发布者签名 |
+| Linux | [Linux x86-64](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.0/Undying-Linux.zip) | 解压后运行 Undying.x86_64 |
+| macOS | [通用版](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.0/Undying-macOS.zip) | Apple 芯片与 Intel，已做本地临时签名，未公证 |
+| iPhone 和 iPad | [Xcode 真机工程](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.0/Undying-iOS-Xcode.zip) | 包含 ARM64 设备库，在 Mac 上用 Xcode 选择团队后签名安装 |
 
 客户端包含游戏资源，安装后可离线启动。游戏采用 Godot、C++ 和内嵌 V8，保留原有 Three.js 场景和 JS 玩法。应用各自保存进度。
 
