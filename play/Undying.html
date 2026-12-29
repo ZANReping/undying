@@ -2209,6 +2209,35 @@ dialog:not([open])::backdrop{opacity:0;pointer-events:none}
 @media(prefers-reduced-motion:reduce){
  dialog,dialog::backdrop{transition:none!important}
 }
+
+/* Keep the same viewport and hit-test surface in clear view. Hide even
+   transient hints created during a drag, without changing their layout. */
+#bay.clearView > :not(#unit,#target,#viewBounds,#showUI){
+ visibility:hidden!important;opacity:0!important;pointer-events:none!important;transition:none!important
+}
+#bay.clearView > :not(#unit,#target,#viewBounds,#showUI) *{
+ visibility:hidden!important;pointer-events:none!important
+}
+#bay.clearView::after{display:none}
+#game #showUI{
+ position:absolute;top:var(--top);right:var(--right);z-index:12;display:grid;place-items:center;
+ width:46px;height:46px;border-radius:50%;touch-action:none;-webkit-touch-callout:none;
+ color:#fff;opacity:.72;--shade:rgba(6,15,30,.49)
+}
+#game #showUI:is(:hover,:focus-visible,:active){opacity:1}
+#game #showUI:active{box-shadow:inset 0 0 0 2px var(--champagne)}
+#showUI span{display:grid;place-items:center;position:absolute;right:-2px;bottom:-2px;
+ width:19px;height:19px;border-radius:50%;background:#142031;color:var(--champagne);border:1px solid #ffffff52}
+#showUI svg{width:100%;height:100%;pointer-events:none}
+#showUI span svg{width:12px;height:12px}
+@media(max-width:400px){
+ #game .modeKeys button{padding-inline:clamp(6px,calc(10vw - 26px),12px)}
+ #game .systemKeys button{width:clamp(32px,calc(10vw + 1px),40px)}
+}
+@media(max-width:329px){
+ #game .modeKeys i{display:none}
+ #game .modeKeys button{padding-inline:9px}
+}
 </style>
 </head>
 <body>
@@ -2327,12 +2356,14 @@ const wardLoader=(()=>{
   <div id="reticle"><span></span></div><div id="float"></div>
   <div id="bladePin" hidden aria-hidden="true"><b></b></div>
   </div>
+  <button id="showUI" class="glass" title="恢复界面 · 长按切换操作模式" hidden><i data-i="view"></i><span></span></button>
   <div id="topControls">
    <div class="modeKeys glass" role="group" aria-label="操作模式">
     <button id="drag" aria-pressed="false" title="切换拖动模式"><i data-i="move"></i>拖动</button>
     <button id="camera" aria-pressed="false" title="自由视角 · V"><i data-i="view"></i>视角</button>
    </div>
    <div class="systemKeys glass" role="group" aria-label="系统">
+    <button id="hideUI" title="隐藏界面 · 反引号键" aria-label="隐藏全部界面" aria-keyshortcuts="`"><i data-i="hideUI"></i></button>
     <button id="full" title="全屏" aria-label="全屏"><i data-i="full"></i></button>
     <button id="audio" title="音效" aria-label="音效"><i data-i="sound"></i></button>
     <button id="settings" title="设置" aria-label="设置"><i data-i="gear"></i></button>
@@ -2481,6 +2512,7 @@ const farIndices={"sailor":{"triangles":643962,"parts":[[163989,"moUBAoUE4gMFAww
 
 <script>wardLoader.progress('engine')</script>
 <script>const paths={
+ hideUI:'M3 3l18 18M9.3 5.2A11 11 0 0 1 12 4.8C18.4 4.8 22.25 12 22.25 12a21 21 0 0 1-3.05 3.8M6.2 6.8A19.5 19.5 0 0 0 1.75 12S5.6 19.2 12 19.2a11 11 0 0 0 5.5-1.6M9.6 9.6a3.4 3.4 0 0 0 4.8 4.8',
  move:'M12 2v20m-4-4 4 4 4-4M8 6l4-4 4 4M2 12h20m-4-4 4 4-4 4M6 8l-4 4 4 4',
  view:'M1.75 12S5.4 4.8 12 4.8 22.25 12 22.25 12 18.6 19.2 12 19.2 1.75 12 1.75 12ZM15.4 12a3.4 3.4 0 1 1-6.8 0 3.4 3.4 0 1 1 6.8 0Z',
  chevron:'M14.5 6.5 9 12l5.5 5.5',
@@ -61152,7 +61184,7 @@ function* assembleAvatar(stage=makeWardScene()){
   // The portrait reads the WebGL canvas into a smaller one. Never force
   // this synchronous readback in front of the first playable room frame.
   if(initial)el('portrait').classList.add('awaiting')
-  else if(!s.faceFolded){
+  else if(!s.faceFolded&&el('showUI')?.hidden!==false){
    inset(t)
    if(portraits===1&&typeof window!=='undefined')el('portrait').classList.remove('awaiting')
   }
@@ -64431,9 +64463,69 @@ function makeQuickTools(order){
  return {refresh,measure,open}
 }
 
+// Leave the projection ruler, canvas and original pointer target in place.
+// Masking the chrome must never run any fold, dismiss, save or mode handler.
+function makeClearView(){
+ const hide=el('hideUI'),show=el('showUI'),badge=show.querySelector('span')
+ let held=false,timer,press=null
+ function badgeMode(){
+  if(show.hidden)return
+  const view=avatar?.controls.mode
+  const name=view?'视角':dragMode?'拖动':tools[s.selected][0]
+  badge.innerHTML=icon(view?'view':dragMode?'move':'case')
+  show.setAttribute('aria-label','恢复界面，当前'+name+'，长按切换操作模式')
+ }
+ function stop(){clearTimeout(timer);press=null}
+ function change(clear,keyboard){
+  stop()
+  bay.classList.toggle('clearView',clear)
+  show.hidden=!clear
+  badgeMode()
+  if(keyboard)(clear?show:hide).focus({preventScroll:true})
+  else target.focus({preventScroll:true})
+ }
+ hide.onclick=e=>change(true,e.detail===0)
+ show.oncontextmenu=e=>e.preventDefault()
+ show.onpointerdown=e=>{
+  if(!e.isPrimary||e.button!==0)return
+  held=false;press=e
+  show.setPointerCapture(e.pointerId)
+  timer=setTimeout(()=>{
+   held=true
+   if(dragMode)avatar.controls.toggle(true)
+   else if(avatar.controls.mode)avatar.controls.toggle(false)
+   else toggleDrag(true)
+   badgeMode()
+  },460)
+ }
+ show.onpointermove=e=>{
+  if(press?.pointerId===e.pointerId&&Math.hypot(e.clientX-press.clientX,e.clientY-press.clientY)>14){
+   held=true;stop()
+  }
+ }
+ show.onpointerup=show.onpointercancel=show.onlostpointercapture=e=>{
+  if(press?.pointerId===e.pointerId)stop()
+ }
+ window.addEventListener('blur',stop)
+ show.onclick=e=>{
+  if(!held||!e.detail)change(false,e.detail===0)
+  held=false
+ }
+ new MutationObserver(badgeMode).observe(el('topControls'),{subtree:true,attributes:true,attributeFilter:['aria-pressed']})
+ document.addEventListener('keydown',e=>{
+  if(!ready||dialog.open||e.ctrlKey||e.metaKey||e.altKey||e.target.closest?.('input,textarea,select,[contenteditable]'))return
+  if(e.code==='Backquote'||(!show.hidden&&e.key==='Escape')){
+   e.preventDefault();e.stopImmediatePropagation()
+   if(!e.repeat)change(show.hidden,true)
+  }
+ },true)
+ return {get active(){return !show.hidden},isKey:node=>hide.contains(node)||show.contains(node)}
+}
+
 // Rail membership belongs to the save. Store ids rather than ordinals:
 // scene changes can hide the light control without losing its pin.
 function makeInterface(){
+ const clearView=makeClearView()
  const rails=[],note=el('pinNote'),foot=el('hudFoot')
  const title=el('toolName'),description=el('toolDetails')
  // A captured pointer can travel behind either corner. Work in screen
@@ -64496,6 +64588,7 @@ function makeInterface(){
  let dismiss=false
  document.addEventListener('pointerdown',e=>{
   if(dialog.open||!ready)return
+  if(clearView.active||clearView.isKey(e.target)){dismiss=false;return}
   if(e.isPrimary){
    dismiss=e.target===target&&e.button===0&&
     (!!edit||!drawer.hidden||sheets.some(([,panel])=>!panel.hidden))
@@ -64660,7 +64753,7 @@ function makeInterface(){
   roomFrame.resize()
  }
  document.addEventListener('fullscreenchange',screen)
- return {close,restore}
+ return {close,restore,clearView}
 }
 </script>
 <script>'use strict'
@@ -65542,7 +65635,7 @@ function waveform(t){
  }
  // Retain the live status on the rail without painting an invisible
  // waveform. Invalidate even a flat trace so unfolding redraws it once.
- if(s.speechFolded){tracePhase=undefined;return}
+ if(s.speechFolded||overlay.clearView.active){tracePhase=undefined;return}
  const down=isDown()
  const phase=vitals?vitals.pulse:((s.motion?t*.0012:0)*(1+vitalScale('pain')/200))%1
  const strength=(waking.active?footSoft(0,420,waking.elapsed):1)*(vitals?.amplitude??1)
@@ -65777,6 +65870,7 @@ el('help').onclick=()=>{
  <p><b>01　界面与收藏</b><br>
  点两侧箭头展开或收起侧栏。点底部「固定」，依次选中常用按钮，再点「完成」。固定的按钮会排到顶部，收起后仍能使用。再次选择可取消固定。<br>
  左下角显示储存电量和金币余额。点「出售电量」将全部电量换成按钮上标出的金币。右下角显示痛觉、理智和生命力。点头像放大查看神态。点头像或对话框右上角分别收起，点工具名两侧的图标重新展开。对话收起时仍会保留最新消息和「立即恢复」。<br>
+ 点右上角划线眼睛或按反引号键隐藏界面。净屏时长按右上角依次切换拖动、视角与当前工具，轻点或按 Esc 恢复界面。<br>
  左右滑动快捷栏或用滚轮循环浏览，点选的工具会移到中央。点右端「全部」打开工具箱，用星标收藏或移除，点「收藏」只看已收藏的工具。没有收藏时显示已解锁的工具。临时选用其他工具不会改动收藏。<br>
  点工具名称展开说明，点右边的立方体查看 3D 模型。点快捷栏左侧箭头或按 H 收起与展开。取景和缩放保持不变，收起后仍可使用当前工具。右栏「清洁」可清除全场标记和固定物，也能撤销上次擦除。<br>
  数字键 1–9、0、−、= 对应原有工具，T 选择镊子。选择工具会退出拖动和视角模式。<br>
@@ -65851,6 +65945,8 @@ document.addEventListener('keydown',e=>{
  if(e.code==='Space'&&avatar?.controls.canFlip?.()){
   e.preventDefault();turnHeld(e.shiftKey?1:0);return
  }
+ // Keep the equipped tool and the opened panels until the HUD returns.
+ if(overlay.clearView.active&&e.code!=='Space')return
  if(e.code==='KeyH'){toolbox.toggle();return}
  if(e.code==='KeyC'){openWardrobe();return}
  if(e.code==='KeyN'&&avatar){openNeuro();return}
