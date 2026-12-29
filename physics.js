@@ -1809,19 +1809,20 @@ function simulate(idle=false){
    c.settle--
   }else if(c.free||c.overhang){
    for(const n of c.nodes)n.liftV=clamp(n.lift-n.prevLift,-10.8,c.resting?.62:10.8)
-   // A landing on curled fingers displaces the palm twice: first
-   // against the old pads, then against the new phalanx pose. Only
-   // damp positive recoil from a static support, not the downward
-   // swing, a moving support lifting the hand or a live grip.
    const tip=c.edges.at(-1)
-   if(tip.foot&&grab?.c!==c&&!c.guide){
-    // The sole rotates as the foot settles. Feeding the entire
-    // correction back as launch velocity sustains a low-frequency
-    // bounce. Absorb that work in proportion to local pad compression.
+   if(tip.foot&&!c.free&&grab?.c!==c&&!c.guide){
+    // A mounted ankle feeds the sole correction back into the shin.
+    // Absorb that recoil in proportion to pad compression. A free
+    // chain balances on its own pads. Damping its two ends unequally
+    // would apply an artificial pitch torque to the whole fragment.
     const damp=.46*ankleBearing(tip.foot)
     tip.a.liftV*=1-.67*damp
     tip.b.liftV*=1-damp
    }
+   // A landing on curled fingers displaces the palm twice: first
+   // against the old pads, then against the new phalanx pose. Only
+   // damp positive recoil from a static support, not the downward
+   // swing, a moving support lifting the hand or a live grip.
    if(tip.palmLoaded&&grab?.c!==c){
     if(tip.a.liftV>0)tip.a.liftV*=.2
     if(tip.b.liftV>0)tip.b.liftV*=.2
