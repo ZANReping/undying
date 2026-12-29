@@ -25,15 +25,17 @@
     assert(panelEdges(x,y,z,3,s.outfit)>2.3,'uncovered centre seam')
     seam.push(i)
    }
-   if(z<0||y<130||y>170||Math.abs(Math.abs(p[k]-314)-18.2)>1.9)continue
+   if(z<0||y<130||y>185||Math.abs(Math.abs(p[k]-314)-18.2)>1.9)continue
    const line=series[+(x>0)],h=Math.round(y)
    line[h]=Math.max(line[h]||0,p[k+2])
   }
-  // The supported profile starts gently at the upper ribs and turns
-  // back more quickly at the underband, without moving the waist.
+  // The fitted layer turns under at its band. The loose shirt and
+  // tunic bridge the band and drape back in toward the waist later.
+  const draped=['classic','gym'].includes(dressFit(s.outfit).top)
   for(const line of series){
-   assert(line[150]>line[137]+5&&line[150]>line[166]+8)
+   assert(line[150]>line[137]+5&&line[150]>line[draped?180:166]+8)
    assert(line[142]<line[150]&&line[153]>line[161]&&line[158]>line[164])
+   if(draped)assert(line[166]>line[175]&&line[175]>line[180])
   }
   assert(Math.abs(series[0][150]-series[1][150])<1.2)
   assert.equal(seam.length,23)

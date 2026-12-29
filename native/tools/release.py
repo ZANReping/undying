@@ -18,7 +18,6 @@ TARGETS = {
     'windows': ('Windows', 'Windows/Undying.exe'),
     'linux': ('Linux', 'Linux/Undying.x86_64'),
     'macos': ('macOS', 'Undying-macOS.zip'),
-    'ios': ('iOS', 'ios/Undying.xcodeproj'),
 }
 
 def run_tool(name, *args):
@@ -93,9 +92,6 @@ def main():
         editor(exe, '--export-release', preset, dest)
         if not dest.exists():
             raise FileNotFoundError(dest)
-        if target == 'ios':
-            run_tool('xcode.py')
-            run_tool('xcode.py','--check')
         if target == 'android':
             if not opt.keystore:
                 print('Android export is unsigned. Sign',dest,'with tools/sign.py to install it.')

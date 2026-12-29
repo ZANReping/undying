@@ -126,7 +126,14 @@ static void run_test(const Args &args) {
     String::Utf8Value path(iso,args[0]);
     args.GetReturnValue().Set(execute(iso,*path));
 }
+// The continuity harness uses Node's real file helpers and runs one
+// case per process. Keep run() isolated for the numerical comparisons.
+static void install_test(const Args &args) {
+    auto iso=args.GetIsolate();
+    install_solver(iso,iso->GetCurrentContext());
+}
 NODE_MODULE_INIT() {
+    NODE_SET_METHOD(exports,"install",install_test);
     NODE_SET_METHOD(exports,"run",run_test);
 }
 #else

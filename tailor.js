@@ -949,6 +949,66 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
    }
   }
  }
+ // The two fitted panels can overlap when the knees pass one another.
+ // Resolve their contact in the current hip frame so either leg can
+ // slide above the other. Never separate the skeleton or pin a knee.
+ const innerCourses=[],saddle=[]
+ for(let j=0;j<rows.length;j++){
+  const {x,y,id}=rows[j],k=3*(base+j),u=abs(x)
+  if(id===3&&u<.001&&y>269.61&&y<=281)saddle.push(k)
+  if(id<5||y<=262||y>=328||u>=22)continue
+  const w=smooth(262,269,y)*smooth(0,1.1,u)*smooth(328,315,y)*smooth(22,14,u)
+  if(w)innerCourses.push(k,id===5?-w:w)
+ }
+ saddle.sort((a,b)=>bind[a+2]-bind[b+2])
+ const medial=Float32Array.from(innerCourses)
+ function settleInseam(frames){
+  if(!saddle.length||rig[5].mark?.y<334||rig[6].mark?.y<334||trunk.cuts.some(c=>c.y>261))return
+  const a=frames[5][278],b=frames[6][278],f=frames[5][333],g=frames[6][333]
+  const dx=f.x-a.x,dy=f.y-a.y,dz=f.z-a.z,ex=g.x-b.x,ey=g.y-b.y,ez=g.z-b.z
+  const hx=b.x-a.x,hy=b.y-a.y,hz=b.z-a.z
+  const hip=sqrt(hx*hx+hy*hy+hz*hz)
+  if(hip<1)return
+  const gain=smooth(.75,6,Math.max(hx*dx+hy*dy+hz*dz,-hx*ex-hy*ey-hz*ez)/hip)
+  if(!gain)return
+  const ia=1/Math.max(1,dx*dx+dy*dy+dz*dz),ib=1/Math.max(1,ex*ex+ey*ey+ez*ez)
+  for(let j=0;j<medial.length;j+=2){
+   const k=medial[j],load=medial[j+1],d=load<0?-1:1
+   const x=p[k],y=p[k+1],z=p[k+2]
+   // Signed distance to the local bisector of the two swept axes.
+   const t=clamp(((x-a.x)*dx+(y-a.y)*dy+(z-a.z)*dz)*ia,0,1)
+   const u=clamp(((x-b.x)*ex+(y-b.y)*ey+(z-b.z)*ez)*ib,0,1)
+   const ax=a.x+t*dx,ay=a.y+t*dy,az=a.z+t*dz
+   let nx=b.x+u*ex-ax,ny=b.y+u*ey-ay,nz=b.z+u*ez-az
+   const sep2=nx*nx+ny*ny+nz*nz
+   if(sep2<1)continue
+   const len=sqrt(sep2)
+   // At the common seam, follow the actual welded edge. Weight several
+   // samples to avoid snapping as the nearest stitch changes.
+   let offset=0,anchor=0
+   if(y<a.y+17){
+    let dist=225,total=0
+    for(let q=0;q<saddle.length;q+=2){
+     const h=saddle[q],v=y-p[h+1],w=z-p[h+2],r=v*v+w*w
+     const weight=1/((r+4)*(r+4))
+     dist=Math.min(dist,r)
+     anchor+=p[h]*weight;total+=weight
+    }
+    anchor/=total
+    offset=smooth(17,1,y-a.y)*smooth(225,12,dist)
+   }
+   const blend=1-offset
+   const gap=d*(offset*(x-anchor)*len+blend*((x-ax)*nx+(y-ay)*ny+(z-az)*nz-.5*sep2))
+   const over=.33*len-gap,soft=.82*len
+   if(over<=-soft)continue
+   nx=blend*nx+offset*len;ny*=blend;nz*=blend
+   const squared=nx*nx+ny*ny+nz*nz
+   if(squared<1)continue
+   const shift=over>soft?over:(over+soft)*(over+soft)/(4*soft)
+   const push=gain*load*Math.min(shift,8*sqrt(squared))/squared
+   p[k]+=push*nx;p[k+1]+=push*ny;p[k+2]+=push*nz
+  }
+ }
  // A deep fold shortens the inside of the hip. Project only the
  // compressed courses onto the tangent bisecting pelvis and femur.
  // Preserving the other two coordinates keeps both the original
@@ -1219,6 +1279,7 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
    else if(z<wardFloorZ+3)p[k+2]=floorContactZ(z)
   }
   join.thigh(frames)
+  if(!pattern.skirt)settleInseam(frames)
   normals()
   join.shade()
   for(let id=1;id<=2;id++)if(raised[id])join.round(id,raised[id],true)

@@ -78,6 +78,12 @@
   railTrial(p,side)
   props.begin(p,hand.pos)
   assert.equal(props.held,hand)
+  // The two rail trials end on opposite sides of the bed, on the floor.
+  // Lift clear of the underside before crossing it. Otherwise the restored
+  // hand catches on the frame and the elbow test measures an obstruction.
+  props.move(hand.pos.x,hand.pos.y,172)
+  run(46)
+  assert(hand.pos.z>160,'re-gripped hand did not lift from the floor')
   props.move(-172,793,172)
   props.turn(new V(1,0,0),1.53)
   run(132)

@@ -1541,6 +1541,10 @@ function pullSock(hold,top,end,P,N,F,courses,m,rings,tmp,owner,pleat,arcs,yarn){
  const head=top+advance
  const slack=Math.min(end-head-1,4.9+Math.sqrt(advance)*1.63)
  const welt=slip*Math.min(slack*.41,6.65)
+ // Bending the gathered knit around the heel consumes some of its
+ // length. Leave a little fabric behind the lip through that turn,
+ // tapering back to the untouched courses before the toe box.
+ const turnEase=Math.min(welt*.2,advance*.15)*footSoft(14,sockEnd,head)*footSoft(sockEnd+sockRadius,sockEnd,head)
  const stop=hold.tracking&&hold.maxArc!==undefined?footSoft(0,6,hold.maxArc-distance):1
  const retreat=stop*(1-.76*footSoft(4,37,advance))
  const away=footSoft(end-13,end+11,top+distance)
@@ -1558,7 +1562,7 @@ function pullSock(hold,top,end,P,N,F,courses,m,rings,tmp,owner,pleat,arcs,yarn){
   // Keep the ribbed opening readable even after most courses have
   // gathered. A uniform scale turns the cuff into a thin floating disc.
   const edge=footSoft(-1,13.6,d-top)
-  const rise=(slack-welt)*b+welt*edge
+  const rise=(slack-welt)*b+welt*edge-turnEase*(1-b)*(1-b)
   const next=packed?head+rise:d
   if(!hasStep&&Math.abs(dist)*along>=range)continue
   while(k<rings-2&&courses[k+1]<next)k++

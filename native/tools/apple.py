@@ -94,7 +94,12 @@ def build_slice(n,x,jobs,only,target,arch):
             '-D_LIBCPP_HAS_NO_VENDOR_AVAILABILITY_ANNOTATIONS','-D_LIBCPP_PSTL_BACKEND_SERIAL',
             '-D_LIBCPP_ABI_VERSION=1','-D_LIBCPP_ABI_NAMESPACE=__1',
             '-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_NONE']
-        flags+=['-nostdinc','-isystem',zig/'include','-isystem',zig/'libc/include/any-macos-any']
+        # Intrinsic numbers in arm_neon.h are tied to the exact Clang release.
+        # Zig provides the Darwin sysroot, Clang provides the builtins.
+        builtins=Path(check_output([*cc,'-print-resource-dir'],text=True).strip())/'include'
+        if not (builtins/'arm_neon.h').is_file():
+            raise RuntimeError(f'Install the resource headers for {cc[0]} at {builtins}')
+        flags+=['-nostdinc','-isystem',builtins,'-isystem',zig/'libc/include/any-macos-any']
     flags+=['-I'+str(x/d) for d in ['cpp/include','cpp/gen/include','cpp/gdextension','v8/include','vg/include']]
     def compile(src):
         output=work/(src.stem+'-'+sha256(str(src.parent).encode()).hexdigest()[:8]+'.o')

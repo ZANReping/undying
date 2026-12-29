@@ -478,6 +478,9 @@ function makeRemnants(T,model,patient,loose,props){
     if(p.sleep){delete state.v;delete state.w}
     else{state.v=p.velocity.toArray(state.v);state.w=p.spin.toArray(state.w)}
    }
+   // The release impulse replaces the held velocity after the last tick.
+   // Persist it before a save, undo or pause can read the previous sample.
+   p.released=p.savePose
    p.savePose()
    const forward=bone.axis?new V().fromArray(bone.axis):new V().fromArray(bone.to).sub(x.fromArray(bone.from)).normalize()
    if(forward.lengthSq()<1e-7)forward.set(0,1,0)
@@ -980,6 +983,7 @@ function makeRemnants(T,model,patient,loose,props){
    if(p.sleep){delete row.velocity;delete row.spin}
    else{row.velocity=p.velocity.toArray(row.velocity);row.spin=p.spin.toArray(row.spin)}
   }
+  if(p.digit)p.released=p.savePose
   p.dispose=()=>{
    if(p.digit){
     simulation.bonds?.forget?.(p.key)

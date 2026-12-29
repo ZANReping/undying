@@ -73,7 +73,11 @@ wardrobeTitle=()=>{}
  c=press(0,gripPoint)
  move(c,90,20)
  assert(wear.hold.prop===props.held&&props.held&&piece.shoe==='none')
+ // The first foot load can arrive before the loose shoe has been stepped.
+ const liner=props.held.fitting
+ assert(liner&&liner.step===0&&liner.projected.length===liner.pads.length)
  tick();tick()
+ assert(liner.projected.every(p=>p.every(Number.isFinite)),'invalid outsole projection')
  wear.finish(c,false);tick()
  assert(first.shoe?.key==='sneakers'&&!wear.moving&&!loose.live.size&&!props.held)
  console.log('OK backward pressure, partial resistance without auto slide, cancellation')

@@ -211,10 +211,28 @@
  const goal=grab.bodyTurn.goal.setFromAxisAngle(turnAxis,1.54).clone()
  render(67)
  assert(goal.angleTo(h.frame.q)<.002)
- grab=null;render(93)
- const f2=headPose(),world=new Q().setFromEuler(new THREE.Euler(f2.tilt,f2.roll,f2.turn,'ZXY'))
- assert(world.angleTo(goal)<.04,'released head reset itself')
+ // Releasing a stationary grip conserves orientation in free fall.
+ // After touchdown the off-centre contact is allowed to torque it.
+ grab=null
+ const prior=h.frame.q.clone(),world=new Q(),angles=new THREE.Euler()
+ let flight=0,contact=false
+ for(let i=0;i<93;i++){
+  steps(1)
+  const f2=headPose()
+  world.setFromEuler(angles.set(f2.tilt,f2.roll,f2.turn,'ZXY'))
+  assert(world.angleTo(h.frame.q)<.0001,'head rendering lost the rigid frame')
+  assert(world.angleTo(prior)<.12,'head snapped on release or contact')
+  if(!contact){
+   assert(world.angleTo(goal)<.04,'released head reset itself before landing')
+   if(h.supported)contact=true
+   else flight++
+  }
+  prior.copy(world)
+ }
+ render()
+ assert(flight>3&&contact,'release must include free fall and touchdown')
+ assert(world.angleTo(goal)>.2,'landing should allow the head to roll')
  reset()
  assert(!spine.head.frame)
- console.log('OK axial roll on two short pieces and persistent head tilt')
+ console.log('OK axial roll on two short pieces, free head tilt and contact rotation')
 }

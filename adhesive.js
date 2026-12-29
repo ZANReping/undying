@@ -259,20 +259,35 @@ function makeAdhesive(T,patient,touch,surface){
   const cx=.46+sign*clamp(Math.abs(lid.x-.46),10.12,20.19)
   const yaw=.16*sign-.19*Math.tanh(lid.dx*.34)
   const length=clamp(4.92+Math.abs(lid.dy)*.29,5.1,7.3)
+  let last=rows
   for(let i=0;i<=cross;i++){
    const u=2*i/cross-1,x=cx+u*1.79
    lidSection(band,x,face)
    const start=lid.upper?band.upper:band.lower
-   for(let j=0;j<=rows;j++){
+   for(let j=0;j<=last;j++){
     const v=j/rows,k=j*(cross+1)+i,h=clamp(start+rise*(.21+length*v),53.51,77.79)
-    if(!face.margin(pt,x+yaw*length*v,h)){
+    if(!face.margin(pt,x+yaw*length*v,h,true)){
      if(!j)return false
-     for(let n=j;n<=rows;n++)attr.copyAt(n*(cross+1)+i,attr,k-cross-1)
+     last=j-1
      break
     }
     pt.z+=.092+.06*(1-v)**2+.013*Math.sin(4*u+3*v)
     pt.applyMatrix4(skull.matrix)
     attr.setXYZ(k,pt.x,pt.y,pt.z)
+   }
+  }
+  // At a scan boundary the sheet ends at its last full cross section.
+  // Resample backwards so no edge column collapses into a single point
+  // and the center attachment stays on the visible strip.
+  if(last<rows){
+   if(!last)return false
+   const pitch=(cross+1)*3,P=attr.array
+   for(let j=rows;j>0;j--){
+    const f=j*last/rows,l=Math.floor(f),t=f-l
+    for(let i=0;i<pitch;i++){
+     const k=l*pitch+i
+     P[j*pitch+i]=t?P[k]+(P[k+pitch]-P[k])*t:P[k]
+    }
    }
   }
   row.a.pos.fromBufferAttribute(attr,mid)

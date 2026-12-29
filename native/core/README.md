@@ -43,6 +43,18 @@ python3 native/core/tests/compare.py /tmp/undying-compare.node --reference wasm 
 
 两次运行分别在同一个 Node 版本上载入原有的 WebAssembly 内核和移植后的 C++ 内核。这个测试不依赖浏览器，也不改写游戏的三角函数。即便 V8 的版本号相同，不同发行版的正弦和余弦实现仍可能不同。碰撞迭代会累积微小差异，因此只在相同的运行环境内做逐位比较。每帧校验完成后再记录对照结果。时间取自测试线程的 CPU 时钟，采样区间不含顶点校验、画面绘制和显示等待。
 
+### 交互回归
+
+用上面生成的 Node 模块跑仓库的操作用例。每个用例都会启动独立进程，原生路径在导出时使用的同一套源码转换后加载 C++ 绑定，校验确实创建了原生网格池。浏览器和渲染接口由用例模拟。实际窗口和触摸另用导出包检查。
+
+```sh
+python3 native/core/tests/continuity.py --list
+python3 native/core/tests/continuity.py /tmp/undying-compare.node --pair \
+  --case shoe-motion --case lid-tape --output /tmp/undying-interaction-results
+```
+
+省略 `--case` 会跑全部功能用例，不包含独立的成本和性能用例。去掉 `--pair` 只检查原生计算路径。输出目录应为新目录，其中保存各用例的日志和 `results.csv`。运行全套需要较长时间，建议和模拟器、并行编译错开。
+
 ## 已执行的验证
 
 原始网格代码提供 28 个导出入口，含同名的标量和 SIMD 包围盒入口。手部另有 `poseDigits` 和 `posePalm` 两个批处理。掌心共用接触探针的插值、压力和掌骨矩阵。暂存区复用已有的三角形传输缓冲区。手部出现切口时保留原有掌心逐点路径。
@@ -77,7 +89,9 @@ Linux x86-64 的 V8 12.4.254.21 运行了以下测试。所列数量来自独立
 | 增加手部批处理后 | wrist | sailor、tee.denim.none.none | 各 60 帧相同 |
 | 头部图表步长补零后 | crown | sailor、gym | 各 90 帧相同 |
 
-头部图表没有单独的包围网格。原 WebAssembly 对省略的步长执行整数转换，结果为零。原生脚本在调用接触内核时显式传入零。开发各阶段累计覆盖 `tests/mesh-equivalence.py` 的 16 种场景与服装组合。每种至少对照 90 帧，最后两种使用修正后的版本单独复测。没有在最终版本上重跑完整 16 种组合。
+头部图表没有单独的包围网格。原 WebAssembly 对省略的步长执行整数转换，结果为零。原生脚本在调用接触内核时显式传入零。
+
+在 30.20.0 的发布源码上，全量重跑了 `tests/mesh-equivalence.py` 列出的 16 种场景与服装组合。C++ 与纯 JS、C++ 与 WebAssembly 各做一次独立对照。每组 30 帧预热和 60 帧正式测量均纳入逐帧比对。两次对照分别通过了 1,440 帧。测试采用模拟渲染接口，未测量真机帧率。六组另外计时的动作中，手腕位移的平均耗时比 WebAssembly 高，抬起身体时两者接近。各项数据与复测脚本收录在[原生版验证记录](https://github.com/ZANReping/undying/tree/native-builds/verification/30.20.0)。
 
 以下五项使用相同的单线程 CPU 时钟，表中记录各阶段与纯 JS 的单次测量。平均耗时不含预热、渲染器和校验值计算。
 

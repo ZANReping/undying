@@ -2,17 +2,16 @@
 
 中文单人 3D 游戏，提供网页版和原生客户端。角色弥生为虚构的成年不死人。含非色情的虚构血腥表现，可在设置里关闭血腥细节、音效和命中闪光。人体结构用于游戏演示。
 
-## 原生客户端 30.20.0 与网页版 3019.8
+## 原生客户端 30.20.1 与网页版 3019.9
 
-[在线游玩](https://undying-zan.zanreping.chatgpt.site)　·　[安装与迁移指南](native/INSTALL.md)　·　[原生工程与构建方法](native/README.md)　·　[校验文件](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.0/SHA256SUMS.txt)
+[在线游玩](https://undying-zan.zanreping.chatgpt.site)　·　[安装与迁移指南](native/INSTALL.md)　·　[原生工程与构建方法](native/README.md)　·　[校验文件](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.1/SHA256SUMS.txt)
 
 | 平台 | 下载 | 使用方式 |
 |---|---|---|
-| Android | [签名 APK](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.0/Undying-Android.apk) | Android 7.0 及以上，ARM64 或 x86-64，OpenGL ES 3.0 |
-| Windows | [Windows x64](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.0/Undying-Windows.zip) | 完整解压后运行 Undying.exe，未做发布者签名 |
-| Linux | [Linux x86-64](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.0/Undying-Linux.zip) | 解压后运行 Undying.x86_64 |
-| macOS | [通用版](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.0/Undying-macOS.zip) | Apple 芯片与 Intel，已做本地临时签名，未公证 |
-| iPhone 和 iPad | [Xcode 真机工程](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.0/Undying-iOS-Xcode.zip) | 包含 ARM64 设备库，在 Mac 上用 Xcode 选择团队后签名安装 |
+| Android | [签名 APK](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.1/Undying-Android.apk) | Android 7.0 及以上，ARM64 或 x86-64，OpenGL ES 3.0 |
+| Windows | [Windows x64](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.1/Undying-Windows.zip) | 完整解压后运行 Undying.exe，未做发布者签名 |
+| Linux | [Linux x86-64](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.1/Undying-Linux.zip) | 解压后运行 Undying.x86_64 |
+| macOS | [通用版](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.1/Undying-macOS.zip) | Apple 芯片与 Intel，已做本地临时签名，未公证 |
 
 客户端包含游戏资源，安装后可离线启动。游戏采用 Godot、C++ 和内嵌 V8，保留原有 Three.js 场景和 JS 玩法。应用各自保存进度。
 
@@ -20,7 +19,7 @@
 
 ### 网页版和模型下载
 
-[下载离线 HTML](https://github.com/ZANReping/undying/raw/backup-r30-3019.8/play/Undying.html) · [轻量包](https://github.com/ZANReping/undying/raw/backup-r30-3019.8/play/Undying-R30-lite.zip) · [模型及全部发布文件的还原说明](https://github.com/ZANReping/undying/tree/backup-r30-3019.8)
+[下载离线 HTML](https://github.com/ZANReping/undying/raw/backup-r30-3019.9/play/Undying.html) · [轻量包](https://github.com/ZANReping/undying/raw/backup-r30-3019.9/play/Undying-R30-lite.zip) · [模型及全部发布文件的还原说明](https://github.com/ZANReping/undying/tree/backup-r30-3019.9)
 
 在本地开发服务器打开 [实机指南](changes-r30.html)，可以先看动作和造型，再进入独立的试用存档。下载后游玩请直接打开 `Undying.html`。原来的角色、进度和衣橱搭配均可继续使用。
 
@@ -134,7 +133,7 @@ python3 tests/portable30.py dist --browser
 工程源码在 `main`，可用 `git clone --single-branch --branch main https://github.com/ZANReping/undying.git` 单独下载。发布文件在 `backups`。每次完成更新，先验证本地发布文件，再提交和推送源码及同名版本标签。执行下列命令时把版本号换成新版本，保留前一版标签。最后一步需要有该仓库写权限的 GitHub CLI 登录状态。它只上传选定的发布目录，校验远端内容并创建对应的 `backup-版本号` 标签。
 
 ```sh
-version=r30-3019.8
+version=r30-3019.9
 python3 tools/backup/release.py "$version" dist --verify-local
 git tag "$version"
 git push origin main "refs/tags/$version"

@@ -244,7 +244,13 @@ function makeTouchPoints(T,model,patient,loose,ward){
   if(q.world&&!q.cap&&!q.hair&&(q.region===3||q.organ)){
    const {x,y,z}=q.world,field=patient.interior
    const h=field?.sample(x,-y,z,0,false)
-   if(h&&h.inward> -2.4&&h.clearance>.36&&(h.port.kind==='window'||q.organ&&h.port.slice!=null)){
+   // The ray may have landed on a raised cloth panel in front of
+   // the fitted rim. Only follow the inlet past the usual surface
+   // tolerance when that material point is inside a removed island.
+   // sample() still bounds the approach and the live rim clearance.
+   const onWindow=h?.port.kind==='window'
+   const through=onWindow&&q.anchor&&q.region===3&&patient.tissue.insideIsland(q.x,q.y,q.depthZ)
+   if(h&&(h.inward> -2.4||through)&&h.clearance>.36&&(onWindow||q.organ&&h.port.slice!=null)){
     return {key:h.port.key,label:h.port.label,r:h.clearance,depth:h.port.limit}
    }
   }

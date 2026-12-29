@@ -43,6 +43,13 @@
    assert(h&&h.port.kind==='window'&&h.clearance>1&&h.limit>0,'moving window')
    const ch=touch.passage(q)
    assert(ch&&touch.exists(ch.key))
+   assert.equal(ch.key,h.port.key)
+   if(h.inward<=-2.4){
+    assert(t.insideIsland(q.x,q.y,q.depthZ))
+    // Projecting a nearby intact patch onto the same inlet must not
+    // make it a valid entry just because the cloth stands off the skin.
+    assert(!touch.passage({...q,y:101}))
+   }
    commit(ring);assert.equal(t.stats.excised,excised)
    assert(visible())
    commit(open);assert(!t.stats.excised&&!visible(),'opening undone')

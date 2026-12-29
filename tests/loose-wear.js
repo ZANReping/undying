@@ -111,7 +111,7 @@
    grab={c,edge,n,k:1,x:283,y:350,raise:125,roll:.44,startX:n.x,startY:n.y}
    for(let i=0;i<84;i++)simulate()
   }
-  for(const peel of [0,.51,.78,.83]){
+  for(const peel of [0,.51,.78,.812,.825,.83]){
    s.footwear[0].peel=peel
    a.render(clock+=50);a.scene.updateMatrixWorld(true)
    const item=wear.sides[0].sock

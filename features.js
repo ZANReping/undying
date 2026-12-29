@@ -622,16 +622,24 @@ function makeFeatures(T,scan,source,stamp,locks){
  // once per sample. Their weighted posed positions close the inner wall
  // and locate the forceps, even when a lip turns away from the camera.
  let tiles
- face.margin=(out,x,y)=>{
+ // A strip can continue onto the stationary forehead or cheek. Keep
+ // those triangles out of picking, sockets and the oral cavity.
+ function lidBacking(i){
+  if(region[i]!==0||locks[i]>0)return false
+  const j=i*8,p=Math.abs(src[j]-.46),y=src[j+1],z=src[j+2]
+  return p>3&&p<28&&y>50&&y<81&&z>17&&z<38.09-.208*p
+ }
+ face.margin=(out,x,y,backing=false)=>{
   if(!tiles){
    tiles=new Map()
    for(let i=0;i<tris.length;i+=3){
     const a=tris[i],b=tris[i+1],c=tris[i+2]
-    if(!zone[a]||!zone[b]||!zone[c])continue
+    const extra=!zone[a]||!zone[b]||!zone[c]
+    if(extra&&(!lidBacking(a)||!lidBacking(b)||!lidBacking(c)))continue
     const x0=src[a*8],y0=src[a*8+1],x1=src[b*8],y1=src[b*8+1],x2=src[c*8],y2=src[c*8+1]
     const ux=x1-x0,uy=y1-y0,vx=x2-x0,vy=y2-y0,area=ux*vy-uy*vx
     if(Math.abs(area)<1e-7)continue
-    const tri={a,b,c,x0,y0,ux:ux/area,uy:uy/area,vx:vx/area,vy:vy/area}
+    const tri={a,b,c,extra,x0,y0,ux:ux/area,uy:uy/area,vx:vx/area,vy:vy/area}
     for(let u=Math.floor(Math.min(x0,x1,x2));u<=Math.max(x0,x1,x2);u++)
      for(let v=Math.floor(Math.min(y0,y1,y2));v<=Math.max(y0,y1,y2);v++){
       const key=u+v*64
@@ -643,6 +651,7 @@ function makeFeatures(T,scan,source,stamp,locks){
   const candidates=tiles.get(Math.floor(x)+64*Math.floor(y))
   let z=-Infinity
   if(candidates)for(const t of candidates){
+   if(t.extra&&!backing)continue
    const X=x-t.x0,Y=y-t.y0,B=X*t.vy-Y*t.vx,C=Y*t.ux-X*t.uy,A=1-B-C
    if(Math.min(A,B,C)<-.0001)continue
    const {a,b,c}=t

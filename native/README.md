@@ -1,6 +1,6 @@
-# 不死实验 · 原生工程 30.20.0
+# 不死实验 · 原生工程 30.20.1
 
-[各平台安装与原有进度迁移](INSTALL.md)　·　[下载发行包](https://github.com/ZANReping/undying/releases/tag/native-30.20.0)　·　[网页源码](../README.md)
+[各平台安装与原有进度迁移](INSTALL.md)　·　[下载发行包](https://github.com/ZANReping/undying/releases/tag/native-30.20.1)　·　[网页源码](../README.md)
 
 ## 工程边界
 
@@ -16,7 +16,7 @@
 | `progress.gd`、`ui/transfer.gd` | 本机进度落盘、中断恢复、存档检查与导入前备份 |
 | `tools/`、`tests/` | 构建、签名、导出、验包和输入回归测试 |
 
-渲染保留原有的相机、材质、动画逻辑和 Three.js 场景组织。Three.js 的图形调用通过 C++ 交给本机驱动。桌面和 Android 共享 GPU 纹理，用 GPU 同步对象协调游戏画面和界面合成。动态画质临时降档时直接显示原纹理的有效区域。iOS 使用独立 EAGL 上下文并将画面传给 Godot。iOS 使用 V8 的无 JIT 模式。接口树用于维持原脚本的事件和选项逻辑，所有可见控件由 Godot 绘制。游戏仍含大量 JS 逻辑，移植后的性能依赖设备和场景。
+渲染保留原有的相机、材质、动画逻辑和 Three.js 场景组织。Three.js 的图形调用通过 C++ 交给本机驱动。桌面和 Android 共享 GPU 纹理，用 GPU 同步对象协调游戏画面和界面合成。动态画质临时降档时直接显示原纹理的有效区域。接口树用于维持原脚本的事件和选项逻辑，所有可见控件由 Godot 绘制。游戏仍含大量 JS 逻辑，移植后的性能依赖设备和场景。
 
 ## 从源码构建
 
@@ -25,7 +25,7 @@
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
-python3 -m pip install SCons==4.10.1 fonttools==4.60.1 openstep-parser==2.0.3
+python3 -m pip install SCons==4.10.1 fonttools==4.60.1
 export UNDYING_SDK="$HOME/.cache/undying-sdk"
 python3 native/tools/release.py linux -j2
 ```
@@ -60,6 +60,20 @@ python3 native/tools/release.py android --offline -j2 \
 
 签名脚本会检查两套 ABI、资源清单、ZIP 完整性、签名及 16 KiB 对齐。开发密钥和已发版本签名不同时，安装前先手动导出进度。卸载会移除应用数据。
 
+#### 在 Android 和模拟环境中验证
+
+构建完 Android 原生库后，可以通过 ADB 指定测试机。按测试机的 ABI 选择 `arm64` 或 `x86_64`。脚本将测试程序和数据复制到测试机的 `/data/local/tmp/undying-tests` 中，验证 EGL 共享纹理、碰撞形变和无窗口玩法。
+
+```sh
+python3 native/tests/android_smoke.py --arch arm64 --device "$ANDROID_SERIAL" --gameplay
+```
+
+在 Linux 上也可用 QEMU 用户模式运行 ARM64 计算用例。该路径复用 Android 的 `solver.o` 和 V8 库，使用 NDK 静态链接和标准错误输出记录日志。它跳过 EGL，不能验证系统窗口、GPU、音频设备或实际手机性能。两条命令省略 `--gameplay` 都可跳过较长的玩法集成测试。
+
+```sh
+python3 native/tests/android_smoke.py --arch arm64 --qemu qemu-aarch64 --gameplay
+```
+
 ### Windows
 
 Linux 交叉构建使用 LLVM 19 的 clang 和 lld-link，以及按微软条款安装的 x64 MSVC 和 Windows SDK。设置 `UNDYING_LLVM` 指向 LLVM 的 bin 目录。构建脚本读取 `$UNDYING_SDK/msvc` 下列目录。使用 xwin splat 的目录布局时须保留大小写兼容的头文件和导入库。
@@ -74,15 +88,15 @@ msvc/
 
 运行 `python3 native/tools/release.py windows -j2`。发布的 ZIP 内含 EXE、DLL、PCK 和说明。保留它们在同一目录。官方导出模板和 V8 库均使用 x86-64。
 
-### macOS 和 iOS
+### macOS
 
 Linux 交叉构建还需要 LLVM 的 clang、ld64.lld、llvm-nm 和 llvm-ar。用 `UNDYING_LLVM`、`UNDYING_NM` 和 `UNDYING_AR` 指定工具目录及后两个工具的路径。构建器会校验并提取 Zig 0.14.1 的 Darwin 头文件与链接描述文件。已安装 Xcode 的 Mac 也可以运行 `setup.py` 和 `build.py` 单独编译对应扩展，使用本机 SDK。
 
 ```sh
-python3 native/tools/release.py macos ios -j2
+python3 native/tools/release.py macos -j2
 ```
 
-macOS 归档同时包含 Intel 和 Apple 芯片代码。发行前仍需自行完成开发者签名与公证。iOS 导出的是设备版 Xcode 工程，`tools/xcode.py` 补全静态链接入口、系统库和自动签名设置，并检查工程文件、设备架构与「文件」应用共享设置。最终 ZIP 仅带 ARM64 真机用的框架，并同步更新 XCFramework 描述。只有用 Xcode 配置开发团队并完成真机构建和签名后才能安装。
+macOS 归档同时包含 Intel 和 Apple 芯片代码。发行前仍需自行完成开发者签名与公证。
 
 ## 验证与发布
 
@@ -95,7 +109,7 @@ native/out/Linux/Undying.x86_64 -- --verify
 native/out/Linux/Undying.x86_64 --resolution 400x800 -- --verify --touch --check-idle --check-scale
 ```
 
-[原生发行文件归档](https://github.com/ZANReping/undying/tree/build-native-30.20.0)与[本版源码](https://github.com/ZANReping/undying/tree/native-30.20.0)使用独立标签。`native-builds` 分支仅保存发行文件、安装说明和校验值。备份新版本时，先核对 `SHA256SUMS.txt`，再把清单列出的五个文件与清单、说明一起归档。通过发布链接重新下载并比对校验值，私钥与密码始终留在签名环境。
+[原生发行文件归档](https://github.com/ZANReping/undying/tree/build-native-30.20.1)与[本版源码](https://github.com/ZANReping/undying/tree/native-30.20.1)使用独立标签。`native-builds` 分支保存发行文件、安装说明、测试记录和校验值。备份新版本时，先核对 `SHA256SUMS.txt`，再把清单列出的四个文件与清单、说明一起归档。通过发布链接重新下载并比对校验值，私钥与密码始终留在签名环境。
 
 `--verify` 使用单独的测试存档，检查窗口、画面、菜单、工具栏、手势、切后台和重新读取存档，截图存放在应用数据目录的 `checks` 子目录。还可按 [核心测试说明](core/README.md) 编译 Linux 运行器，执行下列无窗口测试。
 

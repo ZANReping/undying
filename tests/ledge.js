@@ -31,14 +31,15 @@
   }
   contactBounds()
  }
- function clearance(){
+ function clearance(arms=false){
   a.render(clock+=110)
   const pos=g.attributes.position,bind=g.attributes.bindPoint
   const v=new V(),r=a.patient.sections.regionAt
   let gap=Infinity
   for(let t=0;t<g.drawRange.count;t++){
    const i=g.index.array[t]
-   if(r[i]!==3&&r[i]!==5&&r[i]!==6||bind.getY(i)>322)continue
+   const supported=arms?r[i]===1||r[i]===2:r[i]===3||r[i]===5||r[i]===6
+   if(!supported||bind.getY(i)>322)continue
    v.fromBufferAttribute(pos,i)
    assert(Number.isFinite(v.z))
    gap=Math.min(gap,v.z-simulation.fixtures.railHeight(v.x,v.y))
@@ -73,20 +74,31 @@
  check(266,24,true)
  check(275,-90,true)
  check(266,0,true,Math.PI)
- // A partial handle under one hip and a cabinet under the shoulder
- // apply two distinct reactions. The bending spring must not drive a
- // repeated lift-and-drop cycle between them.
- place(266,-90,true,0,0,382)
- tick(70)
- const seat=at(258),upper=at(128)
- let jitter=0
- for(let i=0;i<27;i++){
-  simulate()
-  jitter=Math.max(jitter,seat.distanceTo(at(258)),upper.distanceTo(at(128)))
+ // The side rail begins at y=393. At 382 the forearm catches the
+ // handle and the hip clears it. Turning diagonally over the center
+ // of the grip places the hip on it. Check the actual loaded skin in
+ // both configurations while the cabinet supports the shoulder.
+ function twoSupports(y,yaw,arms){
+  place(266,yaw,true,0,0,y)
+  tick(70)
+  const seat=at(258),upper=at(128)
+  let jitter=0
+  for(let i=0;i<27;i++){
+   simulate()
+   jitter=Math.max(jitter,seat.distanceTo(at(258)),upper.distanceTo(at(128)))
+  }
+  const gap=clearance(arms),drop=seat.z-upper.z
+  console.log('two supports',arms?'forearm':'seat',drop,gap,jitter)
+  assert(drop>18&&drop<52&&jitter<.4&&gap> -1&&gap<2)
  }
- const gap=clearance(),drop=seat.z-upper.z
- console.log('two supports',drop,gap,jitter)
- assert(drop>18&&drop<52&&jitter<.4&&gap> -1&&gap<2)
+ twoSupports(382,-90,true)
+ twoSupports(424,-76,false)
+ // A lateral placement beyond the cabinet has no second bearing.
+ // The center of mass is outside the rail. It must be able to tip.
+ place(266,-90,true,0,0,412)
+ tick(260)
+ assert(at(128).z< -140&&at(258).z< -120,'unsupported carrier held up by rail')
+
  check(200,0,true,0,228)
  // Leave only a narrow cut edge on the hoop. There are no loaded
  // legs under this section; releasing the grip must let it tip and fall.

@@ -141,7 +141,7 @@ def main():
     parser.add_argument('--cache',type=Path,default=SDK/'cache')
     parser.add_argument('--offline',action='store_true',help='Use preinstalled SDK or verified archives from --cache')
     args=parser.parse_args()
-    targets={'linux','windows','android','macos','ios'} if 'all' in args.targets else set(args.targets)
+    targets={'linux','windows','android','macos'} if 'all' in args.targets else set(args.targets)
     SDK.mkdir(parents=True,exist_ok=True)
     components=['cpp','vg','noto.ttf']
     if sys.platform=='linux' and targets & {'macos','ios'}:

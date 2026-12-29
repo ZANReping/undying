@@ -254,7 +254,10 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
   if(shoe&&(liner?liner.slide<25:shoe.step<(shoe.key==='boots'?142:65)&&s.footwear?.[id-5]?.shoe===shoe.key)&&!g.off&&g.z0<4&&!growing[id]){
    prepare(c,552,552,null,tick)
    const r=rows[c.row]?.[552]
-   if(r)for(const pt of shoe.step?shoe.projected:shoe.hull){
+   // On pickup the contact already owns a copy of the tread, even before
+   // its first physics tick. Only a fully worn shoe has an upper hull.
+   const supports=(liner||shoe.step)?shoe.projected:shoe.hull
+   if(r)for(const pt of supports){
     const v=pt[1],dx=pt[0]*r.ct-pt[2]*r.st,dz=pt[0]*r.st+pt[2]*r.ct
     const x=r.x+r.c*dx+r.s*(r.sp*dz-r.cp*v)
     const y=r.y+r.s*dx-r.c*(r.sp*dz-r.cp*v)

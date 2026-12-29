@@ -149,6 +149,7 @@
  assert(live.active&&live.a.obj===x2&&live.b.obj===y2)
  assert(x2.q.angleTo(p.q)<.0001&&p.pos.distanceTo(x2.pos)<.0001)
  assert(p.velocity.distanceTo(x2.velocity)<.0001)
+ assert(p.spin.distanceTo(x2.spin)<.0001)
  assert([...field.live.values()].every(row=>row.active&&row.a.obj?.digit))
  assert.equal(r.capture(9),2)
  field.reset(9);reload()

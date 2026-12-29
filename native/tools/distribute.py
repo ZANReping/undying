@@ -1,13 +1,12 @@
 """Verify native exports against the current game resources, then make offline archives.
 
-Use after the official Godot exports, xcode.py and sign.py. Reads only an
+Use after the official Godot exports and sign.py. Reads only an
 explicit allowlist. Build tools, logs and signing credentials are never added.
 """
 import argparse
 import hashlib
 import json
 import os
-import plistlib
 from pathlib import Path
 import stat
 import struct
@@ -98,31 +97,6 @@ def archive(file,entries):
         os.replace(temp,file)
     print('Packaged',file.name,file.stat().st_size,'bytes',flush=True)
 
-def ios_project(folder,work):
-    # V8 only targets physical ARM64 devices. Ship exactly the slices Xcode
-    # can select, including the matching xcframework metadata.
-    entries=[(N/'INSTALL.md','Undying-iOS/README.md')]
-    roots={'Undying.xcodeproj','Undying','Undying.pck','PrivacyInfo.xcprivacy'}
-    for f in sorted(folder.rglob('*')):
-        path=f.relative_to(folder)
-        if not f.is_file() or path.parts[0] not in roots:continue
-        if any(p.startswith('.') or p=='xcuserdata' for p in path.parts):continue
-        entries.append((f,'Undying-iOS/'+path.as_posix()))
-    for name in ('Undying.xcframework','MoltenVK.xcframework'):
-        xc=folder/name
-        data=plistlib.loads((xc/'Info.plist').read_bytes())
-        device=[lib for lib in data['AvailableLibraries'] if lib['LibraryIdentifier']=='ios-arm64']
-        assert len(device)==1 and device[0]['SupportedPlatform']=='ios'
-        data['AvailableLibraries']=device
-        info=work/(name+'.plist')
-        info.write_bytes(plistlib.dumps(data))
-        prefix='Undying-iOS/'+name+'/'
-        entries.append((info,prefix+'Info.plist'))
-        for f in sorted((xc/'ios-arm64').rglob('*')):
-            if f.is_file() and not f.name.startswith('.'):
-                entries.append((f,prefix+f.relative_to(xc).as_posix()))
-    return entries
-
 def build(name,create):
     print('Verifying',name,flush=True)
     if name=='Android':
@@ -134,29 +108,6 @@ def build(name,create):
             verify_pck(z.read(next(n for n in z.namelist() if n.endswith('.pck'))))
         import runpy
         runpy.run_path(str(N/'tests/macos_bundle.py'))['verify'](out)
-    elif name=='iOS':
-        from xcode import check
-        folder=OUT/'ios'
-        check(folder)
-        verify_pck((folder/'Undying.pck').read_bytes())
-        assert digest(folder/'Undying/bin/libundying.ios.arm64.a')==digest(N/'bin/libundying.ios.arm64.a')
-        out=OUT/'Undying-iOS-Xcode.zip'
-        if create:
-            with tempfile.TemporaryDirectory(dir=OUT) as work:
-                archive(out,ios_project(folder,Path(work)))
-        if create or out.exists():
-            with ZipFile(out) as z:
-                for framework in ('Undying','MoltenVK'):
-                    prefix='Undying-iOS/'+framework+'.xcframework/'
-                    lib,=plistlib.loads(z.read(prefix+'Info.plist'))['AvailableLibraries']
-                    assert lib['LibraryIdentifier']=='ios-arm64'
-                    relative=framework+'.xcframework/ios-arm64/'+lib['LibraryPath']
-                    with z.open('Undying-iOS/'+relative) as stream:
-                        assert hashlib.file_digest(stream,'sha256').hexdigest()==digest(folder/relative)
-                assert not any('-simulator/' in m for m in z.namelist())
-                for relative in ('Undying.pck','Undying.xcodeproj/project.pbxproj','Undying/bin/libundying.ios.arm64.a'):
-                    with z.open('Undying-iOS/'+relative) as stream:
-                        assert hashlib.file_digest(stream,'sha256').hexdigest()==digest(folder/relative)
     else:
         folder=OUT/name
         executable,lib=DESKTOP[name]
@@ -173,7 +124,7 @@ def build(name,create):
     return out
 
 if __name__=='__main__':
-    platforms=['Android','Windows','Linux','macOS','iOS']
+    platforms=['Android','Windows','Linux','macOS']
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('targets',nargs='+',choices=['all',*platforms])
     parser.add_argument('--check',action='store_true',help='Validate exports without creating ZIPs')

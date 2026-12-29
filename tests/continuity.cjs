@@ -7,6 +7,9 @@ global.Path2D=class{}
 const document={getElementById:()=>({getContext:()=>ctx}),createElement:()=>({getContext:()=>ctx})}
 const clamp=(n,a=0,b=100)=>Math.min(b,Math.max(a,n))
 const phone=process.argv.includes('--mobile-view')
+// Picking tests the zipper in CSS pixels before selecting the object.
+// Match the canvas to the simulated viewport even in headless cases.
+globalThis.target={get clientWidth(){return globalThis.renderArea?.clientWidth||(phone?390:627)}}
 if(phone){
  globalThis.devicePixelRatio=3
  globalThis.window={devicePixelRatio:3,matchMedia:()=>({matches:true}),addEventListener(){}}
