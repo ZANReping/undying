@@ -101,17 +101,16 @@ class UndyingRuntime final:public godot::RefCounted {
   }
   return checked(caught);
  }
- template<typename Fn>bool in_context(Fn work,bool draw){
+ template<typename Fn>bool in_context(Fn work){
   auto*i=isolate;
   if(!i||!problem.is_empty())return false;
   v8::Isolate::Scope scope(i);v8::HandleScope pool(i);
   auto ctx=context.Get(i);v8::Context::Scope use(ctx);
-  if(draw&&!graphics.enter()){error("Unable to make the rendering device current");return false;}
   v8::TryCatch caught(i);
   work(i,ctx);
   i->PerformMicrotaskCheckpoint();
   for(int k=0;k<4&&v8::platform::PumpMessageLoop(platform.get(),i);k++){}
-  if(draw)graphics.leave();
+  graphics.leave();
   return checked(caught);
  }
  bool call(const char *name,int argc,Val *args,Val& out){
@@ -123,7 +122,7 @@ class UndyingRuntime final:public godot::RefCounted {
   String value;
   in_context([&](Isolate*i,auto){
    Val out;if(call(name,0,nullptr,out))value=text(utf(i,out));
-  },false);
+  });
   return value;
  }
 protected:
@@ -164,7 +163,7 @@ public:
    if(!load("bootstrap.js")||!load("calls.js"))return;
    if(!graphics.init(i)){error(graphics.error);return;}
    UtilityFunctions::print("[Undying] ",device());
-  },false);
+  });
  }
  bool load_stage(int stage){
   return in_context([&](Isolate*,auto){
@@ -174,27 +173,27 @@ public:
     case 2:load("gameplay.js");break;
     default:error("Invalid resource stage");
    }
-  },stage==1);
+  });
  }
  bool boot(int w,int h,bool touch,const String &json){
   return in_context([&](Isolate*i,auto){
    Val args[]={v8::Integer::New(i,w),v8::Integer::New(i,h),v8::Boolean::New(i,touch),js_string(i,json)};
    Val result;if(!call("nativeBoot",4,args,result))return;
    if(call("nativeReady",0,nullptr,result)&&!result->IsTrue())error("Game initialization incomplete");
-  },true);
+  });
  }
  bool begin_boot(int w,int h,bool touch,const String &json,double density){
   return in_context([&](Isolate*i,auto ctx){
    undy::set(i,ctx->Global(),"__stepLoad",v8::True(i));
    Val args[]={v8::Integer::New(i,w),v8::Integer::New(i,h),v8::Boolean::New(i,touch),js_string(i,json),v8::Number::New(i,density)};
    Val result;call("nativeBoot",5,args,result);
-  },true);
+  });
  }
  String next_stage(){
   String key;
   in_context([&](Isolate*i,auto){
    Val value;if(call("nativeAdvance",0,nullptr,value))key=text(utf(i,value));
-  },true);
+  });
   return key;
  }
  bool step(const String& batch,bool advance){
@@ -208,7 +207,7 @@ public:
     Val args[]={v8::Number::New(i,now())};
     call("nativeTick",1,args,out);
    }
-  },advance);
+  });
  }
  String state(){return read("nativeState");}
  String save_json(){return read("nativeSave");}

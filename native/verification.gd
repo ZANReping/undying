@@ -65,6 +65,22 @@ func start(node: Node) -> void:
 	if "--device-pixels" in args:
 		check(game._density()>=1.5 and absf(minf(game.size.x,game.size.y)-390.0)<2.0,"phone layout scale")
 		check(maxf(game.world.texture.get_width(),game.world.texture.get_height())>maxf(game.size.x,game.size.y),"HiDPI 3D target")
+	if "--check-idle" in args:
+		var until := Time.get_ticks_msec()+45000
+		while Engine.max_fps!=30 and Time.get_ticks_msec()<until:
+			await frames(1)
+		check(game.snapshot.get("quiet",false) and Engine.max_fps==30,"idle compositor")
+		var pos:Vector2=game.size*0.5
+		_touch(0,pos,true)
+		check(Engine.max_fps==60,"touch immediately wakes compositor")
+		await frames(1)
+		_touch(0,pos,false)
+		await frames(2)
+		check(not game.snapshot.get("quiet",true),"simulation awake")
+		game._visibility(true)
+		check(Engine.max_fps==5,"background limit")
+		game._visibility(false)
+		check(Engine.max_fps==60,"resume after input")
 	await capture("home")
 	if "--home-only" not in args:
 		game.hud.action.connect(_trace_action)

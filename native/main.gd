@@ -267,6 +267,9 @@ func _quit() -> void:
 func _enqueue(evt: Dictionary) -> void:
 	if not live or leaving: return
 	queue.append(evt)
+	if not background and Engine.max_fps==30 and not snapshot.get("economy",false):
+		Engine.max_fps=60
+		refresh_due=0
 
 func _full_state() -> void:
 	var full: bool=get_window().mode in [Window.MODE_FULLSCREEN,Window.MODE_EXCLUSIVE_FULLSCREEN]
@@ -339,8 +342,11 @@ func _update(force := false) -> void:
 			world.material=world_grain if grain else null
 			hud.portrait.material=face_grain if grain else null
 		hud.sync(snapshot)
-		refresh_due=now+(110 if snapshot.dialog else (66 if snapshot.economy else 42))
-		Engine.max_fps=30 if snapshot.economy and not snapshot.get("fastFrames",false) else 60
+		# When the simulation coasts at 10–15 Hz there is no need to refresh
+		# the compositor and all HUD labels at 60 Hz. Input wakes it above.
+		var quiet := touch and not input_pending and bool(snapshot.get("quiet",false))
+		refresh_due=now+(110 if snapshot.dialog else (82 if quiet else (66 if snapshot.economy else 42)))
+		Engine.max_fps=30 if (quiet or snapshot.economy) and not snapshot.get("fastFrames",false) else 60
 	if pending_save and now>=save_due: _flush()
 
 func _process(_delta: float) -> void:

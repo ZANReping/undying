@@ -53,6 +53,14 @@ bool Graphics::enter(){
  if(!active)active=ctx.enter();
  return active;
 }
+// Simulation-only ticks, menu updates and save reads do not need a GPU
+// context. Switch lazily on the first GL call and restore the engine's
+// context once, when the script yields back to Godot.
+bool Graphics::ensure(Isolate *isolate){
+ if(active||enter())return true;
+ fail(isolate,"Unable to make the rendering device current");
+ return false;
+}
 void Graphics::leave(){
  if(!active)return;
  if(gl.Flush)gl.Flush();
@@ -126,6 +134,7 @@ bool Graphics::fit(Surface& p,int w,int h){
 }
 void Graphics::present(Info a){
  auto& d=receiver<Graphics>(a);auto& g=d.gl;auto*i=a.GetIsolate();
+ if(!d.ensure(i))return;
  auto pass=utf(i,a[0]);auto &p=d.passes[pass];
  int w=iv(a,1),h=iv(a,2),x=iv(a,5),y=iv(a,6);
  if(!valid_size(w,h)||x<0||y<0||x+w>d.w||y+h>d.h){
@@ -144,13 +153,14 @@ void Graphics::present(Info a){
   g.ReadPixels(0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,pixels.ptrw());
   d.leave();
   p.texture->update(Image::create_from_data(w,h,false,Image::FORMAT_RGBA8,pixels));
-  d.enter();
+  if(!d.ensure(i))return;
  }
  g.BindFramebuffer(GL_FRAMEBUFFER,d.fbo);
  if(scissor)g.Enable(GL_SCISSOR_TEST);
 }
 void Graphics::read_color(Info a){
  auto& d=receiver<Graphics>(a);auto &g=d.gl;auto*i=a.GetIsolate();
+ if(!d.ensure(i))return;
  auto *p=&d.passes["world"];uint8_t data[4]={};
  if(p->fbo){
   int x=std::clamp(int(arg(a,0)*p->w),0,p->w-1),y=std::clamp(int((1.-arg(a,1))*p->h),0,p->h-1);
@@ -162,6 +172,7 @@ void Graphics::read_color(Info a){
 }
 void Graphics::resize(Info a){
  auto& d=receiver<Graphics>(a);
+ if(!d.ensure(a.GetIsolate()))return;
  const int count=std::clamp(a.Length()>2?iv(a,2):d.max_samples,1,d.max_samples);
  if(d.samples!=count){d.samples=count;d.w=0;}
  if(!d.allocate(iv(a,0),iv(a,1)))fail(a.GetIsolate(),"Framebuffer allocation failed");
@@ -170,7 +181,9 @@ void Graphics::resize(Info a){
 godot::Ref<ImageTexture> Graphics::image(const std::string& pass){auto p=passes.find(pass);return p==passes.end()?godot::Ref<ImageTexture>():p->second.texture;}
 bool Graphics::pixels(const std::string& pass)const{auto p=passes.find(pass);return p!=passes.end()&&p->second.pixel;}
 void Graphics::simple(Info a){
- auto &g=static_cast<Graphics*>(a.GetIsolate()->GetData(1))->gl;
+ auto &graphics=*static_cast<Graphics*>(a.GetIsolate()->GetData(1));
+ if(!graphics.ensure(a.GetIsolate()))return;
+ auto &g=graphics.gl;
  switch(a.Data().As<v8::Int32>()->Value()){
 #include "gl_simple.inc"
  }
@@ -306,6 +319,7 @@ void Graphics::upload(Info a){
 }
 void Graphics::command(Info a){
  auto& d=receiver<Graphics>(a);auto&g=d.gl;auto*i=a.GetIsolate();
+ if(!d.ensure(i))return;
  auto ret=a.GetReturnValue();
  const int op=iv(a,0),a1=op==22?0:iv(a,1);
  if(op>=60&&op<=74){

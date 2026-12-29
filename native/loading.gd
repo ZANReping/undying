@@ -56,6 +56,10 @@ func error(message: String, can_revert: bool) -> void:
 	revert.visible=can_revert
 	queue_redraw()
 
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_VISIBILITY_CHANGED:
+		set_process(is_visible_in_tree())
+
 func _process(delta: float) -> void:
 	secs+=delta
 	queue_redraw()

@@ -24,6 +24,7 @@ class Graphics {
  int unpack=4,row=0,skipX=0,skipY=0;
  bool flip=false,premultiply=false;
  bool active=false;
+ bool ensure(Isolate*);
  std::vector<uint8_t> staging;
  std::unordered_map<std::string,Surface> passes;
  void release(Surface& p);

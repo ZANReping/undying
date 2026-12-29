@@ -140,6 +140,7 @@ function snapshot(){
  for(const id of hudIds){const node=el(id);if(node)ui[id]=controlState(node)}
  const {pain,mind,health,coins,power,selected,pinned,folded,faceFolded,speechFolded,sound,quality,motion,detail,pixel,showPerf,economy,fastFrames}=s
  return JSON.stringify({pain,mind,health,coins,power,selected,pinned,folded,faceFolded,speechFolded,sound,quality,motion,detail,pixel,showPerf,economy,fastFrames,
+  quiet:frameBudget.quiet&&frameBudget.period>32,
   hud:s.hud,order:toolbox.order,version:document.documentElement.dataset.version,
   drag:dragMode,move:!!avatar.controls.mode,down:isDown(),line:el('line').textContent,
   maxPain:vitalCap('pain'),maxMind:vitalCap('mind'),maxHealth:vitalCap('health'),
