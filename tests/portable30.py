@@ -16,6 +16,27 @@ GUIDE = 'Undying-r30-preview.html'
 SHEET = 'models/Undying-atelier-r30.glb'
 
 
+def verify_native_sources(src):
+    members = set(src.namelist())
+    native = {p for p in members if p.startswith('native/')}
+    assert {'native/'+p for p in (
+        'project.godot', 'export_presets.cfg', 'main.gd', 'main.tscn', 'INSTALL.md',
+        'undying.gdextension', 'tools/release.py', 'tools/setup.py', 'tools/build.py',
+        'tools/apple.py', 'tools/xcode.py', 'tools/windows.py', 'tools/distribute.py',
+        'core/bundle.py', 'core/solver.cpp', 'core/shoulders.inc', 'core/shadow.inc',
+        'host/runtime.cpp', 'host/shared_fence.hpp', 'host/eagl.mm', 'gameplay/bundle.py',
+        'ui/form.gd', 'ui/transfer.gd', 'progress.gd', 'tests/android_smoke.py'
+    )} <= native
+    assert 'tests/export_save.py' in members
+    forbidden = ('.p12','.pfx','.jks','.keystore','.pass','.pem','.mobileprovision')
+    assert not any(p.lower().endswith(forbidden) for p in members)
+    for name in native:
+        assert not name.startswith(('native/.godot/','native/bin/', 'native/runtime/'))
+        assert not name.startswith(('native/build/', 'native/out/')) or name.endswith('/.gdignore')
+        assert name != 'native/core/generated.inc'
+        assert src.read(name) == (ROOT/name).read_bytes(), name
+
+
 def confirm(folder, browser=False):
     paths = set()
     for line in (folder / 'SHA256SUMS.txt').read_text().splitlines():
@@ -35,6 +56,8 @@ def confirm(folder, browser=False):
         assert len(data['skins'][0]['joints']) == 97
     with ZipFile(folder / SOURCE) as src:
         assert src.testzip() is None
+        if (ROOT/'native/project.godot').exists():
+            verify_native_sources(src)
         # The illustrated guide must also work without the assets directory.
         guide = (folder / GUIDE).read_bytes()
         for style in ('knit', 'bear', 'shell'):

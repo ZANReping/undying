@@ -16,7 +16,7 @@
 | `progress.gd`、`ui/transfer.gd` | 本机进度落盘、中断恢复、存档检查与导入前备份 |
 | `tools/`、`tests/` | 构建、签名、导出、验包和输入回归测试 |
 
-渲染保留原有的相机、材质、动画逻辑和 Three.js 场景组织。Three.js 的图形调用通过 C++ 交给本机驱动。桌面和 Android 共享 GPU 纹理，iOS 使用独立 EAGL 上下文并将画面传给 Godot。iOS 使用 V8 的无 JIT 模式。接口树用于维持原脚本的事件和选项逻辑，所有可见控件由 Godot 绘制。游戏仍含大量 JS 逻辑，移植后的性能依赖设备和场景。
+渲染保留原有的相机、材质、动画逻辑和 Three.js 场景组织。Three.js 的图形调用通过 C++ 交给本机驱动。桌面和 Android 共享 GPU 纹理，用 GPU 同步对象协调游戏画面和界面合成。动态画质临时降档时直接显示原纹理的有效区域。iOS 使用独立 EAGL 上下文并将画面传给 Godot。iOS 使用 V8 的无 JIT 模式。接口树用于维持原脚本的事件和选项逻辑，所有可见控件由 Godot 绘制。游戏仍含大量 JS 逻辑，移植后的性能依赖设备和场景。
 
 ## 从源码构建
 
@@ -92,7 +92,7 @@ python3 native/tools/release.py all --offline -j2 \
 python3 native/tools/distribute.py all --check
 (cd native/out && sha256sum -c SHA256SUMS.txt)
 native/out/Linux/Undying.x86_64 -- --verify
-native/out/Linux/Undying.x86_64 --resolution 390x844 -- --verify --touch
+native/out/Linux/Undying.x86_64 --resolution 400x800 -- --verify --touch --check-idle --check-scale
 ```
 
 `--verify` 使用单独的测试存档，检查窗口、画面、菜单、工具栏、手势、切后台和重新读取存档，截图存放在应用数据目录的 `checks` 子目录。还可按 [核心测试说明](core/README.md) 编译 Linux 运行器，执行下列无窗口测试。
@@ -107,4 +107,10 @@ godot --headless --path native --script res://tests/save_roundtrip.gd -- /tmp/sa
 godot --headless --path native --script res://tests/transfer.gd -- /tmp/save.json
 ```
 
-最后两项需要提供用于测试的网页完整存档。无窗口计时不含 GPU 绘制及系统界面，不能换算为实际游戏帧率。手机发热、功耗以及发行签名后的系统行为需要在目标硬件上另行验证。
+最后两项需要提供用于测试的网页完整存档。完整的窗口导入测试还可以检查进入游戏后是否保留关联模型，以及回退进度后能否再次启动。请给下面这项测试提供一份含有保留模型的网页存档，测试进度会保存在独立文件中。
+
+```sh
+godot --path native --resolution 420x820 --script res://tests/live_import.gd -- /tmp/save.json
+```
+
+无窗口计时不含 GPU 绘制及系统界面，不能换算为实际游戏帧率。手机发热、功耗以及发行签名后的系统行为需要在目标硬件上另行验证。

@@ -75,7 +75,7 @@ def download_page(dest, full, rigged=False):
     ]
     if full:
         files.append((FULL, 'zip', 'ZIP', '完整便携包', '含游戏、动作对照、实机指南、试穿对比和 7 份可编辑的 GLB 模型。'))
-    files.append((SOURCE, 'src', 'SRC', '开发工程', '含源代码、模型数据、素材、构建工具和测试。'))
+    files.append((SOURCE, 'src', 'SRC', '开发工程', '含网页版和原生客户端源码、模型数据、素材、构建工具和测试。'))
     if rigged:
         files.append((RIGGED, 'src', 'GLB', '可动角色模型', '97 根骨骼，含收掌、伸趾、蜷趾、分趾和踝部落下动作。独立下载。'))
     if full:
@@ -102,6 +102,8 @@ def source_files(dest):
     for path in sorted(ROOT.rglob('*')):
         relative = path.relative_to(ROOT)
         if dest in path.parents or not path.is_file() or path.is_symlink():
+            continue
+        if path.suffix.lower() in ('.p12', '.pfx', '.jks', '.keystore', '.pass', '.pem', '.mobileprovision'):
             continue
         if relative.parts[0] == 'native':
             # Only portable sources and checked-in assets. In particular the
