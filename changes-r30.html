@@ -25,7 +25,17 @@ p{color:var(--soft)}.lead{margin-bottom:20px;padding:13px 0 26px;border-top:1px 
 h1,h2,h3{font-weight:650;letter-spacing:.04em;line-height:1.32}
 h1{font-size:clamp(32px,4vw,48px);margin:10px 0 8px}h2{font-size:25px;margin:6px 0 8px}
 h3{font-size:19px}.intro{padding:6px 0 18px}.intro p{max-width:46em}
-.intro picture{display:block;margin-top:18px}
+#hudChoice{display:grid;grid-template-columns:7fr 5fr 6fr;gap:3px;width:min(100%,420px);margin:18px auto 13px;
+  padding:3px;background:#0a121d88;border:1px solid var(--line);border-radius:28px}
+#hudChoice button{border-radius:24px;min-height:38px;font-size:clamp(11px,3.1vw,14px);background:transparent;border-color:transparent;box-shadow:none}
+#hudChoice button:hover{color:white}
+#hudChoice [aria-pressed=true]{background:#ffd78e21;border-color:#ffdb934d;color:var(--gold)}
+#hudShots{display:grid}
+#hudShots picture{display:block;grid-area:1/1;min-width:0}
+#hudShots [aria-hidden=true]{opacity:0;pointer-events:none}
+@media(prefers-reduced-motion:no-preference){
+ #hudShots picture,#hudChoice button{transition:opacity .26s ease,background-color .2s,color .2s}
+}
 .intro img{display:block;max-width:100%;max-height:min(74vh,640px);margin:auto;border-radius:20px;border:1px solid #ffffff29;box-shadow:0 8px 32px #0003}
 .room,.tile,.tool{border-radius:16px;overflow:hidden;background:var(--panel);border:1px solid var(--line);box-shadow:0 12px 32px #03071329}
 .room{display:grid;grid-template-columns:1.09fr 1fr;align-items:stretch;background:linear-gradient(135deg,#222d3a,#19202d)}
@@ -106,13 +116,28 @@ footer a{color:var(--gold);white-space:nowrap}strong{color:#f7ead2}
 </header>
 <main>
  <p class="lead">实机指南　/　以下试用均不读写正式存档，临时金币只在当前页面有效。</p>
- <section class="intro"><div class="kicker">R30　/　3019.1</div>
- <h1>全屏视野，常用操作随手可达</h1>
- <p>点侧栏底部的「固定」，选中常用操作后点「完成」。收起侧栏，置顶的按键依然可用。点快捷栏右侧的「全部」给工具加星，就能左右滑动切换收藏。点工具名查看用法。</p>
- <picture>
-  <source media="(max-width:600px)" srcset="assets/r30/hud-phone.webp">
-  <img alt="游戏全屏实机画面，左右侧栏贴近屏幕两侧，底部为工具快捷栏、电量与状态" src="assets/r30/hud-wide.webp">
- </picture>
+ <section class="intro"><div class="kicker">R30　/　3019.2</div>
+ <h1>收起界面，保持取景</h1>
+ <p>点头像或对话框右上角分别收起，点工具名两侧的图标展开。点快捷栏左端的箭头或按 H，收起后画面仍对准原处。点侧栏底部「固定」，选好常用操作后点「完成」，收起侧栏时也能使用。</p>
+ <div id="hudChoice" role="group" aria-label="同一机位下的界面对比">
+  <button type="button" aria-pressed="true">展开头像和对话</button>
+  <button type="button" aria-pressed="false">仅留图标</button>
+  <button type="button" aria-pressed="false">再收起快捷栏</button>
+ </div>
+ <div id="hudShots">
+  <picture>
+   <source media="(max-width:600px)" srcset="assets/r30/hud-phone.webp">
+   <img alt="头像和弥生对话分别位于工具栏左右上方" src="assets/r30/hud-wide.webp">
+  </picture>
+  <picture aria-hidden="true">
+   <source media="(max-width:600px)" srcset="assets/r30/hud-keys.webp">
+   <img alt="头像和对话缩成与工具名称同一行的两个图标" src="assets/r30/hud-keys-wide.webp">
+  </picture>
+  <picture aria-hidden="true">
+   <source media="(max-width:600px)" srcset="assets/r30/hud-tucked.webp">
+   <img alt="快捷栏收起后人物和场景保持原位" src="assets/r30/hud-tucked-wide.webp">
+  </picture>
+ </div>
  </section>
  <section class="grid" id="fresh" aria-label="本次更新">
   <article class="tile" id="postures">
@@ -192,6 +217,13 @@ footer a{color:var(--gold);white-space:nowrap}strong{color:#f7ead2}
 <script>
 'use strict'
 const $=selector=>document.querySelector(selector)
+const screens=$('#hudShots').children,folds=Array.from($('#hudChoice').children)
+folds.forEach((button,k)=>button.onclick=()=>{
+ folds.forEach((control,i)=>{
+  control.setAttribute('aria-pressed',i===k)
+  screens[i].setAttribute('aria-hidden',i!==k)
+ })
+})
 const spots=[
  ['forest','森林','晴日 · 树影','1,580 金币','阳光穿过林冠，落叶飘过帐篷和野餐桌。试着拿走野餐篮旁的杯子，或把松果从树桩上推下去。','#acdaa5','assets/r30/forest.webp'],
  ['dining','餐厅','暮色 · 烛光','1,380 金币','两张圆桌各摆了两套餐具。抓起高脚杯，轻轻放到另一只盘子旁，或拿起刀叉，观察它们落桌时的碰撞。','#f1c97c','assets/r30/dining.webp'],

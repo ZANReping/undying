@@ -39,7 +39,7 @@ def exercise(browser, folder, captures=None, guide_only=False):
     ev=page.evaluate
     page.goto(HOME+GUIDE)
     assert ev('spots.length===6')
-    for selector,total in [('#places',6),('#postures .choose',5),('#studio',4),('#head',6),('#nails',3),('#capMode',2)]:
+    for selector,total in [('#hudChoice',3),('#places',6),('#postures .choose',5),('#studio',4),('#head',6),('#nails',3),('#capMode',2)]:
         choices=page.locator(selector+' button')
         assert choices.count()==total
         for i in range(total):
@@ -47,6 +47,8 @@ def exercise(browser, folder, captures=None, guide_only=False):
             ev('async()=>Promise.all([...document.images].map(el=>el.decode()))')
             assert ev("Array.from(document.images).every(el=>el.src.startsWith('data:image/webp;')&&el.naturalWidth>=288)")
             assert choices.nth(i).get_attribute('aria-pressed')=='true'
+            if selector=='#hudChoice':
+                assert ev("i=>Array.from(document.querySelectorAll('#hudShots picture')).every((e,j)=>e.ariaHidden===String(i!==j))",i)
             if selector=='#capMode':
                 assert ev('''i=>{
                   const looks=Array.from(document.querySelectorAll('#caps a'))

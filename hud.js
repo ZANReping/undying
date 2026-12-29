@@ -9,18 +9,17 @@ function makeRoomFrame(stage,chart){
   fx:x=>(frame.left+frame.span*x/627)/frame.width,
   fy:y=>(frame.top+frame.span*y/627)/frame.height,
   contains:(x,y)=>x>=frame.x0&&x<=frame.x1&&y>=frame.y0&&y<=frame.y1}
- const top=el('topControls'),deck=el('deck'),head=el('portraitDock')
+ const bounds=el('viewBounds')
  let lensDirty=true
  function resize(){
   const rect=stage.getBoundingClientRect(),w=rect.width,h=rect.height
   if(!w||!h)return
-  const edge=top.getBoundingClientRect().bottom-rect.top
-  const controls=deck.getBoundingClientRect().top-rect.top
-  // On narrow screens, leave the toes above the two corner overlays.
-  // Use the unfolded height even if the portrait itself is hidden.
-  const stack=matchMedia('(max-width: 760px) and (min-height: 621px), (max-width: 540px)').matches
-  const reserve=stack?head.getBoundingClientRect().height+5:0
-  const low=Math.max(h*.53,controls-reserve)
+  // Only the viewport and safe-area metrics set the frustum. Moving a
+  // panel (even halfway through a transition) cannot refit a pose or
+  // change the camera's projection, the pointer chart or the pick ray.
+  const area=bounds.getBoundingClientRect()
+  const reserve=parseFloat(getComputedStyle(bounds).paddingBottom)||0,stack=reserve>0
+  const edge=area.top-rect.top,low=Math.max(h*.53,area.bottom-rect.top-reserve)
   const high=stack?Math.min(edge,h*.15):Math.min(edge*.43,h*.07)
   const span=Math.round(Math.min(w*1.52,Math.max(h*.46,(low-high)*(stack?1.045:1.09))))
   const x=(w-span)/2,y=Math.round((low+high-span)*.5-5)
@@ -50,12 +49,87 @@ function makeRoomFrame(stage,chart){
  resize()
  if(typeof ResizeObserver==='function'){
   const observer=new ResizeObserver(resize)
-  for(const node of [stage,deck,top,head])observer.observe(node)
+  observer.observe(stage);observer.observe(bounds)
  }
  window.addEventListener('resize',resize)
  window.visualViewport?.addEventListener('resize',resize)
  return frame
 }
+
+// Commit the UI state synchronously. Only the widgets involved in a fold
+// have moving geometry. Interruptions start at the last *visible* position,
+// without rebuilding the tool atlas, stealing focus or moving the camera.
+const hudFold=(()=>{
+ const reduced=window.matchMedia('(prefers-reduced-motion: reduce)')
+ const running=new Map()
+ function stop(node){
+  const job=running.get(node)
+  if(!job)return
+  running.delete(node)
+  job.cancel()
+  node.classList.remove('morphing')
+ }
+ function reset(){
+  for(const node of running.keys())stop(node)
+ }
+ window.addEventListener('resize',reset)
+ reduced.addEventListener?.('change',reset)
+ return function fold(nodes,apply){
+  if(!s.motion||s.economy||reduced.matches||el('game').inert||!Element.prototype.animate){
+   reset();apply();return
+  }
+  const before=nodes.map(e=>e.getBoundingClientRect())
+  const copy=nodes.includes(el('speech'))&&el('line')
+  const textWidth=copy&&copy.offsetWidth
+  for(const node of nodes)stop(node)
+  apply()
+  const after=nodes.map(e=>e.getBoundingClientRect())
+  const width=copy&&(copy.offsetWidth||textWidth)
+  const duration=before[0].height>after[0].height||before[0].width>after[0].width?255:320
+  nodes.forEach((node,i)=>{
+   const a=before[i],b=after[i]
+   if(!a.width||!b.width||!a.height||!b.height)return
+   const dx=a.left-b.left,dy=a.top-b.top,dw=a.width-b.width,dh=a.height-b.height
+   if(Math.max(Math.abs(dx),Math.abs(dy),Math.abs(dw),Math.abs(dh))<.1)return
+   const shelf=node.id==='rack'||node.classList.contains('rail')
+   const message=node.id==='speech'&&!node.classList.contains('unconscious')
+   const card=node.id==='portraitDock'||message
+   let frames
+   if(shelf){
+    // Clip real keys at the moving edge. The rail stays flush with the
+    // screen, and the rack stays centred even with one favourite.
+    frames=[{width:a.width+'px',height:a.height+'px'},{width:b.width+'px',height:b.height+'px'}]
+    node.classList.add('morphing')
+   }else{
+    // Both cards are anchored at the bottom. Keep the text column
+    // stable while the glass contracts, so individual lines never wrap
+    // in the middle of the transition. Recovery stays outside the clip.
+    if(card&&Math.abs(dw)>.1){
+     if(message)node.style.setProperty('--copyWidth',width+'px')
+     node.classList.add('morphing')
+     const shape=(w,h,y)=>({width:w+'px',height:h+'px',translate:'0px '+y+'px',borderRadius:Math.min(21,h/2)+'px'})
+     frames=[shape(a.width,a.height,dy+dh),shape(b.width,b.height,0)]
+     // On phones, round the corner of the name row before the speech
+     // card grows horizontally. Reverse the same path on its way back.
+     if(message&&Math.abs(dy+dh)>28&&Math.abs(dw)>80){
+      frames.splice(1,0,shape(Math.min(a.width,b.width)+6,Math.min(a.height,b.height)+4,Math.min(0,dy+dh)))
+     }
+    }else{
+     const changing=Math.abs(dw)>2
+     frames=[{translate:(dx+dw/2)+'px '+(dy+dh/2)+'px',opacity:changing?.4:1},
+      {translate:'0px 0px',opacity:1}]
+    }
+   }
+   const job=node.animate(frames,{duration,easing:'cubic-bezier(.2,.82,.24,1)'})
+   running.set(node,job)
+   job.oncancel=job.onfinish=()=>{
+    if(running.get(node)!==job)return
+    running.delete(node)
+    node.classList.remove('morphing')
+   }
+  })
+ }
+})()
 
 // One real button per tool. Only its signed distance from the centre
 // wraps. Focus, selected state and the original atlas ids stay unique.
@@ -98,6 +172,7 @@ function makeQuickTools(order){
   }
  }
  function measure(){
+  if(s.folded||strip.parentNode.classList.contains('morphing'))return
   const w=strip.clientWidth
   if(!w)return
   half=w/2
@@ -246,12 +321,12 @@ function makeQuickTools(order){
 // Rail membership belongs to the save. Store ids rather than ordinals:
 // scene changes can hide the light control without losing its pin.
 function makeInterface(){
- const rails=[],note=el('pinNote'),face=el('portraitDock'),fold=el('foldFace')
+ const rails=[],note=el('pinNote'),foot=el('hudFoot')
  const title=el('toolName'),description=el('toolDetails')
  // A captured pointer can travel behind either corner. Work in screen
  // space, even with a rotated, zoomed or panned camera. Measure on grip
  // rather than walking the physics rig or reading layout every frame.
- const corners=[el('portraitDock'),el('speech')]
+ const face=el('portraitDock'),speech=el('speech'),corners=[face,speech]
  let under=null
  target.addEventListener('pointerdown',e=>{
   if(e.isPrimary)under=corners.map(node=>node.getBoundingClientRect())
@@ -339,16 +414,48 @@ function makeInterface(){
    say(text||'请先结束当前操作。');close()
   }
  }
- function portrait(value){
-  s.faceFolded=value===true
-  face.classList.toggle('mini',s.faceFolded)
-  el('portrait').hidden=s.faceFolded
-  fold.setAttribute('aria-expanded',!s.faceFolded)
-  const label=s.faceFolded?'展开角色特写':'收起角色特写'
-  fold.setAttribute('aria-label',label);fold.title=label
-  fold.innerHTML='<i>'+icon(s.faceFolded?'face':'minimize')+'</i>'
+ // Reserve one control on each folded side of the live name row. One
+ // folded button may nudge the name off centre, but only by what it needs.
+ // Read layout dimensions, never a transform half-way through an animation.
+ function alignKeys(){
+  const bar=el('turnPad').hidden?el('toolBar'):el('turnPad')
+  const w=foot.clientWidth
+  if(!w||!bar.offsetWidth)return
+  const space=(w-bar.offsetWidth)/2
+  const slot=bar.offsetHeight+4
+  const a=s.faceFolded?slot:0,b=s.speechFolded?slot:0
+  const wrap=a+b>2*space
+  const shift=wrap?0:clamp(0,a-space,space-b)
+  foot.classList.toggle('keysFull',wrap)
+  const dx=shift+'px'
+  if(foot.style.getPropertyValue('--keyShift')!==dx)foot.style.setProperty('--keyShift',dx)
  }
- fold.onclick=()=>{portrait(!s.faceFolded);save()}
+ if(typeof ResizeObserver==='function'){
+  const sizes=new ResizeObserver(alignKeys)
+  for(const e of [foot,el('turnPad'),el('toolBar')])sizes.observe(e)
+ }else window.addEventListener('resize',alignKeys)
+ function corner(node,id,key,name,glyph){
+  const button=el(id)
+  function render(){
+   const closed=s[key]=s[key]===true
+   node.classList.toggle('mini',closed)
+   if(node===face)el('portrait').inert=el('portrait').hidden=closed
+   button.setAttribute('aria-expanded',!closed)
+   const label=(closed?'展开':'收起')+name
+   button.setAttribute('aria-label',label);button.title=label
+   button.innerHTML='<i>'+icon(closed?glyph:'minimize')+'</i>'
+  }
+  button.onclick=()=>{
+   hudFold([face,speech,el('toolBar'),el('turnPad')],()=>{
+    s[key]=!s[key]
+    render();alignKeys()
+   })
+   save()
+  }
+  return render
+ }
+ const portrait=corner(face,'foldFace','faceFolded','角色特写','face')
+ const message=corner(speech,'foldSpeech','speechFolded','弥生对话','chat')
  function editing(rail){
   edit=rail;note.hidden=!rail
   for(const r of rails)r.render()
@@ -389,6 +496,7 @@ function makeInterface(){
    toggle.setAttribute('aria-expanded',open);toggle.setAttribute('aria-label',toggle.title)
    for(const button of keys){
     const saved=pins.includes(button.id)
+    button.inert=!open&&!saved
     button.classList.toggle('fixedKey',saved)
     if(choosing)button.setAttribute('aria-pressed',saved)
     else button.removeAttribute('aria-pressed')
@@ -399,8 +507,11 @@ function makeInterface(){
   }
   toggle.onclick=()=>{
    const closing=edit===rail||!data.closed
-   data.closed=closing
-   editing(null);save()
+   hudFold([node],()=>{
+    data.closed=closing
+    editing(null)
+   })
+   save()
   }
   fix.onclick=()=>{close(fix);editing(edit===rail?null:rail)}
   // Intercept the touch release handlers as well as normal clicks.
@@ -424,7 +535,7 @@ function makeInterface(){
  function restore(){
   if(!s.hud||typeof s.hud!=='object'||Array.isArray(s.hud))s.hud={}
   for(const rail of rails)rail.read()
-  portrait(s.faceFolded)
+  portrait();message();alignKeys()
   close()
  }
  function screen(){

@@ -29,7 +29,7 @@ const tools=[
  ['橡皮擦','清除','轻点移除固定物，按住滑动擦去刺青和颜料。可调范围和擦除对象。',0,0,0,0,0]
 ]
 const clamp=(n,a=0,b=100)=>Math.min(b,Math.max(a,n))
-const initial=()=>({solvent:false,nailLoss:[],tweezerDrag:false,clinic:{},roomHidden:{},coins:0,power:0,training:baseTraining(),folded:false,pain:0,mind:100,health:100,unlocked:[],pinned:[],marks:[],log:[],total:0,combo:0,last:-1,level:0,taps:0,ending:0,selected:0,sound:true,hurtVoice:true,economy:false,motion:true,detail:true,coma:false,cycles:0,far:true,pixel:false,softness:100,mobility:100,outfit:'sailor',palette:0,designs:{},tights:0,footwear:barePair(),lookbook:[],blade:0,loose:{}})
+const initial=()=>({solvent:false,nailLoss:[],tweezerDrag:false,clinic:{},roomHidden:{},coins:0,power:0,training:baseTraining(),folded:false,faceFolded:false,speechFolded:false,pain:0,mind:100,health:100,unlocked:[],pinned:[],marks:[],log:[],total:0,combo:0,last:-1,level:0,taps:0,ending:0,selected:0,sound:true,hurtVoice:true,economy:false,motion:true,detail:true,coma:false,cycles:0,far:true,pixel:false,softness:100,mobility:100,outfit:'sailor',palette:0,designs:{},tights:0,footwear:barePair(),lookbook:[],blade:0,loose:{}})
 const key='undying-v2'
 // Optional test session for the release link. Do not read, overwrite
 // or reset normal progress, including when the player changes equipment.
@@ -302,7 +302,7 @@ const toolbox=(()=>{
  }
  function fold(value){
   quick.open(false)
-  el('quickTools').hidden=s.folded=!!value
+  el('quickTools').inert=el('quickTools').hidden=s.folded=!!value
   el('game').classList.toggle('toolsFolded',s.folded)
   foldButton.setAttribute('aria-expanded',!s.folded)
   const title=s.folded?'展开':'收起'
@@ -310,10 +310,10 @@ const toolbox=(()=>{
   foldButton.title=title+'工具栏 · H'
   foldButton.querySelector('strong').textContent=title
   if(!value)quick.measure()
-  roomFrame.resize()
  }
  function toggle(){
-  fold(!s.folded);save();sfx(-1)
+  hudFold([el('rack'),el('portraitDock'),el('speech')],()=>fold(!s.folded))
+  save();sfx(-1)
  }
  viewerAction(foldButton,toggle)
  function reveal(i){
@@ -867,21 +867,25 @@ function drawWounds(){
 }
 let tracePhase,traceScale,traceMotion,traceDown,traceHits
 function waveform(t){
- const vitals=avatar?.patient.organs.state,down=isDown()
- const phase=vitals?vitals.pulse:((s.motion?t*.0012:0)*(1+vitalScale('pain')/200))%1
- const strength=(waking.active?footSoft(0,420,waking.elapsed):1)*(vitals?.amplitude??1)
- const injuries=vitals?.injuries||0
- if((down||!s.motion)&&traceDown===down&&tracePhase===phase&&traceScale===strength&&traceHits===injuries&&traceMotion===s.motion)return
- traceDown=down;tracePhase=phase;traceScale=strength;traceHits=injuries;traceMotion=s.motion
- scope.clearRect(0,0,340,124);scope.fillStyle='#c5e2ff18'
- for(let i=0;i<340;i+=20)scope.fillRect(i,0,1,124)
- for(let i=0;i<124;i+=20)scope.fillRect(0,i,340,1)
- const focus=el('vitals')
- if(focus.dataset.hits!==String(injuries)){
+ const vitals=avatar?.patient.organs.state,injuries=vitals?.injuries||0
+ if(traceHits!==injuries){
+  traceHits=injuries
+  const focus=el('vitals')
   focus.dataset.hits=String(injuries)
   focus.classList.toggle('injured',injuries>0)
   focus.title=injuries?'器官 · '+injuries+' 处受损':'器官与状态 · B'
  }
+ // Retain the live status on the rail without painting an invisible
+ // waveform. Invalidate even a flat trace so unfolding redraws it once.
+ if(s.speechFolded){tracePhase=undefined;return}
+ const down=isDown()
+ const phase=vitals?vitals.pulse:((s.motion?t*.0012:0)*(1+vitalScale('pain')/200))%1
+ const strength=(waking.active?footSoft(0,420,waking.elapsed):1)*(vitals?.amplitude??1)
+ if((down||!s.motion)&&traceDown===down&&tracePhase===phase&&traceScale===strength&&traceMotion===s.motion)return
+ traceDown=down;tracePhase=phase;traceScale=strength;traceMotion=s.motion
+ scope.clearRect(0,0,340,124);scope.fillStyle='#c5e2ff18'
+ for(let i=0;i<340;i+=20)scope.fillRect(i,0,1,124)
+ for(let i=0;i<124;i+=20)scope.fillRect(0,i,340,1)
  const xy=[],wave=[0,0,0,0,.04,.09,.05,0,0,-.15,1,-.7,.29,0,0,.03,.14,.19,.12,.03,0,0,0,0,0]
  for(let j=0;j<=340;j+=2){
   let r=(j/169+phase+1.23)%1*24,k=Math.floor(r)
@@ -1047,7 +1051,7 @@ function endPanel(){
 }
 function settings(){
  openPanel('实验设置','<p>'+(trial?'全工具试用，本次操作不存档。':canSave?'进度自动保存在当前浏览器。':'浏览器存储不可用，关闭后进度会丢失。')+'</p>')
- for(const [k,t] of [['sound','操作音效'],['hurtVoice','受伤人声'],['motion','震动、闪光与粒子'],['pixel','场景像素后期'],['detail','血腥细节'],['far','远景与拖动性能优化'],['economy','省电模式 · 30 帧上限']]){
+ for(const [k,t] of [['sound','操作音效'],['hurtVoice','受伤人声'],['motion','界面动效、震动、闪光与粒子'],['pixel','场景像素后期'],['detail','血腥细节'],['far','远景与拖动性能优化'],['economy','省电模式 · 30 帧上限']]){
   button(t+'<span>'+(s[k]?'开启':'关闭')+'</span>',()=>{
    s[k]=!s[k]
    if(k==='sound'&&!s.sound)actionCues.hush()
@@ -1107,9 +1111,9 @@ el('help').onclick=()=>{
  <p>弥生是已满 18 岁、不会衰老的成年不死人。本作采用动漫画风，她的外表看起来较年轻。情绪起伏会让她产生电流。收集金币，买下商店里的<b>旧病历</b>，可以解锁两种结局。</p>
  <p><b>01　界面与收藏</b><br>
  点两侧箭头展开或收起侧栏。点底部「固定」，依次选中常用按钮，再点「完成」。固定的按钮会排到顶部，收起后仍能使用。再次选择可取消固定。<br>
- 左下角显示储存电量和金币余额。点「出售电量」将全部电量换成按钮上标出的金币。右下角显示痛觉、理智和生命力。点头像打开面部特写，点头像角落收起或展开。<br>
+ 左下角显示储存电量和金币余额。点「出售电量」将全部电量换成按钮上标出的金币。右下角显示痛觉、理智和生命力。点头像放大查看神态。点头像或对话框右上角分别收起，点工具名两侧的图标重新展开。对话收起时仍会保留最新消息和「立即恢复」。<br>
  左右滑动快捷栏或用滚轮循环浏览，点选的工具会移到中央。点右端「全部」打开工具箱，用星标收藏或移除，点「收藏」只看已收藏的工具。没有收藏时显示已解锁的工具。临时选用其他工具不会改动收藏。<br>
- 点工具名称展开说明，点右边的立方体查看 3D 模型。点快捷栏左侧箭头或按 H 收起与展开，收起后仍可使用当前工具。右栏「清洁」可清除全场标记和固定物，也能撤销上次擦除。<br>
+ 点工具名称展开说明，点右边的立方体查看 3D 模型。点快捷栏左侧箭头或按 H 收起与展开。取景和缩放保持不变，收起后仍可使用当前工具。右栏「清洁」可清除全场标记和固定物，也能撤销上次擦除。<br>
  数字键 1–9、0、−、= 对应原有工具，T 选择镊子。选择工具会退出拖动和视角模式。<br>
  <b>近身工具</b>　F 砍刀，G 皮鞭，J 绳索，K 针线，X 夹子，Z 橡皮擦。轻点砍击，划动改变方向。指趾和可分切的器官一击可断，手腕、脚腕在同一关节累计三刀才分开。皮鞭可沿划动方向留下痕迹。<br>
  <b>橡皮擦</b>　轻点清除单个橡皮筋、双面胶、夹子、绳索或缝线，沿表面拖动局部擦除刺青与颜料。可以切换清除对象与范围，点「撤销」恢复上一笔。<br>

@@ -5,8 +5,8 @@
  --gold:#e4b863;--champagne:#ffe0a0;--cyan:#bfd9fc;--ink:#101827;
  --muted:#b2bfd2;--hairline:rgba(255,255,255,.17);
  --ease:cubic-bezier(.16,1,.3,1);
- --glass-shadow:0 12px 36px rgba(3,7,18,.33),0 2px 8px rgba(3,7,18,.09),inset 0 1px 0 rgba(255,255,255,.22),inset 0 -1px 0 rgba(2,6,16,.35);
- --glass-fill:linear-gradient(152deg,rgba(255,255,255,.13),rgba(255,255,255,.045) 52%,rgba(255,255,255,.08));
+ --glass-shadow:0 10px 32px rgba(3,7,18,.26),0 2px 8px rgba(3,7,18,.09),inset 0 1px 0 rgba(255,255,255,.22),inset 0 -1px 0 rgba(2,6,16,.35);
+ --glass-fill:linear-gradient(152deg,rgba(255,255,255,.10),rgba(255,255,255,.032) 52%,rgba(255,255,255,.065));
  --ice:linear-gradient(155deg,#ffffff28,#ffffff0a);
  color-scheme:dark
 }
@@ -19,13 +19,15 @@ body{
 #game{
  position:fixed;inset:0;height:100%;height:100dvh;overflow:hidden;
  --outer:clamp(14px,1.75vw,32px);
- --left:max(var(--outer),env(safe-area-inset-left));--right:max(var(--outer),env(safe-area-inset-right));
+ --westEdge:env(safe-area-inset-left,0px);--eastEdge:env(safe-area-inset-right,0px);
+ --left:max(var(--outer),var(--westEdge));--right:max(var(--outer),var(--eastEdge));
  --top:max(var(--outer),env(safe-area-inset-top));--bottom:max(var(--outer),env(safe-area-inset-bottom));
  --topH:52px;--railW:68px;--row:clamp(48px,6.45dvh,62px);
  --footH:110px;--face:110px;--footGap:12px;
  --charge:clamp(206px,18vw,265px);--status:clamp(238px,21vw,304px);
  --dock:76px;--keyH:44px;--dockY:calc(var(--footH) - 24px);
- --dockW:min(754px,100% - 2 * var(--status) - 24px);--foldY:var(--dockY);
+ --dockW:min(754px,100% - 2 * var(--status) - 24px);--dockGap:8px;--rackH:var(--dock);--viewPad:0px;
+ --keysY:calc(var(--dockY) + var(--rackH) + var(--dockGap));
  --railTop:calc(var(--top) + var(--topH) + clamp(12px,2.4dvh,36px));
  --railLow:calc(var(--bottom) + var(--footH) + var(--face) + 2 * var(--footGap));
  --small:13px;--button:14px;--radius:24px;--symbol:22px;
@@ -45,6 +47,10 @@ body{
  background:linear-gradient(#030b1d42,transparent 18%,transparent 67%,#030a1857),
   radial-gradient(ellipse 76% 95% at 50% 40%,transparent 48%,#05091534)
 }
+/* This invisible ruler describes the original open layout at each
+   breakpoint. Nothing in it depends on live HUD state. */
+#viewBounds{position:absolute;visibility:hidden;pointer-events:none;inset:calc(var(--top) + var(--topH)) 0
+ calc(var(--bottom) + var(--dockY) + var(--dock) + var(--dockGap) + var(--keyH));padding-bottom:var(--viewPad)}
 #aimFrame{position:absolute;z-index:2;pointer-events:none}
 #game i{width:var(--symbol);height:var(--symbol);pointer-events:none}
 #game i svg path[stroke]{stroke-width:1.75}
@@ -54,9 +60,9 @@ body{
 #game button:focus-visible,dialog button:focus-visible{outline:2px solid var(--champagne)}
 #game button:active:not(:disabled,#target){translate:0 1px}
 .glass,#toolDetails,#workOptions,#toolProgress,#lidTape,#bladeSetup,dialog,.bootCard{
- --blur:40px;--shade:rgba(7,16,33,.54);
+ --blur:30px;--shade:rgba(7,16,33,.41);
  background:var(--glass-fill),var(--shade);
- -webkit-backdrop-filter:blur(var(--blur)) saturate(180%);backdrop-filter:blur(var(--blur)) saturate(180%);
+ -webkit-backdrop-filter:blur(var(--blur)) saturate(180%) brightness(.86);backdrop-filter:blur(var(--blur)) saturate(180%) brightness(.86);
  border:1px solid var(--hairline);border-radius:var(--radius,24px);box-shadow:var(--glass-shadow)
 }
 @supports not ((backdrop-filter:blur(8px)) or (-webkit-backdrop-filter:blur(8px))){
@@ -76,19 +82,22 @@ body{
 /* Side controls. The fixed subset is still scrollable when the available
    height is smaller than that subset, with both ends outside the scroll. */
 .rail{
- position:absolute;z-index:5;top:var(--railTop);width:var(--railW);
+ position:absolute;z-index:5;top:var(--railTop);width:calc(var(--railSize,var(--railW)) + var(--inset));
  max-height:calc(100% - var(--railLow) - var(--railTop) - var(--messageExtra,0px));min-height:0;display:flex;
  --gutter:5px;--toggle:32px;--fix:calc(var(--row) - 2px);--pitch:var(--row);
- flex-direction:column;align-items:stretch;padding:var(--gutter) 4px;
- --shade:rgba(9,18,35,.60);--symbol:22px
+ flex-direction:column;align-items:stretch;--rim:4px;padding:var(--gutter) var(--rim);
+ --shade:rgba(9,18,35,.44);--symbol:22px
 }
 .rail.folded{--fix:0px}
 .rail:after{
  content:"";position:absolute;pointer-events:none;top:calc(var(--gutter) + var(--toggle) + var(--drift,0px));
  right:1px;width:2px;border-radius:2px;height:var(--thumb,0px);background:#c8d8ef88
 }
-#west{left:var(--left)}
-#east{right:var(--right)}
+/* The glass meets the edge; keep the keys out of landscape notches. */
+#west{left:0;--inset:var(--westEdge);padding-left:calc(var(--inset) + var(--rim));border-left:0;border-radius:0 var(--lip) var(--lip) 0}
+#east{right:0;--inset:var(--eastEdge);padding-right:calc(var(--inset) + var(--rim));border-right:0;border-radius:var(--lip) 0 0 var(--lip)}
+#east:after{right:calc(var(--inset) + 1px)}
+.rail{--lip:min(21px,var(--radius))}
 .railList{
  display:grid;grid-template-columns:minmax(0,1fr);position:relative;min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;
  scrollbar-width:none;scroll-snap-type:y mandatory
@@ -110,8 +119,8 @@ body{
 .rail .railToggle:after,.fixKeys:before{content:"";height:1px;position:absolute;left:14%;right:14%;bottom:0;background:var(--hairline)}
 .rail .fixKeys{color:#cbdbf1;--symbol:19px;height:var(--fix)}
 .fixKeys:before{top:0}
-.rail.folded .railList button:not(.fixedKey),.rail.folded:not(:has(.fixedKey:not([hidden]))) .railToggle:after{display:none}
-.rail.folded:not(:has(.fixedKey:not([hidden]))){width:calc(var(--railW) - 14px);border-radius:999px}
+.rail.folded:not(.morphing) .railList button:not(.fixedKey),.rail.folded:not(:has(.fixedKey:not([hidden]))) .railToggle:after{display:none}
+.rail.folded:not(:has(.fixedKey:not([hidden]))){--railSize:calc(var(--railW) - 14px)}
 .railToggle i{transition:rotate .42s var(--ease)}
 #west.folded .railToggle i,#east:not(.folded) .railToggle i{rotate:180deg}
 #game .rail :is(.holding,.injured,.moved,.fixedKey,[aria-expanded=true]:not(.railToggle)){color:var(--champagne)}
@@ -133,7 +142,7 @@ body{
 #hudFoot{position:absolute;bottom:var(--bottom);left:var(--left);right:var(--right);height:0;z-index:4;pointer-events:none}
 #hudFoot>.glass,#hudFoot #deck>.glass,#hudFoot #info>.glass,#workOptions{pointer-events:auto}
 #charge,#signals{position:absolute;bottom:0;height:var(--footH);padding:12px 17px;display:flex;flex-direction:column;
- font-size:var(--small);justify-content:space-between;--shade:rgba(7,16,33,.62);--symbol:17px}
+ font-size:var(--small);justify-content:space-between;--shade:rgba(7,16,33,.46);--symbol:17px}
 #charge{width:var(--charge);left:0}
 #signals{width:var(--status);right:0;padding-block:15px}
 .chargeLabel,.wallet,.electric,.reading,#sell>span,.speaker,.section-title{display:flex;align-items:center}
@@ -165,18 +174,37 @@ body{
 .reading b{font-weight:600;min-width:3ch;text-align:right}
 .reading b:after{content:attr(data-max);color:#c1cde1;font-weight:400;font-size:.93em}
 #signals:has([data-max^="/"]) .reading b{min-width:6.5ch}
-#portraitDock,#speech{position:absolute;bottom:calc(var(--footH) + var(--footGap));--shade:rgba(9,18,35,.58)}
+#portraitDock,#speech{position:absolute;bottom:calc(var(--footH) + var(--footGap));--shade:rgba(9,18,35,.43)}
 #portraitDock{
  left:0;width:var(--face);height:var(--face);padding:3px;
  display:flex;align-items:stretch;justify-content:stretch;border-color:#ffffff52
 }
 #game #portrait{width:100%;border-radius:calc(var(--radius) - 4px);overflow:hidden;position:relative}
 #face{width:100%;height:100%;object-fit:cover;image-rendering:auto}
-#game #foldFace{position:absolute;right:4px;top:4px;z-index:1;background:#0d1629a8;--symbol:16px;border-radius:50%;
+#game :is(#foldFace,#foldSpeech){position:absolute;right:4px;top:4px;z-index:1;background:#0d162985;--symbol:16px;border-radius:50%;
  border:1px solid #fff4;width:31px;height:31px}
-#game #portraitDock.mini{background:none;border:none;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;pointer-events:none}
-#game #portraitDock.mini #foldFace{pointer-events:auto;inset:auto auto 0 0;width:42px;height:42px;--symbol:22px;
- background:#101f34ad;backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);box-shadow:var(--glass-shadow)}
+#game #foldSpeech{right:8px;top:8px}
+#speech .speaker{padding-right:30px}
+#speech.mini:not(.morphing) :is(.speaker,#line){display:none}
+#game #hudFoot :is(#portraitDock,#speech).mini{
+ display:block;bottom:var(--keysY);height:var(--keyH);width:var(--keyH);padding:0;
+ border-radius:50%;border:1px solid #ffffff40;--shade:rgba(6,15,31,.45)
+}
+#game #hudFoot .mini :is(#foldFace,#foldSpeech){
+ inset:-1px;width:var(--keyH);height:var(--keyH);--symbol:21px;background:none;border:none
+}
+#hudFoot.keysFull{--secondRow:calc(var(--keyH) + var(--footGap))}
+#game #hudFoot.keysFull :is(#portraitDock,#speech).mini{bottom:calc(var(--keysY) + var(--secondRow))}
+#game #speech.mini #recover{
+ position:absolute;inset:auto 0 calc(100% + 6px) auto;white-space:nowrap;width:auto;min-height:34px;
+ padding:5px 10px;gap:5px;margin:0;color:var(--deep);background:linear-gradient(110deg,#f8d892,var(--gold));font-size:12px
+}
+/* In the three-column layout the spare space for recovery lies to the
+   left of the chat key. Never put it underneath the short landscape rail. */
+@media(min-width:761px),(min-width:541px) and (max-height:620px){
+ #game #speech.mini #recover{right:calc(100% + 7px);bottom:50%;transform:translateY(50%)}
+ #game:has(#speech.unconscious.mini) #east{--messageExtra:0px}
+}
 #speech,#portraitDock{transition:opacity .32s var(--ease)}
 #speech{right:0;width:var(--status);padding:13px 16px 15px;font-weight:400;font-size:var(--button)}
 .speaker{line-height:1;height:1.4em;gap:7px;letter-spacing:.04em;white-space:nowrap}
@@ -192,21 +220,21 @@ body{
 #game #recover{background:var(--ice);border:1px solid #fcdf9959;min-height:36px;width:100%;color:var(--champagne);margin-top:9px;--symbol:18px}
 #game #portraitDock.recede,#speech.recede:not(.unconscious){opacity:.34}
 #game #portraitDock:hover{border-color:#fff8}
-#game #foldFace:hover{color:var(--champagne)}
+#game :is(#foldFace,#foldSpeech):hover{color:var(--champagne)}
 
 /* The selected instrument owns a single row. Both flip buttons replace
    that row in situ without moving the bottom shelf or altering aim. */
 #deck{position:absolute;display:flex;flex-direction:column;align-items:center;bottom:var(--dockY);left:50%;
- transform:translateX(-50%);width:var(--dockW);row-gap:8px}
+ transform:translateX(-50%);width:var(--dockW);row-gap:var(--dockGap)}
 #info{position:relative;width:100%;display:flex;justify-content:center;align-items:center;min-height:var(--keyH)}
 #toolBar,#turnPad{
  display:flex;align-items:stretch;justify-content:center;padding:4px;gap:5px;height:var(--keyH);max-width:100%;--symbol:18px;
- font-weight:500;font-size:var(--small);border-radius:18px;--shade:rgba(7,16,33,.62)
+ position:relative;left:var(--keyShift,0px);font-weight:500;font-size:var(--small);border-radius:18px;--shade:rgba(7,16,33,.46)
 }
 /* A backdrop filter on an ancestor prevents the open palette from
    blurring the scene and the side buttons below it. */
 #toolBar:has(#workOptions:not([hidden])){
- position:relative;-webkit-backdrop-filter:none;backdrop-filter:none;--shade:rgba(9,18,35,.83)
+ position:relative;-webkit-backdrop-filter:none;backdrop-filter:none;--shade:rgba(9,18,35,.68)
 }
 #game #toolBar button{border-radius:13px;gap:.38em}
 #toolBar>button,.workRow>button,#pinchMode>button,#bladeDepth>button{flex:none}
@@ -222,8 +250,12 @@ body{
  margin:3px 0 0 .18em;transition:rotate .3s var(--ease)}
 #toolName[aria-expanded=true]:after{rotate:135deg;margin:0 0 3px .18em}
 #inspectTool{width:calc(var(--keyH) - 10px);color:#d3e2ff}
-#toolDetails,#workOptions{position:absolute;bottom:calc(100% + 9px);z-index:2;left:50%;transform:translateX(-50%);
- width:min(calc(100vw - var(--left) - var(--right)),340px);padding:16px;font-size:14px;--shade:rgba(8,17,35,.83);border-radius:20px}
+#toolDetails,#workOptions{
+ --extra:calc(var(--secondRow,0px) + var(--wakeSpace,0px));
+ max-height:calc(100dvh - var(--top) - var(--bottom) - var(--keysY) - var(--keyH) - var(--extra) - 23px);
+ overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#f1f8ff55 transparent;
+ position:absolute;bottom:calc(100% + var(--extra) + 9px);z-index:2;left:50%;transform:translateX(-50%);
+ width:min(calc(100vw - var(--left) - var(--right)),340px);padding:16px;font-size:14px;--shade:rgba(8,17,35,.67);border-radius:20px}
 #toolDetails p{margin:0;color:#e9f2ff;line-height:1.62}
 #toolType:not([hidden]){display:block;font-size:12px;letter-spacing:.07em;margin-bottom:7px;color:var(--champagne)}
 #tuning,#pinchMode,#bladeDepth,.workRow,#workbench{display:flex;gap:3px;align-items:stretch}
@@ -240,7 +272,7 @@ body{
 #turnPad button+button:before{content:"";width:1px;height:60%;background:var(--hairline);transform:translateX(-1.2em)}
 #rack{
  position:relative;height:var(--dock);padding:5px;display:flex;align-items:stretch;
- width:100%;max-width:calc((var(--dock) - 10px)*var(--slots,25) + var(--dock)*1.65 + 16px);gap:3px;--shade:rgba(8,17,35,.57);--symbol:21px
+ width:100%;max-width:calc((var(--dock) - 10px)*var(--slots,25) + var(--dock)*1.65 + 16px);gap:3px;--shade:rgba(8,17,35,.42);--symbol:21px
 }
 #game #toolFold,#game #allTools{width:calc(var(--dock) * .8);flex:none;flex-direction:column;gap:4px;font-size:12px;line-height:1.12}
 #game #toolFold{color:#d7e5f7}
@@ -264,6 +296,7 @@ body{
 #game #quickTools [aria-pressed=true],#game .tool.selected{background:radial-gradient(ellipse at 50% 120%,#e4b86346,transparent),#ffe1a014;
  box-shadow:inset 0 0 0 1.6px #f6d188,inset 0 2px 8px #ffe1ac24,0 2px 12px #dda74425}
 #game :is([data-quick],[data-edge])>i,.tool>i{position:absolute;top:4px;left:4px;--symbol:14px;color:#ebf4ff}
+#game.toolsFolded{--rackH:var(--keyH)}
 #game.toolsFolded #rack{width:auto;--dock:var(--keyH);border-radius:18px}
 #game.toolsFolded #allTools{flex-direction:row;width:auto;padding:0 10px;--symbol:17px}
 #game.toolsFolded #toolFold i{rotate:180deg}
@@ -274,7 +307,7 @@ body{
 
 /* Touch screens keep a single strip above two small readouts. */
 @media(max-width:1060px){
- #game{--outer:14px;--face:95px;--status:216px;--charge:190px;--footH:101px;--radius:20px;
+ #game{--outer:14px;--face:95px;--status:clamp(190px,(100% - 330px)/2,216px);--charge:190px;--footH:101px;--radius:20px;
   --railW:61px;--small:12px;--dock:67px;--topH:48px;--footGap:9px}
  #charge,#signals{padding:10px 13px}
  #signals{padding-block:14px}
@@ -282,7 +315,6 @@ body{
  #speech{padding:10px 13px}
  #game #sell{font-size:12px;height:30px}
  #tuning button,#pinchMode label{padding-inline:8px}
- #deck{min-width:306px}
 }
 @media(max-width:760px) and (min-height:621px),(max-width:540px){
  #game{--outer:clamp(8px,2.5vw,14px);--topH:46px;--face:clamp(72px,20vw,94px);--footGap:8px;
@@ -291,9 +323,10 @@ body{
   --dock:clamp(58px,15.6vw,70px);--dockY:calc(var(--footH) + var(--footGap));
   --dockW:100%;--keyH:41px;--radius:19px;--symbol:20px;--button:14px;--small:12px;
   --railLow:calc(var(--bottom) + var(--floatY) + max(74px,var(--face)) + var(--footGap));
-  --floatY:calc(var(--dockY) + var(--dock) + var(--keyH) + 2 * var(--footGap))}
+  --dockGap:var(--footGap);--viewPad:calc(var(--face) + 5px);
+  --floatY:calc(var(--keysY) + var(--keyH) + var(--footGap))}
  .modeKeys button{padding-inline:13px}
- .rail{--symbol:20px;--gutter:4px;--toggle:34px;padding-inline:3px;border-radius:19px}
+ .rail{--symbol:20px;--gutter:4px;--toggle:34px;--rim:3px}
  .rail button{font-size:11px;gap:4px}
  #game #layoutHome span{font-size:10px}
  #charge,#signals{padding:9px 11px;--symbol:15px}
@@ -313,9 +346,9 @@ body{
  .speaker{font-size:13px;gap:6px}
  #line{line-height:1.46;max-height:4.38em;margin-top:4px;font-size:12px}
  .unconscious #line{max-height:2.92em}
- #game #foldFace{height:28px;width:28px;--symbol:15px;top:2px;right:2px}
- #game #foldFace:before{content:"";position:absolute;inset:-5px}
- #deck{min-width:0;row-gap:var(--footGap)}
+ #game :is(#foldFace,#foldSpeech){height:28px;width:28px;--symbol:15px;top:2px;right:2px}
+ #game #foldSpeech{top:4px;right:5px}
+ #game :is(#foldFace,#foldSpeech):not(.mini *):before{content:"";position:absolute;inset:-5px}
  #rack{padding:4px;gap:1px}
  #game #toolFold,#game #allTools{width:calc(var(--dock) * .74);font-size:10.5px;gap:2px;--symbol:20px}
  #game #toolBar,#turnPad{border-radius:17px;gap:2px}
@@ -323,7 +356,6 @@ body{
  #tuning,#pinchMode,#bladeDepth,.workRow{gap:1px}
  #tuning button,#pinchMode label{padding-inline:9px}
  #game :is([data-quick],[data-edge]){max-width:calc(var(--dock) - 10px)}
- #game.toolsFolded{--dock:var(--keyH)}
 }
 @media(max-width:370px){
  #game{--topH:42px;--small:11px;--button:13px;--symbol:18px;--railW:49px;--footGap:6px;--radius:17px;--keyH:38px}
@@ -342,6 +374,15 @@ body{
  #tuning button,#pinchMode label{padding-inline:7px}
  #game #toolFold,#game #allTools{width:38px}
 }
+@media(max-width:404px){
+ #game #hudFoot:has(.mini) #toolBar{gap:2px;padding-inline:3px}
+ #game #hudFoot:has(.mini) #toolName{padding-inline:6px}
+ #hudFoot:has(.mini) #tuning button,#hudFoot:has(.mini) #pinchMode label{padding-inline:6px}
+}
+@media(max-width:350px){
+ #game #hudFoot:has(.mini) #toolBar{gap:1px;padding-inline:2px}
+ #game #hudFoot:has(.mini) #tuning:before{margin-right:1px}
+}
 @media(max-width:540px) and (max-height:700px){
  #game{--footH:80px;--face:65px;--topH:41px;--keyH:37px;--dock:54px;--railW:48px;--row:42px;--footGap:5px;--railTop:calc(var(--top) + var(--topH) + 10px)}
  #charge,#signals{padding-block:7px}
@@ -352,7 +393,7 @@ body{
  #line{max-height:2.92em}
  .rail button{gap:2px;font-size:10px}
  .rail{--symbol:18px;--toggle:29px;--fix:38px}
- #game #foldFace{height:24px;width:24px}
+ #game :is(#foldFace,#foldSpeech){height:24px;width:24px}
 }
 @media(max-height:640px) and (min-width:761px),(max-height:620px) and (min-width:541px){
  #game{
@@ -377,9 +418,10 @@ body{
  #speech{padding:8px 11px}
  #line{line-height:1.42;max-height:2.84em}
  .speaker{font-size:12px}
- #game #foldFace{height:25px;width:25px}
+ #game :is(#foldFace,#foldSpeech){height:25px;width:25px}
+ #game #foldSpeech{right:5px;top:4px}
  #game #toolFold,#game #allTools{width:38px;font-size:10px;--symbol:18px;gap:2px}
- #deck{row-gap:6px;min-width:0}
+ #game{--dockGap:6px}
  #tuning,#pinchMode,#bladeDepth,.workRow{gap:1px}
  #tuning button,#pinchMode label{padding-inline:6px}
  #toolBar{gap:2px}
@@ -388,9 +430,9 @@ body{
 
 /* All tools is a separate pane. It never shares scroll position with
    the looping strip. Stars and locks remain individually actionable. */
-#toolBoxPanel{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--dock) + 9px);width:min(670px,100vw - var(--left) - var(--right));
- z-index:4;--shade:rgba(7,16,33,.86);padding:13px;--symbol:19px;pointer-events:auto;
- max-height:calc(100dvh - var(--bottom) - var(--dockY) - var(--dock) - var(--top) - 24px);display:flex;flex-direction:column}
+#toolBoxPanel{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--rackH) + 9px);width:min(670px,100vw - var(--left) - var(--right));
+ z-index:4;--shade:rgba(7,16,33,.68);padding:13px;--symbol:19px;pointer-events:auto;
+ max-height:calc(100dvh - var(--bottom) - var(--dockY) - var(--rackH) - var(--top) - 24px);display:flex;flex-direction:column}
 .section-title{font-size:16px;gap:6px;font-weight:600;margin-bottom:10px}
 #count{font-size:12px;font-weight:500;letter-spacing:.04em;color:var(--muted)}
 .section-title button{font-size:13px;gap:5px;border:1px solid #fff2;padding:0 9px;height:36px;--symbol:16px;background:#fff1;flex:none}
@@ -429,8 +471,8 @@ body{
 }
 
 /* Context menus and the physical tool controls. */
-.sideSheet,#workOptions,#bladeSetup,#lidTape,#toolProgress{--shade:rgba(8,17,35,.81);font-size:14px}
-.sideSheet{position:absolute;top:var(--railTop);right:calc(var(--right) + var(--railW) + 9px);
+.sideSheet,#workOptions,#bladeSetup,#lidTape,#toolProgress{--shade:rgba(8,17,35,.66);font-size:14px}
+.sideSheet{position:absolute;top:var(--railTop);right:calc(var(--eastEdge) + var(--railW) + 9px);
  width:min(260px,100% - var(--left) - var(--right) - var(--railW) - 10px);max-height:calc(100% - var(--railTop) - var(--bottom) - 12px);
  overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;z-index:7;padding:14px;border-radius:21px}
 .sideSheet header,.lightsHead{display:flex;gap:6px;align-items:center;justify-content:space-between;
@@ -451,7 +493,7 @@ body{
 #poseChoices svg{width:34px;height:34px;stroke-width:1.8}
 #poseChoices .base{stroke:#9abbdaaa}
 #poseSwap svg{width:17px;height:17px}
-#whiteLights{left:calc(var(--left) + var(--railW) + 10px);width:min(348px,100% - var(--left) - var(--right) - var(--railW) - 12px);
+#whiteLights{left:calc(var(--westEdge) + var(--railW) + 10px);width:min(348px,100% - var(--left) - var(--right) - var(--railW) - 12px);
  right:auto;max-height:calc(100% - var(--railTop) - var(--bottom) - 10px);padding:13px 14px}
 .lightsHead strong{margin-right:auto;font-weight:600;font-size:15px}
 #whitePresets{display:flex;gap:5px;margin-bottom:8px;flex-wrap:wrap}
@@ -460,8 +502,7 @@ body{
  min-height:39px;font-size:13px;line-height:1.2}
 #whiteLights output,.workSlide output,#bladeValue{font-variant-numeric:tabular-nums;text-align:right;color:var(--champagne)}
 #whiteLights input,.workSlide input,#bladeRange{width:100%;height:33px;accent-color:var(--gold);min-width:0;margin:0;touch-action:none}
-#workOptions{display:flex;flex-direction:column;gap:5px;max-height:calc(100dvh - var(--top) - var(--bottom) - var(--dockY) - var(--dock) - var(--keyH) - 34px);
- overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#f1f8ff55 transparent;z-index:5}
+#workOptions{left:calc(50% - var(--keyShift,0px));display:flex;flex-direction:column;gap:5px;z-index:5}
 #workHint{font-size:12px;line-height:1.5;color:#d0dff3;margin-top:3px}
 .colorWell{align-self:center;display:block;width:28px;height:28px;padding:2px;overflow:hidden;border:1px solid #fff6;
  border-radius:50%;cursor:pointer;margin-inline:3px}
@@ -486,7 +527,7 @@ body{
 #game #lidStick,#game #bladeStart{color:var(--champagne)}
 #bladeSetup>div{display:flex;align-items:center;gap:8px}
 #bladeSetup>div+div{margin-top:7px}
-#bladeSetup.below{bottom:calc(var(--bottom) + var(--dockY) + var(--dock) + var(--keyH) + 22px);top:auto}
+#bladeSetup.below{bottom:calc(var(--bottom) + var(--keysY) + var(--keyH) + 14px);top:auto}
 #bladeSetup.ready #bladeStart{background-color:var(--gold);color:var(--night)}
 #bladeHint{font-size:12px;color:#cdddf2;margin-left:auto}
 #game #bladeSetup button{flex-shrink:0}
@@ -551,11 +592,11 @@ body{
 /* Viewers keep their own camera gestures and size limits. They share the
    HUD's glass, typography, separators and the one gold selection color. */
 dialog{
- --shade:rgba(8,16,32,.87);--radius:26px;
+ --shade:rgba(8,16,32,.73);--radius:26px;
  color:#f1f5ff;padding:0;scrollbar-color:#b5cbee66 transparent;scrollbar-width:thin;overscroll-behavior:contain;
  box-shadow:0 22px 62px #02071588,inset 0 1px #ffffff36,inset 0 -1px #02061059
 }
-dialog::backdrop{background:#0309135e;backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px)}
+dialog::backdrop{background:#03091342;backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px)}
 #panel h2{font-weight:600;color:#f6f8ff;letter-spacing:.02em}
 #panel #close,#panel:has(#closet) #close{
  background:#f1f6ff10;border:1px solid #fff2;border-radius:999px;
@@ -580,7 +621,7 @@ dialog::backdrop{background:#0309135e;backdrop-filter:blur(9px);-webkit-backdrop
 #closetCurrent{color:#c5d7e9}
 #panel .jointSetting{padding:12px}
 #panel input[type=range],#panel input[type=checkbox]{accent-color:var(--gold)}
-#panel .shopBar{background:#172338f5;border:0;border-radius:15px;padding:6px;box-shadow:0 3px 18px #02071635}
+#panel .shopBar{background:#172338cc;border:0;border-radius:15px;padding:6px;box-shadow:0 3px 18px #02071635}
 #panel .shopTabs,#panel .shopWallet,#panel .organLayer,#panel .headRule{border-radius:12px;background:#0107143b;border-color:#fff1}
 #panel .shopWallet{color:var(--champagne)}
 #panel .shopTabs button{border-radius:10px}
@@ -610,13 +651,13 @@ dialog::backdrop{background:#0309135e;backdrop-filter:blur(9px);-webkit-backdrop
 #hudFoot:has(#toolBoxPanel:not([hidden]),#workOptions:not([hidden]),#toolDetails:not([hidden])){z-index:8}
 @media(max-height:620px) and (min-width:541px){
  #game{--railW:clamp(80px,11.3vw,99px)}
- .rail{padding-inline:3px;--symbol:17px;--toggle:25px;--fix:27px;border-radius:16px;
+ .rail{--rim:3px;--symbol:17px;--toggle:25px;--fix:27px;--lip:16px;
   --pitch:clamp(32px,calc((100dvh - var(--railLow) - var(--railTop) - 60px)/3),45px)}
  .rail .railList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:1px}
  .rail .railList button{gap:2px}
  .rail .fixKeys{flex-direction:row}
- .rail.folded:not(:has(.fixedKey:not([hidden]))){width:46px}
- .rail.folded:not(:has(.fixedKey~.fixedKey)){width:49px}
+ .rail.folded:not(:has(.fixedKey:not([hidden]))){--railSize:46px}
+ .rail.folded:not(:has(.fixedKey~.fixedKey)){--railSize:49px}
  .rail.folded:not(:has(.fixedKey~.fixedKey)) .railList{display:flex;flex-direction:column}
  #game #layoutHome span{font-size:9px}
 }
@@ -625,9 +666,9 @@ dialog::backdrop{background:#0309135e;backdrop-filter:blur(9px);-webkit-backdrop
 
 .electric,.wallet,#income,.reading b{font-family:Inter,system-ui,sans-serif;letter-spacing:0}
 #game [data-edge]{display:flex;align-items:center;justify-content:center;opacity:.72}
-#game #hudFoot:has(#workOptions:not([hidden]),#toolDetails:not([hidden])) #speech:not(.unconscious){pointer-events:none}
+#game #hudFoot:has(#workOptions:not([hidden]),#toolDetails:not([hidden])) #speech:not(.unconscious,.mini){pointer-events:none}
 #game:has(.unconscious) #east{--messageExtra:40px}
-#game.still *,#game.eco *{transition-duration:0s!important}
+#game.still *,#game.eco *{transition-duration:0s!important;animation-duration:0s!important}
 #game.eco :is(.glass,#workOptions,#toolDetails,#toolProgress,#bladeSetup,#lidTape){
  --shade:rgba(10,20,38,.82);backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:0 3px 12px #0307124a,inset 0 1px #fff3
 }
@@ -651,7 +692,8 @@ dialog::backdrop{background:#0309135e;backdrop-filter:blur(9px);-webkit-backdrop
  #coins{font-size:9.5px}
 }
 @media(max-width:760px) and (min-height:621px),(max-width:540px){
- #game #hudFoot:has(#workOptions:not([hidden]),#toolDetails:not([hidden])) :is(#portraitDock,#speech:not(.unconscious)){
+ #hudFoot:has(#speech.unconscious.mini){--wakeSpace:40px}
+ #game #hudFoot:has(#workOptions:not([hidden]),#toolDetails:not([hidden])) :is(#portraitDock,#speech:not(.unconscious)):not(.mini){
   visibility:hidden;opacity:0
  }
 }
@@ -673,7 +715,9 @@ dialog::backdrop{background:#0309135e;backdrop-filter:blur(9px);-webkit-backdrop
    when the recovery action is visible on a short landscape screen. */
 @media(max-height:395px) and (min-width:541px),(max-height:569px) and (max-width:540px){
  #game:has(.unconscious) #east{--messageExtra:0px}
- #speech.unconscious{display:grid;grid-template-columns:auto 1fr;gap:4px 6px;padding:7px 10px}
+ #speech.unconscious:not(.mini){display:grid;grid-template-columns:auto 1fr;gap:4px 6px;padding:7px 33px 7px 8px}
+ #speech.unconscious .speaker{padding-right:0}
+ #game #speech.unconscious:not(.mini) #recover{padding:0 4px}
  .unconscious .speaker{flex-direction:column;justify-content:center;gap:4px;height:auto}
  .unconscious .speaker b{display:none}
  #game #recover{margin:0;min-height:33px;grid-column:2;grid-row:1;font-size:11px;gap:4px;--symbol:15px}
@@ -690,4 +734,72 @@ dialog::backdrop{background:#0309135e;backdrop-filter:blur(9px);-webkit-backdrop
  .rail .railList button{gap:1px}
  .rail{--fix:26px}
  #game .rail .fixKeys{flex-direction:row;--symbol:12px}
+}
+
+/* Keep text readable against bright stages without painting a solid
+   bar. The article remains the same width as the glass retracts. */
+#game :is(.rail,#topControls,#speech,#toolBar,#signals,#charge){text-shadow:0 1px 3px #02091352}
+#game #sell{text-shadow:none}
+#game :is(#portraitDock,#speech).morphing{overflow:clip}
+#speech.morphing :is(.speaker,#line){width:var(--copyWidth)}
+#speech.mini.morphing :is(.speaker,#line){margin-left:10px}
+#speech.mini.morphing .speaker{margin-top:9px}
+#game #hudFoot #portraitDock.mini.morphing #portrait[hidden]{
+ display:block!important;position:absolute;inset:2px;width:calc(100% - 4px)
+}
+#game .mini.morphing :is(#portrait,.speaker,#line){pointer-events:none;animation:retractKeys .12s both}
+#game .morphing:not(.mini) :is(#portrait,.speaker,#line){animation:unfurlKeys .2s .04s var(--ease) both}
+#game #hudFoot .mini.morphing :is(#foldFace,#foldSpeech){
+ inset:-1px;margin:auto;animation:unfurlIcon .16s .06s both
+}
+@keyframes unfurlIcon{from{opacity:0;scale:.78}to{opacity:1;scale:1}}
+
+/* Folding the shelves clips the same live keys. Do not measure the
+   carousel on every frame of a resize or stretch any button artwork. */
+#rack.morphing,.rail.morphing{overflow:clip;max-width:none}
+.rail.morphing .railList{flex:none;overflow:hidden}
+.rail.morphing:after{opacity:0}
+#game.toolsFolded #rack.morphing #quickTools[hidden]{display:block!important}
+#game.toolsFolded #rack.morphing #quickTools,.rail.folded.morphing .railList button:not(.fixedKey){
+ pointer-events:none;visibility:hidden;animation:retractKeys .13s both
+}
+@keyframes retractKeys{
+ from{opacity:1;visibility:visible}
+ to{opacity:0;visibility:hidden}
+}
+@keyframes unfurlKeys{
+ from{opacity:0;translate:0 5px}
+ to{opacity:1;translate:0 0}
+}
+#game:not(.toolsFolded) #rack.morphing #quickTools,.rail.morphing:not(.folded) .railList button:not(.fixedKey),
+#turnPad:not([hidden]),#toolBar{animation:unfurlKeys .24s var(--ease)}
+
+/* Popovers keep their layout anchors. Transitioning display is progressive
+   enhancement; a browser without discrete transitions still toggles hidden. */
+#game :is(.sideSheet,#toolBoxPanel,#toolDetails,#workOptions,#pinNote,#bladeSetup,#lidTape,#toolProgress),dialog{
+ transition:opacity .17s ease-out,translate .24s var(--ease),scale .24s var(--ease);
+ transition:opacity .17s ease-out,translate .24s var(--ease),scale .24s var(--ease),display .24s allow-discrete,overlay .24s allow-discrete
+}
+/* A centred pane has a translateX(-50%) anchor. Scale from that
+   anchor and stay inside the gap above the buttons on every frame. */
+#game :is(#toolBoxPanel,#toolDetails,#workOptions){transform-origin:0 100%;--rise:0 6px}
+#game .sideSheet{--rise:12px 0}
+#game #whiteLights{--rise:-12px 0}
+#game :is(#pinNote,#bladeSetup,#lidTape,#toolProgress){--rise:0 -8px}
+#game :is(.sideSheet,#toolBoxPanel,#toolDetails,#workOptions,#pinNote,#bladeSetup,#lidTape,#toolProgress)[hidden],
+dialog:not([open]){
+ opacity:0;translate:var(--rise,0 12px);scale:.98;pointer-events:none!important;
+ transition-timing-function:ease-in
+}
+#game :is(.sideSheet,#toolBoxPanel,#toolDetails,#workOptions,#bladeSetup,#lidTape)[hidden] *,dialog:not([open]) *{pointer-events:none!important}
+dialog::backdrop{transition:opacity .21s,display .24s allow-discrete,overlay .24s allow-discrete}
+dialog:not([open])::backdrop{opacity:0;pointer-events:none}
+@starting-style{
+ #game :is(.sideSheet,#toolBoxPanel,#toolDetails,#workOptions,#pinNote,#bladeSetup,#lidTape,#toolProgress):not([hidden]),
+ dialog[open]{opacity:0;translate:var(--rise,0 12px);scale:.98}
+ dialog[open]::backdrop{opacity:0}
+}
+#game:is(.still,.eco)~dialog,#game:is(.still,.eco)~dialog::backdrop{transition:none}
+@media(prefers-reduced-motion:reduce){
+ dialog,dialog::backdrop{transition:none!important}
 }

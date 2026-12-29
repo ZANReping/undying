@@ -83,6 +83,18 @@ def check(page, mobile, destination=None):
         assert ev("document.getElementById('poseButton').getAttribute('aria-expanded')==='false'")
         assert ev("document.querySelector('#poseChoices [aria-pressed=true]').dataset.stance")==kind
         snapshot(pose)
+        assert ev("""()=>{
+          const c=avatar.controls,q=c.state
+          const reading=()=>[q.distance,q.tilt,q.turn,q.roll,...q.center.toArray(),
+                            roomFrame.left,roomFrame.top,roomFrame.span]
+          const base=reading()
+          for(const folded of [true,false]){
+            toolbox.fold(folded)
+            roomFrame.resize()
+            if(reading().some((v,i)=>Math.abs(v-base[i])>1e-7))return false
+          }
+          return true
+        }"""), (pose,'tool shelf changed pose framing')
         if pose=='seiza':
             assert ev('''()=>{
               const c=avatar.controls,q=c.state,m=s.mobility,h=assist.active,z=h.height

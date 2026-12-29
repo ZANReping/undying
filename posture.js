@@ -355,13 +355,22 @@ function createPostures(T,state,place,camera){
   const box=rect('aimFrame'),bay=rect('bay')
   if(!box?.width||!box.height||!bay?.width)return zoom
   const sx=x=>(x-box.left)/box.width-.5,sy=y=>(y-box.top)/box.height-.5
-  const portrait=rect('portraitDock'),speech=rect('speech'),bar=rect('drag'),button=rect('deck')
+  const portrait=rect('portraitDock'),speech=rect('speech'),bar=rect('drag'),bounds=rect('viewBounds')
   if(!portrait||!speech||!bar)return zoom
   const pad=Math.max(.016,9/box.width),l=rect('west'),r=rect('east')
   const left=sx(l?.right||bay.left)+pad,right=sx(r?.left||bay.right)-pad
-  const high=sy(bar.bottom)+pad,low=button?.height?sy(button.top)-pad:.36
+  const high=sy(bar.bottom)+pad,low=bounds?.height?sy(bounds.bottom)-pad:.36
   const west=sx(portrait.right)+pad,east=sx(speech.left)-pad
-  const footL=sy(portrait.top)-pad,footR=sy(speech.top)-pad
+  // In the stacked layout the cards travel with the rack. Fit their
+  // heights against the stable open-rack boundary even if a pose is
+  // selected or re-fitted while the toolbar is folded.
+  const stacked=bounds?.height&&parseFloat(getComputedStyle(el('viewBounds')).paddingBottom)>0
+  function corner(id,r){
+   if(!stacked)return sy(r.top)-pad
+   if(el(id).classList.contains('mini')&&!el('hudFoot').classList.contains('keysFull'))return low
+   return low-r.height/box.height-pad
+  }
+  const footL=corner('portraitDock',portrait),footR=corner('speech',speech)
   const frame=new Q().setFromEuler(new T.Euler(tilt,0,turn,'ZXY'))
   const inv=frame.clone().invert()
   const samples=[]

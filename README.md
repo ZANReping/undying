@@ -2,20 +2,26 @@
 
 中文单人 3D 网页游戏。角色弥生为虚构的成年不死人。含非色情的虚构血腥表现，可在设置里关闭血腥细节、音效和命中闪光。人体结构用于游戏演示。
 
-## R30 · 3019.1　全屏视野与玻璃界面
+## R30 · 3019.2　独立收起对话与特写，开合工具栏保持取景
 
-[下载离线 HTML](https://github.com/ZANReping/undying/raw/backup-r30-3019.1/play/Undying.html) · [轻量包](https://github.com/ZANReping/undying/raw/backup-r30-3019.1/play/Undying-R30-lite.zip) · [模型及全部发布文件的还原说明](https://github.com/ZANReping/undying/tree/backup-r30-3019.1)
+[下载离线 HTML](https://github.com/ZANReping/undying/raw/backup-r30-3019.2/play/Undying.html) · [轻量包](https://github.com/ZANReping/undying/raw/backup-r30-3019.2/play/Undying-R30-lite.zip) · [模型及全部发布文件的还原说明](https://github.com/ZANReping/undying/tree/backup-r30-3019.2)
 
 在本地开发服务器打开 [实机指南](changes-r30.html)，可以先看动作和造型，再进入独立的试用存档。下载后游玩请直接打开 `Undying.html`。原来的角色、进度和衣橱搭配均可继续使用。
 
 ### 本次更新
+
+- **取景保持不变**　点快捷栏左端的箭头或按 H，已选工具、视角、缩放和点选位置都保持不变。
+- **独立收起**　点头像或弥生对话框右上角的收起键，图标会移到工具名两侧。再次点击即可展开，对话会显示最新消息。空间不足时图标上移一行。两个开关分别存档，昏迷时「立即恢复」仍能使用。
+- **玻璃与动效**　侧栏外侧贴边，横屏时为屏幕缺口留出空间。常驻控件和弹窗更透明，展开与收起有短过渡。省电模式、关闭界面动效或系统开启减少动态效果时，操作立即完成。
+
+### R30 · 3019.1　全屏视野与玻璃界面
 
 - **全屏视野**　实际 3D 画面铺满可视区域，界面悬浮于场景之上。左上切换拖动、视角，右上切换全屏、音效和设置。用「回正」恢复适合当前屏幕的取景。
 - **两侧快捷操作**　点箭头开合，点底部「固定」后选常用按钮，点「完成」。固定项优先排列，收栏后保留。左栏包括服装、商店、3D、器官、布光、记录和手册，布光仅在白盒可用。右栏包括回正、全景、设备归位、姿势、投入和清洁。
 - **循环快捷栏**　左右滑动或滚动鼠标，点工具后自动居中。「全部」里点星标管理收藏。没有收藏时显示已解锁工具，从工具箱临时选用其他工具不会覆盖收藏。工具名可以展开说明，右边是当前工具的选项。抓住可翻转的对象时，此处切换为翻面按钮。
 - **状态与特写**　左下角出售电量，右下角查看角色状态。点头像打开面部特写，点角落收起或恢复头像。对白区保留了波形和昏迷后的「立即恢复」入口。
 
-在安装了 Playwright 和 Chromium 的环境中，执行 `python3 tests/hud.py dist/Undying.html` 可检查触控、鼠标、键盘、固定及收藏存档、全屏投影和取色。使用 `tests/palette.py` 检查不同屏幕上的工具调节面板。
+在安装了 Playwright 和 Chromium 的环境中，执行 `python3 tests/hud.py dist/Undying.html` 可检查触控、鼠标、键盘、固定及收藏存档、全屏投影和取色。`python3 tests/folds.py dist/Undying.html` 会核对开合前后的镜头投影、点击位置、折叠存档、过渡中途反向操作与恢复入口。使用 `tests/palette.py` 检查不同屏幕上的工具调节面板。
 
 ### R30 · 3018.1　发根与前发、姿势回位和水流
 
@@ -73,7 +79,7 @@ python3 tests/portable30.py dist --browser
 工程源码在 `main`，可用 `git clone --single-branch --branch main https://github.com/ZANReping/undying.git` 单独下载。发布文件在 `backups`。每次完成更新，先验证本地发布文件，再提交和推送源码及同名版本标签。执行下列命令时把版本号换成新版本，保留前一版标签。最后一步需要有该仓库写权限的 GitHub CLI 登录状态。它只上传选定的发布目录，校验远端内容并创建对应的 `backup-版本号` 标签。
 
 ```sh
-version=r30-3019.1
+version=r30-3019.2
 python3 tools/backup/release.py "$version" dist --verify-local
 git tag "$version"
 git push origin main "refs/tags/$version"
