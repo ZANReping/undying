@@ -329,6 +329,13 @@ def neck_and_pose(page, mobile=False):
         page.mouse.move(*start)
         page.mouse.down(button='right')
         assert ev('grab?.n===spine.head')
+        # The default camera is tilted. A straight screen drag here would
+        # push into the shoulder. Lift clear of it before crossing the torso.
+        z = ev('spine.head.z')
+        page.mouse.wheel(0, -620)
+        page.wait_for_function("grab?.raise>60", polling=100)
+        ev("for(let i=0;i<35;i++)simulate();renderFigure(302250);showTurns()")
+        assert ev('spine.head.z') > z + 50 and page.locator('#turnPad').is_visible()
         page.mouse.move(*end, steps=5)
         ev("for(let i=0;i<62;i++)simulate();renderFigure(302500)")
         page.mouse.up(button='right')
