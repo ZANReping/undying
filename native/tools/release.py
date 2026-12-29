@@ -10,6 +10,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 
 N = Path(__file__).resolve().parents[1]
 OUT = N / 'out'
@@ -31,7 +32,12 @@ def editor(godot, *args):
         s.bind(('127.0.0.1', 0))
         port = str(s.getsockname()[1])
     env.update(ADB_SERVER_SOCKET='tcp:127.0.0.1:'+port, ANDROID_ADB_SERVER_PORT=port)
-    subprocess.run([godot, '--headless', '--path', str(N), *map(str, args)], env=env, cwd=N, check=True)
+    # Godot 4.7.2 can still be processing cached documentation when a
+    # headless editor exits. Give each invocation a fresh help cache.
+    # Project imports, export templates and the SDK stay in their usual paths.
+    with tempfile.TemporaryDirectory(prefix='undying-editor-') as cache:
+        env['XDG_CACHE_HOME'] = str(Path(cache).resolve())
+        subprocess.run([godot, '--headless', '--path', str(N), *map(str, args)], env=env, cwd=N, check=True)
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)

@@ -34,6 +34,8 @@ python3 native/tools/release.py linux -j2
 
 首次构建会下载固定版本的 godot-cpp、PlutoVG、V8 和字体，按 SHA-256 校验。可通过 `--cache` 指定本地依赖归档目录。使用 `--offline` 可以禁止依赖下载。设置 `GODOT` 可指定编辑器可执行文件。构建工具不会安装系统 SDK 或更改系统环境。检查完成后解压 `native/out/Undying-Linux.zip` 即可运行。
 
+在 Linux 构建机上，`release.py` 每次启动无界面编辑器时会分配独立的临时缓存，避免 Godot 4.7.2 在退出时偶发的帮助文档缓存错误。项目的 `.godot` 导入数据、导出模板和原有的编辑器缓存均会保留。构建遇到导入或导出错误仍会停止并报告。
+
 修改根目录的游戏脚本或资源后，重新打包，再从 Godot 启动工程。修改 C++ 代码后也要重新编译扩展。Godot 不支持在游戏运行中热替换这个扩展。
 
 ```sh
