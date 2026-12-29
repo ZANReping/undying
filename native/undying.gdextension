@@ -1,0 +1,12 @@
+[configuration]
+entry_symbol = "undying_library_init"
+compatibility_minimum = "4.7"
+reloadable = false
+
+[libraries]
+linux.x86_64 = "res://bin/libundying.linux.x86_64.so"
+android.arm64 = "res://bin/libundying.android.arm64.so"
+android.x86_64 = "res://bin/libundying.android.x86_64.so"
+windows.x86_64 = "res://bin/undying.windows.x86_64.dll"
+macos = "res://bin/libundying.macos.universal.dylib"
+ios.arm64 = "res://bin/libundying.ios.arm64.a"

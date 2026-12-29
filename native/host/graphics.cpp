@@ -1,0 +1,372 @@
+#include "graphics.hpp"
+#include <godot_cpp/classes/rendering_server.hpp>
+#include <godot_cpp/classes/image.hpp>
+#include <godot_cpp/variant/utility_functions.hpp>
+#include <godot_cpp/classes/file_access.hpp>
+
+namespace undy {
+using Image=godot::Image;
+using ImageTexture=godot::ImageTexture;
+namespace {
+inline const char *cstring(const GLubyte *s){return s?(const char*)s:"";}
+bool valid_size(int w,int h){return w>=1&&h>=1&&w<=16384&&h<=16384&&uint64_t(w)*h<=67108864;}
+}
+bool Graphics::init(Isolate *i){
+ if(!ctx.create()){error=ctx.error;return false;}
+ if(!enter()){error="OpenGL context unavailable";return false;}
+ if(!gl.resolve([this](const char*s){return ctx.lookup(s);})){
+  error="OpenGL 3.3 / OpenGL ES 3.0 required";leave();return false;
+ }
+ auto &g=gl;
+ description=std::string(cstring(g.GetString(GL_RENDERER)))+" · "+cstring(g.GetString(0x1f02));
+ int max=0;g.GetIntegerv(GL_MAX_SAMPLES,&max);
+ samples=std::min(4,std::max(max,1));
+ if(!ctx.es)g.Enable(0x8642); // GL_PROGRAM_POINT_SIZE
+ i->SetData(1,this);
+ expose(i,"__gfx",command,this);expose(i,"__resizeGL",resize,this);
+ expose(i,"__present",present,this);expose(i,"__readPixel",read_color,this);
+ auto calls=v8::Object::New(i);
+ auto a=i->GetCurrentContext();
+ auto names=get(i,a->Global(),"__names").As<v8::Array>();
+ for(uint32_t k=0;k<names->Length();k++){
+  auto name=names->Get(a,k).ToLocalChecked().As<v8::String>();
+  auto fn=v8::Function::New(a,simple,v8::Int32::New(i,k)).ToLocalChecked();
+  fn->SetName(name);calls->Set(a,name,fn).Check();
+ }
+ set(i,a->Global(),"__glCalls",calls);
+ leave();
+ return true;
+}
+bool Graphics::enter(){
+ if(!active)active=ctx.enter();
+ return active;
+}
+void Graphics::leave(){
+ if(!active)return;
+ if(gl.Flush)gl.Flush();
+ ctx.leave();active=false;
+}
+void Graphics::release(Surface& p){
+ if(p.fbo)gl.DeleteFramebuffers(1,&p.fbo);
+ if(p.copy&&p.name)gl.DeleteTextures(1,&p.name);
+ p.name=p.fbo=0;p.copy=false;
+}
+void Graphics::shutdown(){
+ if(gl.DeleteFramebuffers&&enter()){
+  for(auto& pair:passes)release(pair.second);
+  if(fbo)gl.DeleteFramebuffers(1,&fbo);
+  if(color)gl.DeleteRenderbuffers(1,&color);
+  if(depth)gl.DeleteRenderbuffers(1,&depth);
+  leave();
+ }
+ passes.clear();
+ ctx.close();
+}
+bool Graphics::allocate(int x,int y){
+ if(!valid_size(x,y))return false;
+ if(w==x&&h==y)return true;
+ w=x;h=y;
+ auto &g=gl;
+ if(!fbo){g.GenFramebuffers(1,&fbo);g.GenRenderbuffers(1,&color);g.GenRenderbuffers(1,&depth);}
+ g.BindFramebuffer(GL_FRAMEBUFFER,fbo);
+ for(;;){
+  for(int k=0;k<2;k++){
+   GLuint r=k?depth:color;GLenum t=k?GL_DEPTH24_STENCIL8:GL_RGBA8;
+   g.BindRenderbuffer(GL_RENDERBUFFER,r);
+   if(samples>1)g.RenderbufferStorageMultisample(GL_RENDERBUFFER,samples,t,x,y);
+   else g.RenderbufferStorage(GL_RENDERBUFFER,t,x,y);
+   g.FramebufferRenderbuffer(GL_FRAMEBUFFER,k?GL_DEPTH_STENCIL_ATTACHMENT:GL_COLOR_ATTACHMENT0,GL_RENDERBUFFER,r);
+  }
+  if(g.CheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE)break;
+  if(samples==1)return false;
+  samples=1;
+ }
+ g.BindRenderbuffer(GL_RENDERBUFFER,0);
+ return true;
+}
+bool Graphics::fit(Surface& p,int w,int h){
+ if(!valid_size(w,h))return false;
+ if(p.w==w&&p.h==h&&p.fbo)return true;
+ release(p);
+ // Godot creates the UI texture on its own context. Reuse that exact
+ // allocation as a framebuffer attachment, leaving pixels on the GPU.
+ leave();
+ auto im=Image::create_empty(w,h,false,Image::FORMAT_RGBA8);
+ auto target=ImageTexture::create_from_image(im);
+ p.texture=target;p.w=w;p.h=h;
+ auto *rs=godot::RenderingServer::get_singleton();
+ p.name=ctx.shared?GLuint(rs->texture_get_native_handle(target->get_rid())):0;
+ if(ctx.shared&&gl.Flush)gl.Flush();
+ if(!enter())return false;
+ auto &g=gl;
+ if(!p.name){
+  p.copy=true;
+  GLint prev;g.GetIntegerv(GL_TEXTURE_BINDING_2D,&prev);
+  g.GenTextures(1,&p.name);g.BindTexture(GL_TEXTURE_2D,p.name);
+  g.TexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,w,h,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
+  g.TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
+  g.BindTexture(GL_TEXTURE_2D,prev);
+ }
+ g.GenFramebuffers(1,&p.fbo);
+ g.BindFramebuffer(GL_FRAMEBUFFER,p.fbo);
+ g.FramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,p.name,0);
+ return g.CheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE;
+}
+void Graphics::present(Info a){
+ auto& d=receiver<Graphics>(a);auto& g=d.gl;auto*i=a.GetIsolate();
+ auto pass=utf(i,a[0]);auto &p=d.passes[pass];
+ int w=iv(a,1),h=iv(a,2),x=iv(a,5),y=iv(a,6);
+ if(!valid_size(w,h)||x<0||y<0||x+w>d.w||y+h>d.h){
+  fail(i,"Invalid viewport "+pass+" "+std::to_string(w)+"x"+std::to_string(h)+" vs "+std::to_string(d.w)+"x"+std::to_string(d.h));return;
+ }
+ p.pixel=a[4]->BooleanValue(i);
+ if(!d.fit(p,w,h)){fail(i,"UI target unavailable for "+pass);return;}
+ GLint scissor=0;g.GetIntegerv(GL_SCISSOR_TEST,&scissor);
+ if(scissor)g.Disable(GL_SCISSOR_TEST);
+ g.BindFramebuffer(GL_READ_FRAMEBUFFER,d.fbo);
+ g.BindFramebuffer(GL_DRAW_FRAMEBUFFER,p.fbo);
+ g.BlitFramebuffer(x,y,x+w,y+h,0,0,w,h,GL_COLOR_BUFFER_BIT,GL_NEAREST);
+ if(p.copy){
+  g.BindFramebuffer(GL_READ_FRAMEBUFFER,p.fbo);
+  godot::PackedByteArray pixels;pixels.resize(size_t(w)*h*4);
+  g.ReadPixels(0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,pixels.ptrw());
+  d.leave();
+  p.texture->update(Image::create_from_data(w,h,false,Image::FORMAT_RGBA8,pixels));
+  d.enter();
+ }
+ g.BindFramebuffer(GL_FRAMEBUFFER,d.fbo);
+ if(scissor)g.Enable(GL_SCISSOR_TEST);
+}
+void Graphics::read_color(Info a){
+ auto& d=receiver<Graphics>(a);auto &g=d.gl;auto*i=a.GetIsolate();
+ auto *p=&d.passes["world"];uint8_t data[4]={};
+ if(p->fbo){
+  int x=std::clamp(int(arg(a,0)*p->w),0,p->w-1),y=std::clamp(int((1.-arg(a,1))*p->h),0,p->h-1);
+  g.BindFramebuffer(GL_READ_FRAMEBUFFER,p->fbo);g.ReadPixels(x,y,1,1,GL_RGBA,GL_UNSIGNED_BYTE,data);g.BindFramebuffer(GL_FRAMEBUFFER,d.fbo);
+ }
+ auto v=v8::Array::New(i,3);
+ for(int k=0;k<3;k++)v->Set(i->GetCurrentContext(),k,v8::Integer::New(i,data[k])).Check();
+ a.GetReturnValue().Set(v);
+}
+void Graphics::resize(Info a){if(!receiver<Graphics>(a).allocate(iv(a,0),iv(a,1)))fail(a.GetIsolate(),"Framebuffer allocation failed");}
+godot::Ref<ImageTexture> Graphics::image(const std::string& pass){auto p=passes.find(pass);return p==passes.end()?godot::Ref<ImageTexture>():p->second.texture;}
+bool Graphics::pixels(const std::string& pass)const{auto p=passes.find(pass);return p!=passes.end()&&p->second.pixel;}
+void Graphics::simple(Info a){
+ auto &g=static_cast<Graphics*>(a.GetIsolate()->GetData(1))->gl;
+ switch(a.Data().As<v8::Int32>()->Value()){
+#include "gl_simple.inc"
+ }
+}
+
+
+namespace {
+size_t pixel_stride(GLenum format,GLenum type){
+ size_t cc=0;
+ switch(format){
+ case 0x1902:case 0x1903:case 0x8d94:case 0x1906:case 0x1909:cc=1;break;
+ case 0x8227:case 0x8228:case 0x190a:cc=2;break;
+ case 0x1907:case 0x8d98:cc=3;break;
+ case 0x1908:case 0x8d99:cc=4;break;
+ case 0x84f9:cc=1;break;
+ default:return 0;
+ }
+ switch(type){
+ case 0x1400:case 0x1401:return cc;
+ case 0x1402:case 0x1403:case 0x140b:return cc*2;
+ case 0x1404:case 0x1405:case 0x1406:return cc*4;
+ case 0x8033:case 0x8034:case 0x8363:return 2;
+ case 0x8368:case 0x8c3b:case 0x8c3e:case 0x84fa:return 4;
+ case 0x8dad:return 8;
+ default:return 0;
+ }
+}
+}
+void Graphics::upload(Info a){
+ const int op=iv(a,0);
+ const bool array=op>=29;
+ int k=array?7:6,tw=iv(a,k),th=iv(a,k+1),td=array?iv(a,k+2):1;
+ int target=iv(a,1),level=iv(a,2),internal=iv(a,3),x=iv(a,4),y=iv(a,5),z=array?iv(a,6):0;
+ k+=array?3:2;
+ int format=iv(a,k),type=iv(a,k+1);
+ auto *i=a.GetIsolate();Bytes data(a[k+2]);
+ if(!valid_size(tw,th)||td<1||td>2048||uint64_t(tw)*th*td>134217728){fail(i,"Invalid texture dimensions");return;}
+ if(!a[k+2]->IsNullOrUndefined()){
+  size_t bpp=pixel_stride(format,type);
+  size_t line=(size_t(row?row:tw)*bpp+unpack-1)&~size_t(unpack-1);
+  size_t first=size_t(skipY)*line+size_t(skipX)*bpp;
+  size_t required=first+(size_t(td)*th-1)*line+tw*bpp;
+  if(!bpp||!data.shift(iv(a,k+3))||data.n<required){
+   fail(i,"Invalid texture data ("+std::to_string(data.n)+" bytes for "+std::to_string(tw)+"x"+std::to_string(th)+")");return;
+  }
+  if(!array&&(flip||premultiply)&&data.p){
+   staging.resize(required);
+   for(int r=0;r<th;++r){
+    auto dst=staging.data()+first+line*r;
+    auto src=data.p+first+line*(flip?th-1-r:r);
+    memcpy(dst,src,bpp*tw);
+    if(premultiply&&format==GL_RGBA&&type==GL_UNSIGNED_BYTE)
+     for(int j=0;j<tw*4;j+=4)for(int c=0;c<3;++c)dst[j+c]=uint8_t((int(dst[j+c])*dst[j+3]+127)/255);
+   }
+   data.p=staging.data();
+  }
+ }else if(op==28||op==30){fail(i,"Missing image sub-data");return;}
+ switch(op){
+ case 27:gl.TexImage2D(target,level,internal,tw,th,0,format,type,data.p);break;
+ case 28:gl.TexSubImage2D(target,level,x,y,tw,th,format,type,data.p);break;
+ case 29:gl.TexImage3D(target,level,internal,tw,th,td,0,format,type,data.p);break;
+ case 30:gl.TexSubImage3D(target,level,x,y,z,tw,th,td,format,type,data.p);break;
+ }
+}
+void Graphics::command(Info a){
+ auto& d=receiver<Graphics>(a);auto&g=d.gl;auto*i=a.GetIsolate();
+ auto ret=a.GetReturnValue();
+ const int op=iv(a,0),a1=iv(a,1);
+ if(op>=60&&op<=74){
+  Bytes b(a[2]);if(!b.n)return;
+  if(b.n%4||b.step!=4){fail(i,"Invalid uniform vector");return;}
+  const auto n=GLsizei(b.n/4);auto *v=b.p;
+  switch(op){
+#define UNIFORM(OP,K,T,S) case OP:g.Uniform##K##S(a1,n/K,reinterpret_cast<const T*>(v));return
+   UNIFORM(60,1,GLfloat,fv);UNIFORM(61,2,GLfloat,fv);UNIFORM(62,3,GLfloat,fv);UNIFORM(63,4,GLfloat,fv);
+   UNIFORM(64,1,GLint,iv);UNIFORM(65,2,GLint,iv);UNIFORM(66,3,GLint,iv);UNIFORM(67,4,GLint,iv);
+   UNIFORM(68,1,GLuint,uiv);UNIFORM(69,2,GLuint,uiv);UNIFORM(70,3,GLuint,uiv);UNIFORM(71,4,GLuint,uiv);
+#undef UNIFORM
+   case 72:g.UniformMatrix2fv(a1,n/4,0,(GLfloat*)v);return;
+   case 73:g.UniformMatrix3fv(a1,n/9,0,(GLfloat*)v);return;
+   case 74:g.UniformMatrix4fv(a1,n/16,0,(GLfloat*)v);return;
+  }
+ }
+ auto cint=[&](int k){return iv(a,k);};
+ switch(op){
+ case 0:{
+  auto caps=v8::Object::New(i);
+  set(i,caps,"renderer",str(i,cstring(g.GetString(GL_RENDERER))));
+  set(i,caps,"vendor",str(i,cstring(g.GetString(GL_VENDOR))));
+  set(i,caps,"version",str(i,cstring(g.GetString(0x1f02))));
+  set(i,caps,"glsl",str(i,cstring(g.GetString(GL_SHADING_LANGUAGE_VERSION))));
+  set(i,caps,"es",v8::Boolean::New(i,d.ctx.es));
+  set(i,caps,"samples",v8::Integer::New(i,d.samples));
+  bool linear=!d.ctx.es,floatColor=linear,anisotropic=false;
+  int count=0;g.GetIntegerv(GL_NUM_EXTENSIONS,&count);
+  for(int n=0;n<count;n++){
+   std::string ext=cstring(g.GetStringi(0x1f03,n));
+   if(ext=="GL_EXT_texture_filter_anisotropic"||ext=="GL_ARB_texture_filter_anisotropic")anisotropic=true;
+   if(ext=="GL_EXT_color_buffer_float")floatColor=true;
+   if(ext=="GL_OES_texture_float_linear")linear=true;
+  }
+  float filter=0;if(anisotropic)g.GetFloatv(34047,&filter);
+  set(i,caps,"floatColor",v8::Boolean::New(i,floatColor));
+  set(i,caps,"floatLinear",v8::Boolean::New(i,linear));
+  set(i,caps,"maxFilter",v8::Number::New(i,filter));
+  ret.Set(caps);break;
+ }
+ case 1:{
+  if(a1==GL_UNPACK_FLIP_Y_WEBGL){ret.Set(d.flip);break;}
+  if(a1==GL_UNPACK_PREMULTIPLY_ALPHA_WEBGL){ret.Set(d.premultiply);break;}
+  GLint v[16]={};
+  if(a1==0x86a3||a1==0x8df8||a1==0x87ff){ret.Set(v8::Array::New(i,0));break;}
+  g.GetIntegerv(a1,v);
+  int n=(a1==0x0ba2||a1==0x0c10||a1==0x0c23)?4:((a1==0x0d3a||a1==0x846e||a1==0x846d)?2:1);
+  if(n>1){
+   auto values=v8::Array::New(i,n);for(int h=0;h<n;h++)values->Set(i->GetCurrentContext(),h,v8::Integer::New(i,v[h])).Check();
+   ret.Set(values);
+  }else if(a1==GL_FRAMEBUFFER_BINDING&&GLuint(v[0])==d.fbo)ret.SetNull();
+  else ret.Set(v[0]);
+  break;
+ }
+ case 2:{GLuint name=cint(2);g.BindFramebuffer(a1,name?name:d.fbo);break;}
+ case 3:g.BindAttribLocation(a1,cint(2),utf(i,a[3]).c_str());break;
+ case 4:case 5:{
+  int length=0,size=0;GLenum type=0;char name[1024];
+  auto fn=op==4?g.GetActiveAttrib:g.GetActiveUniform;
+  fn(a1,cint(2),sizeof(name),&length,&size,&type,name);
+  if(!length){ret.SetNull();break;}
+  auto obj=v8::Object::New(i);set(i,obj,"size",v8::Integer::New(i,size));
+  set(i,obj,"type",v8::Integer::NewFromUnsigned(i,type));set(i,obj,"name",str(i,name,length));ret.Set(obj);break;
+ }
+ case 6:ret.Set(g.GetAttribLocation(a1,utf(i,a[2]).c_str()));break;
+ case 7:ret.Set(g.GetUniformLocation(a1,utf(i,a[2]).c_str()));break;
+ case 8:case 9:{
+  int k=cint(2),v=0;
+  if(op==8)g.GetProgramiv(a1,k,&v);else g.GetShaderiv(a1,k,&v);
+  if(k==GL_LINK_STATUS||k==GL_COMPILE_STATUS||k==GL_VALIDATE_STATUS||k==0x8b80)ret.Set(bool(v));
+  else ret.Set(v);
+  break;
+ }
+ case 10:{auto s=utf(i,a[2]);auto*p=s.c_str();g.ShaderSource(a1,1,&p,nullptr);break;}
+ case 11:case 12:case 13:{
+  int n=0,got=0;
+  if(op==11)g.GetProgramiv(a1,GL_INFO_LOG_LENGTH,&n);
+  else g.GetShaderiv(a1,op==13?GL_SHADER_SOURCE_LENGTH:GL_INFO_LOG_LENGTH,&n);
+  if(n<=1){ret.Set(v8::String::Empty(i));break;}
+  std::vector<GLchar> buf(n);
+  if(op==11)g.GetProgramInfoLog(a1,n,&got,buf.data());
+  else if(op==12)g.GetShaderInfoLog(a1,n,&got,buf.data());
+  else g.GetShaderSource(a1,n,&got,buf.data());
+  ret.Set(str(i,buf.data(),got));break;
+ }
+ case 14:ret.Set(g.GetUniformBlockIndex(a1,utf(i,a[2]).c_str()));break;
+ case 15:case 16:{
+  if(op==15&&a[2]->IsNumber()){
+   g.BufferData(a1,integer(i,a[2]),nullptr,cint(3));break;
+  }
+  Bytes b(a[op==15?2:3]);size_t count=cint(5);
+  if(!b.shift(cint(4))||count>b.n/b.step){fail(i,"Buffer bounds");return;}
+  const auto n=count?count*b.step:b.n;
+  if(op==15)g.BufferData(a1,n,b.p,cint(3));else g.BufferSubData(a1,integer(i,a[2]),n,b.p);
+  break;
+ }
+ case 17:{
+  int v=cint(2);
+  if(a1==GL_UNPACK_FLIP_Y_WEBGL){d.flip=v!=0;break;}
+  if(a1==GL_UNPACK_PREMULTIPLY_ALPHA_WEBGL){d.premultiply=v!=0;break;}
+  if(a1==GL_UNPACK_COLORSPACE_CONVERSION_WEBGL)break;
+  if(a1==GL_UNPACK_ALIGNMENT){if(v!=1&&v!=2&&v!=4&&v!=8)break;d.unpack=v;}
+  if(a1==GL_UNPACK_ROW_LENGTH||a1==GL_UNPACK_SKIP_ROWS||a1==GL_UNPACK_SKIP_PIXELS){
+   if(v<0||v>65536)break;
+   if(a1==GL_UNPACK_ROW_LENGTH)d.row=v;
+   else if(a1==GL_UNPACK_SKIP_ROWS)d.skipY=v;
+   else d.skipX=v;
+  }
+  if((a1==GL_UNPACK_IMAGE_HEIGHT||a1==GL_UNPACK_SKIP_IMAGES||a1==GL_PACK_ROW_LENGTH||a1==0x0d03||a1==0x0d04)&&v)break;
+  g.PixelStorei(a1,v);break;
+ }
+ case 18:g.VertexAttribPointer(a1,cint(2),cint(3),cint(4),cint(5),(const void*)integer(i,a[6]));break;
+ case 19:g.VertexAttribIPointer(a1,cint(2),cint(3),cint(5),(const void*)integer(i,a[6]));break;
+ case 20:g.DrawElements(a1,cint(2),cint(3),(const void*)integer(i,a[4]));break;
+ case 21:g.DrawElementsInstanced(a1,cint(2),cint(3),(const void*)integer(i,a[4]),cint(5));break;
+ case 22:{
+  Bytes b(a[1]);if(!b.n||b.step!=4)break;
+  auto *data=(GLenum*)b.p;
+  if(b.n==4&&data[0]==GL_BACK){GLenum dst=GL_COLOR_ATTACHMENT0;g.DrawBuffers(1,&dst);}
+  else g.DrawBuffers(b.n/4,data);
+  break;
+ }
+ case 23:{Bytes b(a[2]);if(g.InvalidateFramebuffer&&b.step==4)g.InvalidateFramebuffer(a1,b.n/4,(GLenum*)b.p);break;}
+ case 24:case 25:{Bytes b(a[3]);if(b.n<16)break;if(op==24)g.ClearBufferiv(a1,cint(2),(GLint*)b.p);else g.ClearBufferuiv(a1,cint(2),(GLuint*)b.p);break;}
+ case 26:{
+  auto tw=cint(3),th=cint(4);Bytes b(a[7]);int pack=4;g.GetIntegerv(GL_PACK_ALIGNMENT,&pack);
+  const auto bpp=pixel_stride(cint(5),cint(6));
+  if(!valid_size(tw,th)||!bpp||((tw*bpp+pack-1)&~size_t(pack-1))*(th-1)+tw*bpp>b.n){
+   fail(i,"Invalid pixel read");break;
+  }
+  g.ReadPixels(a1,cint(2),tw,th,cint(5),cint(6),b.p);break;
+ }
+ case 27:case 28:case 29:case 30:d.upload(a);break;
+ case 31:if(g.ClearDepthf)g.ClearDepthf(arg(a,1));else if(auto f=d.ctx.lookup("glClearDepth"))((void(*)(double))f)(arg(a,1));break;
+ case 32:
+  if(g.TexStorage2D)g.TexStorage2D(a1,cint(2),cint(3),cint(4),cint(5));
+  else fail(i,"No immutable texture storage");
+  break;
+ case 33:
+  if(g.TexStorage3D)g.TexStorage3D(a1,cint(2),cint(3),cint(4),cint(5),cint(6));
+  else fail(i,"No immutable texture storage");
+  break;
+ case 34:break;
+#define OBJECT(K,T) case 40+K:{GLuint b=0;g.Gen##T##s(1,&b);ret.Set(b);break;} case 50+K:{GLuint b=a1;g.Delete##T##s(1,&b);break;}
+ OBJECT(0,Buffer) OBJECT(1,Texture) OBJECT(2,VertexArray) OBJECT(3,Framebuffer) OBJECT(4,Renderbuffer)
+#undef OBJECT
+ default:fail(i,"Unknown drawing operation");
+ }
+}
+} // namespace undy

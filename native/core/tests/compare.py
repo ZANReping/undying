@@ -1,0 +1,106 @@
+"""Run original continuity scenarios with the exact embedded V8 build."""
+import argparse
+import ast
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[2]
+sys.path.insert(0, str(HERE.parent))
+from bundle import build, transform
+
+TESTS = ROOT / 'tests'
+SOURCE = (TESTS / 'continuity.cjs').read_text()
+FILES = ast.literal_eval(re.search(r"(\['post'.*?\])\.map", SOURCE)[1])
+SCENES = ast.literal_eval(re.search(r"SCENES = (\[.*?\])", (TESTS/'mesh-equivalence.py').read_text(), re.S)[1])
+
+
+def script(mode, test, options):
+    prelude = (HERE / 'prelude.js').read_text()
+    if test == 'unit':
+        collision = (ROOT / 'collision.js').read_text()
+        post = (ROOT / 'post.js').read_text()
+        ward = (ROOT / 'ward.js').read_text()
+        start = ward.index(' fixtures.sheetHeight=(x,y,unloaded=false)=>{')
+        sampler = ward[start:ward.index('\n }', start)+3]
+        patient = (ROOT / 'patient.js').read_text()
+        articulation = (ROOT / 'articulation.js').read_text()
+        def function(text, name):
+            start = text.index(' function ' + name + '(')
+            return text[start:text.index('\n }', start)+3]
+        hand_code = '\n'.join([function(articulation,'delta'),
+                               *(function(patient,name) for name in ('rayShift','bendRow','deform','poseDigits'))])
+        return '\n'.join([prelude,build(ROOT),(HERE/'unit.js').read_text(),
+                          'const simulation={},s={},dressFit=blouse=>({blouse})',
+                          'const clamp=(x,l,h)=>Math.min(h,Math.max(l,x))',
+                          'const side=id=>id%2?-1:1,lerp=(a,b,k)=>a+(b-a)*k',
+                          'const footSoft=(a,b,x)=>{let f=clamp((x-a)/(b-a),0,1);return f*f*(3-2*f)}',
+                          collision[collision.index('function closestContact('):collision.index('function contactMass(')],
+                          collision[collision.index('function layerContact('):collision.index('function rimContact(')],
+                          (HERE.parent/'contacts.js').read_text(),(HERE/'pairs.js').read_text(),
+                          collision[collision.index('function kneePress('):collision.index('function hingeFillet(')],
+                          post[post.index('function updateSurfaceNormals('):post.index('function makeMeshPool(')],
+                          (HERE/'surfaces.js').read_text(),
+                          (HERE/'mattress.js').read_text().replace('// SAMPLER', sampler),
+                          (HERE/'hands.js').read_text().replace('// ORIGINAL', hand_code)])
+    files = []
+    for name in FILES:
+        file = ROOT / (name + '.js')
+        if mode == 'native':
+            source = build(ROOT) if name == 'kernels' else transform(file.name, file.read_text())
+        else:
+            source = file.read_text()
+        files.append(source)
+    prologue = SOURCE[SOURCE.index('const ctx='):SOURCE.index('eval(')]
+    setup = SOURCE[SOURCE.index('rebuildRig()'):SOURCE.index('`+(process.argv')]
+    body = (TESTS / f'{test}.js').read_text()
+    body = re.sub(r" const checksum=b=>require.*", ' const checksum=checksumBytes', body)
+    if mode == 'native':
+        body = body.replace("typeof WebAssembly==='object'", "typeof __meshPool==='function'")
+    if mode == 'js':
+        prelude += '\nglobalThis.WebAssembly=undefined\n'
+    return '\n'.join([prelude, 'process.env=' + json.dumps(options), (ROOT/'three.min.js').read_text(),
+                       ';(function(){ "use strict";',prologue,*files,setup,body,'})()'])
+
+
+def run(executable, mode, test, **options):
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / 'test.js'
+        path.write_text(script(mode, test, options))
+        ret = subprocess.run([executable, str(path)], text=True, capture_output=True)
+        if ret.returncode:
+            raise RuntimeError(f'{mode} {test} {options} exit {ret.returncode}\n{ret.stderr[-2500:]}')
+        lines = ret.stdout.strip().splitlines()
+        print(mode, *lines if test == "unit" else [lines[-1]], flush=True)
+        return [x for x in lines if re.match(r'^-?\d+ ', x)]
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('executable', type=Path)
+    parser.add_argument('--case', choices=['unit','mesh-safety','all',*(c for c,_ in SCENES)], default='unit')
+    parser.add_argument('--frames', type=int, default=60)
+    parser.add_argument('--reference', choices=['js','wasm'], default='js')
+    args = parser.parse_args()
+    exe = args.executable.resolve()
+    if args.case in ['unit','mesh-safety','all']:
+        if args.case != 'mesh-safety':
+            run(exe, 'native', 'unit')
+        if args.case != 'unit':
+            run(exe, 'native', 'mesh-safety')
+    for scenario, look in SCENES:
+        if args.case not in ['all', scenario]:
+            continue
+        traces = []
+        for mode in [args.reference, 'native']:
+            traces.append(run(exe, mode, 'frame-cost', CASE=scenario, LOOK=look, FRAMES=args.frames,
+                              CHECK_KERNELS=str(int(mode != 'js')), TRACE='stdout', EXTRA_TRACE='1'))
+        assert len(traces[0]) == len(traces[1]) == args.frames + 30
+        for expected, actual in zip(*traces):
+            if expected != actual:
+                raise AssertionError(f'{scenario} {look}\nexpected {expected}\nactual   {actual}')
+        print('OK', scenario, look, len(traces[0]), 'matching frames', flush=True)

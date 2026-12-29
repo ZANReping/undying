@@ -1,0 +1,76 @@
+// Exercise the real CPU surface and V8 bindings. No GPU context is needed.
+;(()=>{
+ const canvas=new NativeCanvas(96,80),c=canvas.getContext('2d')
+ assert(canvas===c.canvas)
+ function sample(x,y){return Array.from(c.getImageData(x,y,1,1).data)}
+ const blank=[0,0,0,0],red=[255,0,0,255],green=[0,255,0,255]
+ assert.deepEqual(sample(0,0),blank)
+ c.fillStyle='#f00';c.fillRect(0,0,40,40)
+ assert.deepEqual(sample(30,30),red)
+ c.save()
+ c.translate(36,14);c.rotate(Math.PI/2);c.scale(1.5,2)
+ c.beginPath();c.rect(0,0,10,10);c.clip()
+ c.fillStyle='hsl(120 100% 50%)';c.fillRect(-50,-50,100,100)
+ c.restore()
+ assert.deepEqual(sample(19,25),green)
+ assert.deepEqual(sample(14,25),red)
+ c.clearRect(0,0,96,80)
+ assert.deepEqual(sample(19,25),blank)
+ c.save();c.globalAlpha=.5;c.fillRect(0,0,12,12);c.restore()
+ const half=sample(9,9)
+ assert(half[0]>250&&half[3]>=127&&half[3]<=128)
+ c.globalCompositeOperation='destination-out'
+ c.fillRect(5,5,16,16);assert.deepEqual(sample(9,9),blank)
+ c.globalCompositeOperation='source-over'
+ c.fillStyle='#00ff00';c.beginPath();c.ellipse(45,24,13,8,.6,0,2*Math.PI);c.fill()
+ assert.deepEqual(sample(45,24),green)
+ c.strokeStyle='#ff0000';c.lineWidth=5;c.setLineDash([16,10])
+ c.stroke(new Path2D('M0 50H95'))
+ assert.deepEqual(sample(9,50),red)
+ assert.deepEqual(sample(21,50),blank)
+ const swatch=c.getImageData(44,22,3,3)
+ c.putImageData(swatch,7,60)
+ assert.deepEqual(sample(8,61),green)
+ assert.deepEqual(Array.from(c.getImageData(-1,-1,1,1).data),blank)
+ const chip=new NativeCanvas(6,6),p=chip.getContext('2d')
+ p.fillStyle='#f00';p.fillRect(0,0,3,6)
+ p.fillStyle='#0f0';p.fillRect(3,0,3,6)
+ c.drawImage(chip,3,0,3,6,10,56,20,20)
+ assert.deepEqual(sample(17,64),green)
+ c.drawImage(canvas,10,56,20,20,45,56,20,20)
+ assert.deepEqual(sample(50,60),green)
+ c.save();c.translate(100,100)
+ canvas.width=canvas.width
+ assert.equal(canvas.getContext('2d'),c)
+ assert.equal(c.lineWidth,1)
+ assert.deepEqual(sample(8,61),blank)
+ const linear=c.createLinearGradient(0,0,96,0)
+ linear.addColorStop(0,'red');linear.addColorStop(1,'blue')
+ c.fillStyle=linear;c.fillRect(0,0,96,80)
+ assert(sample(4,10)[0]>225&&sample(90,10)[2]>225)
+ const radial=c.createRadialGradient(48,40,0,48,40,36)
+ radial.addColorStop(0,'#fff');radial.addColorStop(1,'#000')
+ c.fillStyle=radial;c.fillRect(0,0,96,80)
+ assert(sample(48,40)[0]>235&&sample(80,40)[0]<55)
+ c.clearRect(0,0,96,80)
+ c.font='bold 24px sans-serif';c.fillStyle='#fff';c.textAlign='center'
+ c.fillText('病房 07',48,47,90)
+ assert(c.measureText('病房').width>25)
+ assert(canvas._pixels().some(x=>x>196))
+ print('Transforms, clipping, image data, alpha, SVG paths, gradients and labels passed')
+ for(const [key,w,h] of [['skin.png',300,200],['face.png',500,600],['color.jpg',4096,4096],['normal.jpg',4096,4096]]){
+  const image=new Image()
+  let loaded=0
+  image.onload=()=>loaded++
+  image.src='assets/scan/'+key
+  assert.equal(loaded,1)
+  assert.equal(image.naturalWidth,w)
+  assert.equal(image.naturalHeight,h)
+  image.releaseAfterUpload=true
+  const pixels=image._pixels()
+  assert.equal(pixels.length,w*h*4)
+  assert(pixels.some(v=>v>10))
+  if(key==='skin.png')assert.equal(checksumBytes(image._pixels()),checksumBytes(pixels))
+ }
+ print('Local PNG/JPEG decoding and reupload passed')
+})()
