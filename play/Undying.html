@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-version="3019.7">
+<html lang="zh-CN" data-version="3019.8">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#060a13">
@@ -69177,6 +69177,77 @@ function displaySettings(){
 }
 function settings(){
  openPanel('实验设置','<p>R30 · '+document.documentElement.dataset.version+'　'+(trial?'全工具试用，本次操作不存档。':canSave?'进度自动保存在当前浏览器。':'浏览器存储不可用，关闭后进度会丢失。')+'</p>')
+ // Bundle records read-only. Each model is a JSON string in the native
+ // archive so its arrays can be decoded lazily, one model at a time.
+ async function exportProgress(){
+  await avatar?.remnants.ready
+  await avatar?.remnants.flush()
+  const delta=actions.earned
+  const data=JSON.parse(JSON.stringify(delta?{...s,power:s.power-delta,total:s.total-delta}:s))
+  const keys=new Set()
+  for(const row of data.remnants||[]){
+   keys.add(row.id)
+   if(row.shared)keys.add(row.shared)
+  }
+  const records=Object.create(null)
+  let missing=0
+  function encode(_,value){
+   if(!ArrayBuffer.isView(value))return value
+   const bytes=new Uint8Array(value.buffer,value.byteOffset,value.byteLength)
+   let raw=''
+   for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192))
+   return {arrayType:value.constructor.name,bytes:btoa(raw)}
+  }
+  for(const id of keys){
+   try{
+    const record=await wardArchive.get(id)
+    if(record){records[id]=JSON.stringify(record,encode);continue}
+   }catch{}
+   missing++
+  }
+  if(keys.size)data.nativeArchive=records
+  const text=JSON.stringify(data),file=new Blob([text],{type:'application/json'})
+  return {text,file,missing}
+ }
+ if(!trial)button('导出完整存档',async()=>{
+  openPanel('导出完整存档','<p role="status">正在读取进度和保留模型…</p>')
+  const status=panel.querySelector('p')
+  button('返回设置',settings)
+  try{
+   const {text,file,missing}=await exportProgress()
+   if(!panel.contains(status)||!dialog.open)return
+   const large=file.size>32*1024*1024
+   const note=missing?'有 '+missing+' 条模型或着色记录无法读取，导出内容不完整。请保留网页版存档。':'已打包当前进度和全部关联记录。'
+   status.textContent=note+' 文件大小 '+Math.ceil(file.size/1024)+' KiB。'+
+    (large?'超过原生版 32 MiB 的导入上限，仅供备份。':'在原生版设置中选择「导入存档」即可迁移。'+
+     (file.size>480*1024?'手机剪贴板可能截断内容，建议下载 JSON 文件。':''))
+   button('下载 JSON 文件',()=>{
+    const a=document.createElement('a')
+    a.href=URL.createObjectURL(file)
+    a.download='undying-'+Date.now()+'.json'
+    panel.append(a);a.click();a.remove()
+    setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+   })
+   const copy=button('复制存档',async()=>{
+    try{
+     await navigator.clipboard.writeText(text)
+     copy.textContent='已复制存档'
+    }catch{
+     if(!panel.contains(copy))return
+     const field=document.createElement('textarea')
+     field.readOnly=true;field.wrap='off';field.value=text
+     field.style.cssText='width:100%;user-select:text;-webkit-user-select:text'
+     field.setAttribute('aria-label','存档内容')
+     panel.append(field)
+     copy.textContent='请长按下方文本复制，或下载文件'
+     copy.disabled=true
+     field.focus();field.select()
+    }
+   },large)
+  }catch{
+   status.textContent='存档过大或读取失败，无法打包。网页版进度未被更改。'
+  }
+ })
  displaySettings()
  for(const [k,t] of [['sound','操作音效'],['hurtVoice','受伤人声'],['motion','界面动效、震动、闪光与粒子'],['pixel','场景像素后期'],['detail','血腥细节'],['far','远景与拖动性能优化']]){
   const toggle=button(t+'<span>'+(s[k]?'开启':'关闭')+'</span>',()=>{
