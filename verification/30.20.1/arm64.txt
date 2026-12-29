@@ -1,0 +1,15 @@
+OK independent stores, signed zeros, dirty flags, invalid offsets and nested reads
+OK reentrant callback, math rounding and callback error propagation
+OK 8192 capsule pair and layer comparisons
+OK loaded knee, transformed normals, 16/32-bit secondary geometry
+Cloth interpolation, support and restore passed: 16384 points
+Garment positions, interpolated pressures and normals passed: 32768 points
+Shoulder carrier, sleeve, support, mark and bounds passed: 24576 points
+Contact shadows, pillow compression, moving props and unchanged frames passed: 408576 pixels
+Strand positions, normals and occlusion passed: 4096 samples
+OK 8192 sheet contacts, live mesh changes, sampler calls per batch 2
+OK 8192 palm samples and 4096 digit positions
+Shop, training, equipment and six locations passed
+Eight views, four limb guides and wardrobe tabs passed
+25 tool gestures, favorites, audio cues and electricity sale passed
+Reload, multi-touch camera, resize and reset passed

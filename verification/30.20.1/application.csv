@@ -244,3 +244,48 @@ Godot file transfer,transfer folder,pass
 Godot file transfer,file round trip,pass
 Godot file transfer,dismissed picker ignored,pass
 Godot file transfer,confirm before import,pass
+Linux rebuilt GLES portrait,world,pass
+Linux rebuilt GLES portrait,portrait,pass
+Linux rebuilt GLES portrait,25 tools,pass
+Linux rebuilt GLES portrait,new game,pass
+Linux rebuilt GLES portrait,audio bank,pass
+Linux rebuilt GLES portrait,home screenshot,pass
+Linux rebuilt GLES portrait,no world capture settings,pass
+Linux rebuilt GLES portrait,mouse settings,pass
+Linux rebuilt GLES portrait,settings screenshot,pass
+Linux rebuilt GLES portrait,third party credits,pass
+Linux rebuilt GLES portrait,credits screenshot,pass
+Linux rebuilt GLES portrait,save transfer,pass
+Linux rebuilt GLES portrait,no world capture drag,pass
+Linux rebuilt GLES portrait,drag mode,pass
+Linux rebuilt GLES portrait,no world capture hideUI,pass
+Linux rebuilt GLES portrait,hide HUD,pass
+Linux rebuilt GLES portrait,clean screenshot,pass
+Linux rebuilt GLES portrait,no world capture showUI,pass
+Linux rebuilt GLES portrait,restore HUD,pass
+Linux rebuilt GLES portrait,equipped tool,pass
+Linux rebuilt GLES portrait,wardrobe,pass
+Linux rebuilt GLES portrait,wardrobe screenshot,pass
+Linux rebuilt GLES portrait,useHead screenshot,pass
+Linux rebuilt GLES portrait,useHair screenshot,pass
+Linux rebuilt GLES portrait,useFeet screenshot,pass
+Linux rebuilt GLES portrait,useCoats screenshot,pass
+Linux rebuilt GLES portrait,vitals,pass
+Linux rebuilt GLES portrait,vitals screenshot,pass
+Linux rebuilt GLES portrait,orbit,pass
+Linux rebuilt GLES portrait,orbit screenshot,pass
+Linux rebuilt GLES portrait,portrait,pass
+Linux rebuilt GLES portrait,portrait screenshot,pass
+Linux rebuilt GLES portrait,inspectTool,pass
+Linux rebuilt GLES portrait,inspectTool screenshot,pass
+Linux rebuilt GLES portrait,shop,pass
+Linux rebuilt GLES portrait,shop screenshot,pass
+Linux rebuilt GLES portrait,touch capture,pass
+Linux rebuilt GLES portrait,second finger,pass
+Linux rebuilt GLES portrait,release fingers,pass
+Linux rebuilt GLES portrait,gesture screenshot,pass
+Linux rebuilt GLES portrait,suspend,pass
+Linux rebuilt GLES portrait,resume,pass
+Linux rebuilt GLES portrait,persist after input,pass
+Linux rebuilt GLES portrait,importable,pass
+Linux rebuilt GLES portrait,no VM exceptions,pass
