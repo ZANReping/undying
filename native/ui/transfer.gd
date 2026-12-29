@@ -17,6 +17,9 @@ var _clipboard: Button
 var _confirm: Button
 var _close_button: Button
 var _dialog: FileDialog
+var _notices: BoxContainer
+var _notice_text: TextEdit
+var _files: Dictionary
 var _exporting := false
 var _pending := ""
 var _generation := 0
@@ -58,8 +61,11 @@ func _ready() -> void:
 func _layout() -> void:
 	if not _panel:
 		return
-	var w := minf(size.x-20,510)
-	var h := minf(size.y-18,369 if not _exporting else 300)
+	var reading := _notices != null and _notices.visible
+	var w := minf(size.x-20,690 if reading else 510)
+	var h := minf(size.y-18,645 if reading else (369 if not _exporting else 300))
+	if reading:
+		S.place(_notices,17,59,w-34,h-77)
 	S.place(_panel,(size.x-w)*.5,(size.y-h)*.5,w,h)
 	S.place(_title,18,10,w-78,39)
 	S.place(_close_button,w-50,10,39,39)
@@ -71,6 +77,9 @@ func is_open() -> bool:
 func cancel() -> void:
 	_generation += 1
 	_pending = ""
+	if _notices:
+		_notices.hide()
+	_scroll.show()
 	if is_instance_valid(_dialog):
 		_dialog.hide()
 		_dialog.queue_free()
@@ -113,6 +122,41 @@ func open_export(save_string: String) -> void:
 
 func open_import() -> void:
 	_begin(false)
+
+func open_notices() -> void:
+	cancel()
+	_scroll.hide()
+	_title.text = "开源许可与素材"
+	if not _notices:
+		_files = JSON.parse_string(FileAccess.get_file_as_string("res://runtime/notices.bin"))
+		_notices = S.strip(_panel,false,10)
+		var choice := OptionButton.new()
+		choice.custom_minimum_size.y = 40
+		choice.add_theme_font_size_override("font_size",14)
+		choice.get_popup().add_theme_font_size_override("font_size",14)
+		_notices.add_child(choice)
+		S.tint_button(choice,false,false,S.ICE)
+		var titles := {"NOTICE":"组件概览","ACTION-SOUNDS":"音效与录音","HUMANOIT-NOTICE":"骨骼参考","THREE-LICENSE":"Three.js"}
+		for key in _files:
+			choice.add_item(titles.get(key,key))
+		_notice_text = TextEdit.new()
+		_notice_text.editable = false
+		_notice_text.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+		_notice_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_notice_text.size_flags_vertical = S.FILL
+		_notice_text.add_theme_font_size_override("font_size",14)
+		_notice_text.add_theme_color_override("font_readonly_color",S.TEXT)
+		_notice_text.add_theme_stylebox_override("read_only",S.box(Color("#cddfff0c"),13,S.EDGE,12))
+		_notices.add_child(_notice_text)
+		choice.item_selected.connect(_read_notice)
+		_read_notice(0)
+	_notices.show()
+	show()
+	_layout()
+
+func _read_notice(index: int) -> void:
+	_notice_text.text = _files[_files.keys()[index]]
+	_notice_text.scroll_vertical = 0
 
 func _note(message: String, error := false) -> void:
 	_status.text = message

@@ -183,11 +183,11 @@ public:
    if(call("nativeReady",0,nullptr,result)&&!result->IsTrue())error("Game initialization incomplete");
   },true);
  }
- bool begin_boot(int w,int h,bool touch,const String &json){
+ bool begin_boot(int w,int h,bool touch,const String &json,double density){
   return in_context([&](Isolate*i,auto ctx){
    undy::set(i,ctx->Global(),"__stepLoad",v8::True(i));
-   Val args[]={v8::Integer::New(i,w),v8::Integer::New(i,h),v8::Boolean::New(i,touch),js_string(i,json)};
-   Val result;call("nativeBoot",4,args,result);
+   Val args[]={v8::Integer::New(i,w),v8::Integer::New(i,h),v8::Boolean::New(i,touch),js_string(i,json),v8::Number::New(i,density)};
+   Val result;call("nativeBoot",5,args,result);
   },true);
  }
  String next_stage(){
@@ -208,7 +208,7 @@ public:
     Val args[]={v8::Number::New(i,now())};
     call("nativeTick",1,args,out);
    }
-  },true);
+  },advance);
  }
  String state(){return read("nativeState");}
  String save_json(){return read("nativeSave");}

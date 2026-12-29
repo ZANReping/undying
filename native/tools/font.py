@@ -14,7 +14,8 @@ def build(work, target):
     glyphs = set(chr(n) for n in range(32, 256))
     for path in [root/'index.html', *root.glob('*.js'), *root.glob('native/*.gd'),
                  *root.glob('native/ui/**/*.gd'), *root.glob('native/gameplay/*.js'),
-                 *root.glob('native/gameplay/*.py'), *root.glob('native/host/*.js')]:
+                 *root.glob('native/gameplay/*.py'), *root.glob('native/host/*.js'), *root.glob('native/licenses/*.txt'),
+                 *root.glob('*-*.txt')]:
         glyphs.update(path.read_text(encoding='utf-8'))
     glyphs.update("不死实验游戏正在准备载入错误导入导出存档覆盖继续退出失败验证重试恢复当前设置取消提示启动界面模型引擎皮肤着色器骨骼图形图像物理服装声音音效同步完成选择文件处理移动手机复制粘贴剪贴板确认数据版本读写权限释放存储空间不足默认备份损坏找不到保存进度切换回到主菜单初始化场景装备角色状态连接本机安装建立×℃…♥✓✕↔↕➜·★☆●○←→↑↓＋－「」：，。？！（）％")
     sig = hashlib.sha256(''.join(sorted(glyphs)).encode()).hexdigest()

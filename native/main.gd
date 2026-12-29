@@ -4,6 +4,7 @@ const Transfer := preload("res://ui/transfer.gd")
 const Sound := preload("res://sound.gd")
 const Progress := preload("res://progress.gd")
 const Loader := preload("res://loading.gd")
+const GRAIN := preload("res://pixel.gdshader")
 const PASS_NAMES := ["world","portrait","studio"]
 const MOUSE := 1
 var vm
@@ -13,6 +14,8 @@ var sound: Sound
 var overlay: Transfer
 var loader: Loader
 var world: TextureRect
+var world_grain := ShaderMaterial.new()
+var face_grain := ShaderMaterial.new()
 var safe: Control
 var pointer := {}
 var queue: Array[Dictionary] = []
@@ -55,7 +58,11 @@ func _ready() -> void:
 	theme.default_font_size=15
 	sound=Sound.new()
 	add_child(sound)
+	world_grain.shader=GRAIN
+	face_grain.shader=GRAIN
+	face_grain.set_shader_parameter("grid_long",175.0)
 	world=TextureRect.new()
+	world.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
 	world.name="World"
 	world.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	world.flip_v=true
@@ -90,7 +97,8 @@ func _scale_window() -> void:
 	if touch:
 		var tablet := short*160/maxf(140,dpi)>570
 		factor=short/(620.0 if tablet and mobile else 390.0)
-		if not mobile: factor=clampf(factor,1.0,1.25)
+		if not mobile and not (test_mode and "--device-pixels" in OS.get_cmdline_user_args()):
+			factor=clampf(factor,1.0,1.25)
 	else:
 		factor=clampf(dpi/110.0,1.0,2.0)
 	factor=minf(factor,short/350.0)
@@ -105,6 +113,11 @@ func _scale_window() -> void:
 	safe.offset_top=pad.y
 	safe.offset_right=-pad.z
 	safe.offset_bottom=-pad.w
+
+# Viewport coordinates and input stay in logical units. The 3D framebuffer
+# needs the physical pixel density, including when moving between monitors.
+func _density() -> float:
+	return clampf(float(get_window().size.x)/maxf(1.0,size.x),0.5,6.0)
 
 func _window_changed() -> void:
 	if not safe or resized_pending: return
@@ -121,7 +134,7 @@ func _commit_size() -> void:
 	insets[1]+=safe.offset_top
 	insets[2]-=safe.offset_right
 	insets[3]-=safe.offset_bottom
-	_enqueue({"type":"resize","width":roundi(size.x),"height":roundi(size.y),"insets":insets})
+	_enqueue({"type":"resize","width":roundi(size.x),"height":roundi(size.y),"insets":insets,"density":_density()})
 	_full_state()
 
 func _phase(key: String) -> void:
@@ -148,7 +161,7 @@ func _start() -> void:
 			return
 	await _phase("save")
 	var saved := storage.read()
-	if not vm.begin_boot(roundi(size.x),roundi(size.y),touch,saved):
+	if not vm.begin_boot(roundi(size.x),roundi(size.y),touch,saved,_density()):
 		_fault(vm.failure())
 		return
 	while true:
@@ -278,6 +291,8 @@ func _platform(now: int) -> void:
 				overlay.open_export(vm.save_json())
 			"fullscreen":
 				_fullscreen()
+			"licenses":
+				overlay.open_notices()
 			"quit":
 				_quit()
 				return
@@ -290,6 +305,13 @@ func _update(force := false) -> void:
 	if not vm or leaving: return
 	var now:=Time.get_ticks_msec()
 	var input_pending:=not queue.is_empty()
+	var refresh:=force or now>=refresh_due
+	# Pointer moves may arrive at 120/240 Hz. Keep every simulation sample,
+	# but only serialize the HUD immediately for buttons and gesture edges.
+	for event in queue:
+		if event.type!="pointermove":
+			refresh=true
+			break
 	var batch:="" if not input_pending else JSON.stringify(queue,"",false)
 	queue.clear()
 	if not vm.step(batch,not background):
@@ -305,13 +327,16 @@ func _update(force := false) -> void:
 				world.texture=texture
 			else:
 				hud.set_view(key,texture)
-	if force or input_pending or now>=refresh_due:
+	if refresh:
 		var state=JSON.parse_string(vm.state())
 		if not state is Dictionary:
 			_fault(vm.failure() if vm.failure() else "界面状态无法读取")
 			return
 		snapshot=state
-		world.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST if vm.pixels() else CanvasItem.TEXTURE_FILTER_LINEAR
+		var grain: bool=snapshot.get("pixel",false)
+		if (world.material!=null)!=grain:
+			world.material=world_grain if grain else null
+			hud.portrait.material=face_grain if grain else null
 		hud.sync(snapshot)
 		refresh_due=now+(110 if snapshot.dialog else (66 if snapshot.economy else 42))
 		Engine.max_fps=30 if snapshot.economy and not snapshot.get("fastFrames",false) else 60

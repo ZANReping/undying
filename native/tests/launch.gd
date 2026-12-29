@@ -42,7 +42,7 @@ func _process(_delta):
 func check():
 	await RenderingServer.frame_post_draw
 	print("Ready ",vm.state().length(), " ",vm.save_json().length())
-	root.get_texture().get_image().save_png(OS.get_environment("X")+"/screen.png")
+	root.get_texture().get_image().save_png("user://launch-test.png")
 	view.texture=null
 	vm.shutdown()
 	quit(0)

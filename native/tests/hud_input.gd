@@ -14,9 +14,15 @@ func run():
 	hud.theme=Theme.new()
 	hud.theme.default_font=font
 	hud.action.connect(func(e): acts.append(e))
-	var loc:=OS.get_environment("X")+"/controls/cases/"
+	var fixture:=OS.get_cmdline_user_args()
+	if fixture.is_empty():
+		push_error("Expected fixture from native/gameplay/check.py --hud-fixture")
+		quit(2)
+		return
+	var snapshots=JSON.parse_string(FileAccess.get_file_as_string(fixture[0]))
+	var failed:=false
 	for key in ["home","hideUI","showUI"]:
-		var d=JSON.parse_string(FileAccess.get_file_as_string(loc+key+".json"))
+		var d=snapshots.pop_front()
 		hud.sync(d)
 		for j in 4: await process_frame
 		hud.sync(d)
@@ -30,7 +36,11 @@ func run():
 			ev.pressed=press
 			ev.position=btn.get_global_rect().get_center()
 			root.push_input(ev,true)
-		print(acts)
 		await process_frame
-	quit(0)
+		var expected:="showUI" if key=="hideUI" else "hideUI"
+		if not btn.is_visible_in_tree() or not acts.any(func(event): return event.get("id","")==expected and event.type=="click"):
+			failed=true
+			push_error("No click for "+expected)
+	print("HUD input ", "FAIL" if failed else "PASS")
+	quit(1 if failed else 0)
 

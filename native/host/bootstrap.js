@@ -6,6 +6,6 @@ globalThis.console={log:__log,info:__log,warn:__log,error:__log,debug:__log,
 // No script loader or network. All sources are selected and bundled at build.
 globalThis.__eventBatch=function(text){
  const events=JSON.parse(text)
- for(const evt of events)nativeEvent(JSON.stringify(evt))
+ for(const evt of events)nativeEvent(evt)
 }
 

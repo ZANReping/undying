@@ -76,13 +76,13 @@
    if(arguments.length===6){
     pixels=border;type=h;format=w;w=pixels.width;h=pixels.height
    }
-   command(27,target,level,internal,0,0,w,h,format,type,tex(pixels),offset||0)
+   command(27,target,level,internal,0,0,w,h,format,type,tex(pixels),offset||0,typeof pixels?._pixels==='function')
   }
   texSubImage2D(target,level,x,y,w,h,format,type,pixels,offset){
    if(arguments.length===7){
     pixels=format;type=h;format=w;w=pixels.width;h=pixels.height
    }
-   command(28,target,level,0,x,y,w,h,format,type,tex(pixels),offset||0)
+   command(28,target,level,0,x,y,w,h,format,type,tex(pixels),offset||0,typeof pixels?._pixels==='function')
   }
   texImage3D(target,level,i,w,h,d,b,f,t,p){command(29,target,level,i,0,0,0,w,h,d,f,t,p)}
   texSubImage3D(target,level,x,y,z,w,h,d,f,t,p){command(30,target,level,0,x,y,z,w,h,d,f,t,p)}
@@ -119,11 +119,18 @@
    addEventListener(){},removeEventListener(){},setAttribute(){},style:{}}
   const context=new WebGL2RenderingContext(canvas,options)
   canvas.getContext=()=>context
-  __resizeGL(width,height)
-  const renderer=new THREE.WebGLRenderer({...options,canvas,context})
+  const {sampleBudget,...settings}=options
+  const software=/swiftshader|llvmpipe|softpipe|software rasterizer/i.test(caps.renderer)
+  function allocate(w,h){
+   const count=software?1:sampleBudget?.()||4
+   context.attrs.antialias=__resizeGL(w,h,count)>1
+  }
+  allocate(width,height)
+  const renderer=new THREE.WebGLRenderer({...settings,canvas,context})
+  renderer.softwareRaster=software
   const resize=renderer.setSize
   renderer.setSize=function(w,h,css){
-   __resizeGL(Math.floor(w*this.getPixelRatio()),Math.floor(h*this.getPixelRatio()))
+   allocate(Math.floor(w*this.getPixelRatio()),Math.floor(h*this.getPixelRatio()))
    resize.call(this,w,h,css)
   }
   renderer.debug.onShaderError=(gl,program,v,f)=>{

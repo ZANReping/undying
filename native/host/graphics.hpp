@@ -19,7 +19,7 @@ class Graphics {
  static void present(Info a);
  static void read_color(Info a);
  static void resize(Info a);
- int w=0,h=0,samples=1;
+ int w=0,h=0,samples=1,max_samples=1;
  GLuint fbo=0,color=0,depth=0;
  int unpack=4,row=0,skipX=0,skipY=0;
  bool flip=false,premultiply=false;

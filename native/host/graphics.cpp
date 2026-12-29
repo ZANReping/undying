@@ -20,7 +20,7 @@ bool Graphics::init(Isolate *i){
  auto &g=gl;
  description=std::string(cstring(g.GetString(GL_RENDERER)))+" · "+cstring(g.GetString(0x1f02));
  int max=0;g.GetIntegerv(GL_MAX_SAMPLES,&max);
- samples=std::min(4,std::max(max,1));
+ samples=max_samples=std::min(4,std::max(max,1));
  if(!ctx.es)g.Enable(0x8642); // GL_PROGRAM_POINT_SIZE
  i->SetData(1,this);
  expose(i,"__gfx",command,this);expose(i,"__resizeGL",resize,this);
@@ -148,7 +148,13 @@ void Graphics::read_color(Info a){
  for(int k=0;k<3;k++)v->Set(i->GetCurrentContext(),k,v8::Integer::New(i,data[k])).Check();
  a.GetReturnValue().Set(v);
 }
-void Graphics::resize(Info a){if(!receiver<Graphics>(a).allocate(iv(a,0),iv(a,1)))fail(a.GetIsolate(),"Framebuffer allocation failed");}
+void Graphics::resize(Info a){
+ auto& d=receiver<Graphics>(a);
+ const int count=std::clamp(a.Length()>2?iv(a,2):d.max_samples,1,d.max_samples);
+ if(d.samples!=count){d.samples=count;d.w=0;}
+ if(!d.allocate(iv(a,0),iv(a,1)))fail(a.GetIsolate(),"Framebuffer allocation failed");
+ a.GetReturnValue().Set(d.samples);
+}
 godot::Ref<ImageTexture> Graphics::image(const std::string& pass){auto p=passes.find(pass);return p==passes.end()?godot::Ref<ImageTexture>():p->second.texture;}
 bool Graphics::pixels(const std::string& pass)const{auto p=passes.find(pass);return p!=passes.end()&&p->second.pixel;}
 void Graphics::simple(Info a){
@@ -181,6 +187,35 @@ size_t pixel_stride(GLenum format,GLenum type){
  }
 }
 }
+// GL 4.1 on macOS and some 3.3 drivers do not expose ARB_texture_storage.
+// Reserve the same mip chain and faces using the corresponding sized formats.
+static bool mutable_storage(GLFunctions &gl,bool volume,GLenum target,int levels,int format,int w,int h,int d){
+ if(!valid_size(w,h)||d<1||d>2048||levels<1||levels>15)return false;
+ GLenum base=GL_RGBA,type=GL_UNSIGNED_BYTE;
+ switch(format){
+  case 0x8229:base=0x1903;break;  // R8
+  case 0x822b:base=0x8227;break;  // RG8
+  case 0x8051:case 0x8c41:base=0x1907;break;
+  case 0x822d:case 0x822e:base=0x1903;type=0x1406;break;
+  case 0x822f:case 0x8230:base=0x8227;type=0x1406;break;
+  case 0x881b:case 0x8815:base=0x1907;type=0x1406;break;
+  case 0x881a:case 0x8814:type=0x1406;break;
+  case 0x81a5:case 0x81a6:case 0x8cac:base=0x1902;type=format==0x8cac?0x1406:0x1405;break;
+  case 0x88f0:case 0x8cad:base=0x84f9;type=format==0x8cad?0x8dad:0x84fa;break;
+  case 0x8236:case 0x8234:case 0x8232:base=0x8d94;type=0x1405;break;
+  case 0x8d70:case 0x8d76:case 0x8d7c:base=0x8d99;type=0x1405;break;
+ }
+ for(int level=0;level<levels;level++){
+  if(volume)gl.TexImage3D(target,level,format,w,h,d,0,base,type,nullptr);
+  else if(target==0x8513){
+   for(int f=0;f<6;f++)gl.TexImage2D(0x8515+f,level,format,w,h,0,base,type,nullptr);
+  }else gl.TexImage2D(target,level,format,w,h,0,base,type,nullptr);
+  w=std::max(w/2,1);h=std::max(h/2,1);
+  if(target==0x806f)d=std::max(d/2,1); // 3D, but never array layer count
+ }
+ gl.TexParameteri(target,0x813d,levels-1); // TEXTURE_MAX_LEVEL
+ return true;
+}
 void Graphics::upload(Info a){
  const int op=iv(a,0);
  const bool array=op>=29;
@@ -199,15 +234,31 @@ void Graphics::upload(Info a){
    fail(i,"Invalid texture data ("+std::to_string(data.n)+" bytes for "+std::to_string(tw)+"x"+std::to_string(th)+")");return;
   }
   if(!array&&(flip||premultiply)&&data.p){
-   staging.resize(required);
-   for(int r=0;r<th;++r){
-    auto dst=staging.data()+first+line*r;
-    auto src=data.p+first+line*(flip?th-1-r:r);
-    memcpy(dst,src,bpp*tw);
-    if(premultiply&&format==GL_RGBA&&type==GL_UNSIGNED_BYTE)
-     for(int j=0;j<tw*4;j+=4)for(int c=0;c<3;++c)dst[j+c]=uint8_t((int(dst[j+c])*dst[j+3]+127)/255);
+   // Decoded image/canvas pixels are fresh, single-use views. Flip them
+   // in place with one row of scratch instead of retaining a second atlas.
+   // The application's typed arrays must remain byte-for-byte unchanged.
+   const size_t rowbytes=bpp*tw;
+   const bool disposable=a[k+4]->IsTrue()&&line>=rowbytes;
+   if(disposable){
+    if(flip){
+     staging.resize(rowbytes);
+     for(int r=0;r<th/2;r++){
+      auto lo=data.p+first+line*r,hi=data.p+first+line*(th-1-r);
+      memcpy(staging.data(),lo,rowbytes);memcpy(lo,hi,rowbytes);memcpy(hi,staging.data(),rowbytes);
+     }
+    }
+   }else{
+    staging.resize(required);
+    for(int r=0;r<th;r++)
+     memcpy(staging.data()+first+line*r,data.p+first+line*(flip?th-1-r:r),rowbytes);
+    data.p=staging.data();
    }
-   data.p=staging.data();
+   if(premultiply&&format==GL_RGBA&&type==GL_UNSIGNED_BYTE){
+    for(int r=0;r<th;r++){
+     auto dst=data.p+first+line*r;
+     for(int j=0;j<tw*4;j+=4)for(int c=0;c<3;++c)dst[j+c]=uint8_t((int(dst[j+c])*dst[j+3]+127)/255);
+    }
+   }
   }
  }else if(op==28||op==30){fail(i,"Missing image sub-data");return;}
  switch(op){
@@ -220,7 +271,7 @@ void Graphics::upload(Info a){
 void Graphics::command(Info a){
  auto& d=receiver<Graphics>(a);auto&g=d.gl;auto*i=a.GetIsolate();
  auto ret=a.GetReturnValue();
- const int op=iv(a,0),a1=iv(a,1);
+ const int op=iv(a,0),a1=op==22?0:iv(a,1);
  if(op>=60&&op<=74){
   Bytes b(a[2]);if(!b.n)return;
   if(b.n%4||b.step!=4){fail(i,"Invalid uniform vector");return;}
@@ -356,11 +407,11 @@ void Graphics::command(Info a){
  case 31:if(g.ClearDepthf)g.ClearDepthf(arg(a,1));else if(auto f=d.ctx.lookup("glClearDepth"))((void(*)(double))f)(arg(a,1));break;
  case 32:
   if(g.TexStorage2D)g.TexStorage2D(a1,cint(2),cint(3),cint(4),cint(5));
-  else fail(i,"No immutable texture storage");
+  else if(!mutable_storage(g,false,a1,cint(2),cint(3),cint(4),cint(5),1))fail(i,"Invalid texture dimensions");
   break;
  case 33:
   if(g.TexStorage3D)g.TexStorage3D(a1,cint(2),cint(3),cint(4),cint(5),cint(6));
-  else fail(i,"No immutable texture storage");
+  else if(!mutable_storage(g,true,a1,cint(2),cint(3),cint(4),cint(5),cint(6)))fail(i,"Invalid 3D texture dimensions");
   break;
  case 34:break;
 #define OBJECT(K,T) case 40+K:{GLuint b=0;g.Gen##T##s(1,&b);ret.Set(b);break;} case 50+K:{GLuint b=a1;g.Delete##T##s(1,&b);break;}

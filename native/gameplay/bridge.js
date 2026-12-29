@@ -4,7 +4,8 @@ class SceneOutput{
  constructor(){
   if(typeof globalThis.createNativeRenderer==='function'){
    const renderer=globalThis.createNativeRenderer({antialias:true,alpha:true,stencil:true,
-    preserveDrawingBuffer:true,powerPreference:s.economy?'low-power':'default'})
+    preserveDrawingBuffer:true,powerPreference:s.economy?'low-power':'default',
+    sampleBudget:()=>s.economy||s.quality==='light'?1:s.quality==='sharp'||!nativeTouch?4:2})
    const render=renderer.render.bind(renderer),v=new THREE.Vector4()
    renderer.render=(scene,camera,id='figure')=>{
     render(scene,camera)
@@ -50,6 +51,7 @@ function handleInput(data){
  const {type,id,uid,index,pointerId=1}=data
  if(type==='resize'){
   if(data.width>0&&data.height>0){nativeWidth=data.width;nativeHeight=data.height}
+  if(Number.isFinite(data.density)&&data.density>0)window.devicePixelRatio=devicePixelRatio=Math.max(.5,Math.min(6,data.density))
   viewInsets=data.insets||null
   dispatch(window,{type});return
  }
@@ -136,8 +138,8 @@ function snapshot(){
  const {width,height,left,top,span,x0,x1,y0,y1}=roomFrame
  const ui={}
  for(const id of hudIds){const node=el(id);if(node)ui[id]=controlState(node)}
- const {pain,mind,health,coins,power,selected,pinned,folded,faceFolded,speechFolded,sound,quality,motion,detail,pixel,showPerf,economy}=s
- return JSON.stringify({pain,mind,health,coins,power,selected,pinned,folded,faceFolded,speechFolded,sound,quality,motion,detail,pixel,showPerf,economy,
+ const {pain,mind,health,coins,power,selected,pinned,folded,faceFolded,speechFolded,sound,quality,motion,detail,pixel,showPerf,economy,fastFrames}=s
+ return JSON.stringify({pain,mind,health,coins,power,selected,pinned,folded,faceFolded,speechFolded,sound,quality,motion,detail,pixel,showPerf,economy,fastFrames,
   hud:s.hud,order:toolbox.order,version:document.documentElement.dataset.version,
   drag:dragMode,move:!!avatar.controls.mode,down:isDown(),line:el('line').textContent,
   maxPain:vitalCap('pain'),maxMind:vitalCap('mind'),maxHealth:vitalCap('health'),
@@ -164,7 +166,7 @@ ready=true
 simulation.last=0
 Object.assign(globalThis,{
  nativeReady:()=>ready,nativeSave:writeProgress,nativeState:snapshot,
- nativeEvent:message=>handleInput(JSON.parse(message)),
+ nativeEvent:message=>handleInput(typeof message==='string'?JSON.parse(message):message),
  nativeTick(ms){
   for(const [id,task] of [...timers]){
    if(ms>=task.due&&timers.delete(id))task.fn(ms)

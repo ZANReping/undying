@@ -23,7 +23,10 @@ def adapt(name, src):
                             'function showFace(){}\nfunction makeWardDisplay(){return {show(){},hold(){},resize(){}}}\n')
     if name == 'model.js':
         src = replace_block(src, 'const renderer=new T.WebGLRenderer', 'const scene=new T.Scene()', 'const renderer=new SceneOutput()\n ')
-        src = replace_block(src, 'const gl=renderer.getContext(),ext=', 'const scale=software?', 'const software=false\n ')
+        src = replace_block(src, 'const gl=renderer.getContext(),ext=', 'const scale=software?', 'const software=!!renderer.softwareRaster\n ')
+        src = src.replace("const density=typeof devicePixelRatio==='number'?devicePixelRatio:1", "let density=0")
+        src = src.replace('if(targets&&adaptive===s.far', 'if(targets&&density===devicePixelRatio&&adaptive===s.far')
+        src = src.replace('targets=wardTargets(touch,software,density,', 'density=devicePixelRatio;targets=wardTargets(touch,software,density,')
         src = src.replace('renderer.render(scene,cam)', "renderer.render(scene,cam,g===closeup?'face':g.canvas.id)")
         src = replace_block(src, '  g.save();g.setTransform(1,0,0,1,0,0)', ' // Reuse the light-space map', ' }\n')
         src = src.replace('if(inspector.bones&&mode>=3)', 'viewer.guide=null\n    if(inspector.bones&&mode>=3)')
@@ -85,9 +88,10 @@ function sfx(n,surface=null,event){
         src = replace_block(src, ' scope.clearRect(', 'function makeFrameMeter()', '}\n')
         src = replace_block(src, 'let frameMeter=s.showPerf', 'const renderTiming=', 'let frameMeter=s.showPerf===true?makeFrameMeter():null\n')
         src = replace_block(src, " openPanel('实验设置'", ' displaySettings()', '''
- openPanel('实验设置','<p>R30 · '+document.documentElement.dataset.version+'　'+(canSave?'进度自动保存在本机。':'存档写入失败，请导出进度备份。')+'</p>')
+ openPanel('实验设置','<p>原生版 30.20.0 · 网页存档兼容 '+document.documentElement.dataset.version+'　'+(canSave?'进度自动保存在本机。':'存档写入失败，请导出进度备份。')+'</p>')
  button('导出存档',()=>globalThis.__platform?.('export')).id='exportSave'
  button('导入存档',()=>globalThis.__platform?.('import')).id='importSave'
+ button('开源许可与素材',()=>globalThis.__platform?.('licenses')).id='notices'
  button('退出游戏',()=>globalThis.__platform?.('quit')).id='quitGame'
 ''')
         src = replace_block(src, " if(trial){\n  button('重新试用'", " button('清除存档", '')
@@ -109,7 +113,7 @@ def build(root: Path) -> str:
     controls = index[index.index('<main '):index.index('</dialog>')+9]
     controls = controls.replace(' inert aria-busy="true"', '')
     transform = runpy.run_path(str(root/'native/core/bundle.py'))['transform']
-    statements = ["'use strict'", 'globalThis.nativeBoot=function(nativeWidth,nativeHeight,nativeTouch,saveJson){',
+    statements = ["'use strict'", 'globalThis.nativeBoot=function(nativeWidth,nativeHeight,nativeTouch,saveJson,nativeScale=1){',
                   (HERE/'widgets.js').read_text(),
                   f"document.documentElement.dataset.version={json.dumps(version)}",
                   f"document.innerHTML={json.dumps(controls, ensure_ascii=False)}"]

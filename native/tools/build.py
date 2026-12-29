@@ -19,6 +19,10 @@ def put(path,data):
 
 def pack():
     data=N/'runtime'
+    paths=[N/'licenses/NOTICE.txt',P/'ACTION-SOUNDS.txt',P/'HUMANOIT-NOTICE.txt',P/'THREE-LICENSE.txt',
+           *sorted((N/'licenses').glob('*.txt'))]
+    notices={p.stem:p.read_text(encoding='utf-8') for p in paths}
+    put(data/'notices.bin',json.dumps(notices,ensure_ascii=False))
     for fname in ('core','gameplay'):
         result=runpy.run_path(str(N/fname/'bundle.py'))['build'](P)
         put(data/(fname+'.js.bin'),result)
@@ -71,6 +75,10 @@ def compile_gnu(platform,arch,jobs,objects_only=False):
     libs=[]
     target=f'{platform}.{arch}'
     if platform=='android':
+        # Both Android device and emulator monoliths in V8 pack 1.1 use
+        # native-width pointers. Defining pointer compression here crashes
+        # V8::Initialize before the first game script runs.
+        cxx.remove('-DV8_COMPRESS_POINTERS')
         compiler=X/'ndk/bin/clang++'
         cc=X/'ndk/bin/clang'
         triple='--target='+('aarch64' if arch=='arm64' else arch)+'-linux-android24'
@@ -80,6 +88,8 @@ def compile_gnu(platform,arch,jobs,objects_only=False):
     elif platform=='linux':
         common+=['-DLINUX_ENABLED','-DUNIX_ENABLED']
         libs+=['-ldl','-pthread','-lm']
+        if arch=='x86_64':
+            link+=['-Wl,--wrap=fmod,--wrap=fmodf']
     else:
         raise ValueError(platform)
     v8lib=X/'v8'/(target+'.release')/'libv8_monolith.a'
@@ -90,6 +100,8 @@ def compile_gnu(platform,arch,jobs,objects_only=False):
     gdcpp=prepare(X,platform,arch,jobs)
     flags=common+['-I'+str(X/p) for p in ['v8/include','cpp/include','cpp/gen/include','cpp/gdextension','vg/include']]
     sources=[*sorted((N/'host').glob('*.cpp')),N/'core/solver.cpp',*sorted((X/'vg/source').glob('*.c'))]
+    if platform=='linux' and arch=='x86_64':
+        sources.append(N/'platform/linux_math.c')
     def compile_one(src):
         o=work/(src.stem+'.o')
         deps=work/(src.stem+'.d')
@@ -126,7 +138,10 @@ def main():
     if args.target!='pack':
         generate()
         arch = args.arch or ('x86_64' if args.target in ('windows','linux') else 'arm64')
-        if args.target=='windows':
+        if args.target in ('macos','ios'):
+            from apple import compile_apple
+            compile_apple(N,X,args.j,args.objects_only,args.target,args.arch)
+        elif args.target=='windows':
             from windows import compile_windows
             compile_windows(N,X,args.j,args.objects_only)
         else:

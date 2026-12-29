@@ -271,7 +271,7 @@ function dispatch(node,event){
  return e
 }
 const matchMedia=q=>({matches:nativeTouch&&q.includes('coarse')})
-const devicePixelRatio=1
+let devicePixelRatio=Math.max(.5,Math.min(6,Number(nativeScale)||1))
 const window=Object.assign(new Widget('window'),{matchMedia,devicePixelRatio})
 const document=new Widget('document')
 window.attach(true);window.append(document)

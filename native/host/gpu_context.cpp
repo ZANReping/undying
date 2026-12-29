@@ -1,14 +1,36 @@
 #include "gpu_context.hpp"
 #include <cstring>
 #if defined(_WIN32)
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
+#endif
 #include <windows.h>
 #elif defined(__APPLE__)
 #include <TargetConditionals.h>
 #include <dlfcn.h>
 #if TARGET_OS_OSX
+#if __has_include(<OpenGL/OpenGL.h>)
 #include <OpenGL/OpenGL.h>
+#else
+// Public CGL ABI for builders which have the Darwin headers but no frameworks.
+extern "C" {
+using CGLContextObj = struct _CGLContextObject *;
+using CGLPixelFormatObj = struct _CGLPixelFormatObject *;
+using CGLPixelFormatAttribute = unsigned int;
+using GLint = int;
+constexpr unsigned kCGLNoError=0,kCGLPFAOpenGLProfile=99,kCGLOGLPVersion_4_1_Core=0x4100,kCGLPFAAccelerated=73;
+CGLContextObj CGLGetCurrentContext();
+CGLPixelFormatObj CGLGetPixelFormat(CGLContextObj);
+int CGLCreateContext(CGLPixelFormatObj,CGLContextObj,CGLContextObj*);
+int CGLSetCurrentContext(CGLContextObj);
+int CGLChoosePixelFormat(const CGLPixelFormatAttribute*,CGLPixelFormatObj*,GLint*);
+void CGLReleasePixelFormat(CGLPixelFormatObj);
+void CGLReleaseContext(CGLContextObj);
+}
+#endif
 #else
 extern "C" void *undying_eagl_create();
 extern "C" void *undying_eagl_current();
