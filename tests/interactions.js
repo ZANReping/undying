@@ -21,25 +21,41 @@
   const v=new THREE.Vector3(x,-y,0).project(a.controls.camera)
   return a.controls.hit((v.x+1)*313.5,(1-v.y)*313.5)
  }
- // Count open mesh edges after welding only the positions that coincide.
+ // The scan has a closed skin and separate hair ribbons with free
+ // tips. Record the exact tip edges on the intact mesh. A new free
+ // edge in either layer, including a cut patch, must fail the test.
+ let originalTips
  function verifyEdges(){
-  const map=new Map(),E=new Map()
-  for(const geo of [g,tool.patch.geometry]){
+  const map=new Map(),E=new Map(),locks=[]
+  for(const geo of tool.patch.visible?[g,tool.patch.geometry]:[g]){
    const T=geo.index.array,P=geo.attributes.position.array
    const I=new Int32Array(P.length/3).fill(-1)
    for(let j=0;j<geo.drawRange.count;j++){
     const v=T[j],i=3*v
     if(I[v]!==-1)continue
-    const k=[P[i],P[i+1],P[i+2]].join('/')
+    const hair=geo===g&&patient.locks.field[v]>0
+    const k=(hair?'hair:':'skin:')+[P[i],P[i+1],P[i+2]].join('/')
     if(!map.has(k))map.set(k,map.size)
     I[v]=map.get(k)
+    if(hair)locks[I[v]]=Math.min(locks[I[v]]??Infinity,v)
    }
    for(let j=0;j<geo.drawRange.count;j++){
     const a=I[T[j]],b=I[T[j%3===2?j-2:j+1]],k=Math.min(a,b)*1e6+Math.max(a,b)
     E.set(k,(E.get(k)||0)+1)
    }
   }
-  return [...E.values()].filter(x=>x===1).length
+  const tips=new Set()
+  let open=0
+  for(const [edge,count] of E)if(count===1){
+   const i=locks[Math.floor(edge/1e6)],j=locks[edge%1e6]
+   if(i===undefined||j===undefined)open++
+   else tips.add(Math.min(i,j)*1e6+Math.max(i,j))
+  }
+  if(!originalTips){
+   assert(tips.size>0,'Missing independent hair ribbons')
+   originalTips=tips
+  }else assert.deepEqual(tips,originalTips,'Unexpected change to free hair edges')
+  return open
  }
  function repaint(){markRevision++;a.render(1100)}
  function snapshot(){
@@ -66,6 +82,7 @@
   }
  }
  reset('underwear')
+ assert.equal(verifyEdges(),0,'Open skin before the first inset')
  const trace=[]
  for(let j=-31;j<=31;j+=2){
   const hit=ray(288+Math.sin(j*.1)*2.8,437+j)
