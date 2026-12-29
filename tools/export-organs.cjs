@@ -23,7 +23,7 @@ const {makeOrgans,organLibrary,fitToThorax,buildWallLayers,wallBed}=
 const life=makeOrgans(T,new T.Group())
 life.ensure()
 const parts=life.parts.slice(),names=organLibrary.slice()
-assert.equal(parts.length,20)
+assert.equal(parts.length,26)
 if(withWall){
  // Keep the existing twenty nodes and morph targets in the same order.
  // Each extra layer is centred for convenient isolation and editing.
@@ -67,9 +67,9 @@ const fps=24,period=15,n=period*fps
 const anim={name:'Heartbeat and breathing',channels:[],samplers:[]}
 const indices=Array.from({length:count},(_,i)=>i)
 const doc={
- asset:{version:'2.0',generator:'Undying R19 · procedural torso'},
+ asset:{version:'2.0',generator:'Undying R30 · thorax, abdomen and pelvis'},
  extras:{durationSeconds:period,beatsPerMinute:72,breathsPerMinute:16,source:'organ-model.js / organs.js / viscera.js',outfits:['sailor']},
- scene:0,scenes:[{name:'Thorax and abdomen',nodes:indices}],
+ scene:0,scenes:[{name:'Thorax, abdomen and pelvis',nodes:indices}],
  buffers:[],bufferViews:[],accessors:[],meshes:[],nodes:[],animations:[anim],
  materials:parts.map(({key,index,response:r})=>({
   name:names[index][1]+' / '+r.finish,
@@ -78,15 +78,16 @@ const doc={
  }))
 }
 if(fitted){
- doc.asset.generator='Undying R19 · fitted torso'
+ doc.asset.generator='Undying R30 · fitted torso and pelvis'
  doc.extras.outfits=['classic','gym','underwear']
 }
 if(withWall){
- doc.asset.generator='Undying R29 · thorax, abdomen and chest wall'
+ doc.asset.generator='Undying R30 · thorax, abdomen, pelvis and chest wall'
  doc.extras.source+=' / chest-wall.js'
  doc.extras.study='Schematic game meshes. Separate the last four layers for inspection.'
- doc.materials[21].alphaMode='BLEND'
- doc.materials[21].pbrMetallicRoughness.baseColorFactor[3]=.49
+ const fascia=doc.materials.find(m=>m.extras.key==='fascia')
+ fascia.alphaMode='BLEND'
+ fascia.pbrMetallicRoughness.baseColorFactor[3]=.49
 }
 const {add,finish}=require('./glb/binary.cjs')(doc)
 let total=0

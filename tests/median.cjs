@@ -2,7 +2,7 @@
 'use strict'
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict')
 const T=require('../three.min.js')
-const source=['features','airway','neuro-model','median'].map(file=>fs.readFileSync(path.join(__dirname,'..',file+'.js'),'utf8')).join('\n')
+const source=['salon','features','airway','neuro-model','median'].map(file=>fs.readFileSync(path.join(__dirname,'..',file+'.js'),'utf8')).join('\n')
 const lerp=(a,b,t)=>a+(b-a)*t
 const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)}
 const {makeNeuroModel,medianLayer}=Function('footSoft','lerp','"use strict";\n'+source+'\nreturn {makeNeuroModel,medianLayer}')(smooth,lerp)

@@ -4,7 +4,7 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict')
 const T=require('../three.min.js')
 const directory=path.resolve(process.argv[2]||'dist')
-const source=['features','airway','neuro-model'].map(file=>fs.readFileSync(path.join(__dirname,'..',file+'.js'),'utf8')).join('\n')
+const source=['salon','features','airway','neuro-model'].map(file=>fs.readFileSync(path.join(__dirname,'..',file+'.js'),'utf8')).join('\n')
 const lerp=(a,b,k)=>a+(b-a)*k
 const soft=(a,b,x)=>{const u=Math.max(0,Math.min(1,(x-a)/(b-a)));return u*u*(3-2*u)}
 const {makeNeuroModel,makeOpticalSection}=Function('footSoft','lerp',

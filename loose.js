@@ -5,7 +5,7 @@ function outsideBody(key){
  if(s.loose?.[key])return true
  for(const k in s.loose){
   const slice=s.loose[k]?.slice
-  if(slice?.origin===key||slice&&slice.root===key&&slice.lo===100&&slice.hi===246)return true
+  if(slice?.origin===key||slice&&slice.root===key&&slice.lo===100&&(slice.hi===organSliceEnd||slice.hi===246))return true
  }
  return false
 }
@@ -54,7 +54,7 @@ function makeLooseParts(T,model,patient,bench=false){
   return part
  }
  if(!bench)patient.organs?.cavities?.setHeadSource(headSource)
- const find=k=>cranialPart(k)?patient.cranial?.cerebrum(k):k==='cranialCap'?(patient.cranial?.ready()?patient.cranial.build():null):book.loose?.[k]?.slice?patient.organs.cavities.build(book.loose[k].slice):patient.eyes?.part(k)||(!organLibrary.some((v,i)=>i<18&&v[0]===k)?null:patient.organs.part(k))
+ const find=k=>cranialPart(k)?patient.cranial?.cerebrum(k):k==='cranialCap'?(patient.cranial?.ready()?patient.cranial.build():null):book.loose?.[k]?.slice?patient.organs.cavities.build(book.loose[k].slice):patient.eyes?.part(k)||(!organLibrary.some((v,i)=>!organBone(i)&&v[0]===k)?null:patient.organs.part(k))
  // Dimensionless material response for this stylised rig. The acceleration
  // due to gravity stays the same for all pieces. Mass affects contacts,
  // the moment arm and tissue compliance affect rotation and compression.
@@ -946,7 +946,7 @@ function makeLooseParts(T,model,patient,bench=false){
   for(const [k,item] of Object.entries(book.loose||{}))if(item.region===p)restore(k)
  }
  function specimen(source){
-  if(!bench||source.index>=18)return
+  if(!bench||organBone(source.index))return
   const a=create({...source,damage:0,localDamage:0,held:false})
   a.cord?.reset();a.spring?.reset()
   a.mesh.scale.setScalar(1);a.baseScale.setScalar(1);a.mesh.quaternion.identity()

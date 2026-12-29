@@ -38,7 +38,8 @@ let s=initial(),canSave=true
 if(trial){
  s.unlocked=[4,5,6,7]
  const focus=new URLSearchParams(location.search).get('focus')
- const label=['wardrobe','footwear','nails','headwear'].includes(focus)?'衣橱试穿':
+ const label=['wardrobe','footwear','nails','headwear','hair','eyes','brows'].includes(focus)?'衣橱试穿':
+  focus==='postures'?'姿势体验':
   focus==='scenes'||locationKeys.includes(focus)?'场景体验':'工具试用'
  document.title=label+' · 不死实验'
  $('#brand h1').textContent=label
@@ -62,6 +63,7 @@ s.coma=isDown()
 reassessFatality()
 delete s.revive
 readCloset()
+readSalon()
 readLacquer()
 readHeadwear()
 readLocations()
@@ -499,7 +501,7 @@ function apply(mx,my,pick,traces=[],paid=null,held=false){
   if(nail)s.nailLoss.push(nail.key)
   const additions=nail||split?.lateral?[]:!split&&traces.length?traces.map(m=>({...mark,...m,cap:m.cap,back:m.back})): [mark]
   const absent=Object.keys(s.loose||{}).length?organLibrary.reduce((mask,[key],i)=>
-   i<18&&outsideBody(key)?mask|(1<<i):mask,0):0
+   !organBone(i)&&outsideBody(key)?mask|(1<<i):mask,0):0
   const absentEyes=(outsideBody('rightEye')?1:0)|(outsideBody('leftEye')?2:0)
   for(const entry of additions){
    if(absent&&visceralStroke(entry))entry.absent=absent
@@ -615,10 +617,56 @@ function apply(mx,my,pick,traces=[],paid=null,held=false){
 const bay=el('bay'),renderArea=el('unit'),target=el('target'),reticle=el('reticle')
 // The free thumb presses these without starting a second scene gesture.
 // Pointer capture keeps the original grip, even outside the viewport.
-const turnPad=el('turnPad')
+const turnPad=el('turnPad'),poseDock=el('poseDock')
+function installPostures(){
+ const assist=avatar.controls.postures
+ const open=el('poseButton'),list=el('poseList'),release=el('poseRelease'),swap=el('poseSwap')
+ const options=list.querySelectorAll('[data-stance]')
+ let mirror=false
+ function expand(value){
+  list.hidden=!value
+  open.setAttribute('aria-expanded',value)
+ }
+ function indicate(kind){
+  for(const b of options)b.setAttribute('aria-pressed',kind===b.dataset.stance)
+  release.disabled=!kind
+  open.querySelector('span').textContent=assist.names[kind]||'姿势'
+  open.classList.toggle('holding',!!kind)
+  swap.querySelector('span').textContent=mirror?'左腿在上':'右腿在上'
+  swap.setAttribute('aria-pressed',mirror)
+ }
+ assist.observe((kind,side)=>{if(kind==='cross')mirror=side;indicate(kind)})
+ function choose(kind){
+  if(!assist.start(kind,mirror,true)){
+   say(assist.available()?'周围空间不足，请移到开阔处再试。':'请等身体复原后再选择姿势。')
+   expand(false);return false
+  }
+  expand(false)
+  say((kind==='cross'?(mirror?'左腿':'右腿')+'在上':assist.names[kind])+'。可拖动微调，点「放松」解除辅助。')
+  return true
+ }
+ for(const b of options)b.onclick=()=>choose(b.dataset.stance)
+ swap.onclick=()=>{
+  mirror=!mirror
+  if(assist.kind==='cross'&&!choose('cross'))mirror=!mirror
+  indicate(assist.kind)
+ }
+ release.onclick=()=>{
+  assist.release();expand(false)
+  say('姿势辅助已解除。')
+ }
+ open.onclick=()=>expand(list.hidden)
+ el('poseClose').onclick=()=>{expand(false);open.focus({preventScroll:true})}
+ document.addEventListener('pointerdown',e=>{if(!list.hidden&&!poseDock.contains(e.target))expand(false)},true)
+ document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&!list.hidden){expand(false);open.focus({preventScroll:true})}
+ })
+}
 function showTurns(){
  const show=!!avatar?.controls.canFlip?.()&&!dialog.open
  if(turnPad.hidden===show)turnPad.hidden=!show
+ const canPose=dragMode&&!show&&!dialog.open&&!grab&&!avatar?.controls.carrying
+ if(poseDock.hidden===canPose)poseDock.hidden=!canPose
 }
 function turnHeld(axis){
  if(!avatar?.controls.flip(axis))return
@@ -628,6 +676,7 @@ function turnHeld(axis){
  button.turnTimer=setTimeout(()=>button.classList.remove('turning'),250)
 }
 function installTurns(){
+ installPostures()
  for(const event of ['pointerdown','pointerup','pointercancel','lostpointercapture']){
   target.addEventListener(event,showTurns)
  }
@@ -988,7 +1037,7 @@ function settings(){
  button('清除存档，重新开始',()=>{
   openPanel('确认清除存档？','<p>所有电量、金币、工具解锁和实验记录都会被清除。此操作无法撤销。</p>')
   button('保留进度',settings)
-  button('确认清除',()=>{avatar?.workshop?.eraser.reset();avatar?.field?.reset();avatar?.remnants.clear();s=initial();readHeadwear();readLocations();readLacquer();followPinch.checked=false;avatar?.headwear?.sync();avatar?.ward.location?.sync();avatar?.ward.syncEquipment();avatar?.waste.reset();resetCarrier();avatar?.controls.restoreLayout();dialog.close();toggleDrag(false);init()}).classList.add('danger')
+  button('确认清除',()=>{avatar?.workshop?.eraser.reset();avatar?.field?.reset();avatar?.remnants.clear();s=initial();readSalon();readHeadwear();readLocations();readLacquer();followPinch.checked=false;avatar?.headwear?.sync();avatar?.ward.location?.sync();avatar?.ward.syncEquipment();avatar?.waste.reset();resetCarrier();avatar?.controls.restoreLayout();dialog.close();toggleDrag(false);init()}).classList.add('danger')
  }).classList.add('danger')
 }
 el('settings').onclick=settings
@@ -1154,12 +1203,22 @@ function frameTrial(){
  if(query.get('trial')==='30'){
   s.coins=12000;hud()
   if(focus==='scenes')return ()=>shop('scenes')
+  if(focus==='postures'){
+   const kind=query.get('pose')
+   s.outfit='gym';drawWounds()
+   return ()=>{
+    toggleDrag(true)
+    const buttons=Array.from(el('poseList').querySelectorAll('[data-stance]'))
+    const option=buttons.find(b=>b.dataset.stance===kind)||buttons.find(b=>b.dataset.stance==='seiza')
+    option.click()
+   }
+  }
   if(locationKeys.includes(focus)){
    if(!s.locations.owned.includes(focus))s.locations.owned.push(focus)
    return ()=>enterLocation(focus)
   }
  }
- if(focus==='nails'||focus==='headwear'){
+ if(['nails','headwear','hair','eyes','brows'].includes(focus)){
   s.coins=6000;hud()
   return ()=>{
    const id=query.get('piece')
@@ -1169,7 +1228,8 @@ function frameTrial(){
     s.headwear={owned:['headphones'],worn:['headphones']}
     readHeadwear();avatar.headwear.sync()
    }
-   openWardrobe();el(focus==='nails'?'useNails':'useHead').click()
+   openWardrobe();el({nails:'useNails',headwear:'useHead',hair:'useHair',eyes:'useEyes',brows:'useBrows'}[focus]).click()
+   if(focus==='brows'&&query.get('part')==='ear')el('browsEditor').querySelector('[data-section="2"]').click()
    if(focus==='headwear'&&headItems.includes(id)){
     const menu=el('headEditor')
     menu.querySelector('[data-hats="'+headCatalog[id][2]+'"]').click()

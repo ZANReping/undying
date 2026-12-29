@@ -1836,3 +1836,132 @@ aside:has(#whiteLights:not([hidden])){justify-content:center}
 }
 @media(max-width:357px){#roomSwitches{grid-template-columns:repeat(2,minmax(0,1fr))}.roomSetupHead button{padding-inline:5px}}
 
+
+/* The portrait panels keep the viewport fixed while the rack scrolls. */
+#closet .closetTabs{justify-content:space-between;gap:7px;min-width:0;overflow-x:auto;scrollbar-width:none}
+#closet .closetTabs::-webkit-scrollbar{display:none}
+#closet .closetTabs button:not(#saveFit){min-width:max-content;font-size:.94em}
+#closet .closetTabs #saveFit{margin-left:0;flex-shrink:0}
+#closet:is([data-macro="hair"],[data-macro="eyes"],[data-macro="brows"]) .dressOptions{height:clamp(350px,calc(92dvh - 96px),552px);min-height:0;grid-template-rows:auto minmax(0,1fr) var(--action)}
+#closet .salon{--tile:68px;--btn:34px;--space:9px;gap:var(--space);overflow-y:auto;min-height:0;justify-content:flex-start;scrollbar-width:thin;overscroll-behavior:contain}
+#closet .salon>*{flex-shrink:0}
+#closet .salon button{min-height:var(--btn);font-size:1em;display:flex;align-items:center;justify-content:center}
+.salonRow{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:5px}
+#closet .salonSections{border:1px solid #454456;border-radius:8px;background:#151620;padding:3px;gap:2px}
+#closet .salonSections button{border-color:transparent;background:transparent;color:#c1b9cb;border-radius:5px}
+#closet .salonSections button[aria-pressed=true]{color:#ffda9e;background:#523e2a;border-color:#c69156}
+.salonStage{display:flex;flex-direction:column;gap:var(--space);justify-content:center;flex:1 0 auto}
+#closet .salonRow:not(.salonSections) button[aria-pressed=true]{color:#bdfff4;border-color:#6bb9b0;background:#203b3d;box-shadow:none}
+.salonGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.salonGrid[data-kind=nape],.salonGrid.pupil{grid-template-columns:repeat(5,minmax(0,1fr))}
+#closet .salonGrid button{overflow:hidden;gap:4px;padding:4px 0 6px;flex-direction:column;background:radial-gradient(ellipse at 50% 26%,#514553,#292833 85%);font-size:.91em}
+#closet .salonGrid button[aria-pressed=true]{background:radial-gradient(ellipse at 50% 26%,#795641,#3f3027 85%);border-color:#ffc078}
+#closet .salonGrid button[aria-pressed=true]::after{content:"";position:absolute;top:5px;right:6px;border-bottom:2px solid #ffd495;border-right:2px solid #ffd495;width:4px;height:8px;transform:rotate(45deg)}
+.salonGrid i{width:var(--tile);height:var(--tile);max-width:100%;display:block;flex:none;background-image:url('assets/salon.webp');background-size:600% 700%;background-position:calc(var(--i)*20%) calc(var(--j)*16.66666667%);border-radius:5px}
+.salonGrid.pupil i{width:calc(var(--tile)*.86);height:calc(var(--tile)*.86);border-radius:50%;box-shadow:0 0 0 1px #2a222b,0 2px 7px #17141e8c}
+.salonMeters{border:1px solid #474554;padding:4px 12px;background:#1d1e29;border-radius:8px}
+.salonRange{display:grid;grid-template-columns:2.5em 1fr 3.6em;gap:10px;align-items:center;min-height:var(--btn);font-size:.96em}
+.salonRange output{font:600 1em ui-monospace,monospace;text-align:right;color:#a2dddc}
+.salonRange input{cursor:pointer;margin:0;padding:0;width:100%;min-width:0;height:var(--btn);accent-color:#89d5ce;background:transparent;touch-action:pan-y}
+.salonRange input:disabled{opacity:.36}
+.salonFoot{display:flex;min-height:var(--btn);gap:5px;align-items:center;justify-content:space-between;font-size:.9em;color:#c3baca}
+.salonFoot button{padding:0 8px;flex-shrink:0}
+.salonWells{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));padding:10px;border:1px solid #484555;gap:7px;border-radius:8px;background:#1c1c26}
+#closet .salonWells button{border:1px solid #ffffff38;background:var(--well,#2b2a38);min-height:0;height:auto;aspect-ratio:1;box-shadow:inset 1px 1px 0 #ffffff24,0 1px 3px #0003}
+#closet .salonWells button[aria-pressed=true]{background:var(--well,#2b2a38);outline:2px solid #ffce7f;outline-offset:1px}
+.salonPick{display:grid;grid-template-columns:1.22fr 1fr .88fr;gap:6px}
+.salonPick label,.salonPick input[type=text]{min-width:0;height:var(--btn);position:relative;display:flex;align-items:center;justify-content:center;gap:7px;border-radius:6px;color:#e6dce7;background:#1e1d27;border:1px solid #565260;text-align:center}
+.salonPick label::before{content:"";width:18px;height:18px;border-radius:4px;background:var(--well);border:1px solid #ffffff44}
+.salonPick input[type=text]{font-family:ui-monospace,monospace;font-size:1em;letter-spacing:.025em}
+.salonPick input[type=color]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.salonPick label:focus-within{outline:1px solid #ffdc94}
+.salonBook{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.salonSlot{display:grid;grid-template-columns:minmax(0,1fr) 3.5em;gap:3px;font-size:.95em}
+#closet .salonSlot button[data-apply]{flex-direction:column;gap:5px;padding:6px 0}
+.salonChip{display:flex;gap:6px;justify-content:center;align-items:center;background:linear-gradient(160deg,var(--a) 28%,var(--b));width:78%;height:24px;border-radius:5px}
+.salonChip i{border:2px solid #fff9ed;border-radius:100%;width:14px;height:14px;background:var(--well);box-shadow:0 0 4px #39273588}
+.salonStage p{font-size:.92em;color:#c6c1ce;margin:0;line-height:1.45}
+@media(max-width:890px){
+ #closet .closetTabs #saveFit span{display:none}
+ #closet .closetTabs #saveFit{padding:0 4px}
+ #closet .closetTabs{gap:4px}
+}
+@media(max-height:724px),(max-width:660px){
+ #closet .salon{--btn:30px;--tile:clamp(42px,6.2dvh,58px);--space:6px}
+ .salonGrid{gap:4px}
+ .salonMeters{padding:1px 9px}
+ #closet .salonGrid button{gap:2px;padding:3px 0;font-size:12px}
+ .salonFoot{font-size:12px}
+}
+@media(max-width:660px) and (min-height:540px),(max-width:452px){
+ #closet:is([data-macro="hair"],[data-macro="eyes"],[data-macro="brows"]){--salon-room:calc(95dvh - 73px - var(--pad));grid-template-rows:minmax(0,1fr) min(60%,446px);height:var(--salon-room);gap:6px}
+ #closet:is([data-macro="hair"],[data-macro="eyes"],[data-macro="brows"]) .dressOptions{height:auto;gap:6px}
+ #closet .salon{--btn:clamp(28px,3.6dvh,35px);--tile:clamp(37px,5.14dvh,53px);--space:6px}
+ #closet .closetTabs button:not(#saveFit){font-size:clamp(12px,3.55vw,14px)}
+ #closet .closetTabs #useBook small{display:none}
+ .salonStage{justify-content:flex-start}
+ .salonWells{gap:6px;padding:7px}
+}
+@media(max-width:360px),(max-height:712px){
+ #closet .salon{--btn:27px;--tile:38px;--space:4px}
+ #closet .salonGrid button{font-size:11px}
+ .salonFoot{font-size:11px}
+ .salonBook{gap:4px}
+ .salonChip{height:19px}
+}
+@media(max-width:660px) and (max-height:756px),(max-height:472px){
+ .salonGrid,.salonGrid[data-kind=nape],.salonGrid.pupil{display:flex;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:thin;min-width:0}
+ #closet .salonGrid button{scroll-snap-align:start;flex:0 0 max(65px,21%)}
+ .salonStage{min-width:0}
+}
+@media(max-height:539px) and (min-width:453px){
+ #closet:is([data-macro="hair"],[data-macro="eyes"],[data-macro="brows"]) .dressOptions{height:calc(94dvh - 57px)}
+}
+
+
+#closet .salonGrid.brows button{gap:0;padding-bottom:5px}
+#closet .salonGrid.brows svg{width:min(62px,100%);height:calc(.58 * var(--tile));color:#e3d5dc}
+#closet .salonGrid.brows button[aria-pressed=true] svg{color:#ffdcab}
+#closet .salonFoot button{flex:none;padding-inline:8px}
+#closet .salonFoot button[aria-pressed=true]{color:#9ef3de;border-color:#578885}
+#closet .salonFoot span{min-width:0;overflow-wrap:anywhere}
+@media(max-width:420px){#closet .salonFoot button{padding-inline:5px}}
+
+
+/* Pose assistance shares the free space between the portrait and the
+   log. During manipulation the two turn buttons occupy it instead. */
+#bay #poseDock{position:absolute;left:47.5%;bottom:2.15%;z-index:5;transform:translateX(-50%);font-size:clamp(11px,1.32cqw,14px)}
+#bay.closeFit #poseDock{bottom:12%}
+#poseDock svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#poseDock button{border-radius:4px;min-height:36px;touch-action:manipulation;font-weight:700}
+#poseButton{gap:.54em;height:clamp(36px,4.2cqw,44px);padding:0 1em;border:1px solid #79b9ae;
+ color:#c5fbef;background:linear-gradient(#243e43f7,#132325fa);box-shadow:0 2px 5px #070f17aa,inset 0 1px #d6fff629}
+#poseButton.holding,#poseButton[aria-expanded=true]{color:#ffda97;border-color:#dca867;background:linear-gradient(#58391ff7,#271f14fa)}
+#poseButton svg{width:1.4em;height:1.4em}
+#poseButton i{width:.5em;height:.5em;border-top:1.7px solid;border-right:1.7px solid;transform:translateY(.12em) rotate(-45deg)}
+#poseButton[aria-expanded=true] i{transform:translateY(-.1em) rotate(135deg)}
+#poseList{position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%);width:min(320px,80vw);max-width:85cqw;
+ padding:0 10px 10px;color:#dedde5;background:linear-gradient(130deg,#30313bfF,#16171efa);border:1px solid #898393;
+ box-shadow:0 0 0 2px #101119,0 8px 15px #0709178a,inset 0 0 0 2px #1c1d26;border-radius:6px}
+#poseList header,#poseList footer{display:flex;justify-content:space-between;align-items:center;gap:6px}
+#poseList b{padding-left:.4em;font-weight:700;letter-spacing:.09em;color:#ffcf8e}
+#poseList #poseClose{font-size:1.65em;line-height:1;width:36px;margin-right:-6px;color:#bdbecb}
+#poseChoices{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+#poseChoices button,#poseList footer button{border:1px solid #555766;background:linear-gradient(#41424f,#272933);box-shadow:0 0 0 1px #15151c}
+#poseChoices button{flex-direction:column;gap:.32em;padding:.65em 0}
+#poseChoices svg{width:2.6em;height:2.6em;color:#a6eadf;stroke-width:2.35}
+#poseChoices .base{stroke-width:1.4;opacity:.42}
+#poseList footer{margin-top:8px}
+#poseList footer button{flex:1;gap:.47em}
+#poseSwap .switch{width:1.2em;height:1.2em;color:#95e4d4}
+#poseList #poseRelease{color:#ffce89;border-color:#b48a57;background:#392b1e}
+#poseList #poseRelease:disabled{color:#868591;border-color:#444350;background:#272732;cursor:default}
+#poseChoices [aria-pressed=true],#poseList footer button[aria-pressed=true]{border-color:#ecbb72;background:linear-gradient(#61432a,#372617);color:#ffda9f}
+#poseChoices [aria-pressed=true] svg{color:inherit}
+@media(hover:hover){#poseList button:enabled:hover,#poseButton:hover{filter:brightness(1.25)}}
+@media(max-aspect-ratio:4/5){
+ #bay #poseDock{left:46%;bottom:2cqw;font-size:clamp(11px,3cqw,14px)}
+ #bay.closeFit #poseDock{bottom:12%}
+ #poseButton{height:clamp(36px,9.75cqw,46px)}
+ #poseList{width:78cqw}
+}

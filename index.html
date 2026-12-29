@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>不死实验 · UNDYING</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css?v=301615">
+<link rel="stylesheet" href="style.css?v=301701">
 </head>
 <body>
 <section id="loading" aria-labelledby="loadTitle" aria-describedby="loadCharacter">
@@ -91,6 +91,20 @@ const wardLoader=(()=>{
    <button id="lidStick" title="用透明胶带固定眼睑">贴透明胶</button>
    <button id="lidFree" title="松开眼睑 · Esc">松开</button>
   </div>
+  <div id="poseDock" hidden>
+   <section id="poseList" aria-label="姿势辅助" hidden>
+    <header><b>姿势辅助</b><button id="poseClose" aria-label="关闭姿势面板">×</button></header>
+    <div id="poseChoices" role="group" aria-label="选择姿势">
+     <button data-stance="stand" aria-pressed="false"><svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="5" r="3.1"/><path d="M18 10v10M10 19l2-7 6-2 6 2 2 7M12 32l2-11 4-1 4 1 2 11"/><path class="base" d="M7 33.5h22"/></svg>站立</button>
+     <button data-stance="kneel" aria-pressed="false"><svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="21" cy="5" r="3.1"/><path d="M20 10l-2 10 4 10H7l-3-2M20 11l6 6h5"/><path class="base" d="M3 33.5h27"/></svg>高跪</button>
+     <button data-stance="seiza" aria-pressed="false"><svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="15.5" cy="6.4" r="3.1"/><path d="M15 12l-2.5 11 15 6.5H5l-2-2M15 13l4 7 7 3"/><path class="base" d="M4 33.5h27"/></svg>跪坐</button>
+     <button data-stance="duck" aria-pressed="false"><svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="6.5" r="3.1"/><path d="M18 12v11M11 21l2-7 5-2 5 2 2 7M3 26l10 4-2-5 7-2 7 2-2 5 10-4"/><path class="base" d="M5 33.5h26"/></svg>鸭子坐</button>
+     <button data-stance="cross" aria-pressed="false"><svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="14" cy="5" r="3.1"/><path d="M13 10l-1 10 12-5 7 11M13 11l5 5M12 20l9 2v9"/><path class="base" d="M5 23h11M7 23v10M3 33.5h26"/></svg>跷腿</button>
+    </div>
+    <footer><button id="poseSwap" aria-pressed="false" title="交换跷腿时上下腿的位置"><svg class="switch" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5h12l-3-3M14 11H2l3 3"/></svg><span>右腿在上</span></button><button id="poseRelease" disabled>放松</button></footer>
+   </section>
+   <button id="poseButton" aria-expanded="false" aria-controls="poseList"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4" r="2"/><path d="M3 6l9 3 9-3M12 9v5M6 21l6-7 6 7"/></svg><span>姿势</span><i aria-hidden="true"></i></button>
+  </div>
   <div id="turnPad" role="group" aria-label="翻转抓住的物体" hidden>
    <button id="turnAcross" title="左右翻面 · 空格" aria-keyshortcuts="Space">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20" stroke-dasharray="2 3"/><path d="M9 5v14H2zM15 5v14h7z"/></svg>左右翻
@@ -154,113 +168,120 @@ const wardLoader=(()=>{
 </main>
 <dialog id="dialog"><div id="panel"></div></dialog>
 <!-- scan:start -->
-<script src="assets/scan/tables.js?v=301615"></script>
-<script src="stream.js?v=301615"></script>
+<script src="assets/scan/tables.js?v=301701"></script>
+<script src="stream.js?v=301701"></script>
 <!-- scan:end -->
-<script src="icons.js?v=301615"></script>
+<script src="icons.js?v=301701"></script>
 <script src="three.min.js"></script>
-<script src="post.js?v=301615"></script>
-<script src="kernels.js?v=301615"></script>
-<script src="figure.js?v=301615"></script>
-<script src="segments.js?v=301615"></script>
-<script src="body-tissue.js?v=301615"></script>
-<script src="neck.js?v=301615"></script>
-<script src="portrait.js?v=301615"></script>
-<script src="physics.js?v=301615"></script>
-<script src="feet.js?v=301615"></script>
-<script src="articulation.js?v=301615"></script>
-<script src="collision.js?v=301615"></script>
-<script src="interior-contact.js?v=301615"></script>
-<script src="support.js?v=301615"></script>
-<script src="wardrobe.js?v=301615"></script>
-<script src="fixtures.js?v=301615"></script>
-<script src="linen.js?v=301615"></script>
-<script src="props.js?v=301615"></script>
-<script src="liquid.js?v=301615"></script>
-<script src="archive.js?v=301615"></script>
-<script src="remnants.js?v=301615"></script>
-<script src="clinic.js?v=301615"></script>
-<script src="waste.js?v=301615"></script>
-<script src="ward.js?v=301615"></script>
-<script src="turnover.js?v=301615"></script>
-<script src="camera.js?v=301615"></script>
-<script src="scan.js?v=301615"></script>
-<script src="sections.js?v=301615"></script>
-<script src="fragments.js?v=301615"></script>
-<script src="features.js?v=301615"></script>
-<script src="mouth.js?v=301615"></script>
-<script src="optical.js?v=301615"></script>
-<script src="eyes.js?v=301615"></script>
-<script src="airway.js?v=301615"></script>
-<script src="neuro-model.js?v=301615"></script>
-<script src="cranial.js?v=301615"></script>
-<script src="median.js?v=301615"></script>
-<script src="neuro-screen.js?v=301615"></script>
-<script src="surface.js?v=301615"></script>
-<script src="distance.js?v=301615"></script>
-<script src="anatomy.js?v=301615"></script>
-<script src="hair-map.js?v=301615"></script>
-<script src="hair.js?v=301615"></script>
-<script src="strand-map.js?v=301615"></script>
-<script src="tresses.js?v=301615"></script>
-<script src="layers.js?v=301615"></script>
-<script src="blouses.js?v=301615"></script>
-<script src="bottoms.js?v=301615"></script>
-<script src="organ-model.js?v=301615"></script>
-<script src="viscera.js?v=301615"></script>
-<script src="intestinal.js?v=301615"></script>
-<script src="chest-wall.js?v=301615"></script>
-<script src="cavities.js?v=301615"></script>
-<script src="envelope.js?v=301615"></script>
-<script src="organs.js?v=301615"></script>
-<script src="loose.js?v=301615"></script>
-<script src="opening.js?v=301615"></script>
-<script src="tissue.js?v=301615"></script>
-<script src="precision.js?v=301615"></script>
-<script src="shoe-shapes.js?v=301615"></script>
-<script src="shoe-contact.js?v=301615"></script>
-<script src="hosiery.js?v=301615"></script>
-<script src="footwear.js?v=301615"></script>
-<script src="loose-wear.js?v=301615"></script>
-<script src="inks.js?v=301615"></script>
-<script src="tights.js?v=301615"></script>
-<script src="facings.js?v=301615"></script>
-<script src="fabric.js?v=301615"></script>
-<script src="trims.js?v=301615"></script>
-<script src="lacquer.js?v=301615"></script>
-<script src="craft.js?v=301615"></script>
-<script src="locations.js?v=301615"></script>
-<script src="interiors.js?v=301615"></script>
-<script src="woodland.js?v=301615"></script>
-<script src="millinery.js?v=301615"></script>
-<script src="atelier.js?v=301615"></script>
-<script src="patient.js?v=301615"></script>
-<script src="extremities.js?v=301615"></script>
-<script src="drape.js?v=301615"></script>
-<script src="patterns.js?v=301615"></script>
-<script src="cutwork.js?v=301615"></script>
-<script src="tailor.js?v=301615"></script>
-<script src="knit.js?v=301615"></script>
-<script src="instruments.js?v=301615"></script>
-<script src="instrument-fx.js?v=301615"></script>
-<script src="touchpoints.js?v=301615"></script>
-<script src="adhesive.js?v=301615"></script>
-<script src="elastic.js?v=301615"></script>
-<script src="bonds.js?v=301615"></script>
-<script src="runoff.js?v=301615"></script>
-<script src="solutions.js?v=301615"></script>
-<script src="probes.js?v=301615"></script>
-<script src="eraser.js?v=301615"></script>
-<script src="workshop.js?v=301615"></script>
-<script src="field-kit.js?v=301615"></script>
-<script src="model.js?v=301615"></script>
-<script src="handles.js?v=301615"></script>
-<script src="actions.js?v=301615"></script>
-<script src="specimen.js?v=301615"></script>
-<script src="organ-screen.js?v=301615"></script>
-<script src="training.js?v=301615"></script>
-<script src="cue-bank.js?v=301615"></script>
-<script src="cues.js?v=301615"></script>
-<script src="game.js?v=301615"></script>
+<script src="post.js?v=301701"></script>
+<script src="kernels.js?v=301701"></script>
+<script src="figure.js?v=301701"></script>
+<script src="segments.js?v=301701"></script>
+<script src="body-tissue.js?v=301701"></script>
+<script src="neck.js?v=301701"></script>
+<script src="portrait.js?v=301701"></script>
+<script src="physics.js?v=301701"></script>
+<script src="feet.js?v=301701"></script>
+<script src="articulation.js?v=301701"></script>
+<script src="collision.js?v=301701"></script>
+<script src="interior-contact.js?v=301701"></script>
+<script src="support.js?v=301701"></script>
+<script src="wardrobe.js?v=301701"></script>
+<script src="fixtures.js?v=301701"></script>
+<script src="linen.js?v=301701"></script>
+<script src="props.js?v=301701"></script>
+<script src="liquid.js?v=301701"></script>
+<script src="archive.js?v=301701"></script>
+<script src="remnants.js?v=301701"></script>
+<script src="clinic.js?v=301701"></script>
+<script src="waste.js?v=301701"></script>
+<script src="ward.js?v=301701"></script>
+<script src="turnover.js?v=301701"></script>
+<script src="posture.js?v=301701"></script>
+<script src="camera.js?v=301701"></script>
+<script src="scan.js?v=301701"></script>
+<script src="sections.js?v=301701"></script>
+<script src="fragments.js?v=301701"></script>
+<script src="auricle.js?v=301701"></script>
+<script src="salon.js?v=301701"></script>
+<script src="coiffe.js?v=301701"></script>
+<script src="comb-mesh.js?v=301701"></script>
+<script src="lock-physics.js?v=301701"></script>
+<script src="features.js?v=301701"></script>
+<script src="mouth.js?v=301701"></script>
+<script src="optical.js?v=301701"></script>
+<script src="eyes.js?v=301701"></script>
+<script src="airway.js?v=301701"></script>
+<script src="neuro-model.js?v=301701"></script>
+<script src="cranial.js?v=301701"></script>
+<script src="median.js?v=301701"></script>
+<script src="neuro-screen.js?v=301701"></script>
+<script src="surface.js?v=301701"></script>
+<script src="distance.js?v=301701"></script>
+<script src="anatomy.js?v=301701"></script>
+<script src="hair-map.js?v=301701"></script>
+<script src="hair.js?v=301701"></script>
+<script src="strand-map.js?v=301701"></script>
+<script src="tresses.js?v=301701"></script>
+<script src="layers.js?v=301701"></script>
+<script src="blouses.js?v=301701"></script>
+<script src="bottoms.js?v=301701"></script>
+<script src="organ-model.js?v=301701"></script>
+<script src="viscera.js?v=301701"></script>
+<script src="intestinal.js?v=301701"></script>
+<script src="chest-wall.js?v=301701"></script>
+<script src="cavities.js?v=301701"></script>
+<script src="envelope.js?v=301701"></script>
+<script src="organs.js?v=301701"></script>
+<script src="loose.js?v=301701"></script>
+<script src="opening.js?v=301701"></script>
+<script src="tissue.js?v=301701"></script>
+<script src="precision.js?v=301701"></script>
+<script src="shoe-shapes.js?v=301701"></script>
+<script src="shoe-contact.js?v=301701"></script>
+<script src="hosiery.js?v=301701"></script>
+<script src="footwear.js?v=301701"></script>
+<script src="loose-wear.js?v=301701"></script>
+<script src="inks.js?v=301701"></script>
+<script src="tights.js?v=301701"></script>
+<script src="facings.js?v=301701"></script>
+<script src="fabric.js?v=301701"></script>
+<script src="trims.js?v=301701"></script>
+<script src="lacquer.js?v=301701"></script>
+<script src="craft.js?v=301701"></script>
+<script src="locations.js?v=301701"></script>
+<script src="interiors.js?v=301701"></script>
+<script src="woodland.js?v=301701"></script>
+<script src="millinery.js?v=301701"></script>
+<script src="salon-ui.js?v=301701"></script>
+<script src="atelier.js?v=301701"></script>
+<script src="patient.js?v=301701"></script>
+<script src="extremities.js?v=301701"></script>
+<script src="drape.js?v=301701"></script>
+<script src="patterns.js?v=301701"></script>
+<script src="cutwork.js?v=301701"></script>
+<script src="tailor.js?v=301701"></script>
+<script src="knit.js?v=301701"></script>
+<script src="instruments.js?v=301701"></script>
+<script src="instrument-fx.js?v=301701"></script>
+<script src="touchpoints.js?v=301701"></script>
+<script src="adhesive.js?v=301701"></script>
+<script src="elastic.js?v=301701"></script>
+<script src="bonds.js?v=301701"></script>
+<script src="runoff.js?v=301701"></script>
+<script src="solutions.js?v=301701"></script>
+<script src="probes.js?v=301701"></script>
+<script src="eraser.js?v=301701"></script>
+<script src="workshop.js?v=301701"></script>
+<script src="field-kit.js?v=301701"></script>
+<script src="model.js?v=301701"></script>
+<script src="handles.js?v=301701"></script>
+<script src="actions.js?v=301701"></script>
+<script src="specimen.js?v=301701"></script>
+<script src="organ-screen.js?v=301701"></script>
+<script src="training.js?v=301701"></script>
+<script src="cue-bank.js?v=301701"></script>
+<script src="cues.js?v=301701"></script>
+<script src="game.js?v=301701"></script>
 </body>
 </html>

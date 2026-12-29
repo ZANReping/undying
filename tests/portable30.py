@@ -39,6 +39,12 @@ def confirm(folder, browser=False):
                 'assets/r30/card-cellar.webp', 'changes-r30.html', 'tests/cap.py',
                 'interior-contact.js', 'cue-bank.js', 'tools/action_foley.py', 'assets/action-r30.mp3',
                 'tests/inner-walls.js', 'tests/skin-islands.js', 'tests/seat-contact.js',
+                'assets/salon.webp', 'auricle.js', 'salon.js', 'salon-ui.js', 'posture.js',
+                'comb-mesh.js', 'coiffe.js', 'lock-physics.js', 'tools/salon_tiles.py',
+                'tests/brows.js', 'tests/salon.js', 'tests/salon.py', 'tests/postures.py',
+                'tools/knee_sequence.py', 'assets/r30/flex-11.webp', 'tests/knee-motion.js',
+                'tests/knees.js', 'tests/postures.js', 'tests/pelvic-wall.js',
+                'tools/backup/release.py', 'tools/backup/restore.py',
                 'assets/r30/whitebox.webp', 'assets/r30/card-whitebox.webp',
                 'assets/r30/cloud.webp', 'assets/r30/cap-3.webp', 'assets/r30/pair-3.webp'} <= set(src.namelist())
         if 'kernels.js' in (ROOT / 'index.html').read_text():

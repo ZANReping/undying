@@ -314,5 +314,44 @@ function makeHandSkin(scan,bind,pool,capacity){
    N[k]/=len;N[k+1]/=len;N[k+2]/=len
   }
  }
- return {start,count,metadata,pigment,placed,update,normals,sampleStart,sample}
+ // Palm shade continuity is obtained with four surface fairing passes.
+ // Give the solver the same transverse contour. Only the fixed scan
+ // border participates here. Finger and thumb tracks stay fully live.
+ function contacts(local){
+  const ring=new Map()
+  for(const [i] of adj){
+   const k=i*3,by=bind[k+1],m=(i-start)*7
+   let x=local[k],z=local[k+2]
+   if(i>=start&&metadata[m]<0){
+    const t=footSoft(269,278,by)
+    x=lerp(x,side(region[i])*metadata[m+2],t)
+    z=lerp(z,metadata[m+4],t)
+   }
+   ring.set(k,{x,z})
+  }
+  for(let pass=0;pass<4;pass++){
+   for(const point of pad){
+    let x=0,z=0
+    for(const j of point.n){
+     const q=ring.get(j)
+     x+=q.x;z+=q.z
+    }
+    const p=ring.get(point.k)
+    p.nextX=lerp(p.x,x/point.n.length,point.strength)
+    p.nextZ=lerp(p.z,z/point.n.length,point.strength)
+   }
+   for(const {k} of pad){
+    const p=ring.get(k)
+    p.x=p.nextX;p.z=p.nextZ
+   }
+  }
+  const result=new Map()
+  for(const {k} of pad)if(k<3*start){
+   const {x,z}=ring.get(k)
+   result.set(k/3,{x,z})
+  }
+  for(const i of copies)if(i<start&&result.has(co[i]))result.set(i,result.get(co[i]))
+  return result
+ }
+ return {contacts,start,count,metadata,pigment,placed,update,normals,sampleStart,sample}
 }

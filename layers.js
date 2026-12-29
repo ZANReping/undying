@@ -165,6 +165,7 @@ function contactFabric(q){
 }
 function surfaceLayer(q){
  const layer={cloth:contactFabric(q),hair:contactHair(q),outfit:s.outfit,cranial:q.cranial,globe:q.globe}
+ if(q.tuft&&layer.hair)layer.tuft={...q.tuft}
  if(layer.cloth&&s.tights&&onTights(q.x-314,q.y,q.depthZ,q.region??root(q.p)))layer.tights=s.tights
  return layer
 }

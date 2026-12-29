@@ -302,14 +302,14 @@ function makeOpenings(organs){
 // determines connectivity. Final coverage is on the skin's own indexed
 // triangles, including the fine subdivisions along the lips.
 function makeSkinIslands(organs){
- const W=640,H=384,S=3,U=W/(2*Math.PI)
+ const W=640,S=3,H=(organSliceEnd-112)*S,U=W/(2*Math.PI)
  let field,queue,low,high,minY,maxY,cells=0,loops=0
  const row=y=>Math.round((y-112)*S)
  const column=(x,z)=>Math.round(Math.atan2(.64*(x-314),z-1.37)*U+W)%W
  const left=i=>i%W?i-1:i+W-1
  const right=i=>(i+1)%W?i+1:i-W+1
  function entry(seg,x,y,z,power){
-  if(power<=.74||y<=114.89||y>=237.63)return false
+  if(power<=.74||y<=liningTop||y>=pelvicEnd)return false
   if(organs.aperture(x,y,z,seg.i,power))return true
   // Empty space between organs is still inside the lining. Measure the
   // path to that surface where there is no occupied depth tile.
@@ -386,7 +386,7 @@ function makeSkinIslands(organs){
   let span=0
   const paths=[]
   for(const q of list){
-   if(!q.internal||q.plane||q.mark.grasp||q.y0>238||q.y1<114||
+   if(!q.internal||q.plane||q.mark.grasp||q.y0>pelvicEnd||q.y1<114||
       throughPower(q.i,Math.max(q.a[3],q.b[3]),q.cloth)<=.74)continue
    paths.push(q);span+=q.slit?q.len:q.width
   }

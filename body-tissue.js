@@ -3,13 +3,208 @@
 // broad pressure changes volume distribution, not the width of a bone.
 function makeBodyTissue(){
  const patches=[],pt={},gravity={},change={}
+ // Keep the largest impulse on each colliding span for a single physics
+ // step. Repeated constraint projections are not new sources of pressure.
+ const contacts=[],material={},local={},push={},contactPoint={}
+ let used=0
+ function capture(g,h){
+  let c=g.wallLoad
+  if(!c||c.step!==pulse){
+   c=g.wallLoad??={}
+   c.step=pulse;c.depth=0;contacts[used++]=c
+  }
+  if(c.depth>=h.depth)return
+  c.depth=h.depth
+  c.nx=h.x;c.ny=h.y;c.nz=h.z
+  if(h.fromSkin){
+   c.x=h.px;c.y=h.py
+   c.z=lerp(nodeHeight(g.c.id,g.e.a),nodeHeight(g.c.id,g.e.b),h.k)
+   c.height=true
+  }else{
+   const s=h.b,u=h.basis
+   c.x=s.a.x+s.x*u+h.x*s.r
+   c.y=s.a.y+s.y*u+h.y*s.r
+   c.z=s.a.z+s.z*u+h.z*s.r
+   c.height=false
+  }
+ }
+ let pulse=0
+ function startLoads(){used=0;pulse++}
+ function resolveLoads(){
+  if(!used)return
+  const yaw=Math.atan2(spine.neck.x-314,230-spine.neck.y)
+  const C=Math.cos(yaw),S=Math.sin(yaw)
+  for(let i=0;i<used;i++){
+   const c=contacts[i]
+   const z=c.height?simulation.skin.at(c.x,c.y,c.z):c.z
+   if(!Number.isFinite(z))continue
+   // The same world point can lie over two pieces. Select by signed
+   // material range and surface proximity in each moving frame.
+   let best=Infinity,body=null
+   for(const d of trunk.bands){
+    if(d.gone)continue
+    const p=undoBody(local,d,c.x,c.y,z)
+    const x=p.x-314,y=p.y-230
+    const u=y<0?x*C+y*S:x,v=y<0?230+y*C-x*S:p.y
+    const off=Math.max(0,d.frame.lo-v,v-d.frame.hi)
+    if(off>8||Math.abs(u)>57||Math.abs(p.z)>48||v<111||v>292)continue
+    const r=clamp((v-194)/66,0,1)
+    const score=off+Math.abs(Math.hypot(u/(30+20*r),p.z/(20+9*r))-1)*8
+    if(score>=best)continue
+    best=score;body=d
+    material.x=u;material.y=v;material.z=p.z
+   }
+   if(!body)continue
+   const {x,y,z:depth}=material
+   bodyVector(push,body,c.nx,c.ny,c.nz,true,y)
+   const nx=y<230?push.x*C+push.y*S:push.x
+   const force=Math.min(6,c.depth*1.21)
+   if(y>=125&&y<=225){
+    const side=Math.abs(nx)>.28?nx:x
+    press(trunkPadding,side,(y-109)/116,force*(y<169?1:.58*Math.abs(nx)))
+   }
+   if(y<151)continue
+   pressure(body,x,y,depth,force)
+  }
+ }
+ // The front wall has two mobile layers. Sampled meridians follow
+ // the flanks, then widen at the iliac crests. Neighbour springs
+ // convey strain along the wall but do not cross a separation.
+ const width=[34,30,29.5,34,41.4,46.6]
+ const depth=[22.2,17.3,17.1,20.3,23.6,26.1]
+ const cells=[],wall=new Float32Array(9*8*3)
+ const links=[-1,1,-7,7]
+ for(let row=0;row<6;row++)for(let col=0;col<7;col++){
+  const t=(col-3)*Math.PI/6,x=Math.sin(t)*width[row],z=Math.cos(t)*depth[row]
+  const n=Math.hypot(x/(width[row]**2),z/(depth[row]**2))
+  const nx=x/(width[row]**2*n),nz=z/(depth[row]**2*n)
+  cells.push({row,col,nx,nz,x,y:166+row*16,z:z+2.26-.36*row,index:3*((row+1)*9+col+1),
+   load:0,drive:0,body:null,prev:new THREE.Vector3(),velocity:new THREE.Vector3(),
+   skin:new THREE.Vector3(),fascia:new THREE.Vector3(),v:new THREE.Vector3(),vf:new THREE.Vector3()})
+ }
+ function pressure(body,x,y,z,force){
+  if(z>=-9&&y<265)for(const c of cells){
+   const d=((x-c.x)/13.1)**2+((y-c.y)/14.4)**2+((z-c.z)/11.7)**2
+   if(d<6&&bodyShift(c.y)===body)c.drive=Math.max(c.drive,force*Math.exp(-.81*d))
+  }
+  if(z<0&&y>214){
+   for(let k=2;k<4;k++)for(const n of patches[k].nodes){
+    const d=((x+314-n.x)/16)**2+((y-n.y)/19)**2+((z-n.z)/14)**2
+    if(d<6&&bodyShift(n.y)===body)n.pressure=Math.max(n.pressure,force*Math.exp(-.76*d))
+   }
+  }
+ }
+ function level(p){
+  const base=belowBed(p.x,p.y,p.z)?wardFloorZ:footBed(p.x,p.y)
+  return simulation.fixtures?.deckHeight?.(p.x,p.y,p.z+4,base)??base
+ }
+ function advanceWall(soft){
+  for(let j=0;j<cells.length;j++){
+   const n=cells[j],d=bodyShift(n.y),f=n.fascia,r=n.skin
+   const p=bodyPoint(contactPoint,d,314+n.x,n.y,n.z)
+   const vx=p.x-n.prev.x,vy=p.y-n.prev.y,vz=p.z-n.prev.z
+   const moved=n.body!==d||vx*vx+vy*vy+vz*vz>25*25
+   n.body=d;n.prev.copy(p)
+   bodyVector(gravity,d,0,0,-1,true,n.y)
+   bodyVector(change,d,vx-n.velocity.x,vy-n.velocity.y,vz-n.velocity.z,true,n.y)
+   n.velocity.set(moved?0:vx,moved?0:vy,moved?0:vz)
+   const {nx,nz}=n,aim=gravity.x*nx+gravity.z*nz
+   const deck=aim>0?Math.max(0,level(p)-p.z)*aim:0
+   const force=Math.max(n.drive,deck)
+   n.load=s.motion&&!moved?lerp(n.load,force,force>n.load?.58:.31):force
+   n.drive=0
+   const u=footSoft(0,1.68,n.row)*footSoft(6,3.7,n.row)
+   const give=(.64+.36*u)*soft
+   const weight=.57*give
+   const motion=moved||!s.motion?0:.145*give
+   const press=3.95*Math.tanh(.247*n.load)*give
+   const ax=weight*gravity.x-nx*press,ay=weight*gravity.y,az=weight*gravity.z-nz*press
+   if(moved||!s.motion){
+    n.v.set(0,0,0);n.vf.set(0,0,0)
+    r.set(ax,ay,az);f.copy(r).multiplyScalar(.38)
+    continue
+   }
+   let x=0,y=0,z=0
+   for(let i=0;i<4;i++){
+    const near=cells[j+links[i]]
+    if(!near||near.body!==d||Math.abs(near.col-n.col)>1)continue
+    x+=near.skin.x-r.x;y+=near.skin.y-r.y;z+=near.skin.z-r.z
+   }
+   const v=n.v,t=n.vf
+   // Independent shear in skin and fascia, damped along the septa.
+   v.x=.714*(v.x+.168*(ax-r.x)+.044*x+.061*(f.x-r.x)-motion*clamp(change.x,-4,4))
+   v.y=.714*(v.y+.168*(ay-r.y)+.044*y+.061*(f.y-r.y)-motion*clamp(change.y,-4,4))
+   v.z=.714*(v.z+.168*(az-r.z)+.044*z+.061*(f.z-r.z)-motion*clamp(change.z,-4,4))
+   t.x=.68*(t.x+.23*(.25*ax-f.x)+.062*(r.x-f.x))
+   t.y=.68*(t.y+.23*(.25*ay-f.y)+.062*(r.y-f.y))
+   t.z=.68*(t.z+.23*(.25*az-f.z)+.062*(r.z-f.z))
+  }
+  for(const n of cells){
+   n.skin.add(n.v).clampLength(0,4.2);n.fascia.add(n.vf).clampLength(0,1.84)
+  }
+  for(let j=0;j<cells.length;j++){
+   const n=cells[j],k=n.index
+   let x=0,y=0,r=0
+   // Redirect a small fraction of the displaced volume to the
+   // shoulders of the indentation and into tangential motion.
+   for(let i=0;i<4;i++){
+    const near=cells[j+links[i]]
+    if(!near||near.body!==n.body||Math.abs(near.col-n.col)>1)continue
+    const strain=Math.max(0,(near.fascia.x-near.skin.x)*near.nx+(near.fascia.z-near.skin.z)*near.nz)
+    x+=(n.col-near.col)*strain;y+=(n.row-near.row)*strain
+    r+=strain
+   }
+   wall[k]=n.skin.x+.18*x*n.nz+.09*r*n.nx
+   wall[k+1]=n.skin.y+.152*y
+   wall[k+2]=n.skin.z-.18*x*n.nx+.09*r*n.nz
+  }
+ }
+ function pressureAt(x,y){
+  let load=0
+  const source=bodyShift(y)
+  for(const n of cells){
+   if(n.body!==source||n.load<.001||Math.abs(y-n.y)>28||Math.abs(x-n.x)>24)continue
+   load=Math.max(load,n.load*footSoft(28,0,Math.hypot(x-n.x,y-n.y)))
+  }
+  return load
+ }
+ // Quadratic B-splines. Cache coordinates in the original material
+ // chart, so seam copies and different clothes follow the same field.
+ function mountWall(list,k,x,y,z){
+  if(y<163||y>250||z< -7)return
+  const v=clamp((y-166)/16,0,5),j=Math.min(4,Math.floor(v)),t=v-j
+  const w=lerp(width[j],width[j+1],t),h=lerp(depth[j],depth[j+1],t)
+  const angle=Math.atan2(x/w,(z-2.26+.36*v)/h)
+  const fade=footSoft(163,182,y)*footSoft(250,232,y)*footSoft(1.88,1.29,Math.abs(angle))
+  if(fade<.0001)return
+  const u=clamp(3+angle*6/Math.PI,0,6)
+  const col=Math.round(u),row=Math.round(v),a=u-col,b=v-row
+  list.push(k,(row*9+col)*3,.5*(.5-a)**2,.75-a*a,.5*(.5+a)**2,
+   .5*fade*(.5-b)**2,fade*(.75-b*b),.5*fade*(.5+b)**2)
+ }
+ function displaceWall(pos,rows,scan){
+  const w=scan?.71:1
+  for(let i=0;i<rows.length;i+=8){
+   const k=rows[i],j=rows[i+1],a=rows[i+2],b=rows[i+3],c=rows[i+4]
+   for(let axis=0;axis<3;axis++){
+    const h=j+axis
+    const top=wall[h]*a+wall[h+3]*b+wall[h+6]*c
+    const mid=wall[h+27]*a+wall[h+30]*b+wall[h+33]*c
+    const low=wall[h+54]*a+wall[h+57]*b+wall[h+60]*c
+    pos[k+axis]+=w*(rows[i+5]*top+rows[i+6]*mid+rows[i+7]*low)
+   }
+  }
+ }
+ // Posterior depths in the uncompressed skin chart, sampled at
+ // x = 4.7, 20.2 and 35.7, for each transverse guide.
+ const seatDepth=[25.6,26.9,16.6,30.1,35.5,25.8,25.7,29.8,24.8]
  for(const rear of [false,true])for(const sign of [-1,1]){
   const nodes=[]
   for(let l=0;l<2;l++)for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){
    const x=314+sign*((rear?20.2:18.25)+i*(rear?15.5:11.2))
    const y=(rear?260.2:150.9)+(j<0?(rear?20:15):(rear?18:10))*j
-   const z=rear?-24-6*l:22+8*l
-   nodes.push({x,y,z,i,j,l,body:null,prev:new THREE.Vector3(),v:new THREE.Vector3(),
+   const z=rear?-seatDepth[(j+1)*3+i+1]+6*(1-l):22+8*l
+   nodes.push({x,y,z,i,j,l,pressure:0,body:null,prev:new THREE.Vector3(),v:new THREE.Vector3(),
     disp:new THREE.Vector3(),speed:new THREE.Vector3(),next:new THREE.Vector3(),links:[]})
   }
   for(let i=0;i<18;i++){
@@ -62,11 +257,14 @@ function makeBodyTissue(){
  }
  function reset(){
   sagging=false
+  startLoads()
+  wall.fill(0)
+  for(const n of cells){n.body=null;n.load=n.drive=0}
   for(const d of trunk.bands||[])lumbar.delete(d)
   for(const p of patches){
    p.load=0;p.deep.fill(0);p.surface.fill(0)
    for(const n of p.nodes){
-    n.body=null;n.speed.set(0,0,0);n.disp.set(0,0,0)
+    n.body=null;n.pressure=0;n.speed.set(0,0,0);n.disp.set(0,0,0)
    }
   }
  }
@@ -95,6 +293,7 @@ function makeBodyTissue(){
  function advance(){
   const fit=dressFit(s.outfit),soft=clamp((s.softness??100)*.01,.45,1.55)
   settleBack(soft)
+  advanceWall(soft)
   for(const patch of patches){
    const {rear,sign,nodes}=patch
    const style=rear?fit.down:fit.up
@@ -122,10 +321,11 @@ function makeBodyTissue(){
     const az=clamp(change.z,-4.2,4.2)*scale
     // Bed contact is unilateral. In free space the posterior tissue
     // can settle under its own weight, even when turned face down.
-    const bed=belowBed(pt.x,pt.y,pt.z)?wardFloorZ:mattressZ
-    const gap=pt.z-bed
     const facing=Math.max(0,rear?-gravity.z:gravity.z)
-    const compression=footSoft(9,-2,gap)*facing
+    const gap=facing>0?pt.z-level(pt):20
+    const seated=rear?footSoft(0,-6.2,gap)*facing:footSoft(9,-2,gap)*facing
+    const compression=seated+(1-seated)*Math.tanh(n.pressure*.32)
+    n.pressure=0
     // The same front patch may be pressed by an arm or supported by
     // the bed after a roll. Overlapping supports share the load.
     let load=rear?compression:compression+(1-compression)*clamp(-localLoad*.37,0,1)
@@ -149,7 +349,7 @@ function makeBodyTissue(){
      if(other.body!==d)continue
      sx+=other.disp.x-disp.x;sy+=other.disp.y-disp.y;sz+=other.disp.z-disp.z
     }
-    const mate=nodes[index+(l?-9:9)].disp
+    const inner=nodes[index+(l?-9:9)],mate=inner.body===d?inner.disp:disp
     const k=l?.055:.035,t=l?.087:.044,drag=l?.736:.663
     speed.x=(speed.x+spring*(gx-disp.x)+sx*k+t*(mate.x-disp.x)-ax)*drag
     speed.y=(speed.y+spring*(gy-disp.y)+sy*k+t*(mate.y-disp.y)-ay)*drag
@@ -185,12 +385,13 @@ function makeBodyTissue(){
   return out
  }
  function mount(rest,bind,region,base,n){
-  const backs=[[],[]]
+  const backs=[[],[]],abdomen=[[],[]]
   const fitted=[],native=[],bell=x=>Math.exp(-x*x),ease=footSoft
   for(let i=0;i<n;i++){
    const id=region[i],k=i*3,scan=i<base
    if(id!==3&&id<5)continue
    const x=rest[k],w=Math.abs(x),y=scan?bind[k+1]:rest[k+1],z=rest[k+2]
+   if(id===3)mountWall(abdomen[+scan],k,x,y,z)
    if(id===3&&y>129&&y<243){
     const lower=ease(157,203,y),back=ease(6,-16,z),side=ease(9,32,w)
     const give=.56+.44*back+.19*side*(1-back)
@@ -213,7 +414,7 @@ function makeBodyTissue(){
    list.push(k,u,v,weight,(rear?2:0)+(x>=0?1:0),id,y)
   }
   const front=Float32Array.from(fitted),source=Float32Array.from(native)
-  const rows=backs.map(list=>Float32Array.from(list))
+  const rows=backs.map(list=>Float32Array.from(list)),belly=abdomen.map(list=>Float32Array.from(list))
   return function apply(pos,scan,fit){
    if(sagging){
     const data=rows[+scan],single=trunk.parts.length?null:lumbar.get(trunk.upper)
@@ -225,6 +426,7 @@ function makeBodyTissue(){
      pos[k]+=l*u.x+r*v.x;pos[k+1]+=l*u.y+r*v.y;pos[k+2]+=l*u.z+r*v.z
     }
    }
+   displaceWall(pos,belly[+scan],scan)
    const list=scan?source:front
    for(let i=0;i<list.length;i+=7){
     const k=list[i],u=list[i+1],v=list[i+2],w=list[i+3],q=list[i+4],id=list[i+5],y=list[i+6],rear=q>=2
@@ -238,7 +440,7 @@ function makeBodyTissue(){
    }
   }
  }
- return {patches,advance,mount,sample,reset,evalPatch,patchU,patchV}
+ return {patches,advance,mount,sample,reset,evalPatch,patchU,patchV,startLoads,capture,resolveLoads,pressureAt,cells}
 }
 const bodyTissue=makeBodyTissue()
 

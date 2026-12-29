@@ -202,6 +202,43 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
   for(let i=0;i<12;i++)foot.gaps[i]=selection[i+1]
   return result
  }
+ function shoeOn(id){
+  const shoe=footwear?.sides[id-5]?.shoe
+  return shoe&&s.footwear?.[id-5]?.shoe===shoe.key?shoe:null
+ }
+ // Boot collars and the ankle transition follow the individual
+ // material rows. Use the same weighted frames as the rendered shaft
+ // and return the actual lever to the shin, even beyond the bed.
+ function bootLoad(g){
+  const {c,e}=g,{a,b,id}=e,item=shoeOn(id),sleeve=item?.shank
+  if(!sleeve?.points.length||item.step||growing[id]||b.by!==518||c.after)return null
+  const start=Math.ceil(a.by)
+  prepare(c,Math.max(start,sleeve.lo),552,sleeve.active,tick)
+  const table=rows[c.row],rigid=table[552]
+  let depth=0,k=0
+  for(const v of sleeve.points){
+   if(v.h<start)continue
+   const r=table[v.h],offset=v.y+518-v.h
+   const dx=v.x*r.ct-v.z*r.st,dz=v.x*r.st+v.z*r.ct
+   let z=r.z+r.cp*dz+r.sp*offset
+   if(z>mattressZ+6)continue
+   const d=r.sp*dz-r.cp*offset
+   let x=r.x+r.c*dx+r.s*d,y=r.y+r.s*dx-r.c*d
+   if(v.alpha<1&&rigid){
+    const a=v.x*rigid.ct-v.z*rigid.st,b=v.x*rigid.st+v.z*rigid.ct
+    const l=rigid.sp*b-rigid.cp*(v.y-34)
+    x=lerp(rigid.x+rigid.c*a+rigid.s*l,x,v.alpha)
+    y=lerp(rigid.y+rigid.s*a-rigid.c*l,y,v.alpha)
+    z=lerp(rigid.z+rigid.cp*b+rigid.sp*(v.y-34),z,v.alpha)
+   }
+   const floor=belowBed(x,y,z)
+   if(floor&&!onLegFloor(c))continue
+   const push=(floor?wardFloorZ-.08:footBed(x,y)-.46)-z
+   if(push>depth){depth=push;k=Math.min(1,(v.h-a.by)/(b.by-a.by))}
+  }
+  sleeve.k=k;sleeve.depth=depth
+  return sleeve
+ }
  // Measure the same posed surface as the renderer, before the soft
  // cushion flattens. A correction belongs to the material point that
  // touched, not the centre or lowest capsule of the entire foot.
@@ -216,7 +253,7 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
   if(shoe&&(liner?liner.slide<25:shoe.step<(shoe.key==='boots'?142:65)&&s.footwear?.[id-5]?.shoe===shoe.key)&&!g.off&&g.z0<4&&!growing[id]){
    prepare(c,552,552,null,tick)
    const r=rows[c.row]?.[552]
-   if(r)for(const pt of shoe.step?shoe.projected:shoe.pads){
+   if(r)for(const pt of shoe.step?shoe.projected:shoe.hull){
     const v=pt[1],dx=pt[0]*r.ct-pt[2]*r.st,dz=pt[0]*r.st+pt[2]*r.ct
     const x=r.x+r.c*dx+r.s*(r.sp*dz-r.cp*v)
     const y=r.y+r.s*dx-r.c*(r.sp*dz-r.cp*v)
@@ -288,7 +325,7 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
      // Beyond the ankle fillet pitch and twist are constant and the
      // straight row has no changing volume term. Pressure, toe curl
      // and grip are fixed until the next digit step. Yaw is horizontal.
-     if(p.h>=530&&p.h<=b.by&&z>wardFloorZ+3&&z< -94){
+     if(p.h>=536&&p.h<=b.by&&z>wardFloorZ+3&&z< -94){
       const h=Math.floor(p.h),r=table[h],v=table[h+1]
       if(sweep.row<0){sweep.row=h;sweep.pitch=r.pitch;sweep.twist=r.twist}
       if(r.pitch!==sweep.pitch||r.twist!==sweep.twist||r.vol!==1||
@@ -908,7 +945,8 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
   for(const p of samples[id]){
    const k=3*p.index,f=slot[p.index]-1
    p.ordinal=j/8
-   data[j++]=p.h;data[j++]=local[k];data[j++]=local[k+2]
+   const mid=hands.contour.get(p.index)
+   data[j++]=p.h;data[j++]=mid?mid.x:local[k];data[j++]=mid?mid.z:local[k+2]
    data[j++]=3*p.at;data[j++]=+p.digit
    data[j++]=f<0?0:12*field[f];data[j++]=f<0?0:field[f+1];data[j++]=f<0?0:field[f+2]
   }
@@ -1287,7 +1325,8 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
   const nativeHead=head&&id<3&&!growing[id]&&plane.scale===2
   const nativeBody=cache&&((flat||projection)&&!support.gone||stack)
   const hollow=!stack&&interior.near(g,head)
-  const batch=!hollow&&pool.ops&&(nativeHead||nativeBody)&&!limits&&points.length>=40&&
+  const folded=id>=5&&c.arcs?.[1]?.knee?.loaded&&lo<488&&hi>296
+  const batch=!folded&&!hollow&&pool.ops&&(nativeHead||nativeBody)&&!limits&&points.length>=40&&
    lo>=0&&hi<=580&&3*set.points.length+5<=selection.length&&(!chart||chart.W*chart.H<=front.length)
   if(batch){
    if(!table){
@@ -1404,11 +1443,14 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
   // with the wrist. Keep the contact on the measured surface, but
   // distribute its impulse towards the carpus instead of levering the
   // whole hand around a single sample. Fingertips retain their reach.
-  if(stack&&e.tracks)k*=.82+.18*ease(.35,.8,k)
+  // The palm slope also biases impulses toward the distal guide.
+  // Distribute the opposing load over the proximal metacarpals so
+  // a rocking hand cannot pin the wrist to the side of a forearm.
+  if(stack&&e.tracks)k*=1-.60*(1-ease(.35,.8,k))
   hit.depth=best;hit.k=reverse?0:k;hit.h=reverse?k:0
   hit.x=hit.y=0;hit.z=reverse?-1:1
   hit.a=g.spans[0];hit.b=h.spans[0]
-  hit.px=dx;hit.py=dy;hit.sensor=sample?.touch||null
+  hit.px=dx;hit.py=dy;hit.fromSkin=!stack&&!head;hit.sensor=sample?.touch||null
   if(stack)hit.layer=g
  }
  // When a short free segment lands at an angle, round-ended spans
@@ -1435,5 +1477,5 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
   for(const d of trunk.bands)if(projected(d))ceiling=Math.max(ceiling,d.z+(d.frame.surface?.top??d.frame.top))
   return ceiling
  }
- return {begin,interior,capture,projected,usesProjection,at,underside,test,pad,skullPad,headRest,sole,cutFloor,gripSensors,toeContact:feet.separate,get height(){return contactHeight()}}
+ return {begin,interior,capture,projected,usesProjection,at,underside,test,pad,skullPad,headRest,sole,cutFloor,gripSensors,bootLoad,shoeOn,toeContact:feet.separate,get height(){return contactHeight()}}
 }

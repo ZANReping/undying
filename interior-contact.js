@@ -200,7 +200,7 @@ function makeInteriorContacts(T,P,N,sections,skull,face,eyes,cranial,tissue,orga
  // The distance to intact material bounds each local inlet. Several
  // overlapping inlets follow an irregular opening without exposing the
  // intact material inside its bounding box.
- const W=176,H=132,L=W*H
+ const W=176,H=organSliceEnd-110,L=W*H
  function rebuildWindows(){
   slots.length=0
   if(!tissue.stats.windows||!tissue.patch.visible)return
@@ -211,7 +211,7 @@ function makeInteriorContacts(T,P,N,sections,skull,face,eyes,cranial,tissue,orga
   let lo=H,hi=0
   for(let i=0;i<tissue.stats.vertices;i++){
    const k=3*i,l=4*i
-   if(R[l+2]<=(s.detail?6.1:11)||A[l]<=.61||A[l+1]<=2.24||B[k+1]<114||B[k+1]>238||Math.abs(B[k]-314)>53)continue
+   if(R[l+2]<=(s.detail?6.1:11)||A[l]<=.61||A[l+1]<=2.24||B[k+1]<114||B[k+1]>pelvicEnd||Math.abs(B[k]-314)>53)continue
    const x=Math.round(Math.atan2((B[k]-314)*.64,B[k+2]-1.37)*W/(2*Math.PI)+W)%W
    const y=Math.round(B[k+1]-110),j=x+y*W
    if(map[j]<0||A[l]>A[4*map[j]])map[j]=i

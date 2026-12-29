@@ -1,7 +1,7 @@
 // A short bob moves in distinct masses. Material coordinates and UV seams
 // stay welded. Guides advance in skull space using gravity, inertia and
 // the head's actual orientation, including a completely free head.
-function makeTresses(T,parent,scan,locks,rest,bind,pos,norm,map,plane,pool){
+function makeTresses(T,parent,scan,locks,rest,bind,pos,norm,map,plane,pool,dyes,surfaceIndex){
  const V=T.Vector3,tau=2*Math.PI,lobes=32
  // Only the authored hair range can have a guide displacement. The
  // remaining body and pattern vertices no longer need a zero buffer.
@@ -16,6 +16,7 @@ function makeTresses(T,parent,scan,locks,rest,bind,pos,norm,map,plane,pool){
  }
  const slide=makeHairSlide(T,scan,locks,rest,pos,norm)
  locks.grip=slide.grip
+ const extra=makeCoiffure(T,parent,dyes,locks,rest,bind,plane,surfaceIndex)
  const feather=scanBytes(strandMap.feather)
  for(let i=0,weight=0;i<hairSamples.end;i++){
   if(scan.region[i]||field[i]<=0)continue
@@ -29,7 +30,7 @@ function makeTresses(T,parent,scan,locks,rest,bind,pos,norm,map,plane,pool){
   ids.push(k);weights.push(influence,j-l);sectors.push(l%lobes,(l+1)%lobes)
  }
  const index=Uint32Array.from(ids),factors=Float32Array.from(weights),sector=Uint8Array.from(sectors)
- let then=-Infinity,revision=0,strands,visible=true
+ let then=-Infinity,revision=0,strands,visible=true,bald=false
  function withoutLocks(tri){
   const dst=new Uint32Array(tri.length)
   let j=0
@@ -100,12 +101,14 @@ function makeTresses(T,parent,scan,locks,rest,bind,pos,norm,map,plane,pool){
   revision++
  }
  function pose(m,inside,pinched,lag){
-  if(!visible)inside=true
+  if(!visible||bald)inside=true
+  extra.pose(then,m,inside)
   if(!inside)slide.constrain(m)
-  if(!inside&&!strands)strands=combStrands(T,parent,scan,locks,rest,bind,pos,norm,map,plane)
+  if(!inside&&!strands)strands=combStrands(T,parent,scan,locks,rest,bind,pos,norm,map,plane,dyes)
   if(strands)strands.pose(m,inside,pinched,lag,revision)
  }
- return {offset,advance,pose,cover:slide.cover,guides,withoutLocks,get visible(){return visible},
+ return {offset,advance,pose,cover:slide.cover,guides,extra,withoutLocks,get visible(){return visible&&!bald},
+  setBald(on){bald=on},
   setVisible(on){visible=!!on;if(strands&&!visible)strands.mesh.visible=false;revision++},
   refit(){revision++},get revision(){return revision},get strands(){return strands}}
 }
@@ -113,12 +116,13 @@ function makeTresses(T,parent,scan,locks,rest,bind,pos,norm,map,plane,pool){
 // A single skinned draw, with tapered locks, split ends and flyaways.
 // Contacts always hit the original moving surface. These fine fibres
 // cannot intercept a gesture intended for an eye, eyelid or nearby tool.
-function combStrands(T,parent,scan,locks,rest,bind,pos,norm,map,plane){
+function combStrands(T,parent,scan,locks,rest,bind,pos,norm,map,plane,dyes){
  const {tris:F,src}=scan,A=new Uint16Array(scanBytes(strandMap.data).buffer)
  const B=new Uint16Array(scanBytes(strandMap.commands).buffer)
  const count=A.length/3,geometry=new T.BufferGeometry(),steps=3
  const indices=[],stroke=new Float32Array(count*steps*4),uv=new Float32Array(count*steps*2)
  const out=new Float32Array(count*steps*3),directions=new Float32Array(out.length)
+ const chart=new Float32Array(count*steps*3)
  const index=new Int32Array(count*3),shape=new Float32Array(count*9),center=new Float32Array(count*3)
  const source=new Float32Array(count*3),strength=new Float32Array(count),ranges=[]
  let start=0
@@ -145,6 +149,7 @@ function combStrands(T,parent,scan,locks,rest,bind,pos,norm,map,plane){
    shape[d+8]=(.19+rise*.19)*curl*shapeT
    for(let b=0;b<steps;b++){
     const p=i*steps+b
+    chart[p*3]=x;chart[p*3+1]=y;chart[p*3+2]=z
     stroke[p*4]=b-1;stroke[p*4+1]=t;stroke[p*4+2]=tone;stroke[p*4+3]=source[k+1]
     uv[p*2]=at(src,3,8);uv[p*2+1]=at(src,4,8)
     if(s&&b<2)indices.push(p-3,p,p+1,p-3,p+1,p-2)
@@ -156,13 +161,15 @@ function combStrands(T,parent,scan,locks,rest,bind,pos,norm,map,plane){
   shininess:37,specular:0x1a1622,forceSinglePass:true})
  material.onBeforeCompile=sh=>{
   const common='varying vec4 strand;varying vec3 strandColor;\n'
+  Object.assign(sh.uniforms,dyes.fibre)
   sh.uniforms.coat={value:map};sh.uniforms.opening=plane
-  sh.vertexShader=common+'attribute vec4 strandPath;uniform sampler2D coat;\n'+sh.vertexShader.replace(
+  sh.vertexShader=common+fibreDyeGLSL+'attribute vec3 strandChart;attribute vec4 strandPath;uniform sampler2D coat;\n'+sh.vertexShader.replace(
    '#include <begin_vertex>',`
    #include <begin_vertex>
    strand=strandPath;
    vec3 c=texture2D(coat,uv).rgb;
    strandColor=mix(clamp(c,vec3(.21,.183,.26),vec3(.764,.741,.892)),vec3(.607,.53,.67),.37);
+   strandColor=dyeScan(strandChart,strandColor);
    `)
   sh.fragmentShader=common+'uniform vec3 opening;\n'+sh.fragmentShader.replace(
    '#include <color_fragment>',`
@@ -181,6 +188,7 @@ function combStrands(T,parent,scan,locks,rest,bind,pos,norm,map,plane){
  const P=new T.BufferAttribute(out,3).setUsage(T.DynamicDrawUsage)
  const N=new T.BufferAttribute(directions,3).setUsage(T.DynamicDrawUsage)
  geometry.setAttribute('position',P);geometry.setAttribute('normal',N)
+ geometry.setAttribute('strandChart',new T.BufferAttribute(chart,3))
  geometry.setAttribute('strandPath',new T.BufferAttribute(stroke,4))
  geometry.setAttribute('uv',new T.BufferAttribute(uv,2));geometry.setIndex(indices)
  const mesh=new T.Mesh(geometry,material)

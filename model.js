@@ -116,12 +116,16 @@ function createAvatar(stage=makeWardScene()){
  const workshop=typeof actions!=='undefined'?makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer):null
  const field=workshop?makeFieldKit(T,model,patient,ward,controls,workshop,instruments.kit):null
  const waste=makeDisposal(T,ward,patient,loose,remnants,workshop,field,headwear)
- let hatFit=null,poseTime=-Infinity,poseBlink=-1,poseJaw=0,poseBite=0,poseStamp='',poseEpoch=-1
+ let hairStudy=false,hatFit=null,poseTime=-Infinity,poseBlink=-1,poseJaw=0,poseBite=0,poseStamp='',poseEpoch=-1
  function update(t,lidPreview=null,inside=null,bitePreview=false){
   const f=headPose()
   skull.position.set(f.x,f.y,f.z)
   skull.rotation.set(f.tilt,f.roll,f.turn,'ZXY')
   const studio=dialog.open&&el('dressView')
+  const hideLocks=!!(studio?.salon?.bare&&!studio.pose.full)
+  if(hideLocks!==hairStudy){
+   hairStudy=hideLocks;patient.hair.setVisible(!hairStudy);poseStamp=''
+  }
   headwear?.sync(studio?.headPreview,studio?.cloudPreview)
   const lining=headwear?.lining||null,wrap=headwear?.wrap
   const band=wrap&&headwear.get(wrap).wrap
@@ -138,14 +142,15 @@ function createAvatar(stage=makeWardScene()){
   // Props and the view stay at display rate. Reuse the *complete* posed
   // surface while the body solver sleeps, refreshing slow breathing and
   // hair motion independently. Never omit a blink or a contact frame.
-  const stamp=fitToken()+'|'+s.detail+'|'+markRevision+'|'+s.motion+'|'+(s.health<=0?2:+isDown())
+  patient.dyes.refresh()
+  const stamp=fitToken()+'|'+patient.dyes.version+'|'+s.detail+'|'+markRevision+'|'+s.motion+'|'+(s.health<=0?2:+isDown())
   const face=faceState
   // A quiet island solves a periodic contact check, then goes back
   // to sleep. Refresh the slow pose on the first following display
   // frame rather than stacking a full upload on top of that check.
   const wait=restIsland.quiet<8?32:!restIsland.age?124:restIsland.age===1?54:109
   const reuse=restIsland.asleep&&poseEpoch===restIsland.epoch&&stamp===poseStamp&&
-   !dialog.open&&!inside&&!grab&&!loose.moving&&!loose.held&&!patient.precision.current&&
+   !dialog.open&&!inside&&!grab&&!patient.hair.extra.motion?.moving&&!loose.moving&&!loose.held&&!patient.precision.current&&
    !patient.nails?.pulling&&!patient.footwear?.moving&&!patient.footwear?.hold&&!patient.fabric.moving&&!waking.active&&
    t>=poseTime&&t-poseTime<wait&&Math.abs(face.blink-poseBlink)<.035&&
    Math.abs(face.clench-poseBite)<.025&&Math.abs(face.jaw-poseJaw)<.025
@@ -174,7 +179,7 @@ function createAvatar(stage=makeWardScene()){
   cam.lookAt(x,-y,z);cam.rotateZ(roll)
   if(basis){
    cam.position.sub(new T.Vector3(x,-y,z)).applyQuaternion(basis).add(new T.Vector3(x,-y,z))
-   cam.quaternion.premultiply(basis);cam.near=926
+   cam.quaternion.premultiply(basis);if(isolate)cam.near=926
   }
   cam.updateProjectionMatrix()
   if(y>402)footBounce(y,sin(pitch),cos(yaw)*cos(pitch))
@@ -352,6 +357,24 @@ function createAvatar(stage=makeWardScene()){
  crop.setIndex(cropIndex)
  let cropVersion=-1,lastPortrait=-Infinity,portraits=0
  let prevBite=0,prevBlink=-1,prevJaw=0,prevX=0,prevY=0,prevTurn=0,prevRevision=-1,prevPixel=false,prevStatus
+ // The inset and its enlarged view are relative to the shoulders.
+ // Preserve head movement within the neck's range. A larger tilt carries
+ // the camera along too, so it cannot end up looking down on the crown.
+ const faceBasis=new T.Quaternion(),faceCenter=new T.Vector3()
+ function faceShot(ctx){
+  if(neckJoint.mark)faceBasis.copy(skull.quaternion)
+  else{
+   const frame=trunk.upper.frame
+   if(frame)faceBasis.copy(frame.q)
+   else faceBasis.identity()
+   const angle=faceBasis.angleTo(skull.quaternion)
+   if(angle>.44)faceBasis.slerp(skull.quaternion,1-.44/angle)
+  }
+  faceCenter.set(0,neckJoint.mark?2:12,0).applyQuaternion(faceBasis).add(skull.position)
+  // Y is inverted in the scene graph but not in the simulation.
+  faceBasis.x*=-1;faceBasis.z*=-1
+  shot(ctx,faceCenter.x,faceCenter.y,faceCenter.z,117,0,0,false,1,0,0,faceBasis)
+ }
  function inset(t){
   const blink=faceState.blink,jaw=faceState.jaw,age=t-lastPortrait
   if(controls.state.distance>2260||patient.footwear?.hold||el('bay').classList?.contains('closeFit')){
@@ -394,7 +417,7 @@ function createAvatar(stage=makeWardScene()){
    const canvas=document.getElementById('face'),side=s.pixel?700:420
    if(canvas.width!==side)canvas.width=canvas.height=side
    closeup=s.pixel?portraitRaw:canvas.getContext('2d')
-   shot(closeup,x,y+(neckJoint.mark?2:12),z,117,0,0,false)
+   faceShot(closeup)
    if(s.pixel)showFace(closeup.canvas)
   }finally{body.geometry=source}
   lastPortrait=t;portraits++
@@ -491,8 +514,9 @@ function createAvatar(stage=makeWardScene()){
    const W=Math.max(1,Math.round(scale*w)),H=Math.max(1,Math.round(scale*h))
    // A stationary fitting, especially a close-up of the shoe rack,
    // needs no repeated full-scene render or WebGL-to-canvas readback.
-   const still=!s.motion||(studio.pose.feet||studio.pose.macro)&&!full
-   const edit=[fitToken(),studio.edit,markRevision,!!s.detail,full,!!studio.pose.feet,
+   const combing=studio.pose.macro==='hair'&&patient.hair.extra.motion?.moving
+   const still=!combing&&(!s.motion||(studio.pose.feet||studio.pose.macro)&&!full)
+   const edit=[fitToken(),patient.dyes.version,studio.edit,markRevision,!!s.detail,full,!!studio.pose.feet,
     zoom,yaw,pitch,roll,W,H,s.motion].join('|')
    if(studio.lastEdit===edit&&t>=studio.lastDraw&&(still||t-studio.lastDraw<(software?83:38)))return
    // A locked preview or a temporary inner-layer view never becomes
@@ -519,6 +543,15 @@ function createAvatar(stage=makeWardScene()){
       bounce.target.position.set(314,-305,0)
       for(const o of hidden)o.visible=true
      }
+    }else if(studio.salon&&!full){
+     // The camera orbits the local head, even after a roll or a fall.
+     const {dx=0,dy,dz,span,width}=studio.salon
+     const center=new T.Vector3(dx,dy,dz).applyMatrix4(skull.matrix)
+     const basis=skull.quaternion.clone()
+     basis.x*=-1;basis.z*=-1
+     const size=Math.max(span,width*H/W)*zoom
+     if(size<130)focusLight([center.x,center.y,center.z,size])
+     shot(studio.getContext('2d'),center.x,center.y,center.z,size,yaw,pitch,true,W/H,roll,0,basis)
     }else if(studio.pose.macro==='headwear'&&!full){
      const {x,y,z}=skull.position
      shot(studio.getContext('2d'),x,y-4,z,Math.max(157,145*H/W)*zoom,yaw,pitch,true,W/H,roll)
@@ -562,8 +595,8 @@ function createAvatar(stage=makeWardScene()){
   focusLight(part||(portrait&&inspector.zoom<.82?portrait:null),!viewer&&!zoom)
   if(viewer||zoom){
    refreshShadow(t)
-   const {x,y,z}=skull.position,mode=inspector.mode,shift=neckJoint.mark?2:12
-   if(zoom)shot(zoom.getContext('2d'),x,y+shift,z,117,0,0,false)
+   const mode=inspector.mode
+   if(zoom)faceShot(zoom.getContext('2d'))
    else{
     const center=part||portrait||(mode===0?[314,299,0,614]:inspector.torso?[314,191,5,210]:[314,156,0,310])
     center[3]*=inspector.zoom

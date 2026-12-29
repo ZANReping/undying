@@ -132,6 +132,7 @@ function makePrecision(T,geo,index,hands,feet,locks,face,skull,regions){
   if(q.patch)return info('prop',q.patch.userData.pinch)
   if(!q.anchor||q.depthZ==null)return
   if(q.cap)return info('section','断面')
+  if(q.tuft&&q.hair)return info('hair','发束')
   if(q.p===0){
    const lid=facial(q,touch)
    if(lid)return lid

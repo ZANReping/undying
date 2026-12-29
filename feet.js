@@ -158,6 +158,22 @@ function fitFootVolumes(e,along,link){
  })
  setFootVolumes(e)
 }
+// Approximate the centroid of the heel, midfoot and metatarsals with
+// the same short capsules used for collision. The three transverse
+// probes are duplicate coverage of the ball, not additional mass.
+const footBalance=[5,6].map(id=>{
+ let y=0,z=0
+ for(let i=0;i<7;i++){
+  const [x,a,b,u,c,d,r]=footShapes[id][i]
+  const mass=r*r*(Math.hypot(x-u,c-a,d-b)+.68*r)
+  y+=mass*(a+c);z+=mass*(b+d)
+ }
+ return Math.atan2(z,y)
+})
+function ankleBearing(f){
+ const p=f.loads
+ return Math.max(p[0],p[1],p[2],p[3],p[4],p[5],p[6],.74*Math.max(p[7],p[8],p[9],p[10],p[11]))
+}
 // Equilibrium for an unloaded ankle. Gravity pulls on the forefoot
 // relative to the shin. As soon as the heel or ball bears weight, the
 // lever gets shorter. predict() integrates the damped return velocity.
@@ -167,22 +183,91 @@ function ankleDrop(c,joint){
  const shin=parent?Math.atan2(nodeHeight(c.id,joint)-nodeHeight(c.id,parent.a),dist(parent.a,joint)):0
  const loads=foot.loads,heel=Math.max(loads[0],loads[1])
  const ball=Math.max(loads[4],loads[5],loads[6])
- const gravity=Math.max(0,Math.cos(shin+.28))*Math.cos(e.roll||0)
+ const roll=Math.cos((e.roll||0)+(e.mount||0))
+ const lever=footBalance[c.id-5]
+ const gravity=Math.cos(shin)*Math.cos(lever)-Math.sin(shin)*Math.sin(lever)*roll
  // The toes and instep already rise away from the heel in the scan.
  // Gravity acts on that lever; its torque falls as the foot hangs down.
- const relative=clamp(-.31*shin-.229*gravity-.022,-.372,.095)
- const pitch=clamp(shin+relative,-.446,.29)
+ const relative=clamp(-.12*shin-.314*gravity-.014,-.474,.165)
+ const pitch=clamp(shin+relative,-.58,.65)
  const free=footSoft(1.4,23,joint.lift||0)
- const weight=1-.69*ball-.29*heel
- return lerp(12.3,(4.6-e.len*Math.sin(pitch))*weight,free)
+ const weight=1-.66*ball-.26*heel
+ const rise=bindHeight(c.id,e.b)-bindHeight(c.id,e.a)
+ return lerp(12.3,(rise-e.len*Math.sin(pitch))*weight,free)
 }
 
+// Transport the local transverse axis from the pelvis to the shin.
+// World pitch/yaw become singular for a vertical leg. The inherited
+// knee plane continues smoothly through either pole and deep flexion.
+let ankleFrame
+function mountedAnkle(c,e,shin,finish,resting=false){
+ const {a,b,id}=e,thigh=c.edges[0],d=limbBase(id)
+ if(!ankleFrame)ankleFrame={
+  r:new THREE.Vector3(),u:new THREE.Vector3(),front:new THREE.Vector3(),
+  t:new THREE.Vector3(),v:new THREE.Vector3(),w:new THREE.Vector3(),q:new THREE.Quaternion()
+ }
+ const {r,u,front,t,v,w,q}=ankleFrame
+ const h=nodeHeight(id,a),k=nodeHeight(id,shin.a)
+ t.set(shin.a.x-thigh.a.x,shin.a.y-thigh.a.y,k-nodeHeight(id,thigh.a)).normalize()
+ v.set(a.x-shin.a.x,a.y-shin.a.y,h-k).normalize()
+ const dz=nodeHeight(id,b)-h
+ w.set(b.x-a.x,b.y-a.y,dz).normalize()
+ if(t.lengthSq()<.5||w.lengthSq()<.5||v.lengthSq()<.5)return
+ const cs=Math.cos(thigh.rest),sn=Math.sin(thigh.rest)
+ bodyVector(r,d,-sn,cs,0,false,278)
+ bodyVector(u,d,cs,sn,0,false,278)
+ u.applyQuaternion(q.setFromUnitVectors(r,t))
+ if(c.axial)u.applyAxisAngle(t,-c.axial)
+ u.applyQuaternion(q.setFromUnitVectors(t,v))
+ front.crossVectors(u,v)
+ const pitch=Math.atan2(w.dot(front),w.dot(v)),yaw=Math.asin(clamp(w.dot(u),-1,1))
+ // The guide ray in this scan is oblique to the sole. A fully loaded
+ // foot is almost at right angles to the shin at its neutral pitch.
+ const scale=clamp((s.mobility??100)*.01,.83,1.13)
+ const ratio=(pitch/(pitch<0?.59:1.045))**2+(yaw/.47)**2
+ if(!resting&&ratio<=scale*scale)return
+ const f=resting?1:scale/Math.sqrt(ratio)
+ // Return torque around the actual shin, not a yaw in the room.
+ // On landing let the metatarsal pads rotate the ankle toward the heel.
+ let bend=pitch*f,side=yaw*f
+ if(resting){
+  // Moment of the offset foot about the transported malleolar axis.
+  // Gravity can reverse at a roll. A planted foot moves by pressure
+  // and friction, with only a small residual passive ligament torque.
+  const center=footBalance[id-5],roll=e.roll||0
+  const phase=pitch+Math.atan(Math.tan(center)*Math.cos(roll))
+  const lift=v.z*Math.sin(phase)-front.z*Math.cos(phase)
+  const along=v.z*Math.cos(pitch)+front.z*Math.sin(pitch)
+  const lateral=along*Math.sin(yaw)-u.z*Math.cos(yaw)
+  const support=ankleBearing(e.foot),air=1-.94*support
+  const rate=clamp(wrap(pitch-(e.anklePitch??pitch)),-.21,.21)
+  const swivel=clamp(yaw-(e.ankleYaw??yaw),-.16,.16)
+  e.anklePitch=pitch;e.ankleYaw=yaw
+  bend-=clamp((pitch+.036-.276*lift)*.089*air+rate*.184,-.069,.069)
+  side-=clamp((yaw-.126*lateral)*.096*air+swivel*.155,-.053,.053)
+ }
+ const length=resting?Math.hypot(b.x-a.x,b.y-a.y,dz):e.len,reach=length*Math.cos(side)
+ w.copy(v).multiplyScalar(reach*Math.cos(bend)).addScaledVector(front,reach*Math.sin(bend)).addScaledVector(u,length*Math.sin(side))
+ const min=(b.lower??0)-b.lift+dz
+ if(finish&&w.z<min){
+  const z=clamp(min,-e.len,e.len)
+  const l=Math.sqrt(Math.max(0,e.len*e.len-z*z))/Math.max(.00001,Math.hypot(w.x,w.y))
+  w.set(w.x*l,w.y*l,z)
+ }
+ const dx=a.x+w.x-b.x,dy=a.y+w.y-b.y,dh=w.z-dz
+ const share=finish?0:.1+.51*(grab?.edge===e?grab.k:0)
+ a.x-=dx*share;a.y-=dy*share
+ b.x+=dx*(1-share);b.y+=dy*(1-share)
+ const up=finish?0:Math.max((a.lower??0)-a.lift,-dh*share,(b.lower??0)-b.lift-dh)
+ a.lift+=up;b.lift+=dh+up
+}
 // Project the end of the ankle into one elliptical cone about the shin.
 // Independent pitch/yaw clamps would still allow an implausible combined
 // fold under an oblique pull. A toe grip shares correction with the ankle.
 function limitAnkle(c,finish=false){
  const e=c.edges.at(-1),shin=c.edges.at(-2)
  if(!shin||!e.foot||e.a.by!==518)return
+ if(!c.free&&c.edges.length===3&&(c.guide||localMount(limbBase(c.id))))return mountedAnkle(c,e,shin,finish)
  const a=e.a,b=e.b,id=c.id,Z=nodeHeight(id,a)
  const sh=Z-nodeHeight(id,shin.a),dz=nodeHeight(id,b)-Z
  const axis=Math.atan2(sh,dist(shin.a,a)),turn=downAngle(shin.a,a)

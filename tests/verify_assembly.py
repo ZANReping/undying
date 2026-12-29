@@ -47,9 +47,11 @@ def verify(body, organs):
     parts = [(o, *triangles(o)) for o in scene.objects
              if o.type == 'MESH' and o.get('key')]
     keys={obj['key'] for obj,_,_ in parts}
-    count=24 if 'pectoral' in keys else 20
+    count=20+6*('pelvis' in keys)+4*('pectoral' in keys)
     assert len(parts)==len(keys)==count, 'Missing structure or glTF extras'
-    if count==24:
+    if 'pelvis' in keys:
+        assert {'pelvis','sacrum','rectum','uterus','rightOvary','leftOvary'}<=keys
+    if 'pectoral' in keys:
         assert {'pectoral','fascia','lobules','subcutaneous'}<=keys
     tests = 0
     for frame in range(361):

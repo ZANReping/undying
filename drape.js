@@ -72,11 +72,13 @@ function makeDrape(rest,bind,region,faces,p,N,src,patches,pool){
  const solids=[],capsules=pool.take(Float64Array,27)
  // Keep the projected offsets and the support surface identical. A
  // resting leg pair does not need a second cloth solve for the shadow.
- const lastSolid=new Float64Array(18)
+ const lastSolid=new Float64Array(27),arc={},glide={}
  const reference=pool.take(Float32Array,3*rows.length),posed=pool.take(Float32Array,reference.length)
  let fitted=false,cached=false,panels,enforce
  function solid(x,y,z,dx,dy,dz,r,rolloff){
-  solids.push({x,y,z,dx,dy,dz,r,rolloff,inv:1/(dx*dx+dy*dy+dz*dz)})
+  const s={x,y,z,dx,dy,dz,r,rolloff,inv:1/(dx*dx+dy*dy+dz*dz),gx:0,gy:0,gz:0}
+  solids.push(s)
+  return s
  }
  function prepare(L,R){
   if(!fitted)fit()
@@ -91,7 +93,20 @@ function makeDrape(rest,bind,region,faces,p,N,src,patches,pool){
    const base=pelvisShift()
    const origin=undoBody({},base,a.x,a.y,z)
    const axis=bodyVector({},base,b.x-a.x,b.y-a.y,nodeHeight(id,b)-z,true,278)
-   solid(origin.x,origin.y,origin.z,axis.x,axis.y,axis.z,26.9,3.45)
+   const s=solid(origin.x,origin.y,origin.z,axis.x,axis.y,axis.z,26.9,3.45)
+   // At deep flexion the patellar surface rolls away from the straight
+   // thigh axis. Use the same tangency as the skin and contact pads.
+   const shin=rig[id].main.edges[1]
+   if(!shin||s.dz<.32/Math.sqrt(s.inv)||shin.a.by!==392)continue
+   const end=shin.b
+   const v=bodyVector({},base,end.x-b.x,end.y-b.y,nodeHeight(id,end)-nodeHeight(id,b),true,278)
+   const inv=1/Math.max(1,Math.hypot(v.x,v.y,v.z))
+   const dot=clamp((s.dx*v.x+s.dy*v.y+s.dz*v.z)*Math.sqrt(s.inv)*inv,-1,1)
+   if(dot>-.08)continue
+   kneeCurve(arc,hingeSpan(false,false,b.by-a.by,end.by-b.by),Math.acos(dot))
+   kneeArc(glide,arc,-arc.edge)
+   const w=glide.dist*inv*footSoft(-.08,-.77,dot)
+   s.gx=v.x*w;s.gy=v.y*w;s.gz=v.z*w
   }
  }
  function push(x,y,z,i,scale){
@@ -161,7 +176,7 @@ function makeDrape(rest,bind,region,faces,p,N,src,patches,pool){
   const tolerance=settled?1.16:carried?.62:remote?.095:1e-8
   let reuse=cached,j=0
   for(const s of solids){
-   for(const value of [s.x,s.y,s.z,s.dx,s.dy,s.dz]){
+   for(const value of [s.x,s.y,s.z,s.dx,s.dy,s.dz,s.gx,s.gy,s.gz]){
     if(Math.abs(lastSolid[j++]-value)>tolerance)reuse=false
    }
   }
@@ -171,6 +186,7 @@ function makeDrape(rest,bind,region,faces,p,N,src,patches,pool){
    for(const s of solids){
     lastSolid[j++]=s.x;lastSolid[j++]=s.y;lastSolid[j++]=s.z
     lastSolid[j++]=s.dx;lastSolid[j++]=s.dy;lastSolid[j++]=s.dz
+    lastSolid[j++]=s.gx;lastSolid[j++]=s.gy;lastSolid[j++]=s.gz
    }
    let k=0
    for(const s of solids){
@@ -178,7 +194,12 @@ function makeDrape(rest,bind,region,faces,p,N,src,patches,pool){
     capsules[k++]=s.dx;capsules[k++]=s.dy;capsules[k++]=s.dz
     capsules[k++]=s.inv;capsules[k++]=s.r;capsules[k++]=s.rolloff
    }
-   panels??=skirtPanels(reference,pool,capsules)
+   // Build both parts of the lining on the first moving frame. An
+   // extreme pose should not allocate new kernel buffers in a drag.
+   if(!panels){
+    panels=skirtPanels(reference,pool,capsules)
+    enforce=hemStrain(rows,tri,rest,bind,start,pool)
+   }
    panels.solve(left,right,solids,motion)
    panels.apply(posed)
    if(pool.ops){
@@ -200,8 +221,11 @@ function makeDrape(rest,bind,region,faces,p,N,src,patches,pool){
    // A full turn can twist the hem even with both knees extended.
    // Limit edge strain on turns as well as in deep flexion.
    if(turned(base)||solids[1].dy<.8/Math.sqrt(solids[1].inv)||solids[2].dy<.8/Math.sqrt(solids[2].inv)){
-    enforce??=hemStrain(rows,tri,rest,bind,start,pool)
     enforce(posed)
+    // Bearing can pull two adjacent pleats in different directions
+    // as a knee crosses the hem. Reconcile the welded edge lengths
+    // after contact as well, including during a full turn.
+    if(panels.bearing(posed,solids))enforce(posed)
    }
   }
   cached=!!motion
@@ -306,7 +330,7 @@ function skirtPanels(reference,pool,capsules){
  }
  const E=pool.take(Float32Array,pairs)
  const points=reference.length/3
- const anchors=new Float32Array(points*8),influence=new Float32Array(points)
+ const anchors=new Float32Array(points*8),influence=new Float32Array(points),shell=[]
  for(let v=0;v<points;v++){
   const k=v*3,x=reference[k]-314,y=reference[k+1]
   const z=reference[k+2]
@@ -319,6 +343,8 @@ function skirtPanels(reference,pool,capsules){
   anchors[m+2]=(1-u)*(1-f);anchors[m+3]=u*(1-f);anchors[m+4]=(1-u)*f;anchors[m+5]=u*f
   const radius=Math.hypot(x/rx,(z-dz(t))/rz)
   influence[v]=smooth(.19,.82,radius)*smooth(212,281,y)
+  const outer=smooth(.57,.81,radius)*smooth(1,12,z)*smooth(223,242,y)
+  if(outer>0)shell.push(k,outer)
   const follow=.96*smooth(.31,.66,radius)
   anchors[m+6]=(x-rx*Math.sin(angle))*follow;anchors[m+7]=(z-dz(t)-rz*Math.cos(angle))*follow
  }
@@ -458,6 +484,26 @@ function skirtPanels(reference,pool,capsules){
     pos.set(seed)
    }
   }
+  // A flexed thigh contacts the *outside* of the abdominal wall.
+  // Its tangent plane can otherwise sweep the neighbouring pleats
+  // straight through the waist when the femur points past vertical.
+  // Keep the natural ease of the waist and let the excess length turn
+  // outward over the leg. Resolve the lining before restoring pleats.
+  if(lift>0){
+   const A=solids[1],B=solids[2]
+   const left=smooth(.26,.84,A.dz*Math.sqrt(A.inv))
+   const right=smooth(.26,.84,B.dz*Math.sqrt(B.inv))
+   for(let j=2;j<=bands;j++)for(let i=0;i<cols;i++){
+    const k=index(i,j),u=k/3
+    const front=smooth(9,29,home[k+2]),raised=lerp(left,right,across[u])
+    const weight=front*raised*lift
+    if(!weight)continue
+    const length=home[k+1]-219
+    const gather=clamp(home[k+1]-pos[k+1]-.14*length,0,length)
+    const gap=home[k+2]-3.8+.82*gather-pos[k+2]
+    pos[k+2]+=weight*.5*(gap+Math.sqrt(gap*gap+6))
+   }
+  }
   frames(pos,false)
   for(let i=0;i<pos.length;i++)pos[i]=(pos[i]-home[i])*motion
   for(let i=0;i<rotation.length;i++)rotation[i]*=motion
@@ -478,7 +524,41 @@ function skirtPanels(reference,pool,capsules){
    if(sink>0)output[k+2]+=sink*.74
   }
  }
- return {solve,apply}
+ // In deep flexion the cloth is draped over the loaded side of the
+ // thigh, not the nearest side of its capsule. Protect the inner folds
+ // as well as the outer crests after limiting hem extension.
+ const facing=Float32Array.from(shell)
+ function bearing(P,solids){
+  let shifted=false
+  for(let i=1;i<=2;i++){
+   const s=solids[i],inv=Math.sqrt(s.inv)
+   const tx=s.dx*inv,ty=s.dy*inv,tz=s.dz*inv
+   const flex=smooth(.32,.76,tz)*smooth(.82,.38,ty)
+   if(!flex)continue
+   const hyp=Math.hypot(ty,tz),ny=-tz/hyp,nz=ty/hyp
+   const move=hyp*s.gx-tx*(s.gy*nz-s.gz*ny),rise=ny*s.gy+nz*s.gz
+   for(let j=0;j<facing.length;j+=2){
+    const k=facing[j],x=P[k]-s.x,y=P[k+1]-s.y,z=P[k+2]-s.z
+    const t=(tx*x+ty*y+tz*z)*inv
+    if(t<-.1||t>1.32)continue
+    const glide=smooth(.14,.714,t)*smooth(1.13,.78,t)
+    const lateral=Math.abs(hyp*x-tx*(y*nz-z*ny)-move*glide)
+    if(lateral>41)continue
+    // Let the pleat clear the loaded patellar rim as its lining
+    // turns away under the hem. Taper again beyond the kneecap.
+    const r=27.6-5.28*smooth(.45,.94,t)+1.75*smooth(.58,.86,t)*smooth(1.1,.88,t)
+    const h=ny*y+nz*z-rise*glide
+    const gap=r-.346*lateral*lateral/r-h
+    if(gap< -6||h< -36)continue
+    const w=flex*facing[j+1]*smooth(41,19,lateral)*smooth(-.1,.16,t)*smooth(1.32,1.018,t)*smooth(-19,2,ny*y+nz*z+16*smooth(.51,.88,t))
+    const d=w*.5*(gap+Math.sqrt(gap*gap+4))*smooth(-6,-1,gap)
+    P[k+1]+=ny*d;P[k+2]+=nz*d
+    if(d>.04)shifted=true
+   }
+  }
+  return shifted
+ }
+ return {solve,apply,bearing}
 }
 
 // The panel solver follows the larger folds. Limit only extension on

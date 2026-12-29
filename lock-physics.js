@@ -1,0 +1,339 @@
+// Length constraints are solved along each guide, in skull coordinates.
+// A rigid turn changes the local direction of gravity. Only acceleration
+// of the root imparts an impulse. A turn in the wardrobe moves the camera,
+// so it does not throw the ends around.
+function hangLocks(T,sculpt){
+ const V=T.Vector3
+ const {guides}=sculpt
+ const last=new T.Matrix4(),now=new T.Matrix4(),local=new T.Matrix4()
+ const accel=new V(),u=new V(),v=new V(),w=new V(),q=new V(),force=new V()
+ const contact=[],prev=new V(),shift=new V()
+ let before=-1,gap=Infinity,still=0,wrap=null,hat=null,held=null
+ const stats={steps:0,moves:0,relaxed:false,pressed:0}
+ function fit(lining,band){hat=lining;wrap=band;before=-1;still=0}
+ function sampleBody(){
+  let n=0,change=false
+  function add(r){
+   u.applyMatrix4(local)
+   if(Math.abs(u.x)>133||Math.abs(u.y)>230||Math.abs(u.z)>110)return
+   const c=contact[n++]??=new V()
+   if(c.radius!==r||c.distanceToSquared(u)>.006)change=true
+   c.copy(u);c.radius=r
+  }
+  function pad(x,y,z,r){
+   const d=bodyShift(y)
+   if(!d.gone){bodyPoint(u,d,x,y,z);add(r)}
+  }
+  pad(314,109,3,21)
+  for(const dx of [-1,1]){
+   pad(314+dx*40,133,0,22);pad(314+dx*22,158,0,27);pad(314+dx*31,194,0,24)
+  }
+  pad(314,141,1,30);pad(314,190,1,30)
+  // Reuse the posed chain heights even when the wrist has gone free.
+  // A hand can lift the hair without carrying the skull along with it.
+  for(let id=1;id<=2;id++)for(const part of rig[id].parts){
+   if(part.gone)continue
+   for(const e of part.edges){
+    const {a,b}=e,r=b.by>259?9:13
+    const z=nodeHeight(id,a),other=nodeHeight(id,b)
+    const count=Math.max(1,Math.ceil(e.len/(1.36*r)))
+    for(let i=1;i<=count;i++){
+     const f=i/count
+     u.set(lerp(a.x,b.x,f),lerp(a.y,b.y,f),lerp(z,other,f))
+     add(r)
+    }
+   }
+  }
+  if(contact.length!==n)change=true
+  contact.length=n
+  return change
+ }
+ function satisfy(g,a,b,stiff){
+  u.subVectors(b.p,a.p)
+  const length=Math.sqrt(u.lengthSq())
+  if(length<1e-6)return
+  // A compressed lock slips before it buckles. Forcing exact equality
+  // under compression made zigzags where hair lay between two surfaces.
+  const scale=length<b.d?(g.curl||g.braid?.48:.19):1
+  const k=scale*stiff*(length-b.d)/length,z=!a.u?0:a.mobility/(a.mobility+b.mobility+.0001)
+  if(z)a.p.addScaledVector(u,k*z)
+  b.p.addScaledVector(u,-k*(1-z))
+ }
+ function braces(g,o,pad,deck){
+  const p=o.p
+  // The skull blocks the root as well as each free end. Follow a
+  // fitted blindfold's true radius. A hat acts from the outside.
+  if(p.y<42){
+   const x=p.x-.45,y=p.y+7.3,z=p.z-2.47
+   const f=1-pad*.005,dx=x/31.72,dy=y/37.6,dz=z/34.3
+   const k=(dx*dx+dy*dy+dz*dz)*f*f
+   if(k>1e-6&&k<1){
+    const r=(1/Math.sqrt(k)-1)*.96
+    p.x+=x*r;p.y+=y*r;p.z+=z*r
+   }
+   if(wrap&&p.y>-23){
+    const d=wrap.radius(p.x,p.y,p.z)
+    const r2=p.x*p.x+p.z*p.z
+    if(d&&r2>0&&r2<(d+pad)**2){
+     const t=(d+pad)/Math.sqrt(r2)
+     p.x*=t;p.z*=t
+    }
+   }
+   if(hat&&p.y<20)hat.press(p,o.mobility*.86)
+  }
+  if(o.mobility>.008){
+   for(const c of contact){
+    const d=c.radius+pad,dy=p.y-c.y
+    if(dy>d||dy< -d)continue
+    const dx=p.x-c.x,dz=p.z-c.z,k=dx*dx+dy*dy+dz*dz
+    if(k<d*d&&k>.01){
+     const ratio=Math.min((d/Math.sqrt(k)-1)*.51,.76)
+     p.x+=dx*ratio;p.y+=dy*ratio;p.z+=dz*ratio
+    }
+   }
+  }
+  if(deck){
+   const m=now.elements
+   const x=m[0]*p.x+m[4]*p.y+m[8]*p.z+m[12]
+   const y=m[1]*p.x+m[5]*p.y+m[9]*p.z+m[13]
+   const z=m[2]*p.x+m[6]*p.y+m[10]*p.z+m[14]
+   let height=belowBed(x,y,z)?wardFloorZ:footBed(x,y)
+   if(z<height+30&&z>height-39)height=simulation.fixtures?.deckHeight?.(x,y,z,height)??height
+   o.support=height+pad
+  }
+  const signed=-p.dot(force)+now.elements[14]
+  if(signed<o.support){
+   p.addScaledVector(force,(signed-o.support)*Math.min(1,.43+o.mobility*3.6))
+   stats.pressed++
+  }
+ }
+ function solve(t,m){
+  const elapsed=(t-before)*.06,reset=before<0||elapsed>18||elapsed<0
+  now.fromArray(m);local.copy(now).invert()
+  let moved=sampleBody()
+  if(!moved)for(let j=0;j<15;j++)if(Math.abs(last.elements[j]-m[j])>(j<12?.00012:.011)){moved=true;break}
+  if(!reset&&!held&&!moved&&(still>12||elapsed===0)){
+   before=t
+   return false
+  }
+  force.set(-m[2],-m[6],-m[10]).normalize()
+  stats.pressed=0
+  const n=reset?12:clamp(Math.ceil(elapsed-.0001),1,4)
+  const h=reset?1:clamp(elapsed/n,.13,1)
+  let error=0
+  for(const g of guides){
+   const a=g.nodes,soft=g.soft,rate=.228/(1+soft*14.6)
+   const drag=Math.pow(.79+.05*soft,h)
+   for(let i=0;i<a.length;i++){
+    const o=a[i],r=o.r
+    // Measure the speed a rigid material point would have. Difference
+    // two successive speeds to keep constant-velocity drags neutral.
+    shift.copy(r).applyMatrix4(now).sub(prev.copy(r).applyMatrix4(last))
+    if(reset||shift.lengthSq()>120*120){
+     o.p.copy(r);o.v.setScalar(0);o.force.setScalar(0);o.prior.setScalar(0)
+    }else{
+     shift.multiplyScalar(1/Math.max(.47,n*h))
+     accel.subVectors(o.prior,shift).clampLength(0,13)
+     o.prior.lerp(shift,.84)
+     o.force.set(m[0]*accel.x+m[1]*accel.y+m[2]*accel.z,
+      m[4]*accel.x+m[5]*accel.y+m[6]*accel.z,m[8]*accel.x+m[9]*accel.y+m[10]*accel.z)
+    }
+   }
+   for(let step=0;step<n;step++){
+    for(let i=1;i<a.length;i++){
+     const o=a[i],p=o.p
+     const k=o.mobility
+     o.last??=new V()
+     o.last.copy(p)
+     o.v.addScaledVector(force,(.19+.64*soft)*k*h)
+     if(step===0)o.v.addScaledVector(o.force,(.074+.59*soft)*k)
+     o.v.addScaledVector(q.subVectors(o.r,p),h*(rate+.14*(1-k)**3))
+     o.v.multiplyScalar(drag).clampLength(0,14)
+     p.addScaledVector(o.v,h)
+    }
+    // Bend with the rest curvature. Contacts participate in the length
+    // solve so a tip does not spring through the pillow on release.
+    const passes=g.tail||g.braid||held?.id===g.id?6:4
+    for(let pass=0;pass<passes;pass++){
+     for(let j=a.length-2;j>0;j--){
+      const o=a[j],l=a[j-1],r=a[j+1]
+      q.subVectors(l.p,l.r).add(w.subVectors(r.p,r.r)).multiplyScalar(.5)
+      o.p.addScaledVector(q.add(o.r).sub(o.p),g.curl?.094:g.tail?.258:.164)
+     }
+     for(let j=a.length-1;j>0;j--)satisfy(g,a[j-1],a[j],.81)
+     for(let j=1;j<a.length;j++){
+      const o=a[j],p=o.p
+      if(held&&held.id===g.id){
+       const weight=Math.exp(-((o.u-held.u)**2)/.041)
+       p.lerp(u.copy(o.r).add(held.pull),.48*weight)
+      }
+      satisfy(g,a[j-1],o,1)
+      const pad=g.depth*(.42+.49*(1-footSoft(.6,1,o.u)))+.56
+      braces(g,o,pad,pass===0&&step===0||pass===passes-1&&step===n-1)
+     }
+    }
+    for(let j=1;j<a.length;j++){
+     const o=a[j],p=o.p
+     o.v.subVectors(p,o.last).multiplyScalar(1/h)
+     if(-p.dot(force)+m[14]<o.support+.16)o.v.multiplyScalar(.54)
+     error=Math.max(error,o.v.lengthSq())
+    }
+   }
+  }
+  last.copy(now)
+  still=!held&&!moved&&error<.00032?still+1:0
+  stats.steps+=n;stats.moves++
+  stats.relaxed=still>12
+  before=t;gap=error
+  return true
+ }
+ function grip(tuft){
+  const pin={id:tuft.id,u:tuft.u,pull:new V()}
+  const R=clamp(guides[pin.id].arc*1.07,86,232)
+  return {R,revert(){if(held===pin)held=null},deform(delta,twist){
+   const m=last.elements
+   u.set(delta.x,-delta.y,delta.z)
+   pin.pull.set(m[0]*u.x+m[1]*u.y+m[2]*u.z,m[4]*u.x+m[5]*u.y+m[6]*u.z,m[8]*u.x+m[9]*u.y+m[10]*u.z)
+   pin.pull.addScaledVector(v.set(1,.075,.37),Math.sin(twist||0)*6.3)
+   held=pin
+  }}
+ }
+ return {solve,fit,grip,stats,get gap(){return gap},get moving(){return still<=12}}
+}
+
+// The styled sections keep their own surface for picking. A secondary
+// material address on the original chart is used by tools and saved
+// strokes, which otherwise lose their identity when the cut is changed.
+function makeCoiffure(T,parent,dyes,locks,rest,bind,plane,surfaceIndex){
+ let current=null,motion=null,mesh=null,version=-1,marks=-1,records,wrap,hat
+ const local=new T.Vector3(),bary=new T.Vector3(),pts=[new T.Vector3(),new T.Vector3(),new T.Vector3()]
+ const nativeGrip=locks.grip
+ locks.grip=(q,skull)=>q.tuft&&motion?motion.grip(q.tuft):nativeGrip(q,skull)
+ function address(g,u){
+  const path=g.nodes,at=Math.min(g.count-1,Math.floor(u*g.count))
+  const a=path[at].r,b=path[at+1].r
+  local.lerpVectors(a,b,u*g.count-at)
+  const t=Math.atan2(local.x,local.z)
+  const zone=g.zone,sign=zone===1?-1:1
+  const theta=zone===0?clamp(t,-.72,.72):zone===3?Math.sign(t||1)*Math.max(1.75,Math.abs(t)):
+   sign*clamp(Math.abs(t),.78,1.57)
+  const high=zone===0?59:zone===3?93:89
+  const y=zone===0?lerp(16,high,u):lerp(31,high,u)
+  let best=Infinity,id=-1
+  const x=39*Math.sin(theta),z=40*Math.cos(theta)
+  for(let j=0;j<hairSamples.end;j++){
+   if(locks.field[j]<=0)continue
+   const k=3*j,dx=rest[k]-x,dy=rest[k+1]-y,dz=rest[k+2]-z
+   const score=dx*dx+dy*dy+dz*dz
+   if(score<best){best=score;id=j}
+  }
+  return id
+ }
+ // Segment boxes are updated during skinning. Ignore clipped ends even
+ // when the chart underneath has not changed. Only the solid is pickable.
+ const ray=new T.Ray(),inverse=new T.Matrix4()
+ function cast(rc,hits){
+  if(!mesh.visible)return
+  ray.copy(rc.ray).applyMatrix4(inverse.copy(mesh.matrixWorld).invert())
+  const src=mesh.geometry,range=src.drawRange,from=range.start,size=range.count
+  try{
+   for(const g of current.guides){
+    if(!ray.intersectsBox(g.bounds))continue
+    src.setDrawRange(g.face,g.size)
+    const start=hits.length
+    T.Mesh.prototype.raycast.call(mesh,rc,hits)
+    if(g.snip>=1&&plane.value.x<=0)continue
+    let to=start
+    for(let j=start;j<hits.length;j++){
+     const h=hits[j],at=mesh.worldToLocal(local.copy(h.point))
+     if(plane.value.x>0&&at.y/.955+52<plane.value.x)continue
+     const {a,b,c}=h.face,P=src.attributes.position,W=src.attributes.trimState
+     T.Triangle.getBarycoord(at,pts[0].fromBufferAttribute(P,a),pts[1].fromBufferAttribute(P,b),pts[2].fromBufferAttribute(P,c),bary)
+     if(W.getX(a)*bary.x+W.getX(b)*bary.y+W.getX(c)*bary.z<=.55)hits[to++]=h
+    }
+    hits.length=to
+   }
+  }finally{src.setDrawRange(from,size)}
+ }
+ function pick(h){
+  const {a,b,c}=h.face,P=current.geometry.attributes.position
+  const id=current.ids[2*a],g=current.guides[id]
+  T.Triangle.getBarycoord(mesh.worldToLocal(local.copy(h.point)),
+   pts[0].fromBufferAttribute(P,a),pts[1].fromBufferAttribute(P,b),pts[2].fromBufferAttribute(P,c),bary)
+  const u=clamp(bary.x*current.ids[2*a+1]+bary.y*current.ids[2*b+1]+bary.z*current.ids[2*c+1],0,1)
+  const i=address(g,u),k=3*i,x=bind[k],y=bind[k+1],z=bind[k+2]
+  const anchor=[i,i,i,1,0,0,surfaceIndex.version,z,0]
+  return {x,y,skinZ:z,depthZ:z,p:0,region:0,hair:true,back:z<0,c:spine,n:spine.head,anchor,tuft:{id,u,zone:g.zone,ordinal:g.ordinal,style:s.visage.hair[g.zone].cut},fabric:false}
+ }
+ function traceMarks(){
+  if(records===s.marks&&markRevision===marks)return
+  marks=markRevision;records=s.marks
+  const layer=current.geometry.attributes.trimState,ids=current.ids
+  for(const g of current.guides)g.snip=2
+  const traces=records.filter(m=>m.hair&&m.trace?.length&&(m.i===5||m.i===1||m.i===0||m.i===7||m.i===19))
+  layer.array.fill(0)
+  if(traces.length)for(const g of current.guides){
+   let snip=2,heat=2
+   for(const m of traces){
+    const stamp=m.tuft
+    if(stamp){
+     if(g.zone!==stamp.zone||stamp.ordinal!==g.ordinal||stamp.style!==s.visage.hair[g.zone].cut)continue
+     if(m.i===5)heat=Math.min(heat,stamp.u)
+     else snip=Math.min(snip,stamp.u)
+    }else{
+     const id=g.chart??=address(g,.73)
+     for(const p of m.trace)if(p&&Math.hypot(p[0]-bind[id*3],p[1]-bind[id*3+1],p[2]-bind[id*3+2])<7){
+      if(m.i===5)heat=.71
+      else snip=.68
+      break
+     }
+    }
+   }
+   g.snip=snip
+   for(let j=g.from;j<g.to;j++){
+    const u=ids[2*j+1]
+    layer.array[2*j]=footSoft(snip-.025,snip+.019,u)
+    layer.array[2*j+1]=footSoft(.264,0,Math.abs(heat-u))*.95
+   }
+  }
+  layer.needsUpdate=true
+ }
+ function refresh(lining,band){
+  hat=lining;wrap=band
+  if(version!==dyes.cutVersion){
+   version=dyes.cutVersion
+   const cut=s.visage?cutLibrary(s.visage.hair):[]
+   if(mesh){
+    parent.remove(mesh)
+    mesh.traverse(o=>{o.geometry.dispose();o.material.dispose();o.customDepthMaterial?.dispose()})
+    mesh=null;motion=null;current=null
+   }
+   if(cut.length){
+    current=carveLocks(T,cut)
+    motion=hangLocks(T,current)
+    mesh=new T.Mesh(current.geometry,brushedLocks(T,dyes,plane))
+    mesh.matrixAutoUpdate=false;mesh.name='发束 · 分层梳理'
+    mesh.castShadow=mesh.receiveShadow=true
+    mesh.userData.pick=pick;mesh.raycast=cast
+    mesh.customDepthMaterial=lockVeil(T,dyes,plane,true)
+    const veil=new T.Mesh(current.wisps,lockVeil(T,dyes,plane))
+    veil.name='轻纱发丝';veil.userData.binding=true;veil.raycast=()=>{}
+    veil.receiveShadow=true;veil.renderOrder=6
+    mesh.add(veil)
+    mesh.visible=false
+    parent.add(mesh)
+    marks=-1;records=null
+   }
+  }
+  motion?.fit(hat,wrap)
+ }
+ function pose(t,m,inside){
+  if(!mesh)return
+  mesh.visible=!inside
+  if(inside)return
+  mesh.matrix.fromArray(m);mesh.matrixWorldNeedsUpdate=true
+  if(motion.solve(t,m))current.transport()
+  traceMarks()
+ }
+ return {pose,refresh,get mesh(){return mesh},get sculpt(){return current},get motion(){return motion}}
+}

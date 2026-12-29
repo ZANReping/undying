@@ -42,7 +42,7 @@ function makeEyes(T,skull,face,showDetail){
  }
  function material(p,free){
   const m=new T.MeshPhongMaterial({color:0xf5eeee,specular:0x61606c,shininess:166})
-  const vars={hitPole:{value:p.channels.location},hitStyle:{value:p.channels.effect},hitCount:{value:0},sideSign:{value:p.side},freeGlobe:{value:+free},source:face.uniforms.source,
+  const vars={eyeTint:face.uniforms.eyeTint,pupilTint:face.uniforms.pupilTint,irisSpec:face.uniforms.irisSpec,hitPole:{value:p.channels.location},hitStyle:{value:p.channels.effect},hitCount:{value:0},sideSign:{value:p.side},freeGlobe:{value:+free},source:face.uniforms.source,
    eyeRotation:free?{value:new T.Matrix3()}:face.uniforms.eyeRotation,
    defocus:face.uniforms.defocus,lidGrip:face.uniforms.lidGrip,pinAt:face.uniforms.pinAt,pinLoad:face.uniforms.pinLoad,lidPress:face.uniforms.lidPress,lids:face.uniforms.lids,clenched:face.uniforms.clenched,bruise:{value:0},showDetail}
   m.userData.optics=vars

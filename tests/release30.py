@@ -11,7 +11,7 @@ GAME = 'Undying.html'
 GUIDE = 'Undying-r30-preview.html'
 
 
-def exercise(browser, folder, captures=None):
+def exercise(browser, folder, captures=None, guide_only=False):
     names = (GAME, GUIDE)
     if folder.is_file():
         with ZipFile(folder) as src:
@@ -39,7 +39,7 @@ def exercise(browser, folder, captures=None):
     ev=page.evaluate
     page.goto(HOME+GUIDE)
     assert ev('spots.length===6')
-    for selector,total in [('#places',6),('#head',6),('#nails',3),('#capMode',2)]:
+    for selector,total in [('#places',6),('#postures .choose',5),('#studio',4),('#head',6),('#nails',3),('#capMode',2)]:
         choices=page.locator(selector+' button')
         assert choices.count()==total
         for i in range(total):
@@ -61,6 +61,29 @@ def exercise(browser, folder, captures=None):
             if selector=='#places':
                 assert ev('i=>document.querySelector("#visit").href.endsWith("focus="+spots[i][0])',i)
         choices.first.tap()
+    snap=page.locator('#stanceShot')
+    full=snap.get_attribute('src')
+    page.tap('#flexView')
+    positions=[]
+    for i in range(12):
+        page.locator('#flexPos').fill(str(i))
+        ev('()=>document.querySelector("#stanceShot").decode()')
+        assert ev('document.querySelector("#stanceShot").naturalWidth>=480')
+        positions.append((snap.get_attribute('src'),int(page.locator('#flexAngle').inner_text()[2:-1])))
+    assert len({p for p,_ in positions})==12
+    assert all(a[1]<b[1] for a,b in zip(positions,positions[1:]))
+    assert 84<=positions[0][1]<=90 and 152<=positions[-1][1]<=160
+    assert max(b[1]-a[1] for a,b in zip(positions,positions[1:]))<=11
+    if captures:
+        page.locator('#postures').screenshot(path=str(captures/'bent.png'))
+    page.locator('#flexPos').press('Escape')
+    assert snap.get_attribute('src')==full
+    page.locator('#postures .choose button').nth(2).tap()
+    page.tap('#flexView')
+    assert snap.get_attribute('src')==positions[0][0]
+    page.locator('#postures .choose button').nth(1).tap()
+    assert not page.is_visible('#flexBar') and not page.is_visible('#flexView')
+    page.locator('#postures .choose button').first.tap()
     ev('window.scrollTo(0,0)')
     for w,h in [(320,640),(390,844),(840,390),(1100,880)]:
         page.set_viewport_size(dict(width=w,height=h))
@@ -70,7 +93,8 @@ def exercise(browser, folder, captures=None):
             page.screenshot(path=str(captures/f'guide{w}.png'),full_page=True)
     page.set_viewport_size(dict(width=390,height=844))
     assert not errors,errors
-    print('OK guide, 18 game views, 4 cap renders, sizing and spotlight links',flush=True)
+    print('OK guide, 27 game views, 4 cap renders, sizing and spotlight links',flush=True)
+    if guide_only:return
     saved=ev("""()=>{
         const data=JSON.stringify({marks:[],coins:341,folded:true,outfit:'gym',pinned:[0,1]})
         localStorage.setItem('undying-v2',data)
@@ -88,6 +112,10 @@ def exercise(browser, folder, captures=None):
            s.headwear.worn.join()==='headphones' && s.coins===6000'''),
         ('nails','dialog.open&&!el("nailEditor").hidden&&s.coins===6000'),
         ('digits','s.selected===12&&!el("pinchMode").hidden&&!s.tweezerDrag'),
+        ('postures','dragMode && s.outfit==="gym" && avatar.controls.postures.kind==="seiza"'),
+        ('hair','dialog.open&&!el("hairEditor").hidden'),
+        ('eyes','dialog.open&&!el("eyesEditor").hidden'),
+        ('brows','dialog.open&&!el("browsEditor").hidden'),
         ('thighs','dragMode&&s.outfit==="gym"'),
         ('scenes','s.coins===12000&&dialog.open&&el("place-forest")!==null')
     ]
@@ -98,6 +126,8 @@ def exercise(browser, folder, captures=None):
         page.goto(HOME+GUIDE)
         if focus=='headwear':
             page.get_by_role('button',name='耳机',exact=True).tap()
+        if focus in ('eyes','brows'):
+            page.locator('#studio button').nth(1 if focus=='eyes' else 3).tap()
         if focus in destinations:
             ev("id=>document.querySelectorAll('#places button')[spots.findIndex(s=>s[0]===id)].click()",focus)
         if focus=='cloud':
@@ -125,8 +155,9 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('archive',nargs='?',type=Path,default=ROOT/'dist/Undying-R30-lite.zip')
     parser.add_argument('--screens',type=Path)
+    parser.add_argument('--guide-only',action='store_true')
     args=parser.parse_args()
     with sync_playwright() as pw:
         b=pw.chromium.launch(executable_path=os.getenv('CHROMIUM'),args=['--enable-unsafe-swiftshader','--disable-dev-shm-usage'])
-        exercise(b,args.archive,args.screens)
+        exercise(b,args.archive,args.screens,args.guide_only)
         b.close()

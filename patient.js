@@ -1,7 +1,7 @@
 // The source is an unrigged, welded scan. The reduced surface carries the
 // UVs, authored normals and a region per vertex. Y measures from the crown.
 function bindPatient(T,parent,skull){
- const scan=closeScalp(unpackScan())
+ const scan=remodelEars(closeScalp(unpackScan()))
  const pattern=makePatterns(scan)
  const scanned=pattern.base
  const {n,tris,src,region}=scan,indices=Math.max(tris.length,pattern.keep.length+pattern.index.length)
@@ -34,10 +34,23 @@ function bindPatient(T,parent,skull){
  combNormals(scan)
  const locks=makeHairField(scan,capacity)
  const face=makeFeatures(T,scan,texture('face'),stamp,locks.field)
+ const dyes=makeDyes(T)
+ Object.assign(face.uniforms,dyes.iris)
  const eyes=makeEyes(T,skull,face,showDetail),dentition=makeMouth(T,skull,face)
  const ink=makeInk(T)
  const hairFrame={value:new T.Matrix3()}
  const footR={value:new T.Vector4()},footL={value:new T.Vector4()}
+ const creaseR={value:new T.Vector4()},creaseL={value:new T.Vector4()}
+ const deepR={value:new T.Vector4()},deepL={value:new T.Vector4()}
+ const creaseLoad={value:new T.Vector2()}
+ function foldShade(id,plane,depth){
+  const k=segmentAt(id,392)?.edges[1]?.knee
+  if(!k?.loaded)return 0
+  const o=k.contact
+  plane.value.set(o.xx,o.xy,o.xz,-o.x*o.xx-o.y*o.xy-o.z*o.xz)
+  depth.value.set(o.yx,o.yy,o.yz,-o.x*o.yx-o.y*o.yy-o.z*o.yz)
+  return footSoft(.85,1.28,k.halfAngle)*footSoft(42,85,k.lastSpan)
+ }
  // Mobile GPUs pay for the register footprint of the whole program
  // even when a uniform switch disables most of the fabric functions.
  // Keep just three stable shader keys. Posing, lighting, wounds, tights
@@ -49,20 +62,36 @@ function bindPatient(T,parent,skull){
   const program=renderer?wardrobeProgram:'layers'
   const scan=program==='scan',basic=program!=='layers'
   const prefix=(scan?'#define NATIVE_SCAN\n':'')+(basic?'#define BASIC_WEAVE\n':'')
-  Object.assign(shader.uniforms,{...textile.uniforms,tightsStyle:tights?.style||{value:0},cranialPlane:cranial.plane,customDress,lowerDress,garmentLayers,wardPalette,showDetail,recoveryTint,hairFrame,footR,footL,...face.uniforms,...ink.uniforms})
+  Object.assign(shader.uniforms,{...textile.uniforms,tightsStyle:tights?.style||{value:0},cranialPlane:cranial.plane,customDress,lowerDress,garmentLayers,wardPalette,showDetail,recoveryTint,hairFrame,footR,footL,creaseR,creaseL,deepR,deepL,creaseLoad,...face.uniforms,...dyes.fibre,...dyes.pigment,...ink.uniforms})
   shader.vertexShader=`
+   uniform vec4 creaseR,creaseL,deepR,deepL;uniform vec2 creaseLoad;
    attribute float repair,fillWeight,feature;
    attribute vec2 hitPage,cinch;varying vec4 page;
    attribute vec4 lesion,trim;varying vec4 effect,weaveDamage;
    attribute vec2 warmth;
    attribute vec4 finger,section;varying vec4 hand,sectionPoint;
    attribute vec3 rest,bindPoint;
-   varying float blend,cover,zone,armPage;
+   varying float blend,cover,zone,armPage,earShade;
    varying vec3 scanNormal,raw,track;
   `+shader.vertexShader.replace('#include <begin_vertex>',`
    #include <begin_vertex>
-   blend=repair;cover=fillWeight;zone=feature;page=vec4(hitPage,cinch);hand=finger;sectionPoint=section;
+   blend=repair;cover=min(1.,fillWeight);zone=feature;page=vec4(hitPage,cinch);hand=finger;sectionPoint=section;
    armPage=hitPage.x>.5&&hitPage.x<2.5?1.:0.;
+   earShade=max(0.,fillWeight-1.);
+   // Opposing surfaces occlude diffuse light only at the actual fold.
+   // Share a varying with the ear relief on the disjoint head mesh.
+   if(bindPoint.y>299.&&bindPoint.y<481.&&hitPage.x>2.5&&hitPage.x<4.5){
+    bool right=hitPage.x<3.5;
+    float load=right?creaseLoad.x:creaseLoad.y;
+    if(load>.001){
+     vec4 axis=right?creaseR:creaseL,back=right?deepR:deepL;
+     float gap=abs(dot(vec4(position,1.),axis));
+     float depth=dot(vec4(position,1.),back);
+     float face=abs(dot(axis.xyz,normal));
+     earShade=-load*(1.-smoothstep(.3,9.,gap))*smoothstep(13.,27.,depth)*
+         (1.-smoothstep(58.,83.,depth))*(.26+.74*smoothstep(.18,.92,face));
+    }
+   }
    effect=lesion;weaveDamage=trim;
    // The held nozzle adds heat to existing marks without replacing
    // an incision, stencil id, or its edge. The signed second channel
@@ -80,8 +109,8 @@ function bindPatient(T,parent,skull){
    }
    scanNormal=normalMatrix*normal;raw=rest;track=bindPoint;
   `)
-  shader.fragmentShader=prefix+sectionShader+tissueShader+featureShader+knitShader+toeShader+hairShader+(basic?'':blouseShader+bottomShader)+(typeof tightsShader==='string'?tightsShader:'')+`
-   varying vec4 hand;varying float blend,cover,armPage;varying vec4 page;
+  shader.fragmentShader=prefix+browGLSL+sectionShader+tissueShader+featureShader+knitShader+toeShader+hairShader+(basic?'':blouseShader+bottomShader)+(typeof tightsShader==='string'?tightsShader:'')+`
+   varying vec4 hand;varying float blend,cover,armPage,earShade;varying vec4 page;
    varying vec3 scanNormal,raw,track;
    #ifdef NATIVE_SCAN
     const float customDress=0.,lowerDress=0.;
@@ -91,6 +120,7 @@ function bindPatient(T,parent,skull){
    uniform vec4 garmentLayers;
    uniform vec3 cranialPlane;
    uniform vec2 recoveryTint;
+   uniform float openFringe;
    uniform sampler2D stamp,inkMap;
    uniform float hasInk;
    uniform vec4 inkBox;
@@ -135,24 +165,42 @@ function bindPatient(T,parent,skull){
     brushHair(raw,-vViewPosition,diffuseColor.rgb,wet,microHeight);
    }
    vec3 matched=mix(vec3(.60,.492,.53),scanSkin(track.y,abs(track.x-314.),smoothstep(-7.,9.,raw.z)),smoothstep(-.45,.45,blend));
+   float browSkin=0.;
    if(raw.y<99.&&blend>1.001){
-    // The scan's atlas has a dark painted fringe, bright seam islands
-    // and the real eyebrows on the same UV page. Preserve the brows
-    // and lashes; tint only the skin in this band. Contact shade comes
-    // from the moving locks and is absent when they move away.
+    // The brow relief, forehead and painted bangs share UV islands.
+    // Restore their underlying complexion. Eyelids keep their own atlas.
     float side=abs(raw.x-.46);
     float shadow=clamp(blend-2.,0.,1.);
-    float keep=smoothstep(4.,6.,side)*(1.-smoothstep(23.,27.,side))
-      *smoothstep(22.,28.,raw.z)*smoothstep(50.,52.,raw.y)*(1.-smoothstep(56.,59.,raw.y));
-    float eyebrow=keep*(1.-smoothstep(.044,.147,diffuseColor.g));
     float rim=step(57.6,raw.y)*step(17.,side)*step(21.,raw.z)*
       (1.-smoothstep(.023,.074,diffuseColor.g));
-    float mask=cover*(1.-max(max(eyebrow,rim),abs(zone)));
+    browSkin=smoothstep(17.,23.,raw.z)*smoothstep(1.,5.,side)*(1.-smoothstep(23.4,27.,side))
+      *smoothstep(42.,47.,raw.y)*(1.-smoothstep(56.66,58.45,raw.y))*(1.-abs(zone));
+    float mask=max(browSkin,cover*(1.-max(rim,abs(zone))));
     float edge=1.-smoothstep(10.,38.,raw.z);
     vec3 tone=mix(vec3(.753,.524,.538),vec3(.697,.464,.463),edge);
     vec3 skin=mix(diffuseColor.rgb,tone,mask);
     diffuseColor.rgb=skin*(1.-vec3(.27,.321,.305)*shadow*max(mask,.32));
    }else diffuseColor.rgb=mix(diffuseColor.rgb,matched,cover);
+   if(earShade>.001)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.568,.242,.205),earShade*.96);
+   else if(earShade<0.)diffuseColor.rgb*=1.+vec3(.32,.39,.36)*earShade;
+   // A triangular tint was painted directly below the centre lock of
+   // the original scan. Restore the local complexion before lighting.
+   // The moving brows, eyeliner, nose stroke, and real shadows stay lit.
+   float noseBlend=0.;
+   if(openFringe>.5&&blend> -1.45&&raw.y>47.&&raw.y<74.3&&raw.z>24.&&abs(raw.x-.46)<11.5){
+    float sx=abs(raw.x-.46),y=raw.y;
+    float taper=smoothstep(60.,72.,y);
+    float span=mix(9.35,3.07,taper);
+    float bridge=(1.-smoothstep(span*.42,span,sx))*smoothstep(51.,56.,y)*(1.-smoothstep(70.,74.,y));
+    float fleck=(1.-smoothstep(8.55,11.,sx))*smoothstep(47.,49.,y)*(1.-smoothstep(52.71,54.5,y));
+    float brow=smoothstep(4.1,7.,sx)*(1.-smoothstep(.03,.135,diffuseColor.g))*smoothstep(52.,54.,y);
+    noseBlend=max(bridge,fleck)*(1.-max(brow,smoothstep(.03,.6,abs(zone))))*smoothstep(24.,31.,raw.z);
+    vec3 pigment=mix(vec3(.746,.518,.535),vec3(.808,.546,.532),smoothstep(54.,71.,y));
+    diffuseColor.rgb=mix(diffuseColor.rgb,pigment,noseBlend);
+   }
+   float browAA=min(.95,.51*fwidth(raw.y)+.12*fwidth(raw.x));
+   if(blend>1.001&&raw.y>40.&&raw.y<59.25&&raw.z>18.&&abs(raw.x-.46)<26.6)
+    diffuseColor.rgb=tintBrow(diffuseColor.rgb,raw,browAA);
    // Keep the shoulder, sleeve and thigh in one surface. Dynamic
    // material attributes of the rows are interpolated at a cut as well.
    float clothMask=0.;
@@ -378,6 +426,7 @@ function bindPatient(T,parent,skull){
    // The corner of each painted lash crosses a second UV island
    // with hard, almost vertical normals. Continue the closed orbital
    // tangent across that seam in the current head/light frame.
+   if(noseBlend>.001)normal=normalize(mix(normal,normalize(scanNormal),noseBlend));
    if(wing>.002){
     float dx=abs(raw.x-.46)-14.;
     vec2 axis=vec2(sign(raw.x-.46)*clamp(.414+.0213*dx+.00187*dx*dx,.245,.73),.014+.012*dx);
@@ -602,12 +651,15 @@ function bindPatient(T,parent,skull){
     const skull=smooth(92,68,y)*smooth(29,9,z)
     const temple=smooth(19,29,width)*smooth(83,59,y)
     const bridge=smooth(10,4,width)*smooth(68,56,y)*smooth(23,30,z)
-    const mix=i>=scan.scalpStart?1:Math.max(smooth(60,51,y),skull,.83*temple,bridge)
-    if(mix>0){join[i]=2;coverage[i]=mix}
+    const jaw=width>12&&y>45&&y<83&&Math.abs(z)<16?
+     smooth(1.66,.96,((y-62)/15)**2+(z/11.7)**2)*smooth(12,15.8,width):0
+    const mix=i>=scan.scalpStart?1:Math.max(smooth(60,51,y),skull,.83*temple,bridge,jaw)
+    if(mix>0){join[i]=2;coverage[i]=mix+(i>=scan.pinna.start&&i<scan.pinna.end?scan.pinna.shadow[i-scan.pinna.start]:0)}
    }
   }
   bind[k]=bx;bind[k+1]=by;bind[k+2]=depth
  }
+ regularizeKneeRings(tris,region,local,bind,rest,scanned)
  const feet=makeFootSkin(scan,local,hands.pigment,bind,pool)
  const hitPage=new Float32Array(2*capacity)
  geo.setAttribute('cinch',new T.BufferAttribute(new Float32Array(capacity*2),2).setUsage(T.DynamicDrawUsage))
@@ -640,8 +692,9 @@ function bindPatient(T,parent,skull){
  const envelope=makeTorsoEnvelope(T,geo,sections,surfaceIndex)
  const organs=makeOrgans(T,parent,sections,pos,envelope)
  const tissue=makeTissue(T,mesh,geo,surfaceIndex,organs,locks,hairFrame)
- const cranial=makeCranial(T,skull,mesh,scan,bind,rest,map,locks.field)
- const hair=makeTresses(T,parent,scan,locks,rest,bind,pos,norm,map,cranial.plane,pool),flow=hair.offset
+ const cranial=makeCranial(T,skull,mesh,scan,bind,rest,map,locks.field,dyes)
+ const hair=makeTresses(T,parent,scan,locks,rest,bind,pos,norm,map,cranial.plane,pool,dyes,surfaceIndex),flow=hair.offset
+ const brows=makeBrowGroom(T,parent,scan,locks,pos,norm,dyes)
  const shadeScalp=makeScalpShade(T,scan,locks,geo,scanned)
  tissue.patch.customDepthMaterial=cranial.depth
  const precision=makePrecision(T,geo,surfaceIndex,hands,feet,locks,face,skull,sections.regionAt)
@@ -845,7 +898,7 @@ function bindPatient(T,parent,skull){
   const grip=held?lerp(held.a.by,held.b.by,grab.k):0
   const ankleGrip=!arm&&held&&Math.abs(grip-jointsY[2])<35
   mountRoll(c)
-  const end=edges.at(-1),hanging=c.free,spatial=hanging||c.mountWeight>0
+  const end=edges.at(-1),hanging=c.free
   for(const e of edges){
    e.yaw=downAngle(e.a,e.b)
    // Endpoint heights and hinge membership are shared by every row
@@ -874,16 +927,11 @@ function bindPatient(T,parent,skull){
    const p=edges[i-1],q=edges[i]
    const distal=q.a.by===jointsY[2]
    q.span=hingeSpan(arm,distal,q.a.by-p.a.by,q.b.by-q.a.by)
-   if(arm||spatial||!distal){
-    q.jointAngle=Math.acos(clamp(p.sinPitch*q.sinPitch+p.cosPitch*q.cosPitch*Math.cos(p.yaw-q.yaw),-1,1))
-    if(!hanging)q.carried=carryArc(q.yaw-p.yaw,p.sinPitch,q.sinPitch,p.cosPitch,q.cosPitch)
-    if(!arm&&q.a.by===jointsY[1]){
-     q.half=kneeHalf(q.span,q.jointAngle)
-     q.scale=q.jointAngle<.01?0:q.half/(1-Math.cos(q.jointAngle))
-    }
-   }else{
-    q.delta=wrap(q.yaw-p.yaw)
-    q.jointAngle=Math.hypot(q.delta,p.pitch-q.pitch)
+   q.jointAngle=Math.acos(clamp(p.sinPitch*q.sinPitch+p.cosPitch*q.cosPitch*Math.cos(p.yaw-q.yaw),-1,1))
+   if(!hanging)q.carried=carryArc(q.yaw-p.yaw,p.sinPitch,q.sinPitch,p.cosPitch,q.cosPitch)
+   if(!arm&&q.a.by===jointsY[1]){
+    kneeCurve(q.knee??={},q.span,q.jointAngle)
+    kneeLoad(q.knee,id,p.a,q.a,q.b,q.span)
    }
   }
   let j=0
@@ -922,7 +970,7 @@ function bindPatient(T,parent,skull){
    let bend=0,transport=0
    if(r.joint){
     const p=r.previous,q=r.joint,knee=!arm&&q.a.by===jointsY[1]
-    if(knee)kneeArc(r,q.span,i-q.a.by,q.jointAngle,q.half,q.scale)
+    if(knee)kneeArc(r,q.knee,i-q.a.by)
     const weight=knee?r.w:r.blend
     // Integrate the same smooth rotation used for the cross-section.
     // This rounds the far side of a flexed joint while preserving its
@@ -931,26 +979,20 @@ function bindPatient(T,parent,skull){
     r.x+=q.slopeX*right-p.slopeX*left
     r.y+=q.slopeY*right-p.slopeY*left
     r.z+=q.slopeZ*right-p.slopeZ*left
-    if(arm||spatial||knee){
-     // Interpolate unit tangents, including when their projections
-     // point in opposite directions but both bones are hanging down.
-     const a=(1-weight)*p.cosPitch,b=weight*q.cosPitch
-     const dx=a*p.sinYaw+b*q.sinYaw,dy=a*p.cosYaw+b*q.cosYaw
-     const sp=p.sinPitch,sq=q.sinPitch
-     r.yaw=Math.atan2(dx,dy);r.pitch=Math.atan2(lerp(sp,sq,weight),Math.hypot(dx,dy))
-     r.cp=Math.cos(r.pitch);r.sp=Math.sin(r.pitch)
-     if(!hanging){
-      // Move the normal frame along the bend before applying pronation.
-      // Remove the net transport at the far end so both rigid sections
-      // agree exactly with their respective collision frames.
-      transport=carryArc(r.yaw-p.yaw,sp,r.sp,p.cosPitch,r.cp)-weight*q.carried
-     }
-    }else{
-     r.yaw=p.yaw+weight*q.delta
-     r.pitch=lerp(p.pitch,q.pitch,weight)
-     r.cp=Math.cos(r.pitch);r.sp=Math.sin(r.pitch)
+    // Interpolate unit tangents, including when their projections
+    // point in opposite directions but both bones are hanging down.
+    const prev=(1-weight)*p.cosPitch,next=weight*q.cosPitch
+    const dx=prev*p.sinYaw+next*q.sinYaw,dy=prev*p.cosYaw+next*q.cosYaw
+    const sp=p.sinPitch,sq=q.sinPitch
+    r.yaw=Math.atan2(dx,dy);r.pitch=Math.atan2(lerp(sp,sq,weight),Math.hypot(dx,dy))
+    r.cp=Math.cos(r.pitch);r.sp=Math.sin(r.pitch)
+    if(!hanging){
+     // Move the normal frame along the bend before applying pronation.
+     // Remove the net transport at the far end so both rigid sections
+     // agree exactly with their respective collision frames.
+     transport=carryArc(r.yaw-p.yaw,sp,r.sp,p.cosPitch,r.cp)-weight*q.carried
     }
-    bend=4*weight*(1-weight)*Math.min(1,q.jointAngle*.62)
+    bend=(knee?footSoft(q.knee.edge+9,0,Math.abs(i-q.a.by))*.62:4*weight*(1-weight))*Math.min(1,q.jointAngle*.62)
    }
    if(r.yaw===e.yaw&&r.pitch===e.pitch){
     r.c=e.cosYaw;r.s=e.sinYaw;r.cp=e.cosPitch;r.sp=e.sinPitch
@@ -968,8 +1010,9 @@ function bindPatient(T,parent,skull){
       (wrist-elbow)*r.distal+transport*(1-c.mountWeight)
     }else r.twist=lerp(r.twist,end.roll,w)
    }
-   if(!arm&&!hanging&&r.joint?.a.by===jointsY[1])r.twist+=transport*(1-c.mountWeight)
+   if(!arm&&!hanging&&r.joint)r.twist+=transport*(1-c.mountWeight)
    if(c.mountWeight)r.twist+=e.mount+(r.joint?c.mountWeight*carryArc(r.yaw-e.yaw,e.sinPitch,r.sp,e.cosPitch,r.cp):0)
+   if(!arm&&c.axial)r.twist-=thighWind(c,i)
    if(r.twist!==r.angle){
     r.angle=r.twist;r.ct=Math.cos(r.twist);r.st=Math.sin(r.twist)
    }
@@ -1065,7 +1108,8 @@ function bindPatient(T,parent,skull){
   q.squeeze=lerp(a.squeeze,b.squeeze,t);q.foot=a.foot;q.arch=a.arch
   return q
  }
- function deform(out,i,id,by,table,full){
+ hands.contour=hands.contacts(local)
+ function deform(out,i,id,by,table,full,profile=null){
   const k=i*3
   const arm=id<3,patch=arm&&i>=hands.start,digit=patch&&hands.metadata[7*(i-hands.start)]>=0
   if(digit){
@@ -1097,7 +1141,7 @@ function bindPatient(T,parent,skull){
   if(!keep){
    lx=out.x;lz=out.z;dy=out.y+518-by
   }else{
-   lx=local[k];lz=local[k+2]
+   lx=profile?profile.x:local[k];lz=profile?profile.z:local[k+2]
    const radius=arm?10:17
    const pad=straight?(lx<0?lerp(row.left,v.left,u):lerp(row.right,v.right,u)):(lx<0?r.left:r.right)
    const vol=straight?lerp(row.vol,v.vol,u):r.vol
@@ -1130,8 +1174,14 @@ function bindPatient(T,parent,skull){
    }
   }
   if(raySlot[i]&&r.arch?.active){
-   const h=rayShift(i,r.arch)
-   lx+=side(id)*rayField[h];lz+=rayField[h+2];dy+=rayField[h+1]
+   if(profile){
+    const f=rayField,j=raySlot[i]-1,d=side(id)
+    const q=articulation.delta(rayOffset,r.arch.mat,f[j],f[j+1],f[j+2],d*profile.x,by-263,profile.z)
+    lx+=d*q.x;lz+=q.z;dy+=q.y
+   }else{
+    const h=rayShift(i,r.arch)
+    lx+=side(id)*rayField[h];lz+=rayField[h+2];dy+=rayField[h+1]
+   }
   }
   const ct=r.ct,st=r.st
   const dx=lx*ct-lz*st,dz=lx*st+lz*ct
@@ -1168,9 +1218,39 @@ function bindPatient(T,parent,skull){
   }
   return {pack,buffer,slot:raySlot,field:rayField,rayShift,blouses}
  }
+ // Transform exactly the skin rows owned by this joint. UV copies,
+ // the two LOD paths and garment samples use the same material load.
+ const folds=[[],[]],contactPoint={},contactNormal={}
+ for(let i=0;i<scanned;i++){
+  const id=region[i],k=i*3
+  if((id===5||id===6)&&Math.abs(bind[k+1]-392)<96)folds[id-5].push(k)
+ }
+ for(let j=0;j<2;j++)folds[j]=Uint32Array.from(folds[j])
+ function foldLeg(id,turned){
+  const c=segmentAt(id,392),q=c?.edges[1]
+  if(!q?.knee?.loaded||q.a.by!==392||c.gone)return
+  const o=turned&&!c.free?kneeLocal(q.knee,pelvisShift()):q.knee.contact
+  const p=contactPoint,n=contactNormal,a=folds[id-5]
+  for(let t=0;t<a.length;t++){
+   const k=a[t]
+   if(Math.abs(bind[k+1]-392)>=q.span)continue
+   p.x=pos[k];p.y=pos[k+1];p.z=pos[k+2]
+   n.x=norm[k];n.y=norm[k+1];n.z=norm[k+2]
+   kneePress(o,p,n)
+   pos[k]=p.x;pos[k+1]=p.y;pos[k+2]=p.z
+   norm[k]=n.x;norm[k+1]=n.y;norm[k+2]=n.z
+  }
+ }
+ function contactSkin(out,i,id,by,table,full){
+  deform(out,i,id,by,table,full,id<3?hands.contour.get(i):null)
+  if(id>=5){
+   const q=table[Math.floor(by)].joint
+   if(q?.knee?.loaded)kneePress(q.knee.contact,out)
+  }
+ }
  const nativeRows=pool.ops&&skinBuffer()
  const interior=makeInteriorContacts(T,pos,norm,sections,skull,face,eyes,cranial,tissue,organs,throat,dentition)
- simulation.skin=makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepare,rows,deform,face,headOffset,footwear,hair,pool,nativeRows,interior)
+ simulation.skin=makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepare,rows,contactSkin,face,headOffset,footwear,hair,pool,nativeRows,interior)
  // Form one rounded tip in posed space. Collapsing only the radius
  // would leave a thin, pickable line along all hidden bones and fingers.
  // Use the very same chart as the surrounding skin. World-space
@@ -1541,13 +1621,18 @@ function bindPatient(T,parent,skull){
   }
   return {buffer,runs:pool.take(Uint32Array,cranium),matrix:pool.take(Float64Array,16),lid:Int32Array.from(sets[1]),lip:Int32Array.from(sets[2]),eyes:-1,mouth:-1}
  }
- const shell=skullBuffer()
+ const shell=skullBuffer(),ears=makeAuricleFit(scan,pos,norm)
  // Only rest-space hair is pressed under headwear. Keep the immutable
  // rest positions for removal, undo and switching between hats. The
  // jaw, eyelashes and free tips still use their own simulation.
- let capRows,wrapPress=null
+ let capRows,wrapPress=null,visor=null,ribbon=null,silk=null,cutVersion=0
  function fitCrown(lining,wrap,band){
+  dyes.refresh()
+  visor=lining;ribbon=wrap;silk=band;cutVersion=dyes.cutVersion
   hair.cover(band)
+  hair.extra.refresh(lining,band)
+  const parts=s.visage?.hair
+  hair.setBald(!!parts?.every(p=>p.cut==='off'))
   wrapPress=null
   shell.eyes=-1
   // Precompute the shell contact for the moving hair and eyelid rows.
@@ -1567,20 +1652,23 @@ function bindPatient(T,parent,skull){
    for(let run=0,j=0;run<cranium.length;run+=3){
     for(let i=cranium[run+1];i<cranium[run+2];i++,j+=9){
      if(face.motion[i]||locks.field[i]<=0)continue
-     const y=rest[3*i+1]
-     if(y>91)continue
      rows.push(j,shell.buffer[j],shell.buffer[j+1],shell.buffer[j+2],
-      smooth(0,.72,locks.field[i]))
+      shell.buffer[j+3],shell.buffer[j+4],shell.buffer[j+5],shell.buffer[j+6],shell.buffer[j+7])
     }
    }
    capRows=Float32Array.from(rows)
   }
-  const v=new T.Vector3()
-  for(let j=0;j<capRows.length;j+=5){
-   v.fromArray(capRows,j+1)
-   const weight=capRows[j+4],h=v.y
-   if(lining)lining.press(v,weight*smooth(84,57,h/.955+52))
-   v.toArray(shell.buffer,capRows[j])
+  const v=new T.Vector3(),normal=new T.Vector3()
+  const styled=parts?.some(p=>p.cut!=='scan'||p.length!==100||p.volume!==100||p.flow)
+  for(let j=0;j<capRows.length;j+=9){
+   v.fromArray(capRows,j+1);normal.fromArray(capRows,j+4)
+   const k=capRows[j]
+   if(styled)tailorCoif(v,normal,parts)
+   const height=v.y/.955+52
+   if(lining)lining.press(v,smooth(84,57,height))
+   v.toArray(shell.buffer,k);normal.toArray(shell.buffer,k+3)
+   const f=styled?smooth(11,61,height):1
+   shell.buffer[k+6]=capRows[j+7]*f;shell.buffer[k+7]=capRows[j+8]*f
   }
   hair.refit()
  }
@@ -1640,6 +1728,8 @@ function bindPatient(T,parent,skull){
   return lerp(old,floor+.5*(gap+Math.sqrt(gap*gap+.044)),smooth(518,528,by))
  }
  function update(t,full,lidPreview=null,inside=null,bitePreview=false){
+  dyes.refresh()
+  if(cutVersion!==dyes.cutVersion)fitCrown(visor,ribbon,silk)
   footwear?.restore()
   const unbound=simulation.bonds?.restore()
   const restored=precision.restore()||unbound
@@ -1697,11 +1787,16 @@ function bindPatient(T,parent,skull){
     y:230+trunk.upper.y-tc*(230-neckLine),z:19+trunk.upper.z},c:tc,s:ts,cp:1,sp:0,twist:0}
   }
   const skirtL=hipMotion(5),skirtR=hipMotion(6)
-  const drape=fit.skirt&&Math.abs(skirtL.x)+Math.abs(skirtR.x)+Math.abs(skirtL.z)+Math.abs(skirtR.z)>1
+  // The neutral lining also separates the posterior pleats from the
+  // thigh. Switching back to the raw scan near rest exposed skin and
+  // made the hem jump on the first millimetre of a drag. The stationary
+  // path in project() only copies the pre-fitted reference.
+  const drape=fit.skirt
   if(drape)skirt.prepare(skirtL,skirtR)
   const lag=clamp(f.hair-f.orientation,-.25,.25)
   hair.advance(t,skull.matrix.elements,loose)
   poseSkull(M,lag,loose)
+  ears.pose(M)
   if(full||fit.hybrid)poseCloth(tc,ts,f.breath,drape)
   let batched=0
   for(let run=0;run<ranges.length;run+=3){
@@ -1829,6 +1924,9 @@ function bindPatient(T,parent,skull){
     norm[k]=A;norm[k+1]=B;norm[k+2]=C
    }
   }
+  creaseLoad.value.set(foldShade(5,creaseR,deepR),foldShade(6,creaseL,deepL))
+  if(!rLeg)foldLeg(5,turnedHips)
+  if(!lLeg)foldLeg(6,turnedHips)
   if(drape)skirt.project()
   if(!fingersRest)hands.normals(pos,norm,activeHand)
   if(!legRest)feet.normals(pos,norm)
@@ -1885,6 +1983,7 @@ function bindPatient(T,parent,skull){
   nails?.update()
   hair.pose(skull.matrix.elements,inside||neckJoint.body.gone,pinched,lag)
   shadeScalp(hair,!!pinched)
+  brows.pose(inside||neckJoint.body.gone)
   skull.visible=!neckJoint.body.gone||!!inside
   if(turning||trunk.bands.some(simulation.skin.projected))simulation.skin.capture(geo,sections,surfaceIndex)
   sections.windows.pose(inside)
@@ -1959,7 +2058,7 @@ function bindPatient(T,parent,skull){
    u:u.clone().multiplyScalar(r.ct).addScaledVector(n,r.st),
    n:n.multiplyScalar(r.ct).addScaledVector(u,-r.st)}
  }
- return {mesh,skull,get accelerated(){return !!pool.ops},get meshBytes(){return pool.used},nails,trims,facings,tights,fabric,update,fitCrown,map,ink,get lastRevision(){return revision},sections,fragments,throat,surfaceIndex,tissue,precision,footwear,locks,hair,eyes,face,dentition,cranial,organs,cuttingFrame,connect,feet,vertexCount:n,scanned,pattern,tailor,seatContact,interior}
+ return {mesh,skull,dyes,ears,brows,get accelerated(){return !!pool.ops},get meshBytes(){return pool.used},nails,trims,facings,tights,fabric,update,fitCrown,map,ink,get lastRevision(){return revision},sections,fragments,throat,surfaceIndex,tissue,precision,footwear,locks,hair,eyes,face,dentition,cranial,organs,cuttingFrame,connect,feet,vertexCount:n,scanned,pattern,tailor,seatContact,interior}
 }
 
 // Only smooth the small zones where skin and cloth were welded. Rebuild
@@ -2079,5 +2178,69 @@ function makeTransitions(rest,region,triangles,patches,bind,pool){
   coefficients(top,bottom,version)
   relax(pos,norm,0,rRest?upper:lRest?middle:count)
   if(rRest&&!lRest)relax(pos,norm,middle,count)
+ }
+}
+
+// Correct only narrow or folded triangles left by the fused scan.
+// Work in the circumferential tangent at fixed material height, with
+// the same correction for every UV copy. No per-frame mesh traversal.
+function regularizeKneeRings(tris,region,L,B,R,count){
+ const rows=[],index=new Int32Array(count).fill(-1),seam=new Map(),slivers=[]
+ for(let i=0,k=0;i<count;i++,k+=3){
+  if((region[i]!==5&&region[i]!==6)||B[k+1]<331||B[k+1]>492)continue
+  const key=R[k]+'/'+R[k+1]+'/'+R[k+2]
+  if(!seam.has(key)){
+   seam.set(key,rows.length)
+   rows.push({k,adj:new Set(),copies:[],amount:0})
+  }
+  rows[index[i]=seam.get(key)].copies.push(k)
+ }
+ for(let j=0;j<tris.length;j+=3){
+  const i=index[tris[j]],a=index[tris[j+1]],b=index[tris[j+2]]
+  if(!(i>=0&&a>=0&&b>=0))continue
+  const u=rows[i],v=rows[a],w=rows[b]
+  u.adj.add(v.k).add(w.k);v.adj.add(w.k).add(u.k);w.adj.add(u.k).add(v.k)
+  const p=u.k,q=v.k,t=w.k
+  const x=L[q]-L[p],y=B[q+1]-B[p+1],z=L[q+2]-L[p+2]
+  const X=L[t]-L[p],Y=B[t+1]-B[p+1],Z=L[t+2]-L[p+2]
+  const nx=y*Z-z*Y,ny=z*X-x*Z,nz=x*Y-y*X
+  const sum=x*x+y*y+z*z+X*X+Y*Y+Z*Z-x*X-y*Y-z*Z
+  // The scan is wound before the render chart reverses Y.
+  const score=-1.73205*(nx*L[p]+nz*L[p+2])/(Math.max(.0001,sum)*Math.max(3,Math.hypot(L[p],L[p+2])))
+  if(score<.58)slivers.push([u,v,w])
+  const d=footSoft(.53,.09,score)
+  if(d>0){
+   u.amount=Math.max(u.amount,d);v.amount=Math.max(v.amount,d);w.amount=Math.max(w.amount,d)
+  }
+ }
+ for(const r of rows){
+  const {k,adj,amount}=r
+  if(!amount||adj.size<4)continue
+  let x=0,z=0
+  for(const q of adj){x+=L[q]-L[k];z+=L[q+2]-L[k+2]}
+  const h=Math.max(.01,Math.hypot(L[k],L[k+2])),u=L[k]/h,v=L[k+2]/h
+  r.delta=clamp((z*u-x*v)/adj.size*.51,-.8,.8)*amount
+  r.dx=-v*r.delta;r.dz=u*r.delta
+ }
+ // Narrow strips left by the stitched scan can flip under an
+ // otherwise orientation-preserving strain. Bound their signed area
+ // in the tangent plane. Only slide around the ring, never across it.
+ for(let pass=0;pass<3;pass++)for(const [u,v,w] of slivers){
+  const a=u.k,b=v.k,c=w.k
+  const q=(L[a]+L[b]+L[c])/3,r=(L[a+2]+L[b+2]+L[c+2])/3
+  const h=Math.max(.1,Math.sqrt(q*q+r*r)),nx=q/h,nz=r/h
+  const x=(L[b+2]-L[a+2]+(v.dz||0)-(u.dz||0))*nx-(L[b]-L[a]+(v.dx||0)-(u.dx||0))*nz
+  const z=(L[c+2]-L[a+2]+(w.dz||0)-(u.dz||0))*nx-(L[c]-L[a]+(w.dx||0)-(u.dx||0))*nz
+  const y=B[b+1]-B[a+1],t=B[c+1]-B[a+1]
+  const target=.218*(x*x+y*y+z*z+t*t-x*z-y*t)
+  const amount=clamp((target+y*z-x*t)/(2*(y*y+t*t-y*t)+.001),0,.2)
+  if(!amount)continue
+  for(const [p,g] of [[u,t-y],[v,-t],[w,y]]){
+   p.dx=(p.dx||0)+nz*g*amount;p.dz=(p.dz||0)-nx*g*amount
+  }
+ }
+ for(const r of rows)if(r.dx||r.dz)for(const k of r.copies){
+  L[k]+=r.dx;L[k+2]+=r.dz
+  B[k]+=r.dx;B[k+2]+=r.dz
  }
 }

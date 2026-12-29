@@ -5,34 +5,164 @@
 // Sampling a hard elbow here would leave a spherical obstacle at the bone
 // pivot after the visible tissue had already followed the flexed arc.
 function hingeSpan(arm,distal,left,right){
- return Math.min(distal?(arm?12:9):arm?19:72,left,right)
+ return Math.min(distal?(arm?12:18):arm?19:96,left,right)
 }
-// Fillet tangent to both bones. A linear blend of directions rotates
-// fastest at the centre and folds the back of a deep bend inside out.
-// Use circular sections for the knee, shared by the mesh and contact pads.
-function kneeHalf(span,angle){
- return Math.min(span,25+23*footSoft(.78,2.42,angle)+24*footSoft(2.13,2.53,angle))
+// A rolling knee has a compact condylar radius even in full flexion.
+// The patella tracks the forward side of that arc. Glide of the tibia
+// leaves room for the contracting calf and hamstrings on the inside.
+// Store one curve per hinge, shared by its skin and contact samples.
+function kneeCurve(k,span,angle){
+ const half=Math.min(angle*.5,1.566),c=Math.cos(half),s=Math.sin(half)
+ // The inner skin still has room to turn at a right angle. As the
+ // tibia rolls past the condyles and contact takes over, the effective
+ // radius drops instead of stretching a large loop out of the knee.
+ const roll=footSoft(.29,.79,half)*footSoft(1.29,.84,half)
+ const radius=19.2+8.2*roll+2.2*footSoft(.89,1.32,half)
+ const edge=k.edge=Math.min(Math.max(13,radius*half),span*.62)
+ k.halfAngle=half
+ k.width=Math.min(span*.2,edge*.47,8)
+ k.invCos=1/Math.max(.001,c);k.invSin=1/Math.max(.0001,s)
+ k.curveRadius=edge/Math.max(.0001,half)
+ const d=k.curveRadius*(1-c)
+ // Limit only the migration of the joint centre. Short residual
+ // sections still end tangent to both uncut bone axes.
+ const glide=6.2*Math.tanh(d*k.invCos/6.2)
+ k.advance=lerp(d*k.invCos,glide,footSoft(0,29,span-edge))
+ k.fade=1/Math.max(.001,span-edge)
+ const side=k.curveRadius*s*k.invCos-edge,depth=(k.advance+d)*k.invSin-edge
+ k.near=.5*(depth-side);k.far=.5*(depth+side)
 }
-function kneeArc(out,span,delta,angle,half=kneeHalf(span,angle),scale){
- const t=clamp(.5+.5*delta/half,0,1)
- let a=0,b=0,w=t
- if(t>0&&t<1){
-  if(angle<.01){
-   a=half*(1-t)*(1-t);b=half*t*t
-  }else{
-   const u=t*angle,v=angle-u
-   scale??=half/(1-Math.cos(angle))
-   a=scale*(1-Math.cos(v));b=scale*(1-Math.cos(u))
-   const su=Math.sin(u)
-   w=su/(su+Math.sin(v))
+function kneeArc(out,k,delta){
+ const m=Math.abs(delta),theta=k.halfAngle
+ let a=0,b=0,w=delta>0?1:0
+ if(theta<.002){
+  if(m<k.edge){
+   w=.5+.5*delta/k.edge
+   a=b=k.edge*.25*(1-m/k.edge)**2
   }
-  a+=Math.min(delta,0);b-=Math.max(delta,0)
+ }else if(m<k.edge){
+  const alpha=delta*theta/k.edge
+  const u=Math.sin(alpha)*k.invCos,v=Math.cos(alpha)
+  const side=k.curveRadius*u,depth=(k.advance+k.curveRadius*(1-v))*k.invSin
+  a=.5*(depth-side)+Math.min(delta,0)
+  b=.5*(depth+side)-Math.max(delta,0)
+  w=.5+.5*Math.tan(alpha)*k.invSin/k.invCos
+ }else{
+  const t=Math.max(0,1-(m-k.edge)*k.fade),f=t*t*(3-2*t)
+  a=(delta<0?k.far:k.near)*f
+  b=(delta<0?k.near:k.far)*f
+ }
+ // Ease curvature over the two tangent contacts. The normals of a
+ // narrow triangle crossing a contact now rotate continuously as the
+ // patella glides, instead of immediately switching to a rigid frame.
+ if(theta>=.002&&Math.abs(m-k.edge)<k.width){
+  const t=k.edge+k.width-m
+  const dir=theta-t*t/(4*k.width*k.curveRadius)
+  w=.5+.5*Math.sign(delta)*Math.tan(dir)*k.invSin/k.invCos
  }
  out.prox=a;out.dist=b;out.w=w
 }
+// The rolling curve transports a section without inverting the skin.
+// In deep flexion it is only a material reference. In the bisector
+// frame the posterior thigh and calf approach from opposite sides.
+// Estimate the clearance between the two shafts, then distribute the
+// overlap into a contact patch and a transverse bulge. This also works
+// with a rotated pelvis and a free limb on an arbitrary support.
+function kneeCore(y){return 10.7-5.3*footSoft(22,62,y)}
+function kneeThickness(y){return 26+9*footSoft(9,41,y)-2*footSoft(62,92,y)}
+function kneeOverlap(y,slope){
+ const core=kneeCore(y)
+ return Math.max(0,kneeThickness(y)-2*Math.sqrt((slope*y)**2+core*core))
+}
+function kneeLoad(k,id,a,m,b,span){
+ k.loaded=k.halfAngle>.85&&span>42
+ if(!k.loaded)return
+ const z=nodeHeight(id,m),px=m.x-a.x,py=m.y-a.y,pz=z-nodeHeight(id,a)
+ const qx=b.x-m.x,qy=b.y-m.y,qz=nodeHeight(id,b)-z
+ const p=1/Math.hypot(px,py,pz),q=1/Math.hypot(qx,qy,qz)
+ let x=px*p+qx*q,y=py*p+qy*q,h=pz*p+qz*q,L=Math.hypot(x,y,h)
+ if(!(L>.003)){k.loaded=false;return}
+ const o=k.contact??={}
+ o.x=m.x;o.y=m.y;o.z=z
+ o.compact=.191*footSoft(1.017,1.438,k.halfAngle)*footSoft(42,85,span)
+ o.xx=x/L;o.xy=y/L;o.xz=h/L
+ x=qx*q-px*p;y=qy*q-py*p;h=qz*q-pz*p;L=Math.hypot(x,y,h)
+ o.yx=x/L;o.yy=y/L;o.yz=h/L
+ o.zx=o.xy*o.yz-o.xz*o.yy;o.zy=o.xz*o.yx-o.xx*o.yz;o.zz=o.xx*o.yy-o.xy*o.yx
+ const soft=clamp((s.softness??100)*.01,.45,1.55)
+ if(k.lastAngle===k.halfAngle&&k.lastSpan===span&&k.lastSoft===soft)return
+ k.lastAngle=k.halfAngle;k.lastSpan=span;k.lastSoft=soft
+ const table=o.loads??=new Float64Array(194)
+ const c=1/k.invCos,t=1/k.invSin
+ const onset=footSoft(.85,1.24,k.halfAngle)*footSoft(42,85,span)
+ const taper=Math.min(85,span-9)
+ const lateral=k.curveRadius*t-k.edge*c,reach=k.advance+k.curveRadius*(1-c)
+ for(let i=0;i<=96;i++){
+  const u=k.edge+Math.max(0,i-reach)/t
+  const reference=c*u+lateral*footSoft(span,k.edge,u)
+  const joint=kneeCore(i)
+  const center=Math.sqrt((c*i/t)**2+joint*joint)
+  const ease=onset*footSoft(13,45,i)*footSoft(taper,taper-29,i)
+  const thickness=kneeThickness(i)
+  const pressure=footSoft(0,14,thickness-2*center)
+  table[2*i]=Math.max(0,reference-center)*ease
+  table[2*i+1]=pressure*ease*(.068+.069*soft)
+ }
+}
+function kneeLocal(k,d){
+ const o=k.contact,v=k.local??={}
+ undoBody(v,d,o.x,o.y,o.z,278)
+ const x=v.x+d.x,y=v.y+d.y,z=v.z+d.z
+ bodyVector(v,d,o.xx,o.xy,o.xz,true,278)
+ v.xx=v.x;v.xy=v.y;v.xz=v.z
+ bodyVector(v,d,o.yx,o.yy,o.yz,true,278)
+ v.yx=v.x;v.yy=v.y;v.yz=v.z
+ bodyVector(v,d,o.zx,o.zy,o.zz,true,278)
+ v.zx=v.x;v.zy=v.y;v.zz=v.z
+ v.x=x;v.y=y;v.z=z;v.loads=o.loads;v.compact=o.compact
+ return v
+}
+// A smooth positive slope through the two-sided contact keeps material
+// points ordered even under full load. Transform normals by the inverse
+// transpose of the same map, including the change of load along the fold.
+function kneePress(o,p,n){
+ const u=p.x-o.x,v=p.y-o.y,w=p.z-o.z
+ const y=u*o.yx+v*o.yy+w*o.yz
+ if(y>=85)return
+ const i=Math.max(0,y|0),r=i*2,a=o.loads
+ const dm=a[r+2]-a[r],db=a[r+3]-a[r+1]
+ const m=a[r]+(y-i)*dm,b=a[r+1]+(y-i)*db
+ // The carrying arc protects the inner fold. Its outer diameter must
+ // not grow to twice the width of the articular surfaces with it.
+ const t=clamp((44-y)/31,0,1),shrink=o.compact*t*t*(3-2*t)
+ if(m===0&&b===0&&shrink===0)return
+ const x=u*o.xx+v*o.xy+w*o.xz,z=u*o.zx+v*o.zy+w*o.zz
+ const l=x-m,h=x+m,L=Math.sqrt(l*l+4.41),H=Math.sqrt(h*h+4.41)
+ const g=clamp((Math.abs(x)-15)/22,0,1),k=.465*(1-.095*g*g*(3-2*g))
+ const dk=-.465*.095*6*g*(1-g)*Math.sign(x)/22,A=1+.13*b-shrink,X=x+k*(L-H)
+ // The skin between the two condyles gathers inwards, with a
+ // short fold on each side. The pressure dies away where the two
+ // free surfaces separate. This is a transverse strain only.
+ const a0=clamp((y-10)/12,0,1),a1=clamp((46-y)/24,0,1)
+ const up=a0*a0*(3-2*a0),down=a1*a1*(3-2*a1)
+ const g0=Math.max(0,1-x*x/209),gather=o.compact*up*down*g0
+ const B=1+b-gather*g0
+ const dx=X*A-x,dz=z*(B-1)
+ p.x+=o.xx*dx+o.zx*dz;p.y+=o.xy*dx+o.zy*dz;p.z+=o.xz*dx+o.zz*dz
+ if(!n)return
+ const nx=n.x*o.xx+n.y*o.xy+n.z*o.xz,nz=n.x*o.zx+n.y*o.zy+n.z*o.zz
+ const dB=db-o.compact*g0*g0*(.5*a0*(1-a0)*down-.25*a1*(1-a1)*up)
+ const fz=nz/B,fx=(nx-fz*z*4*x*gather/209)/((1+k*(l/L-h/H)+dk*(L-H))*A)
+ const fy=fx*(k*(l/L+h/H)*dm*A-X*(.13*db+o.compact*6*t*(1-t)/31))-fz*z*dB
+ n.x+=o.xx*(fx-nx)+o.yx*fy+o.zx*(fz-nz)
+ n.y+=o.xy*(fx-nx)+o.yy*fy+o.zy*(fz-nz)
+ n.z+=o.xz*(fx-nx)+o.yz*fy+o.zz*(fz-nz)
+ const inv=1/Math.sqrt(Math.max(1e-14,n.x*n.x+n.y*n.y+n.z*n.z))
+ n.x*=inv;n.y*=inv;n.z*=inv
+}
 function hingeFillet(span,delta,arm,distal){
  const t=.5*(1+delta/span)
- return (span*(2-t)*t*t*t-Math.max(delta,0))*(distal?(arm?.73:.45):.79)
+ return (span*(2-t)*t*t*t-Math.max(delta,0))*(distal?(arm?.73:.91):.79)
 }
 function createContacts(){
  const sim=simulation,groups=[]
@@ -165,7 +295,7 @@ function createContacts(){
      p.arc=arc;p.fillet=hingeFillet(arc.span,y-arc.m.by,hand,arc.distal)
      // A section has one transported cross-axis on either side of
      // the bend, even if two probes come from different links.
-     if(hand?(p.u||p.v):!arc.distal){
+     if(!hand||p.u||p.v){
       const h=arc.m.by
       let f=arc.sections.get(y)
       if(!f)arc.sections.set(y,f={delta:y-h,w:footSoft(h-arc.span,h+arc.span,y),
@@ -202,8 +332,17 @@ function createContacts(){
  }
  const body=group('trunk')
  for(const [y,half,z,r] of [[106,0,4,14],[124,21,2,16.4],[142,14,6,23.7],
-     [157,12,8,24.8],[174,14,5,20.8],[195,14,4,19.4],[214,15,3,22],[237,18,2,25],[257,21,1,26.4],[275,22,1,26.3]]){
-  still(body,r,-half,y,z,half,y,z,y>=174&&y<=195?'flank':'')
+     [157,12,8,24.8],[174,12.2,2.4,18.9],[188,11.25,2.06,16.6],[202,12.2,1.92,17.73],
+     [214,14.2,1.86,20.2],[226,16.3,.96,22.25],[238,18.7,.5,24.1],
+     [250,21.7,-.36,25.35],[262,24.4,-1.72,25.4],[274,25.3,-2.85,24.1]]){
+  still(body,r,-half,y,z,half,y,z,y>=174&&y<=202?'flank':'')
+ }
+ // Two posterior pads follow the separate muscle bellies. Keep the
+ // sagittal groove, the front and the iliac crest at their own depths.
+ for(const sign of [-1,1])for(const [y,x,z,r] of [
+  [246,17,-14.4,15.84],[259,19.1,-17.62,17.37],[269,20.4,-16.7,17.07]]){
+  const h=point(body,0,sign*x,y,z)
+  connect(body,h,h,r,'seat')
  }
  // The fitted front has two oblique slopes and a shorter, rounded
  // return to the lower band. Leave the central channel unfilled.
@@ -269,29 +408,31 @@ function orientHinge(c,h,i){
  const elbow=hand?clamp(c.roll||0,-1.41,1.41)*.37:0
  const wrist=hand?wristAngle(c,q.roll||0):c.roll||0
  const knee=!hand&&!h.distal
- const spatial=knee||hand||c.free||c.mountWeight
- const carried=spatial?carryRoll(x.yaw,x.pitch,y.yaw,y.pitch):0
+ const carried=carryRoll(x.yaw,x.pitch,y.yaw,y.pitch)
  const angle=wrap(y.yaw-x.yaw)
  const flex=knee?Math.acos(clamp(x.sp*y.sp+x.cp*y.cp*Math.cos(angle),-1,1)):0
+ if(knee){
+  kneeCurve(h.knee??={},h.span,flex)
+  kneeLoad(h.knee,c.id,h.a,h.m,h.b,h.span)
+ }
  for(const a of h.sections.values()){
   if(knee){
-   kneeArc(a,h.span,a.delta,flex)
+   kneeArc(a,h.knee,a.delta)
    const l=a.prox*h.left,r=a.dist*h.right
    a.dx=(h.b.x-h.m.x)*r-(h.m.x-h.a.x)*l
    a.dy=(h.b.y-h.m.y)*r-(h.m.y-h.a.y)*l
    a.dz=y.dz*r-x.dz*l
   }
   const w=a.w
-  let pitch,yaw,adjust=0
-  if(spatial){
-   const s=lerp(x.sy*x.cp,y.sy*y.cp,w),r=lerp(x.cy*x.cp,y.cy*y.cp,w)
-   yaw=Math.atan2(s,r);pitch=Math.atan2(lerp(x.sp,y.sp,w),Math.hypot(s,r))
-   adjust=carryRoll(x.yaw,x.pitch,yaw,pitch)-w*carried
-  }else{
-   yaw=x.yaw+angle*w;pitch=lerp(x.pitch,y.pitch,w)
-  }
+  const s=lerp(x.sy*x.cp,y.sy*y.cp,w),r=lerp(x.cy*x.cp,y.cy*y.cp,w)
+  const yaw=Math.atan2(s,r),pitch=Math.atan2(lerp(x.sp,y.sp,w),Math.hypot(s,r))
+  const adjust=carryRoll(x.yaw,x.pitch,yaw,pitch)-w*carried
+  // The ankle shares the terminal roll gradient with the skin. A
+  // malleolus lies on the blended section, not the rigid toe guide.
+  let spin=hand&&!h.distal?elbow:lerp(elbow,wrist,a.roll)
+  if(!hand&&h.distal)spin=lerp(spin,q.roll??wrist,footSoft(-19,7,a.delta))
   const roll=c.free?x.spin+carryRoll(x.yaw,x.pitch,yaw,pitch):
-   (hand&&!h.distal?elbow:lerp(elbow,wrist,a.roll))+adjust+lerp(p.mount||0,q.mount||0,w)
+   spin+adjust+lerp(p.mount||0,q.mount||0,w)-(knee?thighWind(c,h.m.by+a.delta):0)
   const cr=Math.cos(roll),sr=Math.sin(roll),cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch)
   // On flexion the soft side of the elbow folds inward while
   // the bony posterior ridge stays in contact.
@@ -407,6 +548,7 @@ function contactBounds(again=false){
     }
     if(f&&f.dx!==undefined){
      p.x+=f.dx;p.y+=f.dy;p.z+=f.dz
+     if(p.arc.knee?.loaded)kneePress(p.arc.knee.contact,p)
     }else if(p.arc){
      p.x+=p.arc.x*p.fillet;p.y+=p.arc.y*p.fillet;p.z+=p.arc.z*p.fillet
     }
@@ -570,7 +712,7 @@ function closestContact(A,B,hit,padding=0){
    if(s.depth>hit.depth){
     hit.depth=s.depth;hit.k=k;hit.h=h
     hit.x=s.normal.x;hit.y=s.normal.y;hit.z=s.normal.z
-    hit.a=A;hit.b=B
+    hit.a=A;hit.b=B;hit.basis=v;hit.fromSkin=false
    }
    return
   }
@@ -596,7 +738,7 @@ function closestContact(A,B,hit,padding=0){
  hit.depth=depth;hit.k=k;hit.h=h
  hit.x=distance>.0001?dx/distance:side(A.g.c.id)
  hit.y=distance>.0001?dy/distance:0;hit.z=distance>.0001?dz/distance:0
- hit.a=A;hit.b=B
+ hit.a=A;hit.b=B;hit.basis=v;hit.fromSkin=false
 }
 function contactMass(g,k,z){
  if(g.tag==='head'&&neckJoint.mark)return grab?.n===spine.head?.22:.61
@@ -640,10 +782,6 @@ function palmMass(e,k,t){
 }
 function resolveVolume(g,k,x,y,z,f,pressure){
  if(g.tag==='head'&&neckJoint.mark){moveHeadContact(x,y,z,f);return}
- if(g.tag==='trunk'){
-  const y=contact.b.a.y
-  if(y>=125&&y<=225)press(trunkPadding,-x,(y-109)/116,pressure)
- }
  if(!g.e||g.c.socket)return
  const e=g.e,{a,b}=e
  // Latch only the joints actually bearing a load. Several simulation
@@ -664,6 +802,7 @@ function resolveVolume(g,k,x,y,z,f,pressure){
 }
 function applyContact(A,B,h){
  let {x,y,z,k,depth}=h
+ if(A.e&&B.tag==='trunk')bodyTissue.capture(A,h)
  if(h.sensor)articulation.pressure(h.sensor,0,0,1,depth)
  else if(!h.layer){
   if(h.a?.g===A)articulation.load(h.a,x,y,z,depth)
@@ -769,21 +908,33 @@ function bedSupport(g){
  // The capsule around an ankle can clear the sheet before its
  // fitted heel does. Use the same envelope as the sole probes so
  // resting contact does not alternate between two support heights.
- const threshold=g.e.foot?(fitted?4:-25):calf?mattressZ+5:mattressZ-.6
+ const threshold=g.e.foot?(fitted?4:-25):calf?mattressZ+12:mattressZ-.6
  if(g.off||g.z0>threshold||!loose&&(g.x1<212||g.x0>416))return
  let k=0,depth=0
+ const sleeve=calf&&simulation.skin?.bootLoad(g)
+ if(sleeve){k=sleeve.k;depth=sleeve.depth}
  const floor=g.c.free&&g.c.after&&g.c.id>=5&&!g.e.foot&&!calf&&g.z0<wardFloorZ+9&&simulation.skin?.cutFloor(g)
  if(floor){
   k=floor.k;depth=floor.depth
  }else if(g.e.foot&&simulation.skin){
   const sole=simulation.skin.sole(g)
   k=sole.k;depth=sole.depth
+  // The support solver samples the posed skin, bypassing the ordinary
+  // phalanx capsules. Send its pressure through the same signed moment
+  // path as a prop. A toe can then yield on its back as well as its pad.
+  if(!fitted&&depth>0){
+   const e=g.e
+   for(let j=0;j<5;j++){
+    const d=-sole.gaps[7+j]
+    if(d>0)articulation.pressure(e.arch.ray[j].touch[e.digits[j].length],0,0,1,d)
+   }
+  }
  }else for(const span of g.spans){
   if(!span.r||!loose&&span.kind==='digit'||span.z0>(calf?mattressZ+5:mattressZ-.55))continue
-  const allowance=calf?-3.15:g.c.id>=5?2.1:.72
+  const allowance=calf&&!sleeve?-3.15:g.c.id>=5?2.1:.72
   for(const p of [span.a,span.b]){
    const over=overEdge(p.x,p.y)
-   const floor=loose&&belowBed(p.x,p.y,p.z)?wardFloorZ+(calf?4:0):mattressZ-allowance-Math.max(0,over)*2.4
+   const floor=loose&&belowBed(p.x,p.y,p.z)?wardFloorZ+(calf&&!sleeve?4:0):mattressZ-allowance-Math.max(0,over)*2.4
    const force=floor+span.r-p.z
    if(force>0&&span.sense)articulation.load(span,0,0,1,force)
    if(force>depth){k=p.k;depth=force}
@@ -810,7 +961,19 @@ function bedSupport(g){
   const x=lerp(a.x-a.px,b.x-b.px,k),y=lerp(a.y-a.py,b.y-b.py,k)
   const slip=Math.hypot(x,y)
   if(slip>1e-6){
-   const grip=slip<.57*depth?1/w:Math.min(1/w,.31*f/slip)
+   // Resolve static friction against the tangential load. A planted
+   // foot can stick while a motor is lifting it, but a deliberate
+   // slide must break static friction. Reapplying the full grip to
+   // every position iteration pins the shin at its old contact.
+   let friction=1
+   const guide=g.c.guide
+   if(guide?.weight){
+    const i=g.i,u=guide.step[i-1]||a,v=guide.step[i]
+    const dx=lerp(u.x-a.x,v.x-b.x,k),dy=lerp(u.y-a.y,v.y-b.y,k)
+    const drive=(x*dx+y*dy)/slip
+    friction-=.89*guide.weight*footSoft(.18,2.4,drive)
+   }
+   const grip=slip<.57*depth*friction?1/w:Math.min(1/w,.31*f*friction/slip)
    displaceNode(a,(1-k)*grip,-x,-y,0);displaceNode(b,k*grip,-x,-y,0)
   }
  }
@@ -934,7 +1097,11 @@ function narrowPair(A,B,hit){
  }
  const bearing=skin&&A.tag==='head'&&(B.tag==='trunk'||B.tag==='skirt')&&spine.head.z>B.z0+16
  const head=skin&&A.e&&B.tag==='head'&&A.z1>headPose().z
- const top=head||bearing||skin&&A.e&&(A.c.free||A.i>0)&&(B.tag==='trunk'||B.tag==='skirt')
+ // The pleated lining encloses the attached legs. Its top surface is
+ // external support for hands and loose items, never for its own shins.
+ // Retain actual abdominal / gluteal contacts on the fitted body spans.
+ const inside=A.c?.id>=5&&!A.c.free&&B.tag==='trunk'&&dressFit(s.outfit).skirt
+ const top=head||bearing||skin&&A.e&&!inside&&(A.c.free||A.i>0)&&(B.tag==='trunk'||B.tag==='skirt')
  if(head)simulation.skullContact=true
  const out=top?flank:hit
  out.depth=hit.depth
@@ -981,7 +1148,7 @@ function collisionPass(again=false){
   const pair=sim.pairs[i],A=pair[0],B=pair[1]
   // The two proximal spans have medial padding outside their bed bounds.
   if(A.off||B.off||disjoint(A,B)&&!(A.thigh&&B.thigh))continue
-  contact.depth=0;contact.layer=null;contact.sensor=null
+  contact.depth=0;contact.layer=null;contact.sensor=null;contact.fromSkin=false
   narrowPair(A,B,contact)
   if(contact.depth>.002)applyContact(A,B,contact)
   peak=Math.max(peak,contact.depth)

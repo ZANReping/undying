@@ -38,10 +38,11 @@ const organSets=[
  ['全部系统',[]],
  ['循环',['heart','arteries','veins']],
  ['呼吸',['rightLung','leftLung','airway','diaphragm']],
- ['消化',['esophagus','liver','gall','stomach','pancreas','bowel','colon']],
+ ['消化',['esophagus','liver','gall','stomach','pancreas','bowel','colon','rectum']],
  ['泌尿',['rightKidney','leftKidney','bladder']],
- ['骨骼',['ribs','spine']],
- ['淋巴',['spleen']]
+ ['骨骼',['ribs','spine','pelvis','sacrum']],
+ ['淋巴',['spleen']],
+ ['盆腔',['pelvis','sacrum','bladder','uterus','rightOvary','leftOvary','rectum']]
 ]
 // Reframe a system using the actual combined mesh bounds. A click on
 // an individual part can then isolate it and return to the same system.
@@ -66,7 +67,7 @@ function organCamera(f,organs){
   const [x,y,z,span]=f.systemCrop
   return [x,y,z,span*f.zoom]
  }
- const crop=[[175.8,136],[145.1,79.7],[201.6,82]][f.zone]
+ const crop=[[189.2,168],[145.1,79.7],[217,109]][f.zone]
  return [314,crop[0],1,crop[1]*f.zoom]
 }
 function refreshOrganReadings(f,organs){
@@ -149,7 +150,7 @@ function openOrgans(returnView=null,studyKey=null){
  const status=el('organStatus'),bar=el('organBar'),zones=el('organZones').querySelectorAll('button:not(#wallTab)')
  const modes=el('ribsMode').querySelectorAll('button'),labels=['整体','胸腔','腹腔']
  const filter=el('organSystem'),bench=el('tryTissue'),home=el('organHome')
- for(const [i,[name]] of organSets.entries())filter.add(new Option(i?name+'系统':name,i))
+ for(const [i,[name]] of organSets.entries())filter.add(new Option(i&&name!=='盆腔'?name+'系统':name,i))
  for(const k of Object.keys(headGroups))filter.add(new Option(k+' · 头颈',k))
  const wallTab=el('wallTab'),spread=el('wallSpread')
  const wallKeys=wallNames.map((name,i)=>{
@@ -236,7 +237,7 @@ function openOrgans(returnView=null,studyKey=null){
   solo.disabled=!part;mark(solo,one)
   const study=!!f.study
   mark(bench,study)
-  bench.disabled=!!part&&part.index>=18
+  bench.disabled=!!part&&organBone(part.index)
   bench.textContent=study?'退出试捏':'试捏'
   solo.textContent=study?'单独看':one?'一起看':'单独看'
   mark(solo,one&&!study)
@@ -303,7 +304,7 @@ function openOrgans(returnView=null,studyKey=null){
  function enterStudy(key){
   leaveStudy()
   const part=key&&organs.part(key)
-  f.pick=part&&part.index<18?key:'bowel'
+  f.pick=part&&!organBone(part.index)?key:'bowel'
   system(0);f.single=true
   f.study=makeSpecimen(THREE,avatar,f,organs.part(f.pick),view)
   update()
@@ -313,7 +314,7 @@ function openOrgans(returnView=null,studyKey=null){
   if(f.extra){system(0);fit()}
   if(f.study){
    leaveStudy()
-   if(key&&organs.part(key).index<18){enterStudy(key);return}
+   if(key&&!organBone(organs.part(key).index)){enterStudy(key);return}
   }
   if(key&&f.visibleParts&&!f.visibleParts.has(key)){system(0);fit()}
   f.pick=key||''

@@ -3,7 +3,7 @@
 // motion and a rigid flip do not force a new fit. No cap, organ, raised
 // arm or wound triangle is allowed to enlarge the envelope.
 function makeTorsoEnvelope(T,geo,sections,surface){
- const start=105,end=254,cols=72,dy=1.5,bands=1+Math.floor((end-start)/dy)
+ const start=105,end=pelvicEnd+1,cols=72,dy=1.5,bands=1+Math.floor((end-start)/dy)
  const cos=new Float64Array(cols),sin=new Float64Array(cols),phase=cols/(2*Math.PI)
  for(let j=0;j<cols;j++){cos[j]=Math.cos(j/phase);sin[j]=Math.sin(j/phase)}
  const table=new Float32Array(cols*bands),smooth=new Float32Array(table.length),inner=new Float32Array(bands)

@@ -1077,7 +1077,7 @@ function makeHeadwear(T,skull,ward){
    for(const [id,pose] of Object.entries(state.dropped))unpin(get(id),pose)
   }
   if(!state.worn.length&&!preview&&!shown)return
-  const list=preview?wearHead(state.worn,preview):state.worn
+  const list=preview===false?[]:preview?wearHead(state.worn,preview):state.worn
   const style=bakerIndex(preview==='cloud'&&previewColor!=null?previewColor:state.cloudTone)
   const stamp=list.length?style+'|'+list.map(id=>{const d=state.mounts[id]||headPosition(id);return id+':'+d.x+','+d.y+','+d.roll}).join('/'):''
   if(shown===stamp)return

@@ -70,7 +70,7 @@
  let time=2400
  const advance=n=>{for(let i=0;i<n;i++)loose.update(time+=16.667,false)}
  let peak=0,count=0
- for(const part of organs.parts.filter(p=>p.index<18)){
+ for(const part of organs.parts.filter(p=>!organBone(p.index))){
   const op={kind:'part',part}
   let b=loose.begin(op)
   const anchor=b.p.clone()
@@ -105,8 +105,8 @@
   advance(1)
  }
  assert(peak<.001)
- assert.equal(count,18)
- console.log('OK  18 contact pivots, gravity at centre of mass, compression and recovery')
+ assert.equal(count,22)
+ console.log('OK  22 contact pivots, gravity at centre of mass, compression and recovery')
  // Check a stationary pair separately from the crowded drop test. The
  // upper body has to wake as soon as the lower one is taken away.
  const place=(key,x=130,y=510)=>{

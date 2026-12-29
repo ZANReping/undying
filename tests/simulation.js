@@ -117,7 +117,7 @@
  const lung=line(0,299,149,12,1),abdomen=line(0,313,205,12,1)
  s.marks=[lung,abdomen];refresh()
  assert(tissue.stats.windows>0&&organs.group.visible)
- assert.equal(organs.parts.length,20)
+ assert.equal(organs.parts.length,26)
  for(const o of organs.parts){
   const geo=o.geometry
   assert(geo.attributes.position.array.every(Number.isFinite)&&geo.attributes.normal.array.every(Number.isFinite))
@@ -136,7 +136,7 @@
  // Test material gating, opaque bone stops and diminishing energy.
  const layers=organs.atlas,visited=new Set()
  let stacks=0,samples=0
- for(let x=282;x<346;x+=2)for(let y=115;y<235;y+=2)for(const front of [true,false]){
+ for(let x=276;x<353;x+=2)for(let y=115;y<267;y+=2)for(const front of [true,false]){
   const j=layers.at(x,y,front)
   if(j<0)continue
   const stack=layers.column(j)
@@ -145,9 +145,11 @@
   assert(stack.every((m,i)=>m.span>=0&&(!i||((m.at-stack[i-1].at)*(front?1:-1)<=0))))
   const q=a.patient.surfaceIndex.refitPoint(3,[x,y,front?24:-24])
   if(!q)continue
-  const touch=d=>organs.contacts({p:y<174?3:4,region:3,i:4,spatial:true,cloth:false,trace:[[...q.point,d]]})
+  const touch=(d,i=4)=>organs.contacts({p:y<174?3:4,region:3,i,spatial:true,cloth:false,trace:[[...q.point,d]]})
   assert.equal(touch(.65).length,0)
-  const deep=touch(1)
+  // A longer contact can reach beyond the shorter probe's depth.
+  const shallow=touch(1),deep=touch(1,6)
+  assert(deep.length>=shallow.length)
   samples++
   if(deep.length>1)stacks++
   assert(deep.length<=3)
@@ -155,11 +157,11 @@
    const r=deep[i]
    assert.equal(r.part,stack[i].part)
    if(i>0)assert(r.amount<deep[i-1].amount)
-   if(r.part.index>=18)assert.equal(i,deep.length-1)
+   if(organBone(r.part.index))assert.equal(i,deep.length-1)
    visited.add(r.part.key)
   }
  }
- assert(stacks>100&&visited.size===20,'Depth coverage '+stacks+'/'+visited.size)
+ assert(stacks>100&&visited.size===organs.parts.length,'Depth coverage '+stacks+'/'+visited.size+' missing '+organs.parts.filter(p=>!visited.has(p.key)).map(p=>p.key))
  console.log('OK  ordered depths, bone occlusion, shallow stop, all',visited.size,'parts on',samples,'front and rear contacts')
  s.marks=JSON.parse(JSON.stringify(s.marks));refresh()
  assert.deepEqual(status(),start)
@@ -170,7 +172,7 @@
  s.detail=true;s.marks=[];refresh()
  assert(!tissue.patch.visible&&!organs.group.visible&&!status().some(Boolean))
  assert.equal(organs.state.ventilation,1)
- console.log('OK  20 internal meshes, front/back contact, hidden detail, local recovery and restored state')
+ console.log('OK  26 internal meshes, front/back contact, hidden detail, local recovery and restored state')
  function pull(c,x,y,k,count){
   const edge=c.edges.at(-1),{a,b}=edge
   grab={c,n:k>.5?b:a,edge,k,x,y,raise:70,roll:.04,startX:lerp(a.x,b.x,k),startY:lerp(a.y,b.y,k)}

@@ -241,7 +241,7 @@
   pose()
   for(const x of [302,326]){
    const trace=[]
-   for(let y=123;y<235;y+=2){
+   for(let y=123;y<256;y+=2){
     const q=cast(x,y,22)
     if(q?.region===3&&q.fabric)trace.push([q.x,q.y,q.depthZ,1])
    }
@@ -250,12 +250,12 @@
     spread:1,peel:[x>314?1:-1,0,0,.5]})
   }
   markRevision++;pose()
-  const needed=new Set(anatomy.parts.filter(p=>p.index<18).map(p=>p.key))
+  const needed=new Set(anatomy.parts.filter(p=>!organBone(p.index)).map(p=>p.key))
   let blocked=false
   const layers=[]
-  for(let i=0;i<4&&needed.size;i++){
+  for(let i=0;i<6&&needed.size;i++){
    const visible=new Map()
-   for(let x=287.1;x<342;x+=2.62)for(let y=128.1;y<230;y+=2.67){
+   for(let x=287.1;x<342;x+=2.62)for(let y=128.1;y<253;y+=2.22){
     const op=handles.find(cast(x,y,22),true)
     if(op?.rib)blocked=true
     if(op?.kind==='part')visible.set(op.part.key,op)
@@ -274,11 +274,11 @@
   }
   assert.equal(needed.size,0)
   assert(blocked&&layers.length>1,'Rigid or soft occlusion was ignored')
-  console.log('OK  18 distinct targets through real apertures, occluded layers',layers.join(' + '))
+  console.log('OK  22 distinct targets through real apertures, occluded layers',layers.join(' + '))
   avatar=before
  }
  reset()
- const V=THREE.Vector3,move=new V(),items=anatomy.parts.filter(p=>p.index<18).concat(patient.eyes.parts)
+ const V=THREE.Vector3,move=new V(),items=anatomy.parts.filter(p=>!organBone(p.index)).concat(patient.eyes.parts)
  let time=2400
  for(const p of items){
   const op={kind:'part',part:p}
@@ -307,8 +307,8 @@
   assert(loose.restore(p.key)&&!loose.restore(p.key))
   loose.update(time+=19,false)
  }
- assert.equal(items.length,20)
- console.log('OK  sequential rollback, floor, rest, saved rotation and repair of 18 soft parts plus both eyes')
+ assert.equal(items.length,24)
+ console.log('OK  sequential rollback, floor, rest, saved rotation and repair of 22 soft parts plus both eyes')
  // Deposit the entire set on the same spot. Contact must wake a
  // neighbour, but a pile must not generate perpetual impulses or saves.
  for(const part of items){
@@ -339,5 +339,5 @@
  loose.begin(op);loose.move(op,new V(55,0,70),25,.85,-1)
  loose.release(false);settle();atRest()
  assert.equal(JSON.stringify(s.loose),stored)
- console.log('OK  20 simultaneous pieces, quiet contacts, reload and cancelled re-grip')
+ console.log('OK  24 simultaneous pieces, quiet contacts, reload and cancelled re-grip')
 }

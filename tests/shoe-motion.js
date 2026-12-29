@@ -79,6 +79,9 @@ wardrobeTitle=()=>{}
  console.log('OK backward pressure, partial resistance without auto slide, cancellation')
  let index=0
  for(const shoe of Object.keys(shoeStyles)){
+  // Supply input time explicitly. A few hundred solver ticks can
+  // otherwise elapse within one pointer sample on a fast test host.
+  gripEventTime=1000+index*2000
   const idx=index++%2,id=idx+5,piece=s.footwear[idx],slot=wear.sides[idx]
   if(idx)s.footwear[0].shoe='none'
   Object.assign(piece,{shoe,sock:shoe==='boots'?'slouch':'long',shoeTone:(index-1)%4})
@@ -122,12 +125,16 @@ wardrobeTitle=()=>{}
   const gap=follow()
   assert(gap<2,shoe+' free grab drift '+gap)
   const at=p.pos.clone(),q=p.q.clone()
+  gripEventTime+=620
   c.roll=.8;move(c,sign*138,39,115)
   for(let j=0;j<16;j++)props.tick()
   assert(at.distanceTo(p.pos)>35&&q.angleTo(p.q)>.6)
+  gripEventTime+=128
   c.roll=1.16;move(c,sign*179,110,122);props.tick()
   assert(follow()>8)
+  gripEventTime+=38
   wear.finish(c,true)
+  gripEventTime=undefined
   assert(!p.held&&!props.held&&!wear.moving&&!p.fitting)
   assert.equal(p.chase,0)
   assert(p.velocity.length()>.005&&p.velocity.length()<=4.601)

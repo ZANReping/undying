@@ -195,7 +195,9 @@ for id,suffix,sign in [(1,'.R',-1),(2,'.L',1)]:
 assert np.all(weights>=-.000001)
 assert (abs(weights.sum(1)-1)<.00001).all()
 # Use identical weights for every UV duplicate. Preserve normal splits.
-welded,inverse=np.unique(V,axis=0,return_inverse=True)
+hair=read('hair',dt='u1')
+assert len(hair)==len(V) and np.all(np.ptp(hair[F],axis=1)==0)
+welded,inverse=np.unique(np.column_stack((V,hair)),axis=0,return_inverse=True)
 inverse=inverse.ravel()
 W=np.zeros((len(welded),len(bones)),'f')
 np.add.at(W,inverse,weights)

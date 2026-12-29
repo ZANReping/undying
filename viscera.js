@@ -21,7 +21,13 @@ const organResponse={
  colon:          [.81,.161,.65,.113,'hollow',  .145, 1.09],
  bladder:        [.79,.203,.66,.169,'sac',     .152,  .77],
  ribs:           [  0,   0,  1,   0,'bone',    .043,  .93],
- spine:          [  0,   0,  1,   0,'bone',    .039, 1.15]
+ spine:          [  0,   0,  1,   0,'bone',    .039, 1.15],
+ pelvis:         [  0,   0,  1,   0,'bone',    .041, 1.16],
+ sacrum:         [  0,   0,  1,   0,'bone',    .038, 1.12],
+ uterus:         [.62,.135,.68,.201,'muscle',  .127,  .89],
+ rightOvary:     [.47,.126,.73,.185,'gland',   .148,  .64],
+ leftOvary:      [.47,.126,.73,.185,'gland',   .148,  .64],
+ rectum:         [.85,.186,.64,.113,'hollow',  .154, 1.03]
 }
 function visceralSoftness(){return clamp((s.softness??100)*.01,.45,1.55)}
 function prepareViscera(T,part){

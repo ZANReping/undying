@@ -959,6 +959,42 @@ function makeShoe(T,id,key,pattern,tone=0,snug=false){
   const pt=archPoint(post(i/8,1),rise)
   pads.push([sideSign*pt.x,pt.y-34,pt.z,0])
  }
+ // Include sidewalls and the toe box. A tread-only hull leaves the
+ // exposed upper free to pass through the sheet on a rolled foot.
+ // Bin in shoe space once. Preserve oblique extremal points as well
+ // as radial ones, including those on a raised heel or boot cuff.
+ // The tread stays identical across trims. Keep the style-specific
+ // envelope separate so changing the upper never changes its fit.
+ const hull=pads.slice()
+ const shank={points:[],active:new Uint8Array(581),lo:518}
+ {
+  shank.active[552]=1
+  const ring=16,stride=ring+2,dirs=[]
+  for(let j=0;j<ring;j++)dirs.push([cos(j*2*pi/ring),sin(j*2*pi/ring)])
+  const bins=new Map()
+  for(let k=0;k<source.length;k+=3){
+   const x=source[k],y=source[k+1],z=source[k+2]
+   if(!tall&&y<14)continue
+   const row=y<14?Math.min(-1,Math.floor((y-14)/10)):Math.floor((y-14)/10)
+   let bin=bins.get(row)
+   if(!bin)bins.set(row,bin={d:new Float64Array(stride).fill(-Infinity),at:new Int32Array(stride)})
+   for(let i=0;i<stride;i++){
+    const proj=i<ring?dirs[i][0]*x+dirs[i][1]*z:i===ring?y:-y
+    if(proj>bin.d[i]){bin.d[i]=proj;bin.at[i]=k}
+   }
+  }
+  for(const {at} of bins.values())for(const k of new Set(at)){
+   const x=sideSign*source[k],y=source[k+1],z=source[k+2]
+   if(y>=14){
+    hull.push([x,y-34,z,y<26?0:y<41?2:x< -4?4:x>4?6:5])
+    continue
+   }
+   const h=Math.round(y+518)
+   shank.points.push({h,x,y,z,alpha:bend[k/3]})
+   shank.lo=Math.min(h,shank.lo)
+   shank.active[h]=1
+  }
+ }
  const bounds=new T.Box3(),fixed=geo.boundingBox.clone()
  // Keep the dynamic collar contiguous in a single bounded upload.
  const lo=shaft[0],hi=shaft[shaft.length-1]+3
@@ -980,7 +1016,7 @@ function makeShoe(T,id,key,pattern,tone=0,snug=false){
  const travel=slide?[16,20,21,19][tone]:mary?31:high?tone===1?32:24:tall?49:sport?38:open?25:32
  const contact=new V(),arm=new V(),relative=new V(),mat=new T.Matrix4()
  let active=null,pullEdge=null,step=0
- const projected=pads.map(p=>p.slice()),slip=new T.Matrix4(),rotation=new T.Quaternion()
+ const projected=hull.map(p=>p.slice()),slip=new T.Matrix4(),rotation=new T.Quaternion()
  const torque=new V(),pivot=new V(),response=new V(),old=new V(),offset=new V()
 
  function resetPull(){
@@ -1062,7 +1098,7 @@ function makeShoe(T,id,key,pattern,tone=0,snug=false){
  function fitToBed(hold){
   mesh.matrix.multiply(slip)
   let depth=0
-  for(const [x,y,z] of pads){
+  for(const [x,y,z] of hull){
    p.set(x*sideSign,y+34,z).applyMatrix4(mesh.matrix)
    const floor=belowBed(p.x,p.y,p.z)?wardFloorZ:footBed(p.x,p.y)
    depth=Math.max(depth,floor-p.z)
@@ -1070,8 +1106,8 @@ function makeShoe(T,id,key,pattern,tone=0,snug=false){
   if(depth>.32)mesh.matrix.elements[14]+=Math.min(depth-.32,delta.setFromMatrixPosition(mesh.matrix).distanceTo(center)+5*hold.peel)
   delta.setFromMatrixPosition(mesh.matrix).sub(center)
   mat.copy(basis).invert().multiply(mesh.matrix)
-  for(let i=0;i<pads.length;i++){
-   const [x,y,z]=pads[i],out=projected[i]
+  for(let i=0;i<hull.length;i++){
+   const [x,y,z]=hull[i],out=projected[i]
    p.set(x*sideSign,y+34,z).applyMatrix4(mat)
    out[0]=p.x*sideSign;out[1]=p.y-34;out[2]=p.z
   }
@@ -1202,7 +1238,7 @@ function makeShoe(T,id,key,pattern,tone=0,snug=false){
    geo.boundingBox.copy(fixed);fixed.getBoundingSphere(geo.boundingSphere)
   }
  }
- return {mesh,update,detach,follow,distanceView,id,key,tone,snug,pads,projected,squeeze,get step(){return step},cuff:0,kind:'shoe',grip,pull,resetPull,travel}
+ return {mesh,update,detach,follow,distanceView,id,key,tone,snug,pads,hull,projected,shank,squeeze,get step(){return step},cuff:0,kind:'shoe',grip,pull,resetPull,travel}
 
 }
 

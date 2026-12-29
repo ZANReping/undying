@@ -113,6 +113,7 @@ function createControls(T,model,ward){
  let last=null,gesture='',mode=false,ignoreClick=false,carrying=null
  const fixtures=ward.fixtures
  const turns=simulation.turnover=makeTurnover(T,camera,ward,()=>carrying)
+ const postures=simulation.postures=createPostures(T,state,place)
  function markLine(pair){
   const mark=el('gripLine')
   if(!pair){mark.hidden=true;return}
@@ -968,5 +969,5 @@ function createControls(T,model,ward){
   for(const name of ['onpointerdown','onpointermove','onpointerup','onwheel'])target[name]=timedGrip(target[name])
   place()
  }
- return {camera,place,frameLift,flip:turns.flip,canFlip:turns.canFlip,install,toggle,hit,state,reset,panorama,beginGrip,linkGrip,unlinkGrip,moveGrip,orbit,cancel,restoreLayout,get carrying(){return carrying?.item},get mode(){return mode},get moving(){return !!active.size}}
+ return {camera,place,postures,frameLift,flip:turns.flip,canFlip:turns.canFlip,install,toggle,hit,state,reset,panorama,beginGrip,linkGrip,unlinkGrip,moveGrip,orbit,cancel,restoreLayout,get carrying(){return carrying?.item},get mode(){return mode},get moving(){return !!active.size}}
 }

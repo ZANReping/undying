@@ -465,7 +465,7 @@ function openWardrobe(back=null){
  const original=s.outfit,colour=s.palette,stockings=s.tights||0,originalPair=readPair(s.footwear),originalDesigns={...s.designs}
  // Commit a removal once, after the clothing panel closes. Trying
  // styles and resetting the preview must not scatter duplicate items.
- const wardrobeOwner=s
+ const wardrobeOwner=s,portrait=salonLook(s.visage)
  dialog.addEventListener('close',()=>{
   if(s!==wardrobeOwner)return
   avatar?.patient.footwear?.loose?.fromCloset(originalPair)
@@ -489,6 +489,9 @@ function openWardrobe(back=null){
       <button id="useFeet" aria-pressed="false">鞋袜</button>
       <button id="useNails" aria-pressed="false">美甲</button>
       <button id="useHead" aria-pressed="false">头饰</button>
+      <button id="useHair" aria-pressed="false">发型</button>
+      <button id="useEyes" aria-pressed="false">瞳孔</button>
+      <button id="useBrows" aria-pressed="false">眉耳</button>
       <button id="useBook" aria-pressed="false">搭配簿 <small></small></button>
       <button id="saveFit" aria-pressed="false"><i>${icon('star')}</i><span>收藏</span></button>
      </div>
@@ -544,6 +547,9 @@ function openWardrobe(back=null){
     </div>
     <div class="decorStudio" id="nailEditor" hidden></div>
     <div class="decorStudio" id="headEditor" hidden></div>
+    <div class="decorStudio salon" id="hairEditor" hidden></div>
+    <div class="decorStudio salon" id="eyesEditor" hidden></div>
+    <div class="decorStudio salon" id="browsEditor" hidden></div>
     <div class="dressActions">
      <button id="resetFit" title="还原打开衣橱时的搭配">还原</button>
      <button id="removeFit" title="移除全部衣装和鞋袜">全部脱下</button>
@@ -842,7 +848,8 @@ function openWardrobe(back=null){
   }
  }
  const polish=el('useNails'),headgear=el('useHead')
- const extras=[polish,headgear]
+ const coiffure=el('useHair'),irises=el('useEyes')
+ const browFit=el('useBrows'),extras=[polish,headgear,coiffure,irises,browFit]
  const studios=new Map()
  let macro=null,priorPose=null
  function tab(active){
@@ -868,8 +875,8 @@ function openWardrobe(back=null){
   sync();revealRacks()
   if(extras.includes(active)){
    priorPose={...pose}
-   const mode=active===polish?'nails':'headwear'
-   if(!studios.has(active))studios.set(active,active===polish?makeManicure(canvas):makeMillinery(canvas))
+   const mode=active===polish?'nails':active===headgear?'headwear':active===coiffure?'hair':active===browFit?'brows':'eyes'
+   if(!studios.has(active))studios.set(active,active===polish?makeManicure(canvas):active===headgear?makeMillinery(canvas):makeSalon(canvas,mode,portrait))
    macro=studios.get(active)
    pose.macro=closet.dataset.macro=mode
    face(0);setFull(false);canvas.stockingView=false

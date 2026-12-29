@@ -78,6 +78,22 @@ footer a{color:var(--gold);white-space:nowrap}strong{color:#f7ead2}
 #caps small{font-size:13px;font-weight:500;color:var(--gold)}
 @media(max-width:740px){#cloud{margin-top:15px}#caps{grid-template-columns:1fr 1fr}#caps b{font-size:14px;padding:9px}#caps small{font-size:12px}#capMode button{min-width:69px;padding:0 6px}}
 @media(max-width:395px){#cloud .line{gap:5px}#cloud h2{font-size:20px}#caps b{padding:8px;font-size:13px}}
+#fresh .tile{--tint:#9cdbce}
+#fresh article:nth-child(2){--tint:#f0beae}
+#fresh figure{aspect-ratio:1;height:auto;background:#1b2433}
+#fresh figure img{object-position:center;background:#3d4255}
+#fresh .badge{top:12px;left:12px;letter-spacing:0}
+#fresh .choose{gap:6px}
+#flexView{scroll-margin-top:98px;position:absolute;inset:10px 10px auto auto;min-height:36px;padding:0 12px;background:#101823e6;border-color:#f5ce8b70;color:var(--gold);font-size:13px;font-weight:600}
+#flexView[aria-expanded="true"]{background:var(--gold);color:#151923}
+#flexBar:not([hidden]){position:absolute;inset:auto 12px 11px;display:flex;align-items:center;gap:10px;background:#101926ed;border-radius:8px;padding:0 13px;font-size:13px;border:1px solid var(--line);white-space:nowrap}
+#flexBar input{min-width:0;flex:1;height:44px;cursor:ew-resize;accent-color:var(--frost);touch-action:pan-y}
+#flexBar output{font-variant-numeric:tabular-nums;color:var(--frost);min-width:4.3em;text-align:end}
+#fresh #studio .choose{grid-template-columns:repeat(4,minmax(0,1fr))}
+#fresh .tap{margin-top:0}
+#fresh h2{font-size:21px}
+#fresh p{margin-block:5px 4px}
+@media(max-width:420px){#fresh .text{padding:16px 14px 20px}#fresh .choose{gap:4px}#fresh .badge{font-size:11px}}
 </style>
 </head>
 <body>
@@ -87,8 +103,35 @@ footer a{color:var(--gold);white-space:nowrap}strong{color:#f7ead2}
 </header>
 <main>
  <p class="lead">实机指南　/　以下试用均不读写正式存档，临时金币只在当前页面有效。</p>
- <section class="intro"><div class="kicker">01　/　场景升级</div>
- <h1>换个场景</h1><p>从「商店」进入「场景」。白盒和病房免费，其他地点购买一次即可随时返回。各处会记住小物件的位置。</p></section>
+ <section class="intro"><div class="kicker">R30　/　3017.1</div>
+ <h1>摆姿势，换造型</h1><p>点图片下方的按钮切换实机画面，选好后直接进入试用。</p></section>
+ <section class="grid" id="fresh" aria-label="本次更新">
+  <article class="tile" id="postures">
+   <figure>
+    <img id="stanceShot" alt="跪坐时大腿与小腿贴合" src="assets/r30/pose-seiza.webp">
+    <span class="badge">拖动　/　姿势</span>
+    <button type="button" id="flexView" aria-expanded="false" aria-controls="flexBar">屈膝分解</button>
+    <div id="flexBar" hidden>
+     <label for="flexPos">收腿</label>
+     <input type="range" id="flexPos" min="0" max="11" step="1" value="11" aria-label="拖动查看从高跪到跪坐的屈膝角度">
+     <output for="flexPos" id="flexAngle"></output>
+    </div>
+   </figure>
+   <div class="text"><div class="choose" role="group" aria-label="姿势"></div>
+    <div aria-live="polite"><h2>跪坐</h2><p></p></div>
+    <div class="tags"><a class="tap" href="index.html?trial=30&amp;pose=seiza&amp;focus=postures">试试跪坐</a></div>
+   </div>
+  </article>
+  <article class="tile" id="studio">
+   <figure><img alt="染色长卷发和编发" src="assets/r30/salon-wave.webp"><span class="badge">衣橱　/　造型</span></figure>
+   <div class="text"><div class="choose" role="group" aria-label="造型"></div>
+    <div aria-live="polite"><h2>分区搭配</h2><p></p></div>
+    <div class="tags"><a class="tap" href="index.html?trial=30&amp;focus=hair">打开发型</a></div>
+   </div>
+  </article>
+ </section>
+ <div class="block kicker">01　/　场景升级</div>
+ <section class="intro"><h2>换个场景</h2><p>从「商店」进入「场景」。白盒和病房免费，其他地点购买一次即可随时返回。各处会记住小物件的位置。</p></section>
  <section class="room" aria-label="场景选择">
  <figure><img id="scene" alt="森林野餐地" src="assets/r30/forest.webp"><span class="badge" id="tone">晴日 · 树影</span></figure>
  <div class="details">
@@ -178,6 +221,76 @@ choices($('#places'),spots,([id,name,tone,price,note,color,image])=>{
  $('#tone').textContent=tone;$('#visit').textContent='试游'+name
  $('#visit').href='index.html?trial=30&focus='+id
 },true)
+// These are live simulation samples, denser at the onset of contact.
+const flexShots=[
+ ['assets/r30/flex-00.webp',87],
+ ['assets/r30/flex-01.webp',97],
+ ['assets/r30/flex-02.webp',105],
+ ['assets/r30/flex-03.webp',112],
+ ['assets/r30/flex-04.webp',120],
+ ['assets/r30/flex-05.webp',128],
+ ['assets/r30/flex-06.webp',133],
+ ['assets/r30/flex-07.webp',139],
+ ['assets/r30/flex-08.webp',145],
+ ['assets/r30/flex-09.webp',148],
+ ['assets/r30/flex-10.webp',151],
+ ['assets/r30/flex-11.webp',154]
+]
+const flexToggle=$('#flexView'),flexBar=$('#flexBar'),flexPos=$('#flexPos'),stanceShot=$('#stanceShot')
+let still
+function selectBend(){
+ const [path,angle]=flexShots[flexPos.valueAsNumber]
+ stanceShot.src=path
+ stanceShot.alt='屈膝约'+angle+'°，从侧面看腿部接触'
+ $('#flexAngle').value='约 '+angle+'°'
+ flexPos.setAttribute('aria-valuetext','屈膝约'+angle+'度')
+}
+function bend(open){
+ flexBar.hidden=!open
+ flexToggle.setAttribute('aria-expanded',String(open))
+ flexToggle.textContent=open?'返回全景':'屈膝分解'
+ if(open)selectBend()
+ else if(still){
+  stanceShot.src=still.path
+  stanceShot.alt=still.heading
+ }
+}
+flexToggle.onclick=()=>bend(flexBar.hidden)
+flexPos.oninput=selectBend
+$('#postures').addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&!flexBar.hidden){bend(false);flexToggle.focus()}
+})
+function showcase(id,samples){
+ const group=$(id)
+ const img=group.querySelector('img'),a=group.querySelector('a.tap')
+ choices(group.querySelector('.choose'),samples,([path,title,target,heading,note,label])=>{
+  if(img===stanceShot){
+   const sit=target.startsWith('pose=seiza&')
+   still={path,heading}
+   flexToggle.hidden=!sit&&!target.startsWith('pose=kneel&')
+   flexPos.value=sit?flexPos.max:flexPos.min
+   bend(false)
+  }else{img.src=path;img.alt=heading}
+  group.querySelector('h2').textContent=heading
+  group.querySelector('p').textContent=note
+  a.href='index.html?trial=30&'+target
+  a.textContent=label||'试试'+title
+ })
+}
+showcase('#postures',[
+ ['assets/r30/pose-seiza.webp','跪坐','pose=seiza&focus=postures','收腿跪坐','点「屈膝分解」拖动滑块，观察大腿和小腿逐渐贴紧、脚背顺着小腿落下的过程。'],
+ ['assets/r30/pose-duck.webp','鸭子坐','pose=duck&focus=postures','双脚分向两侧','髋部降到支撑面，两膝保持弯曲。拖动一侧脚踝可以单独微调。'],
+ ['assets/r30/pose-kneel.webp','高跪','pose=kneel&focus=postures','抬高髋部','从侧面看脚踝伸展、脚趾受压弯曲。试玩时可以打开「姿势」，切换到跪坐。'],
+ ['assets/r30/pose-cross.webp','跷腿','pose=cross&focus=postures','交叠双腿','有床时可坐在床边。点「姿势」里的左右腿切换按钮，交换哪条腿在上。'],
+ ['assets/r30/pose-stand.webp','站立','pose=stand&focus=postures','双脚着地','点「放松」会解除辅助。抓住躯干或移动站立时的支撑腿，也能回到自由拖动。']
+])
+if(location.hash==='#flexView')bend(true)
+showcase('#studio',[
+ ['assets/r30/salon-wave.webp','发型','focus=hair','搭配前发、中发和后发','左右鬓发可以分开选款，发梢还能单独染色。「方案」可一起保存发型、瞳孔和眉耳。','打开发型'],
+ ['assets/r30/salon-eyes.webp','瞳孔','focus=eyes','左右眼独立调色','先选一只眼睛，再调整瞳孔形状和虹膜纹理。两部分可以分开调大小和颜色。','试调双眼'],
+ ['assets/r30/salon-brows.webp','眉形','focus=brows','调整眉峰与眉尾','在「眉耳」中选眉形和眉色。打开「微调」改变眉间距和眉峰位置，或让眉色跟随发色。','打开眉耳'],
+ ['assets/r30/salon-ear.webp','耳朵','part=ear&focus=brows','旋转查看耳廓','拖动预览，在不同角度检查耳轮、耳窝和耳垂。左右两侧都可以调整外展幅度。','试调耳朵']
+])
 function looks(tab,samples){
  const pic=$(tab+' figure img')
  choices($(tab+' .choose'),samples,([path,title,alt,piece])=>{

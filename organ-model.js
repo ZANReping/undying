@@ -22,8 +22,17 @@ const organLibrary=[
  ['colon','大肠','腹腔','结肠从右侧上行，横过腹部，再从左侧下降，围绕小肠。'],
  ['bladder','膀胱与输尿管','盆腔','两侧输尿管从肾门向下，在盆腔内与膀胱相连。'],
  ['ribs','肋骨与胸骨','骨骼','弓形肋骨从后方包绕胸腔，前端通过肋软骨连接胸骨。'],
- ['spine','胸腰椎','骨骼','椎体、椎间盘与后方突起共同组成胸腰段的支撑结构。']
+ ['spine','胸腰椎','骨骼','椎体、椎间盘与后方突起共同组成胸腰段的支撑结构。'],
+ // Append only. Existing saves index tissue contacts by their original bit.
+ ['pelvis','骨盆环','骨骼','髂骨、坐骨与耻骨围成骨盆环。两侧髋臼向外凹入，下方留有闭孔。'],
+ ['sacrum','骶骨与尾骨','骨骼','骶骨上接腰椎，向下逐渐变窄。前面有成对的骶孔，下端接尾骨。'],
+ ['uterus','子宫与输卵管','盆腔','位于膀胱和直肠之间，体部向前倾，左右输卵管弯向两侧卵巢。'],
+ ['rightOvary','右卵巢','盆腔','位于子宫右侧，卵圆形，邻近右侧输卵管伞端。'],
+ ['leftOvary','左卵巢','盆腔','位于子宫左侧，与右侧有轻微的高低差。'],
+ ['rectum','直肠','盆腔','承接乙状结肠，沿骶骨前方弯曲，下段略有扩张。']
 ]
+const organBone=i=>organLibrary[i]?.[2]==='骨骼'
+const pelvicEnd=266,organSliceEnd=272
 // Each yield completes one independent mesh. A cold synchronous
 // consumer drains the same generator as the idle-time warmup.
 function buildOrganModel(T){
@@ -59,9 +68,10 @@ function* organBatches(T){
   // In particular keep the posterior costal arc out of the mattress.
   let [x,y,z]=p
   const waist=bell((y-188)/30)
-  const w=31.2-4.1*waist-5.4*bell((y-114)/8)
+  const hip=footSoft(202,243,y)
+  const w=31.2-4.1*waist-5.4*bell((y-114)/8)+7.1*hip
   const base=1.34+.96*bell((y-153)/17)
-  const h=(z>base?19.1+2.74*bell((y-150)/17):17.5)-3.64*waist-4.2*bell((y-113)/8)
+  const h=(z>base?19.1+2.74*bell((y-150)/17):17.5)-3.64*waist-4.2*bell((y-113)/8)+hip*3.68
   const r=Math.hypot(x/w,(z-base)/h)
   if(!projected&&r>.85){
    const f=(.85+.145*Math.tanh((r-.85)/.145))/r
@@ -393,9 +403,15 @@ function* organBatches(T){
   for(const d of [-1,1]){
    const y=188.9-d*2.69
    rock(0xc18e5f,[[d*12.15,y,-6.6],[d*10.86,y+4,-5.62],[d*10.18,201,-5.2],[d*9.03,213,-5.63],
-    [d*11.72,220,-4.05],[d*8.7,225,-1.06],[d*5,229,2.3]],.66)
+    [d*11.72,220,-4.05],[d*10.56,225,-1.06],[d*9.2,233,4.3],[d*7.21,241,6.31],[d*4.16,244,6.67]],.66)
   }
-  bulb(0xc8856b,0,231.48,5.41,7.4,5.82,6.21,(p,a,v)=>{p[0]-=1.22*v*a;p[2]+=.87*v})
+  bulb(0xc8856b,0,238.42,11.12,8.31,8.13,5.18,(p,a,v,b)=>{
+   p[0]*=1-.22*v;p[1]+=.75*a*a;p[2]-=1.43*v+1.73*v*v
+   return .986+.045*cos(6*a+3*b)*sin(11*v)
+  },34,27)
+  for(const d of [-1,1]){
+   twig(0xa95546,[[d*1.56,244.39,11.66],[d*4.75,242,13.9],[d*5.63,239,14.76],[d*5.37,235.68,15.42],[d*3.45,232,14.04]],.197)
+  }
  })
  yield batch('ribs',()=>{
   bulb(0xe1c5a1,0,143.4,17.22,3.12,17.62,1.51,(p,a,v,b)=>{
@@ -437,6 +453,124 @@ function* organBatches(T){
    for(const d of [-1,1])rock(ivory,[[d*1.16,y,z-.64],[d*3.07,y,z-1.2],[d*5.18,y+.72,z-2.03]],t=>1.32-.54*t)
    bead(ivory,0,y+.53,z-3.07,1.54,1.71,1.79)
   }
+ })
+ // The pelvic inlet opens towards the abdomen. Place the rami around
+ // each obturator opening and wrap a thin concave cup into the ilium.
+ yield batch('pelvis',()=>{
+  const rim=0xe3c9a4,antrum=0xc5ad94
+  for(const d of [-1,1]){
+   const X=(x,y,z)=>[d*x,y,z]
+   const wing=[
+    [23,209.3,-6.5,0,0,0],[20.8,211.4,-6.7,6,4.1,1.28],
+    [19,215,-7.3,10.8,6.8,1.85],[19.6,220,-7.1,12.4,9.4,2.3],
+    [20.5,227,-6.7,10.8,10.3,2.15],[21,232,-6,8.01,8.6,2.05],
+    [19.85,238,-4.19,4.6,6.8,3.07],[19.7,244,-2.77,3.83,5.99,3.87],[20.4,250,-1.9,0,0,0]]
+   const N=wing.length-1
+   lathe(49,54,(u,t,cap)=>{
+    const at=u*N,j=Math.min(N-1,at|0),v=at-j
+    const sample=k=>{
+     const a=wing[Math.max(0,j-1)][k],b=wing[j][k],c=wing[j+1][k],e=wing[Math.min(N,j+2)][k]
+     return b+.5*v*(c-a+v*(2*a-5*b+4*c-e+v*(3*(b-c)+e-a)))
+    }
+    const a=cap?0:cos(t),b=cap?0:sin(t),w=sample(3),l=sample(4),thick=sample(5)
+    const crest=bell((u-.33)*3.55)*footSoft(0,.2,u)*footSoft(1,.83,u)
+    const bowl=(1-a*a)*crest
+    // Broaden the crest on the blade itself. A swept, separate tube
+    // does not stay attached where the iliac fossa curves inwards.
+    const edge=bell((u-.106-.18*a*a-.037*a)*11)*footSoft(0,.11,u)
+    const lip=edge*(.78+.4*a*a)
+    const r=thick*(1+.48*lip)
+    const x=sample(0)+w*a+2.93*bowl-r*b*.74+.43*lip*a
+    const y=sample(1)+a*(4*crest+1.42*bell((u-.6)*5)*footSoft(1,.88,u))-.44*edge
+    const z=sample(2)+l*a-4.28*bowl+r*b*.76+.51*lip*a
+    // Recess the ilium beneath the lateral face of the socket.
+    const well=footSoft(8.03,4.26,Math.hypot(y-245.22,(z+1.19)*1.08))
+    return vertex(X(x-well*Math.max(x-17.9,0),y,z),edge>.62?rim:ivory,.986-.13*b*bowl+.038*edge)
+   },d>0)
+   // Superior ramus and the ischiopubic arch remain separate spans.
+   tube(ivory,[X(20.12,244,-1),X(17.32,244.48,3.21),X(11.6,245.54,8.77),
+    X(6.88,246.65,12.83),X(2.45,247,14.02),X(.94,248.9,13.88)],
+    u=>2.18+.84*cos(2*PI*u)+.67*bell((u-.34)*6),{edges:19,steps:38,rough:.027})
+   tube(ivory,[X(20.15,245.35,-2.22),X(18.29,249.86,-5.9),X(16.51,256.71,-8.7),
+    X(15.03,260,-6.53),X(11.32,258.03,.68),X(6.18,254.4,9.3),X(2.03,252.17,13.19),X(1.25,250.68,13.94)],
+    u=>1.71+1.61*bell((u-.34)*6.2)+1.36*bell(u*4.7)+.34*bell((u-1)*12),{edges:20,steps:42,rough:.032})
+   bead(ivory,d*15.31,258.53,-8.4,3.13,3.97,3.13)
+   // The medial fundus and the lateral articular surface share one
+   // ring. Sweep back into the hollow so the cup has a closed rim.
+   lathe(24,36,(u,t,cap)=>{
+    const outer=u<.61,h=outer?u/.61:(1-u)/.39
+    const r=cap?0:sin(1.571*h),notch=bell((cos(t)-.89)*5.4)*bell((sin(t)+.45)*4)
+    const x=outer?16.34+6.58*(1-cos(1.571*h)):18.7+4.22*h*h
+    const y=245.22+6.5*r*cos(t),z=-1.19+6*r*sin(t)
+    return vertex(X(x-.84*r*notch-.11*(y-245),y,z),outer?ivory:antrum,outer?.98:.62+.48*r)
+   },d<0)
+   rock(cartilage,[X(7.61,214.73,-12.11),X(8.1,219.67,-14.02),X(9.19,225.89,-15.06)],1.73)
+  }
+  bulb(cartilage,0,249.73,14.21,.98,3.2,1.96,null,16,10)
+ })
+ yield batch('sacrum',()=>{
+  // Concave anterior sacral face, paired foramina and tapered apex.
+  bulb(ivory,0,228.44,-14.45,9.06,12.89,4.06,(p,a,v,b)=>{
+   p[0]*=1-.369*v
+   const x=abs(p[0])
+   p[2]+=-4.36*v+2.3*v*v+2.11*a*a
+   const band=bell((x-(4.56-1.93*v))/.982)
+   const pits=band*(bell((v+.515)*11)+bell((v+.165)*11)+bell((v-.155)*12)+bell((v-.444)*13))
+   // The anterior transverse crests widen near the paired foramina.
+   // Displace the actual surface, tapering the two fields at the seam.
+   const wave=v+.037*x*x/17
+   const fold=bell((wave+.373)*21)+bell((wave+.019)*24)+bell((wave-.308)*22)+bell((wave-.566)*24)
+   const ridge=fold*footSoft(1.02,.27,x/(5.1-2.12*v))
+   const dorsal=bell(x/1.63)*footSoft(.9,.52,abs(v))*(1.36+.39*cos((v+.5)*19.3))
+   p[2]+=b>0?b*(.51*ridge-2.17*pits):b*(dorsal-1.34*pits)
+   return 1-.62*pits+.055*ridge
+  },84,52)
+  for(let j=0;j<4;j++)bead(ivory,.06*j,241.02+1.98*j,-16.47+.47*j+.18*j*j,2.33-.45*j,1.87-.22*j,1.87-.31*j)
+ })
+ yield batch('uterus',()=>{
+  // Pear-shaped body inclined towards the bladder, between it and the
+  // rectum. Each tube curves freely over its own adnexal attachment.
+  const wall=0xc5706b
+  bulb(wall,0,239.15,1.08,6.86,10.1,4.13,(p,a,v,b)=>{
+   p[0]*=.9-.37*v
+   p[2]+=-2.86*v+.86*v*v+.32*a
+   p[1]-=.8*a*a
+   return .983-.068*a*a+.038*sin(16*a+v*3)
+  },36,30)
+  bulb(0xbc6967,0,248.44,-1.14,2.58,3.81,2.41,(p,a,v)=>{p[2]-=.47*v})
+  for(const d of [-1,1]){
+   const path=[[d*4.77,232.78,3.29],[d*8.48,231.59,2.98],[d*10.31,232.18,1.35],
+    [d*12.36,231.77,.46],[d*14.06,233.49,-.88],[d*14.04,236.38,-1.55]]
+   tube(0xcb786c,path,t=>.51+.37*t+.28*bell((t-.83)*8),{lumen:true,edges:14,steps:27})
+   for(let j=0;j<6;j++){
+    const r=PI*j/3
+    twig(0xcf766d,[path.at(-1),[d*(14.01+.83*sin(r)),237,-1.61+cos(r)],
+     [d*(13.29+1.36*sin(r)),238.61+.39*sin(3.4*r),-1.76+1.5*cos(r)]],.34)
+   }
+   for(let j=0;j<3;j++){
+    const x=3.9+j*.88
+    twig(j===2?0x874a54:0xae474b,[[d*1.74,247,.15],[d*3.69,241,2.97-j*.8],[d*x,238,4.11-j*.91],
+     [d*(x+.12),235.2,4.66-j*1.19],[d*3.41,232.1,5.33-j*.81]],.155)
+   }
+  }
+ })
+ for(const d of [-1,1])yield batch(d<0?'rightOvary':'leftOvary',()=>{
+  const y=238.21-.56*d
+  bulb(0xd7a990,d*10.58,y,-1.78,2.79,4.45,2.19,(p,a,v,b)=>{
+   p[0]-=d*v*1.58;p[2]+=.38*v+.14*cos(6*a)*sin(8*v)
+   return .991+.066*cos(6*a+3*b)*sin(7*v)
+  },25,19)
+  for(let j=0;j<5;j++){
+   const v=(j-2)*.32,t=.34+j*2.38,r=sqrt(1-v*v)
+   bead(0xd9b499,d*(10.58-v*1.58+2.24*r*cos(t)),y+4.45*v,-1.78+.38*v+1.82*r*sin(t),.76,.8,.69)
+  }
+  twig(0xad5054,[[d*8.91,y+2,-.06],[d*9.47,y+1.3,.32],[d*10.14,y-.56,.46],[d*11.8,y-2.39,-.06]],.27)
+ })
+ yield batch('rectum',()=>{
+  const path=[[.07,235.35,-4.45],[.85,237.96,-6.44],[-1.52,242.7,-7.92],
+   [-1.34,246.3,-8.14],[.81,250,-7.97],[.88,254.61,-7.01],[.42,258.13,-5.08],[0,261,-5.3]]
+  tube(0xb66d60,path,u=>2.96+1.27*bell((u-.63)*4.6)-1.14*bell((u-1)*8),{lumen:true,steps:64,edges:28,fold:5,rough:.021})
+  for(const d of [-1,1])twig(0x884849,[[d*.4,238,-3.07],[d*1.74,244,-4.95],[d*2.62,250.64,-4.56],[d*1.71,254.39,-3.36],[d*.62,259.47,-3.54]],.22)
  })
  return all
 }

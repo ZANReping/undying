@@ -222,7 +222,7 @@ def check(browser, data, device):
       }
       dropdown.value='0';dropdown.onchange()
       o.update(2110,0,organFocus,false)
-      return all.size===20&&!organFocus.system&&organFocus.cage===1&&
+      return all.size===26&&!organFocus.system&&organFocus.cage===1&&
         o.part('ribs').mesh.material.transparent&&el('quickVitals').textContent.includes('呼吸')
     }""")
     activate('#inspectBody')

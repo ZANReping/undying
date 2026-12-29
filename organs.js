@@ -6,7 +6,7 @@ function visceralTool(i){
 }
 function visceralStroke(m){
  return !m.cut&&!m.cap&&m.spatial&&m.region===3&&visceralTool(m.i)&&
-  (m.p===3||m.p===4)&&m.trace?.some(p=>p[1]>114&&p[1]<237&&throughPower(m.i,p[3],m.cloth)>.74)
+  (m.p===3||m.p===4)&&m.trace?.some(p=>p[1]>114&&p[1]<pelvicEnd&&throughPower(m.i,p[3],m.cloth)>.74)
 }
 // Stencil and outer material use an identical aperture test. The
 // stencil also keeps animated parts inside the model at every angle.
@@ -58,16 +58,16 @@ function projectDepthTile(geometry,center,grid,atlas,index){
  return {left,top,width,height,near,far}
 }
 function organSections(parts){
- const scale=3,W=66*scale,H=128*scale,N=W*H
+ const scale=3,left=-39,origin=314+left,W=-2*left*scale,H=(organSliceEnd-112)*scale,N=W*H
  const ids=new Uint8Array(2*N),z=new Float32Array(2*N),tiles=[]
- const grid={scale,W,H,left:-33,top:112,axial:false},atlas={ids,z,n:N}
+ const grid={scale,W,H,left,top:112,axial:false},atlas={ids,z,n:N}
  z.fill(-Infinity,0,N);z.fill(Infinity,N)
  function raster(part){
   const t=projectDepthTile(part.geometry,part.center,grid,atlas,part.index)
   t.part=part;tiles.push(t)
  }
  function at(x,y,front){
-  const u=Math.round((x-281)*scale),v=Math.round((y-112)*scale)
+  const u=Math.round((x-origin)*scale),v=Math.round((y-112)*scale)
   if(u<0||u>=W||v<0||v>=H)return -1
   const j=v*W+u+(front?0:N)
   return ids[j]?j:-1
@@ -75,7 +75,7 @@ function organSections(parts){
  // Test the complete depth interval in each occupied tile, including
  // structures behind a removed one. No temporary hit list on contact.
  function occupant(x,y,z){
-  const px=Math.round((x-281)*scale),py=Math.round((y-112)*scale)
+  const px=Math.round((x-origin)*scale),py=Math.round((y-112)*scale)
   for(const tile of tiles){
    const u=px-tile.left,v=py-tile.top
    if(u<0||u>=tile.width||v<0||v>=tile.height)continue
@@ -87,7 +87,7 @@ function organSections(parts){
  // layer so that a partly opened outer shell still has a back wall.
  function range(i,x,y,out){
   const t=tiles[i]
-  const u=Math.round((x-281)*scale)-t.left,v=Math.round((y-112)*scale)-t.top
+  const u=Math.round((x-origin)*scale)-t.left,v=Math.round((y-112)*scale)-t.top
   if(u<0||v<0||u>=t.width||v>=t.height)return false
   const j=v*t.width+u
   out.front=t.near[j];out.back=t.far[j]
@@ -120,13 +120,20 @@ function organSections(parts){
 // the tissue-state calculation share the same approach and depth limit.
 // Cross-section of the closed thoracic and abdominal lining. Selection
 // and rendering must agree even in the empty spaces between parts.
-const liningMiddle=176.26,liningRadius=61.37
+const liningTop=114.89,liningMiddle=(liningTop+pelvicEnd)/2,liningRadius=(pelvicEnd-liningTop)/2
 function liningProfile(y){
- const a=(y-liningMiddle)/liningRadius
+ const a=(y-176.26)/61.37
  const s=Math.sqrt(Math.max(0,1-a*a)),k=s*Math.max(.065,s)**(-.71)
  const waist=Math.exp(-(((y-189)/23)**2))
  const chest=footSoft(115,132,y)*footSoft(186,163,y)
- return {rx:k*(31.15+6.58*chest-4.34*waist),rz:k*(17.98-2.92*waist)}
+ // Keep the original upper outlet. Continue smoothly through the
+ // pelvic inlet, then narrow between the two branches of the arch.
+ const low=footSoft(192,222,y)
+ const taper=Math.sqrt(1-Math.min(1,(Math.max(0,y-239)/27)**2))
+ const width=28.52+4.17*footSoft(206,234,y)-5.43*footSoft(235,261,y)
+ const depth=16.57+3.91*footSoft(201,238,y)-1.81*footSoft(244,266,y)
+ return {rx:k*(31.15+6.58*chest-4.34*waist)*(1-low)+low*width*taper,
+  rz:k*(17.98-2.92*waist)*(1-low)+low*depth*taper}
 }
 function organReach(i,power){
  const reach=i===4?21:i===6?33:i===7?26:23
@@ -147,7 +154,7 @@ function fitToThorax(mesh,center,breath,dress){
 }
 function makeOrgans(T,parent,sections,skin,envelope){
  const group=new T.Group(),root=new T.Group(),V=T.Vector3
- parent.add(group);group.add(root);group.visible=false;group.name='Thorax and abdomen'
+ parent.add(group);group.add(root);group.visible=false;group.name='Thorax, abdomen and pelvis'
  group.position.set(314,230,0);root.position.y=-230
  const state={ready:false,injuries:0,total:0,affected:[],pulse:0,breath:0,bpm:72,amplitude:1,ventilation:1}
  const query=makeTriangleQuery(T)
@@ -215,13 +222,14 @@ function makeOrgans(T,parent,sections,skin,envelope){
    mesh.frustumCulled=false;mesh.receiveShadow=true;mesh.renderOrder=8
    root.add(mesh);tags.set(key,part)
    part.damage=0;part.contact=[]
-   if(index<18){
+   if(!organBone(index)){
     // Compliance of each attachment to the lining. Vessels and the
     // diaphragm are tightly anchored, folded tissue can travel farther.
-    const compliance=[.46,.55,.55,.18,.26,.26,.22,.23,.51,.48,.66,.49,.32,.28,.28,.79,.68,.41][index]
-    part.support={compliance,x:0,z:0,vx:0,vz:0,time:-1}
+    const compliance=[.46,.55,.55,.18,.26,.26,.22,.23,.51,.48,.66,.49,.32,.28,.28,.79,.68,.41][index]??
+     ({uterus:.51,rightOvary:.58,leftOvary:.58,rectum:.61})[key]??part.response.give*.67
+    part.support={compliance,x:0,y:0,z:0,vx:0,vy:0,vz:0,time:-1}
    }
-   part.safe=tint(index<3?0xaccfd8:index>17?0xe7e8da:0x86bfc3)
+   part.safe=tint(index<3?0xaccfd8:organBone(index)?0xe7e8da:0x86bfc3)
   }
   liningMaterial=makeCavityLining(T)
   liningMaterial.stencilRef=1;liningMaterial.stencilFunc=T.EqualStencilFunc
@@ -320,7 +328,7 @@ function makeOrgans(T,parent,sections,skin,envelope){
    if(distance>budget)return
    const size=mark.i===6?4.2:mark.i===4?3.8:mark.i===7?2.19:1.65
    const front=parts[atlas.ids[j]-1]
-   const multi=front.index<18&&force>.88&&distance+3<budget
+   const multi=!organBone(front.index)&&force>.88&&distance+3<budget
    // Missing soft parts no longer intercept later strokes. Each
    // committed mark snapshots that set, so restoring one tomorrow
    // won't transfer today's contact onto the restored surface.
@@ -339,7 +347,7 @@ function makeOrgans(T,parent,sections,skin,envelope){
     if(!prev||prev.point.distanceToSquared(point)>size*size*.57)pts.push({point,size:radius,force:local})
     else if(prev.force<local)Object.assign(prev,{point,size:radius,force:local})
     hits.set(part,pts)
-    if(part.index>=18)break
+    if(organBone(part.index))break
     energy*=(mark.i===6?.68:mark.i===4?.54:.45)*(.98-.43*footSoft(3,22,span))
    }
   }
@@ -422,27 +430,44 @@ function makeOrgans(T,parent,sections,skin,envelope){
  // Local suspension, in the rotating trunk frame. Lag motion of the
  // chest wall and distribute the weight over a short, damped excursion.
  // The standalone viewer and its section planes keep the bind pose.
+ const localGravity={x:0,y:0,z:-1}
  function settle(part,t){
   const b=part.support,{center,mesh}=part,k=b.compliance
   const upper=footSoft(232,117,center.y),u=(center.y-109)/116
   const left=surface(trunkPadding,-1,u),right=surface(trunkPadding,1,u)
   const drift=(spine.neck.px-spine.neck.x)*upper
-  const x=k*clamp(.16*(right-left)+.27*drift,-1.28,1.28)
-  const z=k*clamp(-.84-.12*(left+right)+.04*Math.abs(drift),-1.02,.32)
+  const row=part.key==='bladder'?238:center.y,d=bodyShift(row)
+  const g=bodyVector(localGravity,d,0,0,-1,true,row)
+  const x=k*clamp(.16*(right-left)+.27*drift+.84*g.x,-1.28,1.28)
+  const y=k*.84*g.y
+  const z=k*clamp(.84*g.z-.12*(left+right)+.04*Math.abs(drift),-1.02,1.02)
   const dt=t-b.time
   if(!s.motion||b.time<0||dt<0||dt>180){
-   b.x=x;b.z=z;b.vx=b.vz=0
+   b.x=x;b.y=y;b.z=z;b.vx=b.vy=b.vz=0
   }else if(dt>0){
    const steps=Math.ceil(dt/12),step=dt*.06/steps
    const stiffness=.25-.17*k,damping=Math.exp(-(.52-.23*k)*step)
    for(let j=0;j<steps;j++){
     b.vx=(b.vx+(x-b.x)*stiffness*step)*damping
+    b.vy=(b.vy+(y-b.y)*stiffness*step)*damping
     b.vz=(b.vz+(z-b.z)*stiffness*step)*damping
-    b.x+=b.vx*step;b.z+=b.vz*step
+    b.x+=b.vx*step;b.y+=b.vy*step;b.z+=b.vz*step
    }
   }
   b.time=t
-  mesh.position.x+=b.x;mesh.position.z+=b.z
+  if(organLibrary[part.index][2]==='盆腔'){
+   // Paired supports anchor the upper ducts. The lower pole can shift
+   // and change aspect with the available room in the *posed* pelvis.
+   const give=part.response.squash*visceralSoftness()
+   const available=envelope?.version?envelope.radius(0,row,1)+envelope.radius(0,row,-1):51
+   const squeeze=clamp((48-available)*.099,0,.82)
+   const pressure=Math.min(1,squeeze+.19*Math.abs(g.z)+.16*bodyTissue.pressureAt(center.x,row))
+   const stretch=1-Math.min(.231,give*pressure)
+   const f=1/Math.sqrt(stretch)
+   mesh.scale.x*=f;mesh.scale.y*=f;mesh.scale.z*=stretch
+   mesh.rotation.x+=.033*b.y;mesh.rotation.z-=.049*b.x
+  }
+  mesh.position.x+=b.x;mesh.position.y+=b.y;mesh.position.z+=b.z
   mesh.rotation.y-=b.x*.017
  }
  // A spinal column and a rib cage span several sections. Preserve each
@@ -466,7 +491,7 @@ function makeOrgans(T,parent,sections,skin,envelope){
   if(boneKey!==key){
    boneKey=key
    for(const part of parts){
-    if(part.index<18)continue
+    if(!organBone(part.index))continue
     const {geometry:g,center:c}=part,b=g.boundingBox
     const min=b.min.y+c.y,max=b.max.y+c.y
     if(!trunk.cuts.some(m=>m.y>min&&m.y<max))continue
@@ -532,7 +557,7 @@ function makeOrgans(T,parent,sections,skin,envelope){
   const shield=!view&&stencil
   for(const part of parts){
    const {key,index,center,mesh,damage}=part,mat=mesh.material
-   const bone=index>=18,lung=index===1||index===2
+   const bone=organBone(index),lung=index===1||index===2
    const match=focus?.pick===key
    const ribs=key==='ribs',ghost=view&&ribs&&focus.cage===1&&!match
    const missing=outsideBody(key)||part.held
@@ -622,7 +647,7 @@ function makeOrgans(T,parent,sections,skin,envelope){
   if(!hits.length)return null
   const near=hits.reduce((best,v)=>v.distance<best.distance?v:best)
   const part=tags.get(near.object.name)||cavities.visible.find(p=>p.portal===near.object)
-  return {part,point:near.point,face:near.face,rigid:part.index>=18}
+  return {part,point:near.point,face:near.face,rigid:organBone(part.index)}
  }
  function pick(camera,x,y){
   ensure()

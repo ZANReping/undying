@@ -2,6 +2,62 @@
 
 中文单人 3D 网页游戏。角色弥生为虚构的成年不死人。含非色情的虚构血腥表现，可在设置里关闭血腥细节、音效和命中闪光。人体结构用于游戏演示。
 
+## R30 · 3017.1　屈膝接触、分区造型与盆腔
+
+[下载离线 HTML](https://github.com/ZANReping/undying/raw/backup-r30-3017.1/play/Undying.html) · [轻量包](https://github.com/ZANReping/undying/raw/backup-r30-3017.1/play/Undying-R30-lite.zip) · [模型及全部发布文件的还原说明](https://github.com/ZANReping/undying/tree/backup-r30-3017.1)
+
+在本地开发服务器打开 [实机指南](changes-r30.html)，可以先看动作和造型，再进入独立的试用存档。下载后游玩请直接打开 `Undying.html`。原来的角色、进度和衣橱搭配均可继续使用。
+
+### 动作与接触
+
+| 跪坐 | 鸭子坐 | 高跪 |
+| --- | --- | --- |
+| ![从侧面看屈膝时接触面和圆弧](assets/r30/pose-seiza.webp) | ![两脚分向外侧](assets/r30/pose-duck.webp) | ![膝盖与小腿支撑](assets/r30/pose-kneel.webp) |
+
+- 进入「拖动 → 姿势」后可选择上述动作、站立和跷二郎腿。跷腿时可以交换上方的腿。摆好后，单独拖动一条肢体可调整位置。点「放松」、拖动躯干或在站立时移动支撑腿可退出姿势辅助。需要完整的角色和足够的支撑空间。
+- 在 [跪坐试用](index.html?trial=30&pose=seiza&focus=postures) 中，慢慢拉开小腿可以看到膝窝处接触范围缩小。手动拖动和姿势辅助共用膝盖的曲线、表面采样和接触反力。膝盖前侧随屈曲滚动。大腿后侧和小腿肚在相互接近时逐渐压平，横向展开。弯曲阻力随两侧重叠量变化。
+- [屈膝分解](changes-r30.html#flexView) 可以逐帧检查脚背与小腿的走向。跪坐时脚踝伸展，脚趾按各自的受力弯曲。穿鞋时鞋面、鞋头和靴筒也参与支撑。
+- 站立时左右脚分别按鞋底和鞋跟高度落地。可以只穿一只鞋，或者在站立、跪坐时换鞋，姿势会随之调整。
+- 坐下时下腹保留厚度，压力在腹部表面和深层之间传递。臀部按实际支撑点受压。水手裙的内衬在平躺时也保持贴合，屈膝时裙摆绕过抬起的大腿。
+- 按 B 或点监护波形，进入「器官 → 盆腔」。骨盆环和骶骨提供刚性支撑。膀胱、子宫与输卵管、左右卵巢和直肠随身体移动，按各自的柔软度受压、复位。模型是游戏示意，不能用于医学判断。
+
+### 衣橱 → 发型、瞳孔、眉耳
+
+| 分区染色 | 虹膜和瞳孔 | 耳廓 |
+| --- | --- | --- |
+| ![分区染色和波浪发梢](assets/r30/salon-wave.webp) | ![双眼独立调色](assets/r30/salon-eyes.webp) | ![耳轮和耳垂](assets/r30/salon-ear.webp) |
+
+- [发型](index.html?trial=30&focus=hair) 采用前发、左右独立的中发和后发四个区域。仅按款式就有 7 × 7 × 7 × 9 种组合，包含原生与收起选项。可分区调整长度、蓬松、偏移、主色及发梢渐变。新发束有各自的引导线，响应重力、惯性、碰撞和镊子拉动。默认造型保留原有鼻梁上方的阴影。
+- [瞳孔](index.html?trial=30&focus=eyes) 提供 9 种瞳形、5 种虹膜纹理。两眼可以分别调整大小、颜色和图案。
+- [眉耳](index.html?trial=30&focus=brows) 提供 10 个眉形选项，包含原生和隐去。眉色可独立指定或跟随发色。调整眉头、眉峰、眉尾和浓度等参数时，眉毛仍跟随表情。[耳朵](index.html?trial=30&part=ear&focus=brows) 可以调整大小、高低、角度、外展和耳垂。拖动预览检查侧面和耳后。
+- 「方案」记录六套造型。每套包括头发、双眼、眉毛和耳朵，切换时保留当前服装和头饰。预览中的「隐去头发」只影响当前查看。
+
+### 验证和备份
+
+在工程根目录运行。浏览器测试使用 Playwright 和 Chromium，可通过 `CHROMIUM` 指定可执行文件。实机指南的「屈膝分解」展示从高跪到跪坐的 12 张实机画面，用滑块查看屈膝角度与接触区。重新录制时运行 `python3 tools/knee_sequence.py dist/Undying.html`，按输出角度更新 `changes-r30.html` 中的标注后再打包。更新款式缩略图时运行 `python3 tools/salon_tiles.py`。Humanoit 的参考范围和版本见 [授权说明](HUMANOIT-NOTICE.txt)。发型搭配参考 [ふわふわ鱈メーカー4](https://picrew.me/en/image_maker/2307052) 的分区选择方式，发束与缩略图由本项目生成。
+
+```sh
+for suite in knees knee-motion instep postures cross-legs hip-transport seat-contact fitmotion salon brows pelvic-wall containment viscera dynamics inner-walls surfaces
+do
+  node tests/continuity.cjs --"$suite" || exit 1
+done
+python3 tests/mesh-equivalence.py --frames 64
+python3 tools/build.py dist --release
+python3 tests/salon.py dist/Undying.html
+python3 tests/postures.py dist/Undying.html
+python3 tests/portable30.py dist --browser
+```
+
+工程源码在 `main`，可用 `git clone --single-branch --branch main https://github.com/ZANReping/undying.git` 单独下载。发布文件在 `backups`。每次完成更新，先验证本地发布文件，再提交和推送源码及同名版本标签。执行下列命令时把版本号换成新版本，保留前一版标签。最后一步需要有该仓库写权限的 GitHub CLI 登录状态。它只上传选定的发布目录，校验远端内容并创建对应的 `backup-版本号` 标签。
+
+```sh
+version=r30-3017.1
+python3 tools/backup/release.py "$version" dist --verify-local
+git tag "$version"
+git push origin main "refs/tags/$version"
+python3 tools/backup/release.py "$version" dist
+```
+
 ## R30 · 3016.15 开口碰撞与姿态
 
 - [试用白盒](index.html?trial=30&focus=whitebox)。进入白盒点「布光」调整灯光。商店的「病房升级」可以切换设备，收起病床后复原会直接躺在地面。
@@ -51,7 +107,7 @@ python3 tests/streaming.py
 
 ## R30 场景、头饰与美甲
 
-[实机指南](changes-r30.html) 可切换 18 张游戏实拍与 4 张云朵帽模型图。正常游玩用 `index.html`，地址附加 `?trial=30&focus=场景名` 时不读取或保存个人进度。正式游戏沿用 `undying-v2` 存档，旧进度加载时自动补上新选项。
+[实机指南](changes-r30.html) 可切换 27 张游戏实拍与 4 张云朵帽模型图。正常游玩用 `index.html`，地址附加 `?trial=30&focus=场景名` 时不读取或保存个人进度。正式游戏沿用 `undying-v2` 存档，旧进度加载时自动补上新选项。
 
 | 入口 | 试用参数 focus | 操作 |
 | --- | --- | --- |
@@ -542,11 +598,11 @@ R16 继续查阅这一版本的 [腰胯与臀部](https://github.com/azakhary/hu
 
 `Undying-head-r29.glb` 包含 25 组头颈结构。可在 Blender 大纲视图中隐藏颅盖，分别观察两侧脑半球、脑干、小脑、眼眶、口腔与咽喉。`Undying-eye-section-r29.glb` 包含八层眼球剖面，原点位于眼球中心。游戏中的开合、受力形变与工具痕迹由运行时代码计算。
 
-### R29 胸腹与胸壁
+### R30 胸腹、盆腔与胸壁
 
-`Undying-anatomy-r29.glb` 采用替换上衣的基础尺寸，`Undying-anatomy-r29-sailor.glb` 采用原版水手服的尺寸。两个文件为同一组合的不同尺寸，使用时选择其中一个。可在 Blender 里独立打开。前 20 个网格沿用原有命名与循环，最后四个分别为胸大肌、深筋膜与悬韧带、乳腺小叶与导管、皮下脂肪。每份包含 24 个网格、246,032 个三角形，以及 15 秒的呼吸与心搏循环。可在大纲视图隐藏外层。
+`Undying-anatomy-r29.glb` 采用替换上衣的基础尺寸，`Undying-anatomy-r29-sailor.glb` 采用原版水手服的尺寸。两个文件为同一组合的不同尺寸，使用时选择其中一个。可在 Blender 里独立打开。文件名保留 r29 以兼容旧工程。前 20 个网格沿用原有命名与循环，接下来 6 个为骨盆环、骶骨、子宫与输卵管、左右卵巢和直肠，最后四个分别为胸大肌、深筋膜与悬韧带、乳腺小叶与导管、皮下脂肪。每份包含 24 个网格、246,032 个三角形，以及 15 秒的呼吸与心搏循环。可在大纲视图隐藏外层。
 
-这些文件只包含胸腹内部结构。材质使用顶点色，动作是预设循环。实时按压、层间距与剖视功能在游戏中使用。比例为造型示意，部分组织体积相互重叠，不可作为医疗或打印模型。
+这些文件只包含胸腹和盆腔的内部结构。材质使用顶点色，动作是预设循环。实时按压、层间距与剖视功能在游戏中使用。比例为造型示意，部分组织体积相互重叠，不可作为医疗或打印模型。
 
 ### 历史包中的角色与胸腹文件
 

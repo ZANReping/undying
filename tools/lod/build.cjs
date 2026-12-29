@@ -11,7 +11,7 @@ const markRevision=0,damage={},dialog={},path=()=>{},oval=()=>{}
 THREE.TextureLoader.prototype.load=()=>new THREE.Texture()
 THREE.WebGLRenderer=class{constructor(){this.capabilities={};this.shadowMap={};this.domElement={}}getContext(){return {getExtension(){return null}}}setSize(){}setClearColor(){}setScissorTest(){}setScissor(){}setViewport(){}render(scene){scene.updateMatrixWorld()}}
 const data={}
-eval('\x22use strict\x22;\n'+['post','kernels','portrait','refinements','physics','feet','articulation','collision','interior-contact','support','figure','segments','body-tissue','neck','fixtures','linen','props','liquid','archive','remnants','clinic','waste','ward','turnover','camera','rigdata','scan','sections','fragments','features','mouth','optical','eyes','airway','neuro-model','cranial','surface','distance','anatomy','hair-map','hair','strand-map','tresses','layers','blouses','bottoms','organ-model','viscera','intestinal','chest-wall','cavities','envelope','organs','loose','opening','tissue','precision','wardrobe','shoe-shapes','shoe-contact','hosiery','footwear','loose-wear','inks','tights','facings','fabric','trims','lacquer','craft','locations','interiors','woodland','millinery','atelier','patient','extremities','drape','patterns','cutwork','tailor','knit','instruments','instrument-fx','touchpoints','adhesive','elastic','bonds','runoff','solutions','probes','eraser','workshop','field-kit','model','actions','handles'].map(f=>fs.readFileSync(require('node:path').join(__dirname,'../..',f+'.js'),'utf8')).join('\n')+`
+eval('\x22use strict\x22;\n'+['post','kernels','portrait','refinements','physics','feet','articulation','collision','interior-contact','support','figure','segments','body-tissue','neck','fixtures','linen','props','liquid','archive','remnants','clinic','waste','ward','turnover','posture','camera','rigdata','scan','sections','fragments','auricle','salon','coiffe','comb-mesh','lock-physics','features','mouth','optical','eyes','airway','neuro-model','cranial','surface','distance','anatomy','hair-map','hair','strand-map','tresses','layers','blouses','bottoms','organ-model','viscera','intestinal','chest-wall','cavities','envelope','organs','loose','opening','tissue','precision','wardrobe','shoe-shapes','shoe-contact','hosiery','footwear','loose-wear','inks','tights','facings','fabric','trims','lacquer','craft','locations','interiors','woodland','millinery','atelier','patient','extremities','drape','patterns','cutwork','tailor','knit','instruments','instrument-fx','touchpoints','adhesive','elastic','bonds','runoff','solutions','probes','eraser','workshop','field-kit','model','actions','handles'].map(f=>fs.readFileSync(require('node:path').join(__dirname,'../..',f+'.js'),'utf8')).join('\n')+`
 rebuildRig()
 
 data.stamp=indexStamp
@@ -36,6 +36,7 @@ for(const outfit of Outfits){
  const n=surf.vertexCount,idx=g.index.array.slice(0,g.drawRange.count)
  const sample=(key,size)=>g.attributes[key].array.slice(0,n*size)
  data[outfit]={idx,pos:vert.slice(0,3*n),norm:sample('normal',3),
+   earStart:surf.ears.start,earEnd:surf.ears.end,rest:sample('rest',3),hair:surf.locks.field,
    uv:sample('uv',2),kind:kind.slice(0,n),features:sample('feature',1)}
 }
 `)
@@ -64,7 +65,7 @@ async function build(){
  const keep=fs.existsSync(existing)&&!process.argv.includes('--rebuild-base')
  const result=keep?JSON.parse(fs.readFileSync(existing,'utf8').split(/const farIndices=/)[1]):{}
  for(const stack of [['sailor'],['classic','gym','underwear']]){
-  const {idx,pos,norm,uv,kind,features}=data[stack[0]]
+  const {idx,pos,norm,uv,kind,features,earStart,earEnd,rest,hair}=data[stack[0]]
   for(const name of stack.slice(1))if(idx.length!==data[name].idx.length||idx.some((v,i)=>v!==data[name].idx[i]))
    throw Error('Different source topology in '+name)
   const n=kind.length
@@ -79,6 +80,57 @@ async function build(){
     lost++
    }
   }
+  // A very narrow fold can collapse to a triangular hole even with
+  // LockBorder. Check welded edges in the original material space
+  // (not the posed positions) and retry only the offending region.
+  const weld=new Uint32Array(n),same=new Map()
+  for(let i=0;i<n;i++){
+   const k=i*3,id=(hair[i]>0?'h':'s')+rest[k]+'/'+rest[k+1]+'/'+rest[k+2]
+   if(!same.has(id))same.set(id,i)
+   weld[i]=same.get(id)
+  }
+  function boundary(tris){
+   const edges=new Map(),out=[]
+   for(let j=0;j<tris.length;j++){
+    const a=weld[tris[j]],b=weld[tris[j%3===2?j-2:j+1]]
+    if(a===b||hair[a]>0&&hair[b]>0)continue
+    const k=Math.min(a,b)*n+Math.max(a,b)
+    edges.set(k,(edges.get(k)||0)+1)
+   }
+   for(const [key,uses] of edges)if(uses===1)out.push(key)
+   return out
+  }
+  const borders=table.map(list=>new Set(boundary(list)))
+  function reduce(list,id,target,eps){
+   const keep=new Uint8Array(n),pinned=lock.slice()
+   let src=list,detail=[]
+   for(let pass=0;pass<5;pass++){
+    const [batch,error]=opt.simplifyWithAttributes(src,pos,3,attrs,stride,w,pinned,
+     Math.max(3,target-detail.length),eps*(id===3?1.27:1),['LockBorder','RegularizeLight','ErrorAbsolute','PreserveFolds'])
+    const result=new Uint32Array(batch.length+detail.length)
+    result.set(batch);result.set(detail,batch.length)
+    const splits=boundary(result).filter(k=>!borders[id].has(k))
+    if(!splits.length)return [result,error]
+    // The simplifier discards zero-area faces even when all three
+    // vertices are locked. Keep those small islands outside the pass.
+    for(const k of splits)keep[Math.floor(k/n)]=keep[k%n]=1
+    const adjacent=keep.slice()
+    detail=[]
+    let count=0
+    src=new Uint32Array(list.length)
+    for(let j=0;j<list.length;j+=3){
+     const a=list[j],b=list[j+1],c=list[j+2]
+     if(adjacent[weld[a]]||adjacent[weld[b]]||adjacent[weld[c]]){
+      detail.push(a,b,c)
+      keep[weld[a]]=keep[weld[b]]=keep[weld[c]]=1
+     }else{src[count++]=a;src[count++]=b;src[count++]=c}
+    }
+    src=src.subarray(0,count)
+    for(const i of src)if(keep[weld[i]])pinned[i]=1
+    console.log('Retain',detail.length/3,'fold faces on',stack[0],id,'pass',pass+1)
+   }
+   throw Error('Simplification left cracks in region '+id+' of '+stack[0])
+  }
   const stamps=table.map(list=>{
    let h=0
    for(let i=0;i<list.length;i+=3)h=data.stamp(h,list[i],list[i+1],list[i+2])
@@ -88,7 +140,12 @@ async function build(){
   for(let j=1;j<stack.length;j++)w.push(.88,.88,.88)
   const stride=w.length,attrs=new Float32Array(n*stride)
   for(let i=0;i<n;i++){
-   if(kind[i]===0&&Math.abs(features[i])>.001)lock[i]=1
+   // The dressing room can expose both ears. Keep the mobile brow
+   // roots and fine pinna folds in the same topology at a distance.
+   const row=i*3
+   if(kind[i]===0&&(Math.abs(features[i])>.001||
+    i>=earStart&&i<earEnd||
+    hair[i]<0&&rest[row+1]>39&&rest[row+1]<60&&rest[row+2]>16))lock[i]=1
    const k=i*3,m=i*stride
    for(let j=0;j<3;j++)attrs[m+j]=norm[k+j]
    attrs[m+3]=uv[i*2];attrs[m+4]=uv[i*2+1]
@@ -115,7 +172,7 @@ async function build(){
     }
     if(!table[id].length){all.push(null);continue}
     const list=Uint32Array.from(table[id]),target=3*Math.floor(list.length/(moving?22:13))
-    const [out,error]=opt.simplifyWithAttributes(list,pos,3,attrs,stride,w,lock,target,eps*(id===3?1.27:1),['LockBorder','RegularizeLight','ErrorAbsolute','PreserveFolds'])
+    const [out,error]=reduce(list,id,target,eps)
     const enc=pack(out)
     console.log(stack[0],id,list.length/3,out.length/3,enc.length,error.toFixed(4))
     total+=out.length/3

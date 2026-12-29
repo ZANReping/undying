@@ -63,7 +63,7 @@ def create_server(folder, port):
 
 
 def main():
-    parser = argparse.ArgumentParser(description='从本机打开不死实验 R29 离线版')
+    parser = argparse.ArgumentParser(description='从本机打开不死实验 R30 离线版')
     parser.add_argument('--no-browser', action='store_true', help='只显示本机地址')
     parser.add_argument('--port', type=int, default=DEFAULT_PORT, help='本机端口，默认 18729')
     args = parser.parse_args()
@@ -77,7 +77,7 @@ def main():
         parser.exit(1, f'无法启动本机服务。请检查文件权限及端口 {args.port} 是否被占用。\n{exc}\n')
     with server:
         base = f'http://127.0.0.1:{server.server_port}/'
-        print('不死实验 R29', base, flush=True)
+        print('不死实验 R30', base, flush=True)
         for label, file in [('实机指南', PAGES[1]), ('试穿对比', PAGES[2])]:
             if '/' + file in server.pages:
                 print(label, base + file)

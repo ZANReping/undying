@@ -107,7 +107,7 @@ def check(browser, data):
       let picked=null
       for(const i of [0,20,-20,44,-44,65,-65])for(const j of [0,20,-20,44,-44,65,-65]){
         const x=313.5+i,z=313.5+j,q=c.hit(x,z)
-        if(q?.organ&&q.organ.index<18){picked={x,z,q};break}
+        if(q?.organ&&!organBone(q.organ.index)){picked={x,z,q};break}
       }
       check(picked,'missing pick through exposed section')
       const {x,z,q}=picked

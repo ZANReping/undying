@@ -201,6 +201,9 @@ function rebuildRig(home=false){
  }
  // A new mark usually changes only the surface. New collision
  // segments must be valid even before the next fixed physics step.
+ // A surface-only edit can keep the stance. Release goals immediately
+ // if the carrier or a driven chain was replaced, even before simulate().
+ if(home||rebind)simulation.postures?.release()
  if(rebind){frameIntervals();updateDigitLimits()}
  const prior=simulation.gone
  wasteOwners()
@@ -258,6 +261,7 @@ function trunkPart(y,cap){
 function bodyShift(y){return trunkPart(y)||trunk.upper}
 function pelvisShift(){return trunk.parts.at(-1)||trunk.upper}
 function resetCarrier(){
+ simulation.postures?.release()
  bodyTissue.reset()
  if(!neckJoint.mark)spine.head.cervical=null
  Object.assign(trunk.upper,{x:0,y:0,z:bedPresent()?0:wardFloorZ-mattressZ,vx:0,vy:0,vz:0,frame:null})
@@ -319,7 +323,7 @@ function toggleDrag(on){
  el('drag').classList.toggle('active',on)
  el('drag').setAttribute('aria-pressed',on)
  target.style.cursor=on?'grab':'crosshair';reticle.style.display='none'
- if(on)say('双指开合升降，扭转调角度。鼠标用滚轮、Q / E。抓住后点翻面键或按空格。')
+ if(on)say('双指开合升降，扭转调角度。鼠标用滚轮、Q / E。抓住可翻面，点「姿势」可摆动作。')
  else say('已切换到'+tools[s.selected][0]+'。')
 }
 // Optional trial pose. Start at a settled elbow, wrist and fingertip

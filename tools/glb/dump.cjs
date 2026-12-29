@@ -25,7 +25,6 @@ for(let i=0;i<64;i++)simulate()
 Object.assign(faceState,{blink:Number(process.env.RIG_LIDS||0),flinch:0,stress:0,jaw:0,clench:bite?1:0,biteAge:Infinity,biteForce:0,biteSide:1,hair:0,breath:0,orientation:0})
 gaze.x=gaze.y=reaction.pull=0
 a.render(1650)
-const modelScan=unpackScan()
 const tailored=s.outfit!=="sailor",pts=tailored?a.patient.vertexCount:a.patient.scanned,F=g.index.array.slice(0,g.drawRange.count)
 const meta={name:process.env.RIG_NAME||"123-Rigged-r29.glb",closed:!!faceState.blink,n:pts,indices:F.length,handStart:scanRefinement.handStart,handCount:scanRefinement.handCount,bones:handBones,
  footStart:scanRefinement.footStart,footCount:scanRefinement.footCount,toeJoints:{}}
@@ -248,7 +247,11 @@ dump('toeIndices.bin',a.patient.feet.joints)
 for(const [key,attr] of Object.entries(g.attributes)){
  dump(key+'.bin',attr.array.subarray(0,pts*attr.itemSize))
 }
-dump('region.bin',tailored?a.patient.sections.regionAt.slice(0,pts):modelScan.region)
+// Scalp closures and the ear grafts are built after decoding the base scan.
+const chart=a.patient.sections.regionAt.subarray(0,pts)
+if(chart.length!==pts||F.some(i=>i>=pts))throw Error("Incomplete surface chart")
+dump('region.bin',Uint8Array.from(chart))
+dump('hair.bin',Uint8Array.from(a.patient.locks.field.subarray(0,pts),f=>f>0))
 dump('meta.bin',Buffer.from(scanBuffer(scanRefinement.handData)))
 dump('tri.bin',F)
 if(tailored){

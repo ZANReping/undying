@@ -404,7 +404,10 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
     const pit=(across/(.97+.11*Math.tanh(bottom*1.72)))**2+(bottom/1.74)**2
     relief[3*j+1]=central
     relief[3*j+2]=wall*smooth(11,29,w)
-    const belly=1.74*bell((y-210)/16.84)*bell(x/20.5)
+    // Keep the oblique sides flatter than the midline as the abdominal
+    // wall widens over the pelvis. The lower dome blends into both charts.
+    const belly=1.81*bell((y-211.6+.0058*x*x)/18.7)*bell(x/20.5)
+     +.59*bell((y-221+.14*w)/12.8)*bell((w-14)/12)
     const line=.63*bell((w-8.58)/6.53)-.33*bell(x/2.68)
     const flats=.64*bell(rib/4.62)*smooth(30,16,w)-.34*bell((rib-4.76)/3.25)
     const sides=.37*bell((flank-4.79)/5.7)-.48*bell(flank/3.71)-.43*bell(iliac/2.72)*smooth(10,26,w)
@@ -582,7 +585,7 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
     const rim=bell((w-23.36-.18*(y-215.))/6.81)
     // The lower abdominal wall rolls towards the oblique leg opening.
     // Carry it over the pelvis/leg chart boundary in material space.
-    const lower=bell((y-243.6)/16.9)*bell(x/20.5)
+    const lower=1.48*bell((y-239.6+.11*w)/18.2)*bell(x/21.9)
     const socket=bell((y-279.75+.65*w-.0042*(w-12)**2)/5.31)*bell((w-26.8)/13.54)
     // Sweep the envelope into the proximal hamstrings. The saddle
     // spans both leg charts and has its own independent arch height.
@@ -704,7 +707,11 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
    // the flanks before the outer edge starts following the femur.
    const posterior=y>217&&z0<0?smooth(217,249,y)*smooth(-1,-17,z0)*
     smooth(311,263,y)*smooth(47,28,abs(rows[j].x)):0
-   clothAxes[off+4]=girdle[j]*(1-.43*posterior)
+   // The lower abdominal wall is attached to the pelvic rim. A lifted
+   // leg can gather the fabric and skin at the crease but should not
+   // drag the entire anterior wall into the rotating femoral frame.
+   const apron=y>205?smooth(-3,14,z0)*smooth(282,251,y)*smooth(39,19,abs(radial)):0
+   clothAxes[off+4]=girdle[j]*(1-.43*posterior)*(1-.89*apron)
    if(hint){
     const arm=hint<3,delta=y-(arm?128:278)
     const sx=arm?43.3+delta*7.2/65:26-delta*4/114
@@ -713,7 +720,7 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
     clothAxes[off]=u;clothAxes[off+1]=id===3?0:local[k+1]
     clothAxes[off+2]=id===3?z0-sz:local[k+2]
     clothAxes[off+3]=Math.sign(u)*Math.min(1,abs(u)/(arm?11:24))
-    clothAxes[off+5]=weights[j]*(1-.57*posterior)
+    clothAxes[off+5]=weights[j]*(1-.57*posterior)*(1-.74*apron)
    }
   }
   geo.attributes.bindPoint.needsUpdate=true
@@ -729,10 +736,13 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
   const A=frames[5][278],B=frames[6][278]
   const v=A.c*A.cp,u=B.c*B.cp
   const diff=smooth(.37,1.14,abs(u-v))*smooth(.37,-.67,Math.min(u,v))
+  // A single lifted thigh brings the inner seam with it. When both
+  // rise, share the same strain across the two rotating frames.
+  const share=lerp(.37+.293*diff,.285,smooth(.86,.28,Math.max(u,v)))
   for(let id=5;id<=6;id++){
    const r=frames[id][278],offset=-26*side(id)
    const x=-r.s*r.cp,y=r.c*r.cp,z=r.sp
-   const turn=clamp((.998-y)*4,0,1)*(.37+.293*diff)
+   const turn=clamp((.998-y)*4,0,1)*share
    if(!turn)continue
    // Transport the shared panel by the same shortest rotation as
    // the femur. Rotating the centre by the projected yaw alone drags

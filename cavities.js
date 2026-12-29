@@ -95,7 +95,7 @@ function makeCavities(T,parent,getPart,makeMaterial,windows,envelope){
  function build(d){
   if(!d||!Array.isArray(d.path)||d.path.length>5||!Number.isFinite(d.lo)||!Number.isFinite(d.hi)||d.lo>=d.hi)return
   const base=d.head?headSource?.(d.root):getPart(d.root)
-  if(!base||!d.head&&base.index>=18)return
+  if(!base||!d.head&&organBone(base.index))return
   if(!d.path.every(p=>Array.isArray(p)&&p.length===3&&p.every(Number.isFinite)))return
   const key=keyOf(d)
   if(cache.has(key))return cache.get(key)
@@ -165,11 +165,11 @@ function makeCavities(T,parent,getPart,makeMaterial,windows,envelope){
    }
    visible.length=0
    if(signature){
-    const edges=[100,...trunk.cuts.map(m=>m.y),246]
+    const edges=[100,...trunk.cuts.map(m=>m.y),organSliceEnd]
     for(let j=1;j<edges.length;j++){
      const lo=edges[j-1],hi=edges[j]
      for(const part of parts){
-      if(part.index>=18)continue
+      if(organBone(part.index))continue
       const box=part.geometry.boundingBox
       const a=box.min.y+part.center.y,b=box.max.y+part.center.y
       if(j>1&&a<lo&&b>lo)split.add(part.key)
@@ -215,10 +215,10 @@ function makeCavities(T,parent,getPart,makeMaterial,windows,envelope){
 // Saw coordinates remain local to the selected object during its fall.
 function organSawPlan(T,q){
  const part=q.organ||q.loose?.part
- if(!part||part.eye||part.vault||part.index>=18&&!part.head&&!part.slice?.head||!q.world||!part.geometry?.boundingBox)return
+ if(!part||part.eye||part.vault||organBone(part.index)&&!part.head&&!part.slice?.head||!q.world||!part.geometry?.boundingBox)return
  const mesh=q.loose?.mesh||part.mesh,box=part.geometry.boundingBox
  const size=box.getSize(new T.Vector3()),local=interiorPoint(mesh,mesh.worldToLocal(q.world.clone()))
- const d=part.slice||{root:part.key,lo:100,hi:246,path:[],head:part.head||undefined}
+ const d=part.slice||{root:part.key,lo:100,hi:organSliceEnd,path:[],head:part.head||undefined}
  if(d.path.length>=5)return
  const axis=[0,1,2].sort((a,b)=>size.getComponent(b)-size.getComponent(a))[0]
  const width=size.getComponent(axis)

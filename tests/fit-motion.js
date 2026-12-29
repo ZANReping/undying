@@ -54,12 +54,18 @@
  }
  // Ignore the joined inner lining. A crossed knee used to visibly pierce
  // the front pleats above the hem when the closest side switched.
- function throughSkirt(){
+ // The back of the neutral sailor skirt rests between the mattress
+ // and the thigh. Include the posterior pleats even at zero hip motion.
+ function throughSkirt(neutral=false){
   const F=g.index.array,legs=[],sheet=[],vertices=[]
   for(let j=0;j<g.drawRange.count;j+=3){
    const i=F[j],b=F[j+1],c=F[j+2],id=region[i]
    if(id!==3&&id!==5&&id!==6||region[b]!==id||region[c]!==id)continue
-   if(id===3){
+   if(neutral){
+    if(id===3){
+     if(Math.max(i,b,c)>=patientAsset.scanN||Math.min(B[3*i+1],B[3*b+1],B[3*c+1])<=229)continue
+    }else if(Math.max(B[3*i+1],B[3*b+1],B[3*c+1])>=400)continue
+   }else if(id===3){
     const x=(R[3*i]+R[3*b]+R[3*c])/3
     const y=(B[3*i+1]+B[3*b+1]+B[3*c+1])/3
     const z=(R[3*i+2]+R[3*b+2]+R[3*c+2])/3
@@ -83,6 +89,7 @@
   contour(d)
  }
  init('sailor')
+ a.render(1500);throughSkirt(true)
  pose(5,292,337,96);throughSkirt()
  pose(5,293,237,134);throughSkirt()
  pose(5,225,316,99);throughSkirt()

@@ -707,7 +707,7 @@ function combNormals({src,region,tris,n}){
 // Pigment and highlights follow the scanned parting down the bob. Use
 // the unposed surface for fibre phase so no noise slides over the hair
 // during head motion. Fractional-octave filtering prevents distant moiré.
-const hairBaseShader=`
+const hairBaseShader=fibreDyeGLSL+`
 uniform mat3 hairFrame;
 float lockWeight=0.,fibreSheen=0.,lockAxis=0.,lockFibre=0.;
 vec3 fibreDirection=vec3(0.),acrossLock=vec3(0.);
@@ -729,7 +729,7 @@ void brushHair(vec3 p,vec3 view,inout vec3 base,inout float wet,inout float heig
  float mask=outer*max(silver,crown)*(1.-smoothstep(94.,99.,p.y));
  mask*=smoothstep(.017,.084,base.b);
  float response=smoothstep(.01,.78,-weaveDamage.x)*effect.x;
- mask=max(mask,response);
+ mask=max(mask,max(response,hasDye));
  if(mask<.001)return;
  // The crown parts along the sagittal line, then the locks fan over
  // the forehead and tuck inward again at their tips.
@@ -771,6 +771,7 @@ void brushHair(vec3 p,vec3 view,inout vec3 base,inout float wet,inout float heig
  pigment+=vec3(.021,.006,-.008)*tuft;
  base=mix(base,pigment,mask);
  float clean=mask*smoothstep(.047,.29,base.b);
+ base=dyeScan(p,base);
  wet=mix(wet,.265+.069*f,clean);
  height+=clean*(.036*tuft+.017*split+.008*strand+.004*fine);
  // This tangent follows the animated, lit surface, including the sway
@@ -872,12 +873,16 @@ void shadeFibre(const in IncidentLight light,const in vec3 at,const in vec3 n,
 `
 // Shared projection for the wet rim and the independent globe. This
 // is sampled from the face texture provided with the original model.
-const irisShader=`
+const irisShader=customIrisGLSL+`
 vec3 roseIris(vec2 p,float side,out float iris,bool complete,float raised){
  vec2 offset=vec2(p.x-(.46+side*8.4),p.y-60.5);
  vec3 radius=vec3(offset,sqrt(max(8.,22.6*22.6-dot(offset,offset))));
  vec2 uv=(eyeRotation*radius).xy+vec2(.46+side*8.4,60.5);
- vec2 q=(uv-vec2(.43+side*14.72,64.35))/vec2(4.27,5.13);
+ vec4 spec=side<0.?irisSpec[0]:irisSpec[1];
+ vec4 tint=side<0.?eyeTint[0]:eyeTint[1];
+ vec4 pupil=side<0.?pupilTint[0]:pupilTint[1];
+ vec2 q=(uv-vec2(.43+side*14.72,64.35))/(vec2(4.27,5.13)*spec.w);
+ uv=vec2(.43+side*14.72,64.35)+q*vec2(4.27,5.13);
  float d=length(q);
  iris=1.-smoothstep(.974,1.038,d);
  // The original image under the upper lid includes a dark liner.
@@ -909,7 +914,8 @@ vec3 roseIris(vec2 p,float side,out float iris,bool complete,float raised){
   pigment*=1.+.026*detail*smoothstep(.34,.85,d)*(1.-smoothstep(.07,.38,fwidth(a)*9.));
   pigment*=1.-.15*smoothstep(.73,.96,d);
  }
- return mix(pigment,vec3(.105,.027,.052),.64*smoothstep(.88,.993,d));
+ pigment=mix(pigment,vec3(.105,.027,.052),.64*smoothstep(.88,.993,d));
+ return styledIris(pigment,q,d,a,spec,tint,pupil);
 }
 `
 // The iris in the skin and the physical globe must use one moving

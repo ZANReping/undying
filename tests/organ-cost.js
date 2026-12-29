@@ -22,7 +22,7 @@
  const parts=O.parts
  idle.shift()()
  delete globalThis.requestIdleCallback
- assert(O.state.ready&&parts===O.parts&&parts.length===20&&!idle.length)
+ assert(O.state.ready&&parts===O.parts&&parts.length===26&&!idle.length)
  a.render(time)
  function check(mesh){
   const g=mesh.geometry,{position:p,normal:n}=g.attributes

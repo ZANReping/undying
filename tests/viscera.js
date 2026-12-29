@@ -102,7 +102,7 @@
  checkTube('bowel',.169,363,199,71)
  checkTube('colon',.091,377,207,71)
  const results={}
- for(const [key] of organLibrary.slice(0,18)){
+ for(const [key] of organLibrary.filter((_,i)=>!organBone(i))){
    if(organs.part(key).wall)continue
    const {b,world,move,error,held,grip}=grabSurface(key,.284)
    let max=0,maxD=0
@@ -132,11 +132,11 @@
    loose.restore(key);advance(1)
    assert(!b.mesh.visible&&!b.spring.awake)
  }
- assert.equal(Object.keys(results).length,15)
+ assert.equal(Object.keys(results).length,19)
  const {rightLung,heart,rightKidney,stomach,airway}=results
  assert(rightLung.sag>2*heart.sag&&stomach.sag>2*rightKidney.sag)
  assert(rightLung.press>3*airway.press&&stomach.press>rightKidney.press)
- console.log('OK  15 compliant solids, surface anchoring, pressure, rebound, save and cancellation')
+ console.log('OK  19 compliant solids, surface anchoring, pressure, rebound, save and cancellation')
  // The original chart is shared with the inspection camera. A travelling
  // pulse must not change it, accumulate residual strain or drift at wrap.
  for(const key of ['bowel','colon']){
@@ -162,7 +162,7 @@
  const V=THREE.Vector3,organs=a.patient.organs
  const saved=JSON.stringify(s.loose)
  let worst=0,largestDrift=0
- for(const [key] of organLibrary.slice(0,18)){
+ for(const [key] of organLibrary.filter((_,i)=>!organBone(i))){
   const root=new THREE.Group()
   a.model.add(root)
   const lab=makeLooseParts(THREE,root,a.patient,true)
@@ -223,5 +223,5 @@
   root.removeFromParent()
  }
  assert.equal(JSON.stringify(s.loose),saved)
- console.log('OK  18 sample tables, lighting normals, bounds, worst penetration',worst,'anchor error',largestDrift)
+ console.log('OK  22 sample tables, lighting normals, bounds, worst penetration',worst,'anchor error',largestDrift)
 }

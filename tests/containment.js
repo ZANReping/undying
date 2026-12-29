@@ -21,7 +21,7 @@
    const i=I[j],k=I[j+1],l=I[j+2]
    if(S.regionAt[i]!==3||S.regionAt[k]!==3||S.regionAt[l]!==3||C.getW(i)>.5||C.getW(k)>.5||C.getW(l)>.5)continue
    const t=[point(i),point(k),point(l)].sort((u,v)=>u.y-v.y)
-   for(let b=Math.max(104,Math.floor(t[0].y));b<=Math.min(254,t[2].y);b++)(rows[b]??=[]).push(t)
+   for(let b=Math.max(104,Math.floor(t[0].y));b<=Math.min(pelvicEnd+1,t[2].y);b++)(rows[b]??=[]).push(t)
   }
   return function depth(p){
    const x=p.x-314,y=p.y,w=p.z
@@ -49,7 +49,7 @@
   function check(v,d,name){
    undoBody(v,d,v.x,v.y,v.z)
    assert(Number.isFinite(v.x+v.y+v.z))
-   if(v.y<107||v.y>251)return
+   if(v.y<107||v.y>pelvicEnd)return
    attempts++
    const h=depth(v)
    if(h===undefined)return

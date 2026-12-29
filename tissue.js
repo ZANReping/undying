@@ -986,7 +986,7 @@ function makeTissue(T,mesh,geo,index,organs,locks,hairFrame){
   const rebuild=key!==last
   if(rebuild){
    last=key
-   if(transient&&preview.some(m=>m.i===7&&m.plane&&m.region===3&&m.y>111&&m.y<237))organs.primeSaw()
+   if(transient&&preview.some(m=>m.i===7&&m.plane&&m.region===3&&m.y>111&&m.y<pelvicEnd))organs.primeSaw()
    build(transient?s.marks.concat(preview):s.marks,transient?preview.length:0)
    settledHeat=stats.heat
   }

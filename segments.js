@@ -834,7 +834,8 @@ function bearingMoment(d){
 function advanceBodyTurn(d,held){
  const f=d.frame
  if(!f)return
- const w=f.omega,q=f.q,goal=held&&grab.bodyTurn?.goal
+ const guided=d===trunk.upper&&simulation.postures?.active
+ const w=f.omega,q=f.q,goal=held?grab.bodyTurn?.goal:guided?.q
  const mode=f.bow?.rotation
  if(mode)mode.reaction=held||mode.lastZ==null?0:d.z-mode.lastZ
  if(goal){
@@ -946,7 +947,13 @@ function armCushion(x,y,z){
 function seatMaterial(id,y){return y>=214&&(id===3||(id===5||id===6)&&y<=315)}
 function makePelvicContact(P,N,B,region,scanned,count,rest){
  const rows=[[],[]],decks=[]
- for(let i=0;i<count;i++)if(seatMaterial(region[i],B[i*3+1]))rows[+(i>=scanned)].push(3*i)
+ for(let i=0;i<count;i++){
+  const id=region[i],y=B[i*3+1]
+  // The original pleated scan has a lower ring connecting to the
+  // thigh. Include the return under the hem in the same seat solve.
+  if(seatMaterial(id,y)||i<scanned&&(id===5||id===6)&&y>315&&y<357)
+   rows[+(i>=scanned)].push(3*i)
+ }
  const raw=Int32Array.from(rows[0]),fit=Int32Array.from(rows[1])
  // Positions at UV splits are welded even when normals differ.
  const seam=[],weld=new Map()
@@ -957,6 +964,17 @@ function makePelvicContact(P,N,B,region,scanned,count,rest){
  }
  const paired=new Uint8Array(seam.length/2)
  const stats={points:0,peak:0,sideways:0}
+ // Bound the spatial gradient of the pressure field, including the
+ // back of a thin support during a turnover. A weight on the full
+ // depth can otherwise separate neighbouring pleats by several times
+ // their edge length. Blend the two available distances tangentially.
+ function compression(depth,edge,back){
+  const room=Math.min(.85*edge,back)
+  if(room>=1.16*depth)return depth
+  if(room<=.84*depth)return room
+  const d=1.16*depth-room
+  return depth-d*d/(.64*depth)
+ }
  function settle(surface){
   const fixtures=simulation.fixtures,bed=bedPresent()
   decks.length=0
@@ -968,6 +986,9 @@ function makePelvicContact(P,N,B,region,scanned,count,rest){
    }
   }
   const slots=surface?raw:fit
+  const stance=simulation.postures?.active
+  const loaded=stance&&stance.progress===1&&(stance.kind==='duck'||stance.kind==='cross')
+  let low=Infinity
   // During a carrier turn only the displayed side of a UV split may
   // have been transformed. Never pull a visible corner to a dormant one.
   if(surface)for(let j=0;j<seam.length;j+=2){
@@ -977,6 +998,12 @@ function makePelvicContact(P,N,B,region,scanned,count,rest){
   stats.points=stats.peak=stats.sideways=0
   for(let j=0;j<slots.length;j++){
    const k=slots[j],z=P[k+2]
+   // Measure clearance under the seat. Loose pleats below the pelvic
+   // rim and hanging legs are not load-bearing landmarks.
+   if(loaded&&z<low&&B[k+1]<313&&B[k+1]>236){
+    const u=P[k]-stance.site.x,v=P[k+1]-stance.site.y
+    if(u*u+v*v<43*43)low=z
+   }
    if(z>=high)continue
    const x=P[k],y=P[k+1]
    // A top face can apply pressure only while the point is inside
@@ -988,8 +1015,12 @@ function makePelvicContact(P,N,B,region,scanned,count,rest){
     if(edge>0){
      const top=fixtures?.sheetHeight?.(x,y)??mattressZ
      if(z<top){
-      const w=footSoft(0,Math.min(16,top-z+.08),Math.min(edge,z-mattressZ+38))
-      level=z+(top-z)*w;soft=.64
+      const depth=top-z,back=z-mattressZ+38
+      // A loose hem can fold at the edge. The fitted surface bears
+      // the weight of the pelvis and compresses into the cushion.
+      const lift=surface?compression(depth,edge,.45*back):
+       depth*footSoft(0,Math.min(16,depth+.08),Math.min(edge,back))
+      level=z+lift;soft=.64
      }
     }
    }
@@ -999,8 +1030,7 @@ function makePelvicContact(P,N,B,region,scanned,count,rest){
     const a=x-v.cx,b=y-v.cy
     const edge=Math.min(v.hx-Math.abs(a*v.axis[0]+b*v.axis[1]),v.hy-Math.abs(a*v.axis[3]+b*v.axis[4]))
     if(edge<=0)continue
-    const w=footSoft(0,Math.min((v.z1-v.z0)*.45,v.z1-z+.08),Math.min(edge,z-v.z0))
-    const top=z+(v.z1-z)*w
+    const top=z+compression(v.z1-z,edge,.9*(z-v.z0))
     if(top>level){level=top;soft=.068}
    }
    const depth=level-z
@@ -1019,6 +1049,7 @@ function makePelvicContact(P,N,B,region,scanned,count,rest){
    stats.points++;stats.peak=Math.max(stats.peak,indent)
    stats.sideways=Math.max(stats.sideways,slide*slide*(nx*nx+ny*ny))
   }
+  if(loaded&&low<Infinity)stance.seatGap=low-stance.site.z
   if(surface&&stats.points)for(let j=0;j<seam.length;j+=2){
    const i=seam[j],k=seam[j+1]
    if(paired[j>>1]){P[i]=P[k];P[i+1]=P[k+1];P[i+2]=P[k+2]}
@@ -1364,6 +1395,12 @@ function collideBands(){
 // Interpolating wrapped Euler angles separately for every ring would
 // select opposite branches near pi and twist neighbouring skin rows.
 const socketAlong={},socketAcross={}
+// Tendons carry axial femoral rotation to the knee, but the broad
+// proximal skin also shares the pelvic frame. Use the same gradient
+// for the deformed skin, the garment roots and the contact pads.
+function thighWind(c,y){
+ return c.axial&&!c.free&&y<370?c.axial*c.mountWeight*footSoft(370,266,y):0
+}
 function mountRoll(c){
  // A raised femur crosses the pole of the bed-plane yaw even when
  // the pelvis itself lies flat. Its anatomical transverse direction
@@ -1395,6 +1432,7 @@ function mountRoll(c){
    const x=u.x-h*(r.x+dx/l),y=u.y-h*(r.y+dy/l),z=u.z-h*(r.z+dz/l)
    const cy=Math.cos(yaw),sy=Math.sin(yaw)
    spin=Math.atan2(Math.sin(pitch)*(sy*x-cy*y)+Math.cos(pitch)*z,cy*x+sy*y)
+   if(leg&&c.axial)spin+=c.axial
   }else spin+=carryRoll(prevYaw,prevPitch,yaw,pitch)
   e.mount=gain*spin
   prevYaw=yaw;prevPitch=pitch

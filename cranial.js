@@ -34,7 +34,7 @@ function registerVault(points){
   points[i+2]=(points[i+2]+3)*s+lerp(f.z,-3,cord)
  }
 }
-function makeCranial(T,skull,mesh,scan,bind,rest,map,ownership){
+function makeCranial(T,skull,mesh,scan,bind,rest,map,ownership,dyes){
  const V=T.Vector3,plane={value:new T.Vector3(0,0,0)}
  const brains=Object.create(null),hemispheres=['rightBrain','leftBrain'],organs=Object.keys(cranialParts)
  let fitted=null,cap=null,opening=null,outer=null,last=-1,detail,marks=null,queue=-1,dirty=true,len=-1
@@ -106,6 +106,7 @@ function makeCranial(T,skull,mesh,scan,bind,rest,map,ownership){
   // Y, then use the same authored parting, strand noise and hair BRDF.
   const frame={value:new T.Matrix3()}
   skin.onBeforeCompile=h=>{
+   Object.assign(h.uniforms,dyes.fibre)
    h.uniforms.hairFrame=frame
    h.uniforms.capCentre={value:center}
    h.vertexShader='attribute float strand;varying float isLock;varying vec3 capRest;uniform vec3 capCentre;\n'+h.vertexShader.replace(

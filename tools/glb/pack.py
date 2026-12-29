@@ -5,7 +5,7 @@ from hands import add_hands
 import struct
 from collections import defaultdict
 data=bytearray()
-doc=dict(asset=dict(version='2.0',generator='UNDYING / 123 - rig revision 29'),scene=0,
+doc=dict(asset=dict(version='2.0',generator='UNDYING / 123 - rig revision 30'),scene=0,
  scenes=[dict(name='Yayoi',nodes=[0,1])],nodes=[dict(name='Yayoi',mesh=0,skin=0)],
  skins=[],materials=[],meshes=[],accessors=[],bufferViews=[],images=[],textures=[],
  samplers=[dict(magFilter=9729,minFilter=9987,wrapS=33071,wrapT=33071)])
@@ -49,7 +49,21 @@ def wind():
    half[min(i,h),max(i,h)].append((j,i<h))
  adjacent=[[] for _ in I]
  print('boundary',sum(len(e)==1 for e in half.values()),'nonmanifold',sum(len(e)>2 for e in half.values()))
- assert not any(len(e)==1 for e in half.values())
+ # The original hair has a free inner rim above the closed scalp.
+ # Compare its boundary edge for edge with the unposed hair chart.
+ # Every non-hair edge still needs a partner, including the new ears.
+ roots=np.flatnonzero(hair)
+ _,ridx,keys=np.unique(R[roots],axis=0,return_index=True,return_inverse=True)
+ root_ids=inverse[roots[ridx]]
+ assert len(np.unique(root_ids))==len(root_ids)
+ assert np.array_equal(root_ids[keys.ravel()],inverse[roots]), 'Split UV seam in hair'
+ refs=F[hair[F[:,0]]>0]
+ rim=defaultdict(int)
+ for a,b,c in inverse[refs].tolist():
+  for p,q in ((a,b),(b,c),(c,a)):
+   rim[min(p,q),max(p,q)]+=1
+ assert {k for k,v in half.items() if len(v)==1}=={k for k,v in rim.items() if v==1}
+ assert not any(len(e)==1 and not welded[k[0],3] for k,e in half.items())
  for edge in half.values():
   if len(edge)!=2:continue
   (j,w),(k,v)=edge

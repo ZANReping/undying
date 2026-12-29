@@ -1,4 +1,4 @@
-Design references for UNDYING R12 through R29
+Design references for UNDYING R12 through R30
 Humanoit by Avetis Zakharyan and Humanoit contributors
 https://github.com/azakhary/humanoit/tree/31ebd492d41543327421d4ff33850549b15a675b
 
@@ -50,6 +50,21 @@ consulted on the public default branch, identified by Git blob IDs:
   src/extremities/relax.js        29204f13f65e7351bd6a4de438cf6cbefad7b2bc
   src/dynamics/arch-load.js       812cbbacca4903aa6ad1c88a423679563a5682be
   src/dynamics/palm.js            b8751c9e6a90e029be52552bdf9ca786eb8b88c8
+
+R30 consulted this Humanoit revision for support contacts, skin pressure,
+knee and hip landmarks, eyebrow shape, expression and hair placement.
+The ear surfaces, internal pelvic meshes, deformation fields and pose
+controls were built for this game. No Humanoit mesh, animation, texture
+or runtime was imported.
+https://github.com/azakhary/humanoit/tree/b802c2a8429c640fa871c23e3491e76a5778f9f4
+
+  src/dynamics/kneel-contact.js, support-impulse.js
+  src/epic/glutes.js, sculpt.js, soft-body.js, stance.js, torso.js
+  src/extremities/knee-clearance.js, knee-fold.js
+  src/head/brow-muscles.js, landmarks.js
+  src/portrait/brow-fibers.js, brow-pose.js, brows.js
+  src/posing/contact-pose.js, ik.js, legs.js, support-lock.js
+  src/rig/bone-names.js
 
 The following license applies to the referenced Humanoit source.
 
