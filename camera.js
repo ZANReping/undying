@@ -113,7 +113,7 @@ function createControls(T,model,ward){
  let last=null,gesture='',mode=false,ignoreClick=false,carrying=null
  const fixtures=ward.fixtures
  const turns=simulation.turnover=makeTurnover(T,camera,ward,()=>carrying)
- const postures=simulation.postures=createPostures(T,state,place)
+ const postures=simulation.postures=createPostures(T,state,place,camera)
  function markLine(pair){
   const mark=el('gripLine')
   if(!pair){mark.hidden=true;return}

@@ -22,6 +22,30 @@ def check(page, mobile, destination=None):
        s.sound=false
        window.assist=avatar.controls.postures
        window.stanceTime=2560
+       // Test the projected skin as well as the skeleton. In portrait mode the
+       // toes can be inside the canvas, but behind a corner panel.
+       window.checkFrame=()=>{
+        const g=avatar.patient.mesh.geometry,ids=avatar.patient.sections.regionAt
+        const {bindPoint:B,position:P}=g.attributes,v=new THREE.Vector3()
+        const rect=id=>el(id).getBoundingClientRect()
+        const panels=['portrait','speech','poseButton','drag','orbit','log','camera','roomView','homeView'].map(rect)
+        const r=rect('unit'),bay=rect('bay'),seen=new Set(),counts=[0,0,0]
+        const start=g.drawRange.start,end=Math.min(g.index.count,start+g.drawRange.count)
+        for(let j=start;j<end;j++){
+         const i=g.index.array[j],id=ids[i],y=B.getY(i)
+         if(seen.has(i))continue
+         if(id!==0&&((id!==5&&id!==6)||y<368||(y>418&&y<507)))continue
+         seen.add(i)
+         const part=id===0?0:y<507?1:2
+         counts[part]++
+         v.set(P.getX(i),-P.getY(i),P.getZ(i)).project(avatar.controls.camera)
+         const x=r.left+.5*(1+v.x)*r.width,b=r.top+.5*(1-v.y)*r.height
+         if(x<bay.left||x>bay.right||b<bay.top||b>bay.bottom||
+            panels.some(q=>x>=q.left&&x<=q.right&&b>=q.top&&b<=q.bottom))
+          throw Error(assist.kind+' clipped '+['head','knee','foot'][part]+' at '+x+','+b)
+        }
+        if(counts.some(x=>x<100))throw Error('missing rendered head, knee or foot samples '+counts)
+       }
        window.finishStance=()=>{
         const h=assist.active, c=avatar.controls
         for(let j=0;j<h.steps+42;j++)simulate()
@@ -32,6 +56,7 @@ def check(page, mobile, destination=None):
         const head=headPose()
         points.push(new THREE.Vector3(head.x,-head.y,head.z))
         const visible=points.map(p=>p.project(c.camera)).every(v=>Math.abs(v.x)<1.08&&Math.abs(v.y)<1.08)
+        if(['seiza','duck','kneel'].includes(h.kind))checkFrame()
         return [h.kind,h.mirror,h.progress,visible]
        }
     }""")
@@ -58,6 +83,22 @@ def check(page, mobile, destination=None):
         assert ev("document.getElementById('poseButton').getAttribute('aria-expanded')==='false'")
         assert ev("document.querySelector('#poseChoices [aria-pressed=true]').dataset.stance")==kind
         snapshot(pose)
+        if pose=='seiza':
+            assert ev('''()=>{
+              const c=avatar.controls,q=c.state,m=s.mobility,h=assist.active,z=h.height
+              s.mobility=75
+              for(let i=0;i<55;i++)simulate()
+              renderFigure(stanceTime+=2000)
+              checkFrame()
+              if(h.height<z+20)return false
+              q.turn+=.27
+              q.distance=718
+              c.place()
+              const x=q.turn,r=q.center.clone()
+              s.mobility=m
+              for(let i=0;i<55;i++)simulate()
+              return h.height===z&&x===q.turn&&q.distance===718&&q.center.equals(r)
+            }'''),'changing mobility reset a manual view or failed to refit the legs'
     hit('#poseButton')
     hit('#poseRelease')
     assert ev("!assist.active&&ids.every(i=>!rig[i].main.guide)")

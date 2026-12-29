@@ -2,9 +2,9 @@
 
 中文单人 3D 网页游戏。角色弥生为虚构的成年不死人。含非色情的虚构血腥表现，可在设置里关闭血腥细节、音效和命中闪光。人体结构用于游戏演示。
 
-## R30 · 3017.1　屈膝接触、分区造型与盆腔
+## R30 · 3017.2　屈膝接触、分区造型与盆腔
 
-[下载离线 HTML](https://github.com/ZANReping/undying/raw/backup-r30-3017.1/play/Undying.html) · [轻量包](https://github.com/ZANReping/undying/raw/backup-r30-3017.1/play/Undying-R30-lite.zip) · [模型及全部发布文件的还原说明](https://github.com/ZANReping/undying/tree/backup-r30-3017.1)
+[下载离线 HTML](https://github.com/ZANReping/undying/raw/backup-r30-3017.2/play/Undying.html) · [轻量包](https://github.com/ZANReping/undying/raw/backup-r30-3017.2/play/Undying-R30-lite.zip) · [模型及全部发布文件的还原说明](https://github.com/ZANReping/undying/tree/backup-r30-3017.2)
 
 在本地开发服务器打开 [实机指南](changes-r30.html)，可以先看动作和造型，再进入独立的试用存档。下载后游玩请直接打开 `Undying.html`。原来的角色、进度和衣橱搭配均可继续使用。
 
@@ -17,6 +17,7 @@
 - 进入「拖动 → 姿势」后可选择上述动作、站立和跷二郎腿。跷腿时可以交换上方的腿。摆好后，单独拖动一条肢体可调整位置。点「放松」、拖动躯干或在站立时移动支撑腿可退出姿势辅助。需要完整的角色和足够的支撑空间。
 - 在 [跪坐试用](index.html?trial=30&pose=seiza&focus=postures) 中，慢慢拉开小腿可以看到膝窝处接触范围缩小。手动拖动和姿势辅助共用膝盖的曲线、表面采样和接触反力。膝盖前侧随屈曲滚动。大腿后侧和小腿肚在相互接近时逐渐压平，横向展开。弯曲阻力随两侧重叠量变化。
 - [屈膝分解](changes-r30.html#flexView) 可以逐帧检查脚背与小腿的走向。跪坐时脚踝伸展，脚趾按各自的受力弯曲。穿鞋时鞋面、鞋头和靴筒也参与支撑。
+- 选择高跪、跪坐或鸭子坐时，镜头会给操作按钮、头像和提示框留出空间。手动旋转、平移或缩放后，调整关节活动范围会保留你选好的视角。
 - 调低「设置 → 关节活动范围」后，跪坐和鸭子坐会在膝盖能承受的深度停下。调回默认值时，角色会继续坐下。手动拖过的腿仍可自由移动。
 - 站立时左右脚分别按鞋底和鞋跟高度落地。可以只穿一只鞋，或者在站立、跪坐时换鞋，姿势会随之调整。
 - 坐下时下腹保留厚度，压力在腹部表面和深层之间传递。臀部按实际支撑点受压。水手裙的内衬在平躺时也保持贴合，屈膝时裙摆绕过抬起的大腿。
@@ -52,7 +53,7 @@ python3 tests/portable30.py dist --browser
 工程源码在 `main`，可用 `git clone --single-branch --branch main https://github.com/ZANReping/undying.git` 单独下载。发布文件在 `backups`。每次完成更新，先验证本地发布文件，再提交和推送源码及同名版本标签。执行下列命令时把版本号换成新版本，保留前一版标签。最后一步需要有该仓库写权限的 GitHub CLI 登录状态。它只上传选定的发布目录，校验远端内容并创建对应的 `backup-版本号` 标签。
 
 ```sh
-version=r30-3017.1
+version=r30-3017.2
 python3 tools/backup/release.py "$version" dist --verify-local
 git tag "$version"
 git push origin main "refs/tags/$version"
