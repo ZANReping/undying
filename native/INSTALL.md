@@ -1,6 +1,6 @@
-# 不死实验 · 原生版 30.20.1
+# 不死实验 · 原生版 30.20.2
 
-[获取各平台文件](https://github.com/ZANReping/undying/releases/tag/native-30.20.1) · [移植源码和构建方法](https://github.com/ZANReping/undying/tree/native-30.20.1/native)
+[获取各平台文件](https://github.com/ZANReping/undying/releases/tag/native-30.20.2) · [移植源码和构建方法](https://github.com/ZANReping/undying/tree/native-30.20.2/native)
 
 首次进入会加载角色、场景、衣物和图形管线。安装完成后游戏可离线运行。游戏不需要浏览器、Node.js 或单独安装 Godot。
 

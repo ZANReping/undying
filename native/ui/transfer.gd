@@ -214,19 +214,32 @@ func _choose_file() -> void:
 	_generation += 1
 	if is_instance_valid(_dialog):
 		_dialog.queue_free()
+		_dialog = null
+	var native_picker := DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE)
+	var mime := DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE_MIME)
+	var filters := PackedStringArray(["*.json ; JSON 存档 ; application/json" if mime else "*.json ; JSON 存档"])
+	if not _exporting:
+		filters.append("* ; 全部文件 ; */*" if mime else "* ; 全部文件")
+	var filename := ""
+	if _exporting:
+		filename = "Undying-"+Time.get_datetime_string_from_system(false,true).replace(" ","-").replace(":","-")+".json"
+	if OS.has_feature("android") and native_picker:
+		# Android grants access to the exact URI, not the display name. Godot
+		# FileDialog appends .json to opaque document IDs in save mode.
+		var mode := DisplayServer.FILE_DIALOG_MODE_SAVE_FILE if _exporting else DisplayServer.FILE_DIALOG_MODE_OPEN_FILE
+		var err := DisplayServer.file_dialog_show(_title.text,"",filename,false,mode,filters,_android_selection.bind(_generation))
+		if err!=OK:
+			_note("系统无法打开文件选择器，请重试。",true)
+		return
 	_dialog = FileDialog.new()
 	add_child(_dialog)
 	_dialog.access = FileDialog.ACCESS_FILESYSTEM
 	_dialog.mode_overrides_title = false
 	_dialog.title = _title.text
 	_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE if _exporting else FileDialog.FILE_MODE_OPEN_FILE
-	_dialog.use_native_dialog = DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE)
+	_dialog.use_native_dialog = native_picker
 	_dialog.get_ok_button().text = "保存" if _exporting else "打开"
 	_dialog.get_cancel_button().text = "取消"
-	var mime := DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE_MIME)
-	var filters := PackedStringArray(["*.json ; JSON 存档 ; application/json" if mime else "*.json ; JSON 存档"])
-	if not _exporting:
-		filters.append("* ; 全部文件 ; */*" if mime else "* ; 全部文件")
 	_dialog.filters = filters
 	if not _dialog.use_native_dialog:
 		_fallback_chooser()
@@ -245,10 +258,16 @@ func _choose_file() -> void:
 		if DirAccess.dir_exists_absolute(folder):
 			_dialog.current_dir = folder
 	if _exporting:
-		_dialog.current_file = "Undying-"+Time.get_datetime_string_from_system(false,true).replace(" ","-").replace(":","-")+".json"
+		_dialog.current_file = filename
 	_dialog.file_selected.connect(_selected.bind(_generation))
 	_dialog.canceled.connect(_dismiss.bind(_generation))
 	_dialog.popup_centered_clamped(Vector2i(820,570),.94)
+
+func _android_selection(accepted: bool, paths: PackedStringArray, _filter: int, generation: int) -> void:
+	if not accepted or paths.is_empty():
+		_dismiss(generation)
+		return
+	_selected(paths[0],generation)
 
 func _fallback_chooser() -> void:
 	# Some Linux desktops and test displays lack a native file picker.

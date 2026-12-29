@@ -1,8 +1,18 @@
 extends SceneTree
-# Test the iOS fallback chooser and the same FileAccess callbacks used by a
-# platform file picker. Supply a real web export as the first user argument.
+# Exercise file picker callbacks with a real web export as the first argument.
 const Transfer = preload("res://ui/transfer.gd")
 var bad := false
+
+class AndroidProbe:
+	extends "res://ui/transfer.gd"
+	var written := ""
+	var read_path := ""
+
+	func _write_file(path: String) -> void:
+		written = path
+
+	func _read_file(path: String) -> void:
+		read_path = path
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -45,5 +55,22 @@ func _run() -> void:
 	widget.cancel()
 	DirAccess.remove_absolute(dest)
 	widget.queue_free()
+	var probe := AndroidProbe.new()
+	root.add_child(probe)
+	probe.open_export(raw)
+	var export_id := probe._generation
+	var uri := "content://example.documents/document/302002"
+	probe._android_selection(false,PackedStringArray([uri]),0,export_id)
+	probe._android_selection(true,PackedStringArray(),0,export_id)
+	_check(probe.written.is_empty() and probe._pending==raw,"canceled Android export keeps pending data")
+	probe._android_selection(true,PackedStringArray([uri]),0,export_id)
+	_check(probe.written==uri,"Android document ID without extension")
+	probe.open_import()
+	probe._android_selection(true,PackedStringArray([uri]),0,export_id)
+	_check(probe.read_path.is_empty(),"stale Android picker callback ignored")
+	uri = "content://example.documents/document/primary%3ADownload%2Ftest%20save.json"
+	probe._android_selection(true,PackedStringArray([uri]),1,probe._generation)
+	_check(probe.read_path==uri,"Android encoded document URI preserved")
+	probe.queue_free()
 	await process_frame
 	quit(1 if bad else 0)

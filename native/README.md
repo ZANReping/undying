@@ -1,6 +1,6 @@
-# 不死实验 · 原生工程 30.20.1
+# 不死实验 · 原生工程 30.20.2
 
-[各平台安装与原有进度迁移](INSTALL.md)　·　[下载发行包](https://github.com/ZANReping/undying/releases/tag/native-30.20.1)　·　[网页源码](../README.md)
+[各平台安装与原有进度迁移](INSTALL.md)　·　[下载发行包](https://github.com/ZANReping/undying/releases/tag/native-30.20.2)　·　[网页源码](../README.md)
 
 ## 工程边界
 
@@ -109,7 +109,7 @@ native/out/Linux/Undying.x86_64 -- --verify
 native/out/Linux/Undying.x86_64 --resolution 400x800 -- --verify --touch --check-idle --check-scale
 ```
 
-[原生发行文件归档](https://github.com/ZANReping/undying/tree/build-native-30.20.1)与[本版源码](https://github.com/ZANReping/undying/tree/native-30.20.1)使用独立标签。`native-builds` 分支保存发行文件、安装说明、测试记录和校验值。备份新版本时，先核对 `SHA256SUMS.txt`，再把清单列出的四个文件与清单、说明一起归档。通过发布链接重新下载并比对校验值，私钥与密码始终留在签名环境。
+[原生发行文件归档](https://github.com/ZANReping/undying/tree/build-native-30.20.2)与[本版源码](https://github.com/ZANReping/undying/tree/native-30.20.2)使用独立标签。`native-builds` 分支保存发行文件、安装说明、测试记录和校验值。备份新版本时，先核对 `SHA256SUMS.txt`，再把清单列出的四个文件与清单、说明一起归档。通过发布链接重新下载并比对校验值，私钥与密码始终留在签名环境。
 
 `--verify` 使用单独的测试存档，检查窗口、画面、菜单、工具栏、手势、切后台和重新读取存档，截图存放在应用数据目录的 `checks` 子目录。还可按 [核心测试说明](core/README.md) 编译 Linux 运行器，执行下列无窗口测试。
 
@@ -122,6 +122,8 @@ godot --headless --path native --script res://tests/hud_input.gd -- /tmp/hud.jso
 godot --headless --path native --script res://tests/save_roundtrip.gd -- /tmp/save.json
 godot --headless --path native --script res://tests/transfer.gd -- /tmp/save.json
 ```
+
+Android 文件选择器用 `DisplayServer.file_dialog_show` 返回系统授权的原始文档地址。仅在创建文档时建议以 `.json` 结尾的显示名称。不要在返回的 `content://` 地址上追加扩展名、转义或拼接路径。系统授予的写入权限只对应原地址。测试时应选用文档编号没有文件后缀的存储位置，回读导出的存档并对比保留模型数据。
 
 最后两项需要提供用于测试的网页完整存档。完整的窗口导入测试还可以检查进入游戏后是否保留关联模型，以及回退进度后能否再次启动。请给下面这项测试提供一份含有保留模型的网页存档，测试进度会保存在独立文件中。
 
