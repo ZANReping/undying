@@ -88,6 +88,7 @@ def check(page,phone):
       })
     }""")
     assert all(abs(v-.42)<.0001 for v in gaps),gaps
+    press('#workFold')
     press('#workLock')
     assert ev("""()=>{
      if(p.fixed)return false
@@ -96,6 +97,7 @@ def check(page,phone):
      return p.sleep&&p.pos.z<42&&p.z0>wardFloorZ-2
     }"""),ev('[p.pos.toArray(),p.z0,p.velocity.toArray(),p.sleep,p.spin.toArray()]')
     press('#workNew')
+    press('#workFold')
     pt=ev('viewpoint(...lipTarget(),186)')
     tap(*pt)
     assert ev("window.second=R.selected;second.socket?.key==='mouth'&&second.recorded.diameter<5&&second.depth>3")
@@ -137,6 +139,8 @@ def check(page,phone):
     page.wait_for_function('ready',polling=80)
     setup(page)
     assert ev("useTool(18);avatar.render(1690);window.q=avatar.workshop.probes.selected;q.fixed&&!q.socket&&!!q.recorded.plane")
+    if ev("el('workOptions').hidden"):
+        press('#workFold')
     press('#workRemove')
     assert ev("avatar.workshop.probes.ids.size===1&&s.rods.length===1")
     print('OK',name,'independent reload and removal')

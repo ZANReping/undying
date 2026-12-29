@@ -2,9 +2,11 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#060a13">
 <title>不死实验 · UNDYING</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiI+PHJlY3Qgd2lkdGg9IjMyIiBoZWlnaHQ9IjMyIiByeD0iNiIgZmlsbD0iIzFiMjAyYyIvPjxwYXRoIGQ9Ik0xNCA1SDhMMyAxNWw3IDExaDVMMjggNk0xOCAyN2g2bDUtMTAtNi0xMGgtNUw1IDI2IiBmaWxsPSJub25lIiBzdHJva2U9IiNmYTc3NzYiIHN0cm9rZS13aWR0aD0iMyIvPjwvc3ZnPg==">
-<link rel="stylesheet" href="style.css?v=301801">
+<link rel="stylesheet" href="style.css?v=301901">
+<link rel="stylesheet" href="hud.css?v=301901">
 </head>
 <body>
 <section id="loading" aria-labelledby="loadTitle" aria-describedby="loadCharacter">
@@ -109,41 +111,56 @@ const wardLoader=(()=>{
  }}
 })()</script>
 <main id="game" inert aria-busy="true">
-<header>
- <div id="brand"><svg viewBox="0 0 52 44" fill="currentColor"><path d="M1 23 14 2H32L25 11H19L11 23 19 35H25L19 43H14ZM34 2H39L51 22 38 43H22L29 34H33L41 22 34 11 30 15H38L18 40 24 25H15Z" fill-rule="evenodd"/></svg><h1>不死实验</h1><b>UNDYING</b></div>
- <div class="spacer"></div>
- <button id="wardrobe" title="衣橱 · C" aria-label="衣橱"><i data-i="shirt"></i><span>衣橱</span></button>
- <div class="wallet"><i data-i="coin"></i><strong id="coins">0</strong></div>
- <button id="shop"><i data-i="cart"></i>商店</button>
- <div class="divider"></div>
- <button id="audio" title="音效" aria-label="音效"><i data-i="sound"></i></button>
- <button id="help" title="实验手册" aria-label="实验手册"><i data-i="book"></i></button>
- <button id="settings" title="设置" aria-label="设置"><i data-i="gear"></i></button>
- <button id="full" title="全屏" aria-label="全屏"><i data-i="full"></i></button>
-</header>
-<section class="layout">
- <div id="bay">
-  <div id="unit" role="img" aria-label="不死人弥生与三维病房">
+ <div id="brand" class="srOnly"><h1>不死实验</h1><b>R30</b></div>
+ <section id="bay" aria-label="三维实验场">
+  <div id="unit" role="img" aria-label="弥生与三维场景">
    <canvas id="figure" width="1254" height="1254" aria-hidden="true"></canvas>
   </div>
   <button id="target" aria-label="对躯干使用工具"></button>
-  <button id="drag" aria-pressed="false" title="切换身体拖动模式 · 可直接拖动设备">✥　拖动</button>
-  <button id="orbit" title="旋转查看 3D 模型">◇　3D</button>
-  <button id="camera" aria-pressed="false" title="自由视角 · V">⤾　视角</button>
-  <button id="roomView" title="场地全景 · M" aria-label="场地全景">全景</button>
-  <button id="lightToggle" aria-controls="whiteLights" aria-expanded="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 1V4M12 20V23M1 12H4M20 12H23M4 4L6.4 6.4M17.6 17.6L20 20M4 20L6.4 17.6M17.6 6.4L20 4"/></svg>布光</button>
-  <button id="layoutHome" hidden title="将输液架、推车和废料桶归位 · Shift + R">设备归位</button>
-  <div id="binActions" role="group" aria-label="废料池批量操作">
-   <button id="binAction" hidden title="保留部位 · 分解完成前可取回">投入全部保留部位</button>
-   <button id="binWearAction" hidden title="脱下的鞋袜、袜段和头饰 · 分解完成前可取回">投入服饰</button>
-   <button id="binOrganAction" hidden title="已移出的器官、眼球和独立器官切片 · 分解完成前可取回">投入器官</button>
+  <div id="aimFrame">
+  <div id="brushGuide" hidden></div>
+   <div id="gripLine" aria-hidden="true" hidden><i></i></div>
+  <div id="reticle"><span></span></div><div id="float"></div>
+  <div id="bladePin" hidden aria-hidden="true"><b></b></div>
   </div>
-  <div id="lidTape" role="group" aria-label="保留眼睑位置" hidden>
-   <button id="lidStick" title="用透明胶带固定眼睑">贴透明胶</button>
-   <button id="lidFree" title="松开眼睑 · Esc">松开</button>
+  <div id="topControls">
+   <div class="modeKeys glass" role="group" aria-label="操作模式">
+    <button id="drag" aria-pressed="false" title="切换拖动模式"><i data-i="move"></i>拖动</button>
+    <button id="camera" aria-pressed="false" title="自由视角 · V"><i data-i="view"></i>视角</button>
+   </div>
+   <div class="systemKeys glass" role="group" aria-label="系统">
+    <button id="full" title="全屏" aria-label="全屏"><i data-i="full"></i></button>
+    <button id="audio" title="音效" aria-label="音效"><i data-i="sound"></i></button>
+    <button id="settings" title="设置" aria-label="设置"><i data-i="gear"></i></button>
+   </div>
   </div>
-  <div id="poseDock" hidden>
-   <section id="poseList" aria-label="姿势辅助" hidden>
+  <nav class="rail glass" id="west" aria-label="功能栏">
+   <button class="railToggle" aria-controls="westList" aria-expanded="true" aria-label="收起左侧栏"><i data-i="chevron"></i></button>
+   <div class="railList" id="westList">
+    <button id="wardrobe" aria-label="服装" title="服装 · C"><i data-i="shirt"></i><span>服装</span></button>
+    <button id="shop" title="商店"><i data-i="bag"></i><span>商店</span></button>
+    <button id="orbit" title="旋转查看 3D 模型"><i data-i="cube"></i><span>3D</span></button>
+    <button id="vitals" title="器官与状态 · B" aria-label="查看器官与状态" disabled><i data-i="pulse"></i><span>器官</span></button>
+    <button id="lightToggle" aria-controls="whiteLights" aria-expanded="false" hidden><i data-i="sun"></i><span>布光</span></button>
+    <button id="log" title="实验记录"><i data-i="records"></i><span>记录</span></button>
+    <button id="help" title="实验手册"><i data-i="book"></i><span>手册</span></button>
+   </div>
+   <button class="fixKeys" aria-pressed="false" aria-label="固定左侧按钮"><i data-i="pin"></i><span>固定</span></button>
+  </nav>
+  <nav class="rail glass" id="east" aria-label="场景栏">
+   <button class="railToggle" aria-controls="eastList" aria-expanded="true" aria-label="收起右侧栏"><i data-i="chevron"></i></button>
+   <div class="railList" id="eastList">
+    <button id="homeView" title="重置视角 · R"><i data-i="homeView"></i><span>回正</span></button>
+    <button id="roomView" title="场地全景 · M" aria-label="场地全景"><i data-i="panorama"></i><span>全景</span></button>
+    <button id="layoutHome" title="设备归位 · Shift + R"><i data-i="reset"></i><span>设备归位</span></button>
+    <button id="poseButton" aria-expanded="false" aria-controls="poseList" aria-label="姿势"><i data-i="pose"></i><span>姿势</span></button>
+    <button id="deposit" aria-controls="binActions" aria-expanded="false" title="投入废料池"><i data-i="bin"></i><span>投入</span></button>
+    <button id="clean" aria-controls="cleanPanel" aria-expanded="false" title="橡皮擦 · 清除全场"><i data-i="clean"></i><span>清洁</span></button>
+   </div>
+   <button class="fixKeys" aria-pressed="false" aria-label="固定右侧按钮"><i data-i="pin"></i><span>固定</span></button>
+  </nav>
+  <div id="pinNote" class="glass" hidden role="status">点选要固定的按钮，再点「完成」</div>
+  <section id="poseList" class="sideSheet glass" aria-label="姿势辅助" hidden>
     <header><b>姿势辅助</b><button id="poseClose" aria-label="关闭姿势面板">×</button></header>
     <div id="poseChoices" role="group" aria-label="选择姿势">
      <button data-stance="stand" aria-pressed="false"><svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="5" r="3.1"/><path d="M18 10v10M10 19l2-7 6-2 6 2 2 7M12 32l2-11 4-1 4 1 2 11"/><path class="base" d="M7 33.5h22"/></svg>站立</button>
@@ -154,24 +171,26 @@ const wardLoader=(()=>{
     </div>
     <footer><button id="poseSwap" aria-pressed="false" title="交换跷腿时上下腿的位置"><svg class="switch" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5h12l-3-3M14 11H2l3 3"/></svg><span>右腿在上</span></button><button id="poseRelease" disabled>放松</button></footer>
    </section>
-   <button id="poseButton" aria-expanded="false" aria-controls="poseList"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4" r="2"/><path d="M3 6l9 3 9-3M12 9v5M6 21l6-7 6 7"/></svg><span>姿势</span><i aria-hidden="true"></i></button>
-  </div>
-  <div id="turnPad" role="group" aria-label="翻转抓住的物体" hidden>
-   <button id="turnAcross" title="左右翻面 · 空格" aria-keyshortcuts="Space">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20" stroke-dasharray="2 3"/><path d="M9 5v14H2zM15 5v14h7z"/></svg>左右翻
-   </button>
-   <button id="turnOver" title="上下翻面 · Shift + 空格" aria-keyshortcuts="Shift+Space">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h20" stroke-dasharray="2 3"/><path d="M5 9h14V2zM5 15h14v7z"/></svg>上下翻
-   </button>
-  </div>
-  <button id="homeView" title="重置视角 · R">回正</button>
-  <button id="log" title="实验记录"><i data-i="list"></i>记录</button>
-  <section id="workbench" hidden aria-label="工具调节"></section>
-  <div id="aimFrame">
-  <div id="brushGuide" hidden></div>
-   <div id="gripLine" aria-hidden="true" hidden><i></i></div>
-  <div id="reticle"><span></span></div><div id="float"></div>
-  <div id="bladePin" hidden aria-hidden="true"><b></b></div>
+  <section id="binActions" class="sideSheet glass" hidden aria-label="废料池批量操作">
+   <header>废料池<button class="popClose" aria-label="关闭废料池菜单"><i data-i="close"></i></button></header>
+   <p id="binHint"></p>
+   <button id="binAction" hidden title="保留部位 · 分解完成前可取回">投入全部保留部位</button>
+   <button id="binWearAction" hidden title="脱下的鞋袜、袜段和头饰 · 分解完成前可取回">投入服饰</button>
+   <button id="binOrganAction" hidden title="已移出的器官、眼球和独立器官切片 · 分解完成前可取回">投入器官</button>
+  </section>
+  <section id="cleanPanel" class="sideSheet glass" hidden aria-label="清洁">
+   <header>清洁<button class="popClose" aria-label="关闭清洁菜单"><i data-i="close"></i></button></header>
+   <p>清除全场的固定物、刺青和颜料。</p>
+   <button id="cleanAll">清除全场</button>
+   <button id="cleanUndo">撤销上次擦除</button>
+  </section>
+  <section id="whiteLights" class="sideSheet glass" aria-label="白盒布光" hidden>
+   <div class="lightsHead"><strong>白盒布光</strong><button id="lightReset">重置</button><button id="lightDone" aria-label="关闭布光面板">完成</button></div>
+   <div id="whitePresets" role="group" aria-label="灯光预设"></div>
+  </section>
+  <div id="lidTape" role="group" aria-label="保留眼睑位置" hidden>
+   <button id="lidStick" title="用透明胶带固定眼睑">贴透明胶</button>
+   <button id="lidFree" title="松开眼睑 · Esc">松开</button>
   </div>
   <section id="bladeSetup" role="group" aria-label="手术刀起点与深度" hidden>
    <div><label for="bladeRange">下刀深度</label><output id="bladeValue" for="bladeRange"></output><span id="bladeHint"></span></div>
@@ -181,165 +200,194 @@ const wardLoader=(()=>{
    </div>
   </section>
   <button id="toolProgress" aria-label="取消当前操作" hidden><span></span><b aria-hidden="true">×</b><i></i></button>
-  <button id="portrait" title="查看面部特写" aria-label="查看面部特写"><canvas id="face" width="700" height="700"></canvas></button>
-  <div id="speech">
-   <div class="speaker"><span>弥生</span> <b>No. 07</b><div class="spacer"></div><i data-i="voice"></i><strong>昏迷中</strong></div>
-   <div id="line" aria-live="polite"></div>
-   <button id="recover" hidden title="立即恢复生命力、理智和全部部位" aria-label="立即恢复"><i data-i="bed"></i>立即恢复</button>
-  </div>
- </div>
- <aside>
-  <section id="whiteLights" aria-label="白盒布光" hidden>
-   <div class="lightsHead"><strong>白盒布光</strong><button id="lightReset">重置</button><button id="lightDone" aria-label="关闭布光面板">完成</button></div>
-   <div id="whitePresets" role="group" aria-label="灯光预设"></div>
-  </section>
-  <section class="monitor">
-   <div class="meter"><div><div class="caption"><i data-i="bolt"></i>储存电量</div><div class="electric"><strong id="power">0000</strong> <span>kWh</span></div></div><button id="vitals" title="器官与状态 · B" aria-label="查看器官与状态" disabled><canvas id="scope" width="340" height="124"></canvas><span hidden>器官 ↗</span></button></div>
-   <div class="reading" id="pain"><i data-i="heart"></i>痛觉<div></div><b></b></div>
-   <div class="reading" id="mind"><i data-i="brain"></i>理智<div></div><b></b></div>
-   <div class="reading" id="health"><i data-i="shield"></i>生命力<div></div><b></b></div>
-  </section>
-  <div class="section-title"><i data-i="case"></i>工具箱<span id="count"></span><div class="ruler"></div>
-   <button id="pinFilter" aria-pressed="false" aria-controls="tools"><i data-i="star"></i>收藏 <b id="pinCount">0</b></button>
-   <button id="toolUp" title="向上滚动工具" aria-label="向上滚动工具" aria-controls="tools"><i data-i="up"></i></button>
-   <button id="toolDown" title="向下滚动工具" aria-label="向下滚动工具" aria-controls="tools"><i data-i="down"></i></button>
-   <button id="toolFold" aria-label="收起工具栏" title="收起工具栏 · H" aria-expanded="true" aria-controls="tools"><i data-i="up"></i><strong>收起</strong></button>
-  </div>
-  <section id="tools" aria-label="工具列表，可上下滚动。点星标收藏并置顶"></section>
-  <div id="info"><div><button id="inspectTool" disabled aria-label="查看工具三维模型" title="查看 24 件工具的 3D 模型"><strong id="toolName"></strong><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round"><path d="M10 1.5 18 6v8l-8 4.5L2 14V6L10 1.5ZM2 6l8 4.5L18 6m-8 4.5v8"/></svg></button><span id="toolType"></span><div id="pinchMode" role="group" aria-label="镊子操作" hidden><label title="精细夹取的同时拖动肢体或物件"><input id="pinchFollow" type="checkbox" aria-label="镊子同时拖动">拖动</label><button aria-pressed="true" title="一指保持夹取，另一指旋转视角">转镜</button><button aria-pressed="false" title="开合调高度，扭转调弯曲">调节</button></div><div id="bladeDepth" role="group" aria-label="手术刀深度"><button title="重复沿同一位置划过，逐渐加深">渐深</button><button>浅</button><button>中</button><button>深</button></div>
-    <button id="resumeTool" title="保留视角，返回已选工具"><span class="dragHelp">退出拖动</span><span class="viewHelp">退出视角</span><b aria-hidden="true">×</b></button>
+  <div id="hudFoot">
+   <section class="glass" id="charge" aria-label="电量与收益">
+    <div class="chargeLabel"><i data-i="bolt"></i><span><span>储存</span>电量</span><div class="wallet" aria-label="持有金币"><i data-i="coin"></i><strong id="coins">0</strong></div></div>
+    <div class="electric"><strong id="power">0</strong><span>kWh</span></div>
+    <button id="sell" title="按 1 比 1 出售全部储存电量"><span class="sellText">出售<span>电量</span></span><span><i data-i="coin"></i><b id="income">+0</b></span></button>
+   </section>
+   <section class="glass monitor" id="signals" aria-label="角色状态">
+    <div class="reading" id="pain"><i data-i="heart"></i>痛觉<div></div><b></b></div>
+    <div class="reading" id="mind"><i data-i="brain"></i>理智<div></div><b></b></div>
+    <div class="reading" id="health"><i data-i="shield"></i>生命力<div></div><b></b></div>
+   </section>
+   <div id="portraitDock" class="glass">
+    <button id="portrait" title="查看面部特写" aria-label="查看面部特写"><canvas id="face" width="700" height="700"></canvas></button>
+    <button id="foldFace" aria-label="收起角色特写" aria-controls="portrait" aria-expanded="true"><i data-i="minimize"></i></button>
    </div>
-   <p id="desc"></p>
-   <p class="dragHelp"><span>旋转两指连线，开合升降。</span><span>滚轮升降，空格翻面。</span></p>
-   <p class="viewHelp"><span>单指转镜，双指平移或缩放。</span><span>拖动转镜，右键平移，滚轮缩放。</span></p>
+   <div id="speech" class="glass">
+    <div class="speaker"><span>弥生</span><b>No. 07</b><strong>昏迷中</strong><canvas id="scope" width="340" height="124" aria-hidden="true"></canvas></div>
+    <div id="line" aria-live="polite"></div>
+    <button id="recover" hidden title="立即恢复生命力、理智和全部部位" aria-label="立即恢复"><i data-i="bed"></i>立即恢复</button>
+   </div>
+   <div id="deck">
+    <div id="info">
+     <div id="toolDetails" class="glass" hidden>
+      <span id="toolType"></span>
+      <p id="desc"></p>
+      <p class="dragHelp"><span>旋转两指连线，开合升降。</span><span>滚轮升降，空格翻面。</span></p>
+      <p class="viewHelp"><span>单指转镜，双指平移或缩放。</span><span>拖动转镜，右键平移，滚轮缩放。</span></p>
+     </div>
+     <div id="toolBar" class="glass">
+      <button id="toolName" aria-controls="toolDetails" aria-expanded="false" title="展开工具说明"></button>
+      <div id="tuning">
+       <div id="pinchMode" role="group" aria-label="镊子操作" hidden><label title="精细夹取的同时拖动肢体或物件"><input id="pinchFollow" type="checkbox" aria-label="镊子同时拖动">拖动</label><button aria-pressed="true" title="一指保持夹取，另一指旋转视角">转镜</button><button aria-pressed="false" title="开合调高度，扭转调弯曲">调节</button></div><div id="bladeDepth" role="group" aria-label="手术刀深度"><button title="重复沿同一位置划过，逐渐加深">渐深</button><button>浅</button><button>中</button><button>深</button></div>
+       <section id="workbench" hidden aria-label="工具调节"></section>
+      </div>
+      <button id="inspectTool" disabled aria-label="查看工具三维模型" title="查看工具 3D 模型"><i data-i="cube"></i></button>
+      <button id="resumeTool" title="保留视角，返回已选工具"><span class="dragHelp">退出拖动</span><span class="viewHelp">退出视角</span><i data-i="close"></i></button>
+     </div>
+     <div id="turnPad" class="glass" role="group" aria-label="翻转抓住的物体" hidden>
+   <button id="turnAcross" title="左右翻面 · 空格" aria-keyshortcuts="Space">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20" stroke-dasharray="2 3"/><path d="M9 5v14H2zM15 5v14h7z"/></svg>左右翻
+   </button>
+   <button id="turnOver" title="上下翻面 · Shift + 空格" aria-keyshortcuts="Shift+Space">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h20" stroke-dasharray="2 3"/><path d="M5 9h14V2zM5 15h14v7z"/></svg>上下翻
+   </button>
   </div>
-  <button id="sell"><i data-i="bolt"></i>出售电量<div class="spacer"></div><i data-i="coin"></i> <b id="income">+0</b></button>
- </aside>
-</section>
+    </div>
+    <section id="toolBoxPanel" class="glass" hidden aria-label="全部工具">
+     <div class="section-title"><i data-i="case"></i>工具箱<span id="count"></span><div class="spacer"></div>
+      <button id="pinFilter" aria-pressed="false" aria-controls="tools"><i data-i="star"></i>收藏 <b id="pinCount">0</b></button>
+      <button id="toolUp" title="向上滚动工具" aria-label="向上滚动工具" aria-controls="tools"><i data-i="up"></i></button>
+      <button id="toolDown" title="向下滚动工具" aria-label="向下滚动工具" aria-controls="tools"><i data-i="down"></i></button>
+      <button id="closeTools" aria-label="关闭工具箱"><i data-i="close"></i></button>
+     </div>
+     <section id="tools" aria-label="工具列表，点星标收藏到快捷栏"></section>
+    </section>
+    <div id="rack" class="glass">
+     <button id="toolFold" aria-label="收起工具栏" title="收起工具栏 · H" aria-expanded="true" aria-controls="quickTools"><i data-i="down"></i><strong class="srOnly">收起</strong></button>
+     <div id="quickTools" role="group" aria-label="快捷工具，可左右循环滚动"></div>
+     <button id="allTools" aria-label="全部工具" aria-controls="toolBoxPanel" aria-expanded="false" title="全部工具"><i data-i="grid"></i><span>全部</span></button>
+    </div>
+   </div>
+  </div>
+ </section>
 </main>
 <dialog id="dialog"><div id="panel"></div></dialog>
 <!-- scan:start -->
-<script src="assets/scan/tables.js?v=301801"></script>
-<script src="stream.js?v=301801"></script>
+<script src="assets/scan/tables.js?v=301901"></script>
+<script src="stream.js?v=301901"></script>
 <!-- scan:end -->
 <script>wardLoader.progress('engine')</script>
-<script src="icons.js?v=301801"></script>
+<script src="icons.js?v=301901"></script>
 <script src="three.min.js"></script>
 <script>wardLoader.progress('physics')</script>
-<script src="post.js?v=301801"></script>
-<script src="kernels.js?v=301801"></script>
-<script src="figure.js?v=301801"></script>
-<script src="segments.js?v=301801"></script>
-<script src="body-tissue.js?v=301801"></script>
-<script src="neck.js?v=301801"></script>
-<script src="portrait.js?v=301801"></script>
-<script src="physics.js?v=301801"></script>
-<script src="feet.js?v=301801"></script>
-<script src="articulation.js?v=301801"></script>
-<script src="collision.js?v=301801"></script>
-<script src="interior-contact.js?v=301801"></script>
-<script src="support.js?v=301801"></script>
+<script src="post.js?v=301901"></script>
+<script src="kernels.js?v=301901"></script>
+<script src="figure.js?v=301901"></script>
+<script src="segments.js?v=301901"></script>
+<script src="body-tissue.js?v=301901"></script>
+<script src="neck.js?v=301901"></script>
+<script src="portrait.js?v=301901"></script>
+<script src="physics.js?v=301901"></script>
+<script src="feet.js?v=301901"></script>
+<script src="articulation.js?v=301901"></script>
+<script src="collision.js?v=301901"></script>
+<script src="interior-contact.js?v=301901"></script>
+<script src="support.js?v=301901"></script>
 <script>wardLoader.progress('systems')</script>
-<script src="wardrobe.js?v=301801"></script>
-<script src="fixtures.js?v=301801"></script>
-<script src="linen.js?v=301801"></script>
-<script src="props.js?v=301801"></script>
-<script src="liquid.js?v=301801"></script>
-<script src="archive.js?v=301801"></script>
-<script src="remnants.js?v=301801"></script>
-<script src="clinic.js?v=301801"></script>
-<script src="waste.js?v=301801"></script>
-<script src="ward.js?v=301801"></script>
-<script src="turnover.js?v=301801"></script>
-<script src="posture.js?v=301801"></script>
-<script src="camera.js?v=301801"></script>
-<script src="scan.js?v=301801"></script>
-<script src="sections.js?v=301801"></script>
-<script src="fragments.js?v=301801"></script>
-<script src="auricle.js?v=301801"></script>
-<script src="salon.js?v=301801"></script>
-<script src="coiffe.js?v=301801"></script>
-<script src="comb-mesh.js?v=301801"></script>
-<script src="lock-physics.js?v=301801"></script>
-<script src="features.js?v=301801"></script>
-<script src="mouth.js?v=301801"></script>
-<script src="optical.js?v=301801"></script>
-<script src="eyes.js?v=301801"></script>
-<script src="airway.js?v=301801"></script>
-<script src="neuro-model.js?v=301801"></script>
-<script src="cranial.js?v=301801"></script>
-<script src="median.js?v=301801"></script>
-<script src="neuro-screen.js?v=301801"></script>
-<script src="surface.js?v=301801"></script>
-<script src="distance.js?v=301801"></script>
-<script src="anatomy.js?v=301801"></script>
-<script src="hair-map.js?v=301801"></script>
-<script src="hair.js?v=301801"></script>
-<script src="strand-map.js?v=301801"></script>
-<script src="tresses.js?v=301801"></script>
+<script src="wardrobe.js?v=301901"></script>
+<script src="fixtures.js?v=301901"></script>
+<script src="linen.js?v=301901"></script>
+<script src="props.js?v=301901"></script>
+<script src="liquid.js?v=301901"></script>
+<script src="archive.js?v=301901"></script>
+<script src="remnants.js?v=301901"></script>
+<script src="clinic.js?v=301901"></script>
+<script src="waste.js?v=301901"></script>
+<script src="ward.js?v=301901"></script>
+<script src="turnover.js?v=301901"></script>
+<script src="posture.js?v=301901"></script>
+<script src="camera.js?v=301901"></script>
+<script src="scan.js?v=301901"></script>
+<script src="sections.js?v=301901"></script>
+<script src="fragments.js?v=301901"></script>
+<script src="auricle.js?v=301901"></script>
+<script src="salon.js?v=301901"></script>
+<script src="coiffe.js?v=301901"></script>
+<script src="comb-mesh.js?v=301901"></script>
+<script src="lock-physics.js?v=301901"></script>
+<script src="features.js?v=301901"></script>
+<script src="mouth.js?v=301901"></script>
+<script src="optical.js?v=301901"></script>
+<script src="eyes.js?v=301901"></script>
+<script src="airway.js?v=301901"></script>
+<script src="neuro-model.js?v=301901"></script>
+<script src="cranial.js?v=301901"></script>
+<script src="median.js?v=301901"></script>
+<script src="neuro-screen.js?v=301901"></script>
+<script src="surface.js?v=301901"></script>
+<script src="distance.js?v=301901"></script>
+<script src="anatomy.js?v=301901"></script>
+<script src="hair-map.js?v=301901"></script>
+<script src="hair.js?v=301901"></script>
+<script src="strand-map.js?v=301901"></script>
+<script src="tresses.js?v=301901"></script>
 <script>wardLoader.progress('dress')</script>
-<script src="layers.js?v=301801"></script>
-<script src="blouses.js?v=301801"></script>
-<script src="bottoms.js?v=301801"></script>
-<script src="organ-model.js?v=301801"></script>
-<script src="viscera.js?v=301801"></script>
-<script src="intestinal.js?v=301801"></script>
-<script src="chest-wall.js?v=301801"></script>
-<script src="cavities.js?v=301801"></script>
-<script src="envelope.js?v=301801"></script>
-<script src="organs.js?v=301801"></script>
-<script src="loose.js?v=301801"></script>
-<script src="opening.js?v=301801"></script>
-<script src="tissue.js?v=301801"></script>
-<script src="precision.js?v=301801"></script>
-<script src="shoe-shapes.js?v=301801"></script>
-<script src="shoe-contact.js?v=301801"></script>
-<script src="hosiery.js?v=301801"></script>
-<script src="footwear.js?v=301801"></script>
-<script src="loose-wear.js?v=301801"></script>
-<script src="inks.js?v=301801"></script>
-<script src="tights.js?v=301801"></script>
-<script src="facings.js?v=301801"></script>
-<script src="fabric.js?v=301801"></script>
-<script src="trims.js?v=301801"></script>
-<script src="lacquer.js?v=301801"></script>
-<script src="craft.js?v=301801"></script>
-<script src="locations.js?v=301801"></script>
-<script src="interiors.js?v=301801"></script>
-<script src="woodland.js?v=301801"></script>
-<script src="millinery.js?v=301801"></script>
-<script src="salon-ui.js?v=301801"></script>
-<script src="atelier.js?v=301801"></script>
-<script src="patient.js?v=301801"></script>
-<script src="extremities.js?v=301801"></script>
-<script src="drape.js?v=301801"></script>
-<script src="patterns.js?v=301801"></script>
-<script src="cutwork.js?v=301801"></script>
-<script src="tailor.js?v=301801"></script>
-<script src="knit.js?v=301801"></script>
+<script src="layers.js?v=301901"></script>
+<script src="blouses.js?v=301901"></script>
+<script src="bottoms.js?v=301901"></script>
+<script src="organ-model.js?v=301901"></script>
+<script src="viscera.js?v=301901"></script>
+<script src="intestinal.js?v=301901"></script>
+<script src="chest-wall.js?v=301901"></script>
+<script src="cavities.js?v=301901"></script>
+<script src="envelope.js?v=301901"></script>
+<script src="organs.js?v=301901"></script>
+<script src="loose.js?v=301901"></script>
+<script src="opening.js?v=301901"></script>
+<script src="tissue.js?v=301901"></script>
+<script src="precision.js?v=301901"></script>
+<script src="shoe-shapes.js?v=301901"></script>
+<script src="shoe-contact.js?v=301901"></script>
+<script src="hosiery.js?v=301901"></script>
+<script src="footwear.js?v=301901"></script>
+<script src="loose-wear.js?v=301901"></script>
+<script src="inks.js?v=301901"></script>
+<script src="tights.js?v=301901"></script>
+<script src="facings.js?v=301901"></script>
+<script src="fabric.js?v=301901"></script>
+<script src="trims.js?v=301901"></script>
+<script src="lacquer.js?v=301901"></script>
+<script src="craft.js?v=301901"></script>
+<script src="locations.js?v=301901"></script>
+<script src="interiors.js?v=301901"></script>
+<script src="woodland.js?v=301901"></script>
+<script src="millinery.js?v=301901"></script>
+<script src="salon-ui.js?v=301901"></script>
+<script src="atelier.js?v=301901"></script>
+<script src="patient.js?v=301901"></script>
+<script src="extremities.js?v=301901"></script>
+<script src="drape.js?v=301901"></script>
+<script src="patterns.js?v=301901"></script>
+<script src="cutwork.js?v=301901"></script>
+<script src="tailor.js?v=301901"></script>
+<script src="knit.js?v=301901"></script>
 <script>wardLoader.progress('tools')</script>
-<script src="instruments.js?v=301801"></script>
-<script src="instrument-fx.js?v=301801"></script>
-<script src="touchpoints.js?v=301801"></script>
-<script src="adhesive.js?v=301801"></script>
-<script src="elastic.js?v=301801"></script>
-<script src="bonds.js?v=301801"></script>
-<script src="runoff.js?v=301801"></script>
-<script src="liquid-column.js?v=301801"></script>
-<script src="etch.js?v=301801"></script>
-<script src="solutions.js?v=301801"></script>
-<script src="probes.js?v=301801"></script>
-<script src="eraser.js?v=301801"></script>
-<script src="workshop.js?v=301801"></script>
-<script src="field-kit.js?v=301801"></script>
-<script src="model.js?v=301801"></script>
-<script src="handles.js?v=301801"></script>
-<script src="actions.js?v=301801"></script>
-<script src="specimen.js?v=301801"></script>
-<script src="organ-screen.js?v=301801"></script>
-<script src="training.js?v=301801"></script>
-<script src="cue-bank.js?v=301801"></script>
-<script src="cues.js?v=301801"></script>
-<script src="game.js?v=301801"></script>
+<script src="instruments.js?v=301901"></script>
+<script src="instrument-fx.js?v=301901"></script>
+<script src="touchpoints.js?v=301901"></script>
+<script src="adhesive.js?v=301901"></script>
+<script src="elastic.js?v=301901"></script>
+<script src="bonds.js?v=301901"></script>
+<script src="runoff.js?v=301901"></script>
+<script src="liquid-column.js?v=301901"></script>
+<script src="etch.js?v=301901"></script>
+<script src="solutions.js?v=301901"></script>
+<script src="probes.js?v=301901"></script>
+<script src="eraser.js?v=301901"></script>
+<script src="workshop.js?v=301901"></script>
+<script src="field-kit.js?v=301901"></script>
+<script src="model.js?v=301901"></script>
+<script src="handles.js?v=301901"></script>
+<script src="actions.js?v=301901"></script>
+<script src="specimen.js?v=301901"></script>
+<script src="organ-screen.js?v=301901"></script>
+<script src="training.js?v=301901"></script>
+<script src="cue-bank.js?v=301901"></script>
+<script src="cues.js?v=301901"></script>
+<script src="hud.js?v=301901"></script>
+<script src="game.js?v=301901"></script>
 </body>
 </html>

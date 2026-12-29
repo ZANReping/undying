@@ -16,7 +16,7 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
  const probes=typeof makeProbes==='function'?makeProbes(T,model,patient,ward.props,controls,points):null
  const eraser=makeEraser(T,ink,bonds,controls)
  const V=T.Vector3
- let i=-1,a=null,active=null,effect=null,picking=false,closed=false,flowOnly=null
+ let i=-1,a=null,active=null,effect=null,picking=false,closed=true,flowOnly=null
  function choice(key){
   const rows=s.workshop??={}
   const row=rows[key]??={}
@@ -58,7 +58,6 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
   if(i===18&&probes?.selected)probes.choose(probes.selected,a)
   const color=!!a.color,stroke=i>=15&&i<=17,paint=i===15||i===16,fluid=i===17
   let html='<div class="workRow"><button id="workFold" aria-controls="workOptions" title="收展工具调节"></button>'
-  html+='<b>'+tools[i][0]+'</b>'
   if(color)html+='<label class="colorWell" title="自定义颜色"><input id="workColor" type="color" aria-label="自定义颜色" value="'+a.color+'"></label>'
   if(stroke)html+='<button id="workPick" aria-pressed="false" title="从场景取色">吸色</button>'
   if(i!==18)html+='<button id="workUndo" aria-label="撤销上一次'+tools[i][0]+'操作">撤销</button>'
@@ -111,7 +110,7 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
   })
   function fold(){
    el('workFold').setAttribute('aria-expanded',!closed)
-   el('workFold').textContent=closed?'＋':'−'
+   el('workFold').textContent=closed?'调节':'收起'
    el('workOptions').hidden=closed
   }
   el('workFold').onclick=()=>{closed=!closed;fold()}
@@ -219,8 +218,8 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
  }
  function sample(x,y,q){
   const gl=renderer.getContext(),col=new Uint8Array(4),viewport=renderer.getViewport(new T.Vector4())
-  const pixel=(n,w)=>clamp(Math.floor(n*w/627),0,w-1)
-  gl.readPixels(viewport.x+pixel(x,viewport.z),viewport.y+pixel(627-y,viewport.w),1,1,gl.RGBA,gl.UNSIGNED_BYTE,col)
+  const pixel=(fraction,w)=>clamp(Math.floor(fraction*w),0,w-1)
+  gl.readPixels(viewport.x+pixel(roomFrame.fx(x),viewport.z),viewport.y+pixel(1-roomFrame.fy(y),viewport.w),1,1,gl.RGBA,gl.UNSIGNED_BYTE,col)
   const inked=ink.read(q)
   const val=inked[3]===255?inked:col
   const color='#'+[0,1,2].map(k=>val[k].toString(16).padStart(2,'0')).join('')

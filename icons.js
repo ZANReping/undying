@@ -1,4 +1,22 @@
 const paths={
+ move:'M12 2v20m-4-4 4 4 4-4M8 6l4-4 4 4M2 12h20m-4-4 4 4-4 4M6 8l-4 4 4 4',
+ view:'M1.75 12S5.4 4.8 12 4.8 22.25 12 22.25 12 18.6 19.2 12 19.2 1.75 12 1.75 12ZM15.4 12a3.4 3.4 0 1 1-6.8 0 3.4 3.4 0 1 1 6.8 0Z',
+ chevron:'M14.5 6.5 9 12l5.5 5.5',
+ bag:'M4 7h16l1 12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM8 10V6a4 4 0 0 1 8 0v4',
+ cube:'M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5M12 12v10M8 4.3l9 5',
+ pulse:'M3 10.5C-.5 4.7 7.4.1 12 6c4.6-5.9 12.5-1.3 9 4.5M5.5 15.5 12 21l6.5-5.5M1.5 13h6l2.6-4.5 3.2 8.2 2.5-6L17 13h5.5',
+ sun:'M16.4 12a4.4 4.4 0 1 1-8.8 0 4.4 4.4 0 0 1 8.8 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5',
+ records:'M5 4h-1v15a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V4h-2M8 3h8v4H8zM8 11h8m-8 5h5',
+ pin:'m15 2 7 7-2 2-1.5-.4-4 4 .2 3.1-1.7 1.7L4.6 11l1.7-1.7 3.1.2 4-4L13 4ZM9 15l-7 7',
+ homeView:'M12 2v4m0 12v4M2 12h4m12 0h4m-2 0a8 8 0 1 1-16 0 8 8 0 1 1 16 0Zm-6 0a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z',
+ panorama:'M2 5q10 4 20 0v14q-10-4-20 0ZM2 16l5.5-5 4.2 3.7 3-2.6 6.9 5M16 9h.1',
+ reset:'M3.5 10a8.5 8.5 0 1 1 1.2 7M3 4v6h6M9.5 12h5m-2.5-2.5v5',
+ pose:'M14.3 4.4a2.3 2.3 0 1 1-4.6 0 2.3 2.3 0 1 1 4.6 0ZM3 7l9 3 9-3m-9 3v4l-5 7m5-7 5 7',
+ bin:'M2 9v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9M2 14h5l1.5 3h7L17 14h5M12 2v10m-4-4 4 4 4-4',
+ clean:'m8.6 5.5 1.8 5.3 5.4 1.7-5.4 1.9-1.8 5.5-1.8-5.5-5.3-1.9 5.3-1.7zM17 2v6m-3-3h6m-.5 10v5m-2.5-2.5h5',
+ grid:'M3 4a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1ZM14 4a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1ZM3 15a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1ZM14 15a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1Z',
+ minimize:'M4 10h6V4M4 4l6 6m10 4h-6v6m6 0-6-6',
+ face:'M3 8V5a2 2 0 0 1 2-2h3m8 0h3a2 2 0 0 1 2 2v3m0 8v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M8 9v2m8-2v2m-6 4q2 2 4 0',
  bed:'M2 5v15m20 0v-8H2m0 4h20M5 12V9h3l2 3m3 0V9h7l2 3m-5-9v4m-2-2h4',
  shirt:'M9 3q3 5 6 0l7 4-3 5-2-1v10H7V11l-2 1-3-5Z',
  bolt:'M13 1 3 14h7l-1 9 12-14h-8z',
@@ -20,9 +38,9 @@ const paths={
 }
 function icon(name){
  let shape='<path d="'+paths[name]+'" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="2" fill-rule="evenodd" fill="'+(['bolt','heart','shield'].includes(name)?'currentColor':'none')+'"/>'
- if(name==='coin')shape='<path fill="#633818" d="M7 1h10v2h4v4h2v11h-2v3h-4v2H7v-2H3v-3H1V7h2V3h4z"/><path fill="#ffcd50" d="M7 2h10v2h3v3h2v9h-2v3h-3v2H7v-2H4v-3H2V7h2V4h3z"/><circle cx="12" cy="11.5" r="7" fill="#bf711e"/><path d="M12 6l4 5-4 6-4-6z" fill="#ffdf69"/><path d="M7 2h9v2H7zM4 4h3v3H4z" fill="#fff4aa"/>'
+ if(name==='coin')shape='<circle cx="12" cy="12" r="9.3" stroke-width="1.8" fill="none" stroke="currentColor"/><path fill="currentColor" d="m12 5.6 4.7 6.4-4.7 6.4L7.3 12z"/>'
  if(name==='voice')return '<svg viewBox="0 0 52 20">'+[4,9,5,14,20,9,4,10,16,7,11,4,6].map((v,i)=>'<rect fill="currentColor" x="'+4*i+'" y="'+(10-v/2)+'" width="2.4" height="'+v+'"/>').join('')+'</svg>'
- return '<svg viewBox="0 0 24 24">'+shape+'</svg>'
+ return '<svg aria-hidden="true" viewBox="0 0 24 24">'+shape+'</svg>'
 }
 document.querySelectorAll('[data-i]').forEach(el=>el.innerHTML=icon(el.dataset.i))
 

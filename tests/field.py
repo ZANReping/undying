@@ -41,7 +41,7 @@ def check(page, phone):
     for i,key in enumerate('fgjkx',19):
         page.keyboard.press(key)
         assert ev('s.selected')==i
-        assert ev("!document.querySelector('#tools .selected').closest('[hidden]')")
+        assert ev("document.querySelector('#quickTools [aria-pressed=true]')?.offsetWidth>0")
     use(23)
     act(255,216,10)
     act(249,238,7)
@@ -77,7 +77,7 @@ def check(page, phone):
             page.mouse.up()
     move('Start',xy)
     assert ev('tether.end.held')
-    box=page.locator('#unit').bounding_box()
+    box=page.locator('#aimFrame').bounding_box()
     to=[box['x']+box['width']*.065,box['y']+box['height']*.11]
     for k in range(1,6):
         move('Move',[a+(b-a)*k/5 for a,b in zip(xy,to)])

@@ -1,4 +1,4 @@
-"""End-to-end checks for the two-row rack, local grips and three-axis motion."""
+"""End-to-end checks for the tool drawer, local grips and three-axis motion."""
 import argparse
 import math
 import os
@@ -66,12 +66,16 @@ def check(browser, data, device):
         }).map(b=>+b.dataset.tool)
       }
     }""")
-    assert ev("visibleTools().length===8 && el('toolUp').disabled && !el('toolDown').disabled")
+    tap('#allTools')
+    assert ev("visibleTools()[0]===0 && el('toolUp').disabled && !el('toolDown').disabled")
     assert ev("document.documentElement.scrollWidth<=innerWidth")
-    tap('#toolDown')
-    assert ev("visibleTools().includes(11) && !el('toolDown').disabled"), ev("visibleTools()")
-    tap('#toolDown')
-    assert ev("visibleTools().includes(18) && el('toolDown').disabled"),ev("visibleTools()")
+    page.keyboard.press('PageDown')
+    assert ev("el('tools').scrollTop>1 && !el('toolUp').disabled"), ev("visibleTools()")
+    for _ in range(8):
+        if ev("el('toolDown').disabled"):
+            break
+        page.keyboard.press('PageDown')
+    assert ev("visibleTools().includes(24) && el('toolDown').disabled"),ev("visibleTools()")
     tap('[data-tool="11"] + .pin')
     assert ev("s.selected===0 && visibleTools()[0]===11 && el('toolUp').disabled")
     tap('[data-tool="12"] + .pin')
@@ -80,12 +84,13 @@ def check(browser, data, device):
     assert ev("JSON.parse(localStorage.getItem(key)).pinned.join(',')==='12,11'")
     tap('[data-tool="12"]')
     assert ev('s.selected===12 && !dragMode')
-    tap('#pinFilter')
-    assert ev("visibleTools().length===8")
+    assert ev("el('toolBoxPanel').hidden")
+    tap('#allTools')
+    assert ev("el('pinFilter').getAttribute('aria-pressed')==='false'&&visibleTools().length>=4")
     if phone:
         for width in [320, 360, 390]:
             page.set_viewport_size(dict(width=width, height=844))
-            page.wait_for_function('visibleTools().length===8&&document.documentElement.scrollWidth<=innerWidth')
+            page.wait_for_function('visibleTools().length>=4&&document.documentElement.scrollWidth<=innerWidth')
         # A scroll starting on a card must neither select it nor hit the star.
         r = page.locator('#tools').bounding_box()
         start = (r['x']+.36*r['width'], r['y']+.81*r['height'])
@@ -100,9 +105,9 @@ def check(browser, data, device):
         assert ev("s.selected===0")
         page.keyboard.press('t')
         assert ev("s.selected===12")
-    if page.locator('#toolUp').is_enabled():
-        tap('#toolUp')
-    print('OK ', device, 'two rows, independent stars, pin-only view, scroll and saved order', flush=True)
+    if not ev("el('toolBoxPanel').hidden"):
+        tap('#closeTools')
+    print('OK ', device, 'tool drawer, independent stars, pin-only view, scroll and saved order', flush=True)
 
     ev("""()=>{
       window.eventsQA=[]
@@ -119,7 +124,7 @@ def check(browser, data, device):
         avatar.scene.updateMatrixWorld(true)
       }
       window.rayQA=(x,y)=>{
-        const r=bay.getBoundingClientRect(),dx=(x-r.x)*627/r.width,dy=(y-r.y)*627/r.height
+        const r=renderArea.getBoundingClientRect(),dx=(x-r.x)*627/r.width,dy=(y-r.y)*627/r.height
         return avatar.controls.hit(dx,dy,true)
       }
       window.pickQA=(label,x,y,z=40)=>{
@@ -296,13 +301,19 @@ def check(browser, data, device):
     # A long stroke brings in neighbours from the picked material.
     # Returning by a few pixels must work without first undoing the excess.
     for label,x,y,z,minimum in [('cloth',314,203,27,12.9),('hair',311,36,44,10.9),('skin',287,436,0,8.5)]:
-        ev(f'preciseView({x},{y},{z},319)')
+        # Convert the physical travel limit to screen pixels at this
+        # magnification. A fixed 125 px no longer reaches it on tall phones.
+        ev(f'preciseView({x},{y},{z},{720 if label == "hair" else 319})')
         px,py=grip(label,x,y,z)
-        move((px+125,py))
+        travel=ev('''()=>{
+          const c=actions.active
+          return Math.ceil(c.range/(c.pixelScale||c.scale)*roomFrame.span/627)+12
+        }''')
+        move((px+travel,py))
         ev("poseQA()")
         far=ev("[actions.active.pull.length(),actions.active.range,avatar.patient.precision.current.vector.length()]")
         assert abs(far[0]-far[1])<.001 and far[2]>minimum,(label,far)
-        move((px+119,py))
+        move((px+travel-6,py))
         ev("poseQA()")
         near=ev("[actions.active.pull.length(),avatar.patient.precision.current.vector.length()]")
         assert near[0]<far[0]-.4 and near[1]<far[2]-.01,(label,near,far)

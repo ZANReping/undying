@@ -23,7 +23,7 @@ def check(page, phone):
        place(x,y,d);avatar.controls.state.center.z=z;avatar.controls.place();advance(1)
       }
       window.locate=(digit,toe=false)=>{
-       const r=el('unit').getBoundingClientRect()
+       const r=renderArea.getBoundingClientRect()
        let best,cost=1e6
        for(let j=0;j<1350;j++){
         const u=Math.sqrt(j)*5.6,x=313.5+u*Math.cos(2.4*j),y=313.5+u*Math.sin(2.4*j)
@@ -39,7 +39,7 @@ def check(page, phone):
       }
       aim(246,300,-14,138)
     }""")
-    press('#workFold')
+    assert ev("el('workOptions').hidden")
     for toe in (False,True):
         if toe:
             ev("aim(286,563,19,152)")

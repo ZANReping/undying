@@ -49,7 +49,7 @@ def check(browser, data, device):
        c.start-=448;actions.tick(performance.now())
        if(!c||c.closure!==1||!actions.preview[0]?.grasp)throw Error('Grip not reversible')
        if(avatar)refresh()
-       return c.threshold*bay.getBoundingClientRect().width/627
+       return c.threshold*renderArea.getBoundingClientRect().width/627
       }
       window.isClear=()=>!actions.active&&!actions.preview.length&&el('toolProgress').hidden
       window.wear=dress=>{s.outfit=dress;drawWounds();refresh()}

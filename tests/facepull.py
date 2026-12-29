@@ -35,7 +35,7 @@ def check(page, phone):
         avatar.scene.updateMatrixWorld(true)
       }
       window.findMargin=(name,eye,upper,touch)=>{
-        const r=el('unit').getBoundingClientRect()
+        const r=renderArea.getBoundingClientRect()
         const x0=313.5,y0=313.5+(upper?-1:1)*(eye?47:15)
         for(let i=0;i<340;i++){
           const radius=3.3*Math.sqrt(i),x=x0+radius*Math.cos(i*2.4),y=y0+radius*Math.sin(i*2.4)

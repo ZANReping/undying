@@ -6,16 +6,18 @@ def check(page, phone):
     ev = page.evaluate
     label = 'mobile' if phone else 'desktop'
     click = page.tap if phone else page.click
-    click('#toolDown')
+    click('#allTools')
+    page.keyboard.press('PageDown')
     pos = ev('el("tools").scrollTop')
     assert pos > 0
+    click('#closeTools')
     click('#toolFold')
-    assert ev('s.folded && el("tools").hidden && el("toolFold").ariaExpanded==="false"')
+    assert ev('s.folded && el("quickTools").hidden && el("toolFold").ariaExpanded==="false"')
     shot(page, label+'-fold')
     if phone:
         assert ev("""()=>{
           const r=bay.getBoundingClientRect(),u=renderArea.getBoundingClientRect()
-          return r.height>r.width*1.26 && r.bottom<innerHeight &&
+          return r.height>r.width*1.26 && Math.abs(r.bottom-innerHeight)<1 &&
             Math.abs(u.width-u.height)<1 && Math.abs(u.x+u.width/2-innerWidth/2)<1
         }""")
     ev("place(294,423,284);avatar.render(1145)")
@@ -30,13 +32,17 @@ def check(page, phone):
     click('#bladeCancel')
     ev("avatar.controls.reset();avatar.render(1150)")
     click('#toolFold')
-    assert abs(ev('el("tools").scrollTop') - pos) < 1
+    assert ev('!s.folded && !el("quickTools").hidden && el("toolBoxPanel").hidden')
+    # The drawer reveals the active tool independently of the strip.
+    click('#allTools')
+    assert ev("el('tools').scrollTop<1 && document.querySelector('.tool.selected').dataset.tool==='0'")
+    click('#closeTools')
     page.keyboard.press('h')
     page.keyboard.press('0')
     page.keyboard.press('h')
     assert ev("""()=>{
-      const rect=el('tools').getBoundingClientRect(),b=$('.tool[data-tool="9"]').getBoundingClientRect()
-      return s.selected===9 && b.top>=rect.top-1 && b.bottom<=rect.bottom+1
+      const rect=el('quickTools').getBoundingClientRect(),b=$('[data-quick="9"]').getBoundingClientRect()
+      return s.selected===9 && b.width>0 && Math.abs(b.left+b.width*.5-rect.left-rect.width*.5)<1
     }""")
     ev('s.coins=20000;hud()')
     click('#shop')
@@ -75,7 +81,7 @@ def check(page, phone):
     click('#toolFold')
     page.reload()
     page.wait_for_function("ready", polling=100, timeout=100000)
-    assert ev('s.folded&&el("tools").hidden&&s.training.health.held===182')
+    assert ev('s.folded&&el("quickTools").hidden&&s.training.health.held===182')
     assert ev("""()=>{
       for(const k in courses)setTraining(k,s.training[k].bought)
       hud()

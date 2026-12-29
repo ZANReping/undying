@@ -5,7 +5,7 @@ function makeSolutions(T,model,patient,loose,controls,touch){
  const V=T.Vector3
  const root=new T.Group(),channels=new Map()
  root.name='溶液 · 液柱和液面';model.add(root)
- const optics=makeWaterOptics(T,controls.camera)
+ const optics=makeWaterOptics(T,controls.renderCamera||controls.camera)
  const wet=()=>waterMaterial(T,false,optics)
  const jet=makeLiquidColumn(T,root,controls.camera,optics),{tube}=jet
  const etch=makeEtching(touch)

@@ -324,7 +324,9 @@ function makeDisposal(T,ward,patient,loose,remnants,workshop,field,headwear){
   category,button:typeof document!=='undefined'&&document.getElementById?.(key),subject,prompt:''
  }))
  function updateAction(){
-  const show=installed('recycler')&&typeof dragMode!=='undefined'&&dragMode
+  // There is no reason to scan loose items for a closed menu.
+  if(controls[0].button?.parentNode?.hidden!==false)return
+  const show=installed('recycler')
   for(const control of controls){
    const {button,category,subject}=control
    if(!button)continue
@@ -333,10 +335,10 @@ function makeDisposal(T,ward,patient,loose,remnants,workshop,field,headwear){
     if(ready(p,organ))n++
     else if(s.binLoads?.[organ?'o-'+p.key:p.key]&&!held(p,organ))loaded++
    })
-   const text=n?(category?'投入':'投入全部')+subject:loaded?'取回'+subject:''
-   const label=text?text+' · '+(n||loaded):''
+   const text=(!n&&loaded?'取回':category?'投入':'投入全部')+subject
+   const label=text+' · '+(n||loaded)
    if(control.prompt===label)continue
-   control.prompt=label;button.hidden=!label;button.textContent=label
+   control.prompt=label;button.hidden=false;button.disabled=!n&&!loaded;button.textContent=label
    button.classList?.toggle('undo',!n&&!!loaded)
   }
  }
@@ -490,7 +492,7 @@ function makeDisposal(T,ward,patient,loose,remnants,workshop,field,headwear){
   }
   station.tick(t,show,n,mix);updateAction()
  }
- return {tick,reset,pending,stored,numberReady,sendAll,takeBack,duration,get revision(){return revision}}
+ return {tick,reset,pending,stored,numberReady,sendAll,takeBack,updateAction,duration,get revision(){return revision}}
 }
 
 // Sample pigment once on entry. Values in the scene are linear RGB, so red

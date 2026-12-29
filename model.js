@@ -76,7 +76,7 @@ function createAvatar(stage){
 function* assembleAvatar(stage=makeWardScene()){
  const T=THREE,pi=Math.PI,cos=Math.cos,sin=Math.sin
  const {renderer,scene,model,cam,software,display,ward,maxSize=stage.size}=stage
- let size=stage.size
+ let size=stage.size,bufferWidth=size,bufferHeight=size
  ward.location?.sync()
  const gl=renderer.getContext()
  const group=(p,x=0,y=0,z=0)=>{
@@ -262,7 +262,7 @@ function* assembleAvatar(stage=makeWardScene()){
   g.save();g.setTransform(1,0,0,1,0,0)
   if(clear)g.clearRect(0,0,w,h)
   else{g.fillStyle=grad(g,0,0,w,h,'#423945','#77636d','#322938');g.fillRect(0,0,w,h)}
-  g.drawImage(renderer.domElement,0,size-sh,sw,sh,0,0,w,h)
+  g.drawImage(renderer.domElement,0,renderer.domElement.height-sh,sw,sh,0,0,w,h)
   g.restore()
  }
  // Reuse the light-space map when only the camera is moving.
@@ -448,16 +448,13 @@ function* assembleAvatar(stage=makeWardScene()){
  }
  function inset(t){
   const blink=faceState.blink,jaw=faceState.jaw,age=t-lastPortrait
-  if(controls.state.distance>2260||patient.footwear?.hold||el('bay').classList?.contains('closeFit')){
-   lastPortrait=-Infinity
-   return
-  }
+  const distant=controls.state.distance>2260||patient.footwear?.hold
   const status=s.health<=0?2:+isDown(),change=prevRevision!==markRevision||s.pixel!==prevPixel||status!==prevStatus
   const express=Math.abs(faceState.clench-prevBite)>.042||Math.abs(blink-prevBlink)>.055||Math.abs(jaw-prevJaw)>.06
   const move=Math.abs(gaze.x-prevX)+Math.abs(gaze.y-prevY)+Math.abs(faceState.orientation-prevTurn)*6
   const hauling=busyPose()
   const loaded=slowScene&&s.far!==false
-  const due=move>.022?(loaded?122:hauling||economy?96:software?83:32):
+  const due=distant?360:move>.022?(loaded?122:hauling||economy?96:software?83:32):
    quietView?600:software?510:economy?320:loaded?252:164
   if(age>=0&&!change&&!express&&age<due)return
   const {x,y,z}=skull.position
@@ -575,16 +572,22 @@ function* assembleAvatar(stage=makeWardScene()){
   return Math.min(max,Math.max(576,Math.round(max*target)))
  }
  function render(t,initial=false,clock){
-  // Only the persistent option resizes the framebuffer, never transient
-  // motion, heat estimates or a hidden view behind the settings panel.
-  if(!dialog.open){
-   const next=s.economy?Math.min(708,maxSize):maxSize
-   if(next!==size){
-    size=next;renderer.setSize(next,next,false);display.resize(next)
-   }
-  }
-  if(dialog.open&&el('neuroView')){display.hold();inspectNeuro(el('neuroView'));return}
+  // Redistribute the old square pixel budget along the long edge.
+  // Allocate only on an aspect bucket / mode change. Transient motion,
+  // heat and overload still change only the viewport and scissor.
+  const frame=typeof roomFrame!=='undefined'&&roomFrame.width?roomFrame:null
   if(dialog.open)display.hold()
+  const stretch=!frame||dialog.open||s.economy?1:frame.stretch
+  const next=s.economy?Math.min(708,maxSize):maxSize
+  const extent=Math.round(next*stretch),short=Math.floor(next/stretch)
+  const wide=frame&&frame.width>frame.height
+  const width=wide?extent:short,height=wide?short:extent
+  if(bufferWidth!==width||bufferHeight!==height){
+   renderer.setSize(width,height,false);display.resize(next)
+   bufferWidth=width;bufferHeight=height
+  }
+  size=next
+  if(dialog.open&&el('neuroView')){inspectNeuro(el('neuroView'));return}
   const inside=dialog.open&&el('organView')
   if(inside&&organFocus){inspectInside(t,inside,organFocus);return}
   const studio=dialog.open&&el('dressView')
@@ -692,7 +695,7 @@ function* assembleAvatar(stage=makeWardScene()){
   // The portrait reads the WebGL canvas into a smaller one. Never force
   // this synchronous readback in front of the first playable room frame.
   if(initial)el('portrait').classList.add('awaiting')
-  else{
+  else if(!s.faceFolded){
    inset(t)
    if(portraits===1&&typeof window!=='undefined')el('portrait').classList.remove('awaiting')
   }
@@ -703,7 +706,8 @@ function* assembleAvatar(stage=makeWardScene()){
    (eye.z-state.center.z)/state.distance)
   haze.near=controls.state.distance-90;haze.far=haze.near+1590
   waste.tick(t)
-  ward.update(t,controls.camera,patient.organs.state,patient.mesh,loose)
+  const view=frame?frame.view(controls.camera):controls.camera
+  ward.update(t,view,patient.organs.state,patient.mesh,loose)
   const {monitor,supply}=ward.fixtures.byName
   pulse.visible=monitor.group.visible;warmth.visible=supply.group.visible
   pulse.position.set(monitor.x-43,-monitor.y+4,75)
@@ -715,24 +719,27 @@ function* assembleAvatar(stage=makeWardScene()){
   refreshShadow(t)
   // Do not shade more pixels than the panel can display. Keep extra
   // coverage for antialiasing, especially at a high device pixel ratio.
-  const panel=typeof renderArea==='undefined'?size:renderArea.clientWidth||size
+  const long=frame?Math.max(frame.width,frame.height):size
   const ratio=typeof devicePixelRatio==='number'?devicePixelRatio:1
-  const native=Math.max(576,Math.ceil(panel*ratio*1.19))
-  const res=roomPixels(native)
-  renderer.setViewport(0,0,res,res);renderer.setScissor(0,0,res,res);renderer.setScissorTest(true)
+  const limit=frame?Math.min(width*long/frame.width,height*long/frame.height):size
+  const res=Math.round(Math.min(limit,stretch*roomPixels(Math.max(576,Math.ceil(long*ratio*1.15/stretch)))))
+  const w=frame?Math.max(1,Math.round(res*frame.width/long)):res
+  const h=frame?Math.max(1,Math.round(res*frame.height/long)):res
+  renderer.setViewport(0,0,w,h);renderer.setScissor(0,0,w,h);renderer.setScissorTest(true)
   instruments?.update(t)
-  const geometry=distanceView.select(controls.state.distance,res,motionView)
+  const pixels=frame?res*frame.span/long:res
+  const geometry=distanceView.select(controls.state.distance,pixels,motionView)
   body.geometry=geometry===source&&controls.state.distance<610?closeView.begin():geometry
   const simpleShoes=distanceView.stats.distant&&!patient.footwear?.moving
   if(simpleShoes)patient.footwear?.distanceView(true)
   try{
-   renderer.render(scene,controls.camera)
+   renderer.render(scene,view)
   }finally{
    if(simpleShoes)patient.footwear?.distanceView(false)
    body.geometry=source
    instruments?.hide()
   }
-  display.show(res)
+  display.show(w,h)
 
  }
  return {render,cadence,model,renderer,controls,ward,scene,patient,headwear,instruments,loose,remnants,workshop,field,waste,distanceView,closeView,get portraitFrames(){return portraits}}

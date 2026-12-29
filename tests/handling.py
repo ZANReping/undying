@@ -83,7 +83,7 @@ def check(page,phone):
     pts=ev("""()=>{
       useTool(15);toggleDrag(false)
       place(314,67,234);s.motion=false;s.health=100;s.mind=100;s.coma=false
-      const r=el('unit').getBoundingClientRect()
+      const r=renderArea.getBoundingClientRect()
       window.eyeT=performance.now()
       window.trackEyes=()=>{
        for(let j=0;j<17;j++)updateExpression(eyeT+=17,17)

@@ -33,7 +33,7 @@ function configureRoom(keys,on){
  s.roomHidden=hidden
  ward.syncEquipment()
  s.layout=ward.fixtures.layout()
- el('layoutHome').hidden=!Object.keys(s.layout).length
+ el('layoutHome').classList?.toggle('moved',Object.keys(s.layout).length>0)
  save()
 }
 const recyclerHome=Object.freeze({x:582,y:666,z:-153,level:-62,rim:-26.5,rx:102,ry:139})

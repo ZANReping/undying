@@ -25,7 +25,7 @@ def setup(page):
           const v=new THREE.Vector3(x,-y,z).project(avatar.controls.camera)
           dx=(v.x+1)*313.5;dy=(1-v.y)*313.5
         }
-        const r=el('unit').getBoundingClientRect()
+        const r=renderArea.getBoundingClientRect()
         return [r.x+r.width*dx/627,r.y+r.height*dy/627]
       }
       window.refresh=()=>{
@@ -120,6 +120,7 @@ def phone(browser, data):
     # A compatibility click must not land on the backdrop of the shop
     # or a newly exposed part of the scene when the meter disappears.
     ev("s.unlocked=[];s.coins=500;cooldown=0")
+    page.tap('#allTools')
     page.locator('#tools [data-tool="7"]').tap()
     assert ev("dialog.open && !s.unlocked.length && s.coins===500")
     page.locator('#close').tap()

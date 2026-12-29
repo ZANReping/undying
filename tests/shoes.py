@@ -78,7 +78,7 @@ def check(page, phone):
      }
      window.cost=()=>[s.pain,s.health,s.mind,s.power,s.marks.length,s.total]
      window.seekShoe=(idx=0)=>{
-      const r=el('unit').getBoundingClientRect()
+      const r=renderArea.getBoundingClientRect()
       // A previous pull can move the foot and the camera. Sample a
       // visible pick on the current shoe instead of a fixed bed point.
       const shoe=H.sides[idx].shoe,m=shoe?.mesh
@@ -96,7 +96,7 @@ def check(page, phone):
     }""")
     shot(page,label+'-shoe-camera')
     before=ev("cost()")
-    width=ev('el("unit").getBoundingClientRect().width')
+    width=ev('renderArea.getBoundingClientRect().width')
     for i,(shoe,sock,_) in enumerate(ev('shoePairs')):
         if i:
             ev("s.footwear.forEach(p=>{p.shoe='%s';p.sock='%s'});viewFootwear();fit()"%(shoe,sock))

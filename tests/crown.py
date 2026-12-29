@@ -13,7 +13,7 @@ def check(page, phone):
        avatar.render(995);avatar.scene.updateMatrixWorld(true)
      }
      window.capFind=(test)=>{
-       const r=bay.getBoundingClientRect()
+       const r=renderArea.getBoundingClientRect()
        for(let d=0;d<22;d++)for(let j=0;j<(d?18:1);j++){
          const a=Math.PI*j/9,x=313.5+12*d*Math.sin(a),y=313.5+12*d*Math.cos(a)
          const q=avatar.controls.hit(x,y)

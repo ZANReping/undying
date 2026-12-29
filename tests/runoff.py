@@ -52,7 +52,7 @@ def check(page, phone):
       avatar.render(now)
       return screenAt(296,453)
     }""")
-    press('#workFold')
+    assert ev("el('workOptions').hidden")
     pour()
     result = ev("pourFrames(84)")
     assert min(result) > 0, result

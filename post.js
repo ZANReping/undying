@@ -27,23 +27,24 @@ function grad(g,x0,y0,x1,y1,...colors){
 function outputLayer(id,n){
  const canvas=document.getElementById(id)
  let screen,small,texture
- return (source,x=0,y=0,span=source.width)=>{
+ return (source,x=0,y=0,w=source.width,h=w)=>{
   screen??=canvas.getContext('2d')
-  const size=canvas.width
+  const width=canvas.width,height=canvas.height
   if(s.pixel){
    if(!small){small=surface2D(n);texture=grain(small)}
-   small.drawImage(source,x,y,span,span,0,0,n,n)
+   const u=Math.max(1,Math.round(n*Math.min(w/h,1))),v=Math.max(1,Math.round(n*Math.min(h/w,1)))
+   small.drawImage(source,x,y,w,h,0,0,u,v)
    small.globalCompositeOperation='source-atop'
-   small.fillStyle=texture;small.fillRect(0,0,n,n)
+   small.fillStyle=texture;small.fillRect(0,0,u,v)
    small.globalCompositeOperation='source-over'
    screen.imageSmoothingEnabled=false
-   screen.drawImage(small.canvas,0,0,size,size)
+   screen.drawImage(small.canvas,0,0,u,v,0,0,width,height)
    screen.imageSmoothingEnabled=true
    screen.globalAlpha=.46
-   screen.drawImage(small.canvas,0,0,size,size)
+   screen.drawImage(small.canvas,0,0,u,v,0,0,width,height)
    screen.globalAlpha=1
   }else{
-   screen.drawImage(source,x,y,span,span,0,0,size,size)
+   screen.drawImage(source,x,y,w,h,0,0,width,height)
   }
  }
 }
@@ -55,11 +56,14 @@ function makeWardDisplay(renderer,size){
  const live=renderer.domElement,post=document.getElementById('figure')
  const copy=outputLayer('figure',627)
  const supported=renderer.getContext().getContextAttributes?.()?.preserveDrawingBuffer
- let resolution=0
- function resize(next){size=next;resolution=0}
- if(!supported)return {show:res=>copy(live,0,size-res,res),hold(){},resize}
- // Three.js assigns an inline display style. Clear it so that the browser
- // can hide the drawing surface while it is rendering a different view.
+ let width=0,height=0
+ function resize(next){size=next;width=height=0}
+ function freeze(w,h=w){
+  if(!w||!h)return
+  if(post.width!==w||post.height!==h){post.width=w;post.height=h}
+  copy(live,0,(live.height||size)-h,w,h)
+ }
+ if(!supported)return {show:freeze,hold(){},resize}
  live.style.removeProperty('display')
  live.id='wardView';live.hidden=true;live.setAttribute('aria-hidden','true')
  post.after(live)
@@ -67,21 +71,23 @@ function makeWardDisplay(renderer,size){
   if(on!==live.hidden)return
   live.hidden=!on;post.hidden=on
  }
- function show(res){
+ function show(w,h=w){
   if(s.pixel){
-   copy(live,0,size-res,res)
+   freeze(w,h)
    toggle(false)
    return
   }
-  if(resolution!==res){
-   live.style.transform='scale('+(size/res)+')'
-   resolution=res
+  if(width!==w||height!==h){
+   // The active scissor may be smaller than the buffer. Only expose the
+   // pixels drawn for this frame, including after an orientation change.
+   live.style.transform='scale('+(live.width/w)+','+(live.height/h)+')'
+   width=w;height=h
   }
   toggle(true)
  }
  function hold(){
   if(live.hidden)return
-  copy(live,0,size-resolution,resolution)
+  freeze(width,height)
   toggle(false)
  }
  return {show,hold,resize}

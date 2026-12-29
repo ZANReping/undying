@@ -14,7 +14,7 @@ def check(browser, data, device):
     ev("""()=>{
       place(314,60,277)
       window.headPick=(x,y,z=58)=>{
-       const [u,v]=screenAt(x,y,z),r=bay.getBoundingClientRect()
+       const [u,v]=screenAt(x,y,z),r=renderArea.getBoundingClientRect()
        const p=[(u-r.x)*627/r.width,(v-r.y)*627/r.height]
        return [p,avatar.controls.hit(...p)]
       }
@@ -128,7 +128,7 @@ def check(browser, data, device):
       const c=actions.active
       if(!c?.hair||c.origin!==c.q)throw Error('Pointer failed to acquire hair')
       c.start-=362;actions.tick(performance.now());refresh()
-      return c.threshold*bay.getBoundingClientRect().width/627
+      return c.threshold*renderArea.getBoundingClientRect().width/627
     }""")
     for factor in [.75,1.49]:
         qx=xy[0]+scale*factor

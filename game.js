@@ -248,7 +248,7 @@ function select(i,quiet=false){
  })
  el('toolName').textContent=tools[i][0];el('toolType').textContent=tools[i][1]+' / '+(i===19||i===20?'损伤':i>=13?'操作':i===12?'精细操作':i<8?'损伤':'恢复')
  el('desc').textContent=i===12?pinchInstruction():tools[i][2]
- toolbox.reveal(i)
+ toolbox.pick(i,!quiet)
  if(!quiet){say(i===12?'放大后夹住细节。'+pinchInstruction():i>=13||[0,1,5,7].includes(i)?tools[i][2]:i<8?'已选择'+tools[i][0]+'。点击目标部位使用。':'点击需要'+tools[i][1]+'的部位。');save()}
 }
 // Save ids, not positions. The instrument atlas, shortcuts and old
@@ -256,8 +256,9 @@ function select(i,quiet=false){
 const toolbox=(()=>{
  const list=el('tools'),filter=el('pinFilter'),up=el('toolUp'),down=el('toolDown')
  const foldButton=el('toolFold')
- let pinnedOnly=false,lastScroll=0,revealNext=-1
+ let pinnedOnly=false
  const order=[0,1,12,2,3,4,5,6,7,8,9,10,11,...tools.slice(13).map((_,k)=>k+13)]
+ const quick=makeQuickTools(order)
  const slots=tools.map((a,i)=>{
   const slot=document.createElement('div'),b=document.createElement('button')
   const pin=document.createElement('button'),lock=document.createElement('i')
@@ -297,32 +298,29 @@ const toolbox=(()=>{
    slot.hidden=pinnedOnly&&!saved
    list.append(slot)
   }
-  list.scrollTop=0;arrows()
+  list.scrollTop=0;arrows();quick.refresh()
  }
  function fold(value){
-  if(value&&!list.hidden)lastScroll=list.scrollTop
-  list.hidden=s.folded=!!value
+  quick.open(false)
+  el('quickTools').hidden=s.folded=!!value
   el('game').classList.toggle('toolsFolded',s.folded)
   foldButton.setAttribute('aria-expanded',!s.folded)
   const title=s.folded?'展开':'收起'
   foldButton.setAttribute('aria-label',title+'工具栏')
   foldButton.title=title+'工具栏 · H'
   foldButton.querySelector('strong').textContent=title
-  if(!value){
-   list.scrollTop=lastScroll
-   if(revealNext>=0)reveal(revealNext)
-   revealNext=-1
-   arrows()
-  }
+  if(!value)quick.measure()
+  roomFrame.resize()
  }
  function toggle(){
   fold(!s.folded);save();sfx(-1)
  }
  viewerAction(foldButton,toggle)
  function reveal(i){
-  if(list.hidden){revealNext=i;return}
+  if(el('toolBoxPanel').hidden)return
   const {slot}=slots[i]
-  if(slot.hidden){pinnedOnly=false;sort()}
+  // The 全部 button always starts with the complete catalogue.
+  if(pinnedOnly){pinnedOnly=false;sort()}
   if(slot.offsetTop<list.scrollTop-1)list.scrollTop=slot.offsetTop
   else if(slot.offsetTop+slot.offsetHeight>list.scrollTop+list.clientHeight+1)
    list.scrollTop=slot.offsetTop+slot.offsetHeight-list.clientHeight
@@ -334,9 +332,10 @@ const toolbox=(()=>{
  })
  function scroll(step){
   const rows=[...list.children].filter(item=>!item.hidden)
-  if(rows.length<=8)return
-  const pitch=rows[4].offsetTop-rows[0].offsetTop
-  list.scrollTop+=step*pitch*2;arrows()
+  const next=rows.find(r=>r.offsetTop>rows[0].offsetTop)
+  if(!next)return
+  const pitch=next.offsetTop-rows[0].offsetTop
+  list.scrollTop+=step*pitch*Math.max(1,Math.floor(list.clientHeight/pitch));arrows()
  }
  viewerAction(up,()=>scroll(-1));viewerAction(down,()=>scroll(1))
  list.addEventListener('scroll',arrows,{passive:true})
@@ -345,15 +344,26 @@ const toolbox=(()=>{
  })
  window.addEventListener('resize',arrows)
  sort()
- return {reveal,sort,fold,toggle}
+ function pick(i,smooth){
+  el('toolDetails').hidden=true
+  el('toolName').setAttribute('aria-expanded','false')
+  quick.open(false);quick.refresh(smooth)
+ }
+ return {pick,reveal,sort,fold,toggle,quick}
 })()
 function updateEnergy(){
- el('power').textContent=String(s.power).padStart(4,'0')
- el('power').style.fontSize=s.power>99999?'2.35cqw':s.power>9999?'2.9cqw':''
- el('income').textContent='+'+money(s.power)
+ const power=el('power'),value=money(s.power)
+ power.textContent=power.title=value
+ el('sell').title='出售 '+value+' kWh，获得 '+value+' 金币'
+ el('sell').setAttribute('aria-label',el('sell').title)
+ el('charge').classList.toggle('large',value.length>6)
+ el('charge').classList.toggle('wideValue',value.length>9)
+ el('income').textContent='+'+value
 }
 function hud(){
  const down=isDown()
+ el('game').classList.toggle('eco',!!s.economy)
+ el('game').classList.toggle('still',!s.motion)
  el('speech').classList.toggle('unconscious',down)
  el('recover').hidden=!down
  el('speech').querySelector('.speaker b').textContent=down?'07':'No. 07'
@@ -369,10 +379,11 @@ function hud(){
  updateEnergy()
  const coins=el('coins')
  coins.title=coins.textContent=money(s.coins)
- coins.toggleAttribute('data-wide',s.coins>=1e7)
+ coins.toggleAttribute('data-wide',s.coins>=1e6)
  el('count').textContent=tools.filter((_,i)=>unlocked(i)).length.toString().padStart(2,'0')+' / '+tools.length
  el('audio').innerHTML='<i>'+icon(s.sound?'sound':'mute')+'</i>'
- el('audio').title=s.sound?'关闭音效':'打开音效'
+ el('audio').title=s.sound?'静音':'开启音效'
+ el('audio').setAttribute('aria-label',el('audio').title)
  el('audio').setAttribute('aria-pressed',s.sound)
 }
 let until=0,hitAt=-5000,heal=false,cooldown=0,flashPoint=[0,0]
@@ -615,10 +626,11 @@ function apply(mx,my,pick,traces=[],paid=null,held=false){
  if(dirty)rebuildRig()
  burst(mx,my,i,amount)
 }
-const bay=el('bay'),renderArea=el('unit'),target=el('target'),reticle=el('reticle')
+const bay=el('bay'),renderArea=el('aimFrame'),target=el('target'),reticle=el('reticle')
+const roomFrame=makeRoomFrame(bay,renderArea)
 // The free thumb presses these without starting a second scene gesture.
 // Pointer capture keeps the original grip, even outside the viewport.
-const turnPad=el('turnPad'),poseDock=el('poseDock')
+const turnPad=el('turnPad')
 function installPostures(){
  const assist=avatar.controls.postures
  const open=el('poseButton'),list=el('poseList'),release=el('poseRelease'),swap=el('poseSwap')
@@ -638,6 +650,7 @@ function installPostures(){
  }
  assist.observe((kind,side)=>{if(kind==='cross')mirror=side;indicate(kind)})
  function choose(kind){
+  if(!dragMode){avatar.controls.toggle(false);toggleDrag(true)}
   if(!assist.start(kind,mirror,true)){
    say(assist.available()?'周围空间不足，请移到开阔处再试。':'请等身体复原后再选择姿势。')
    expand(false);return false
@@ -658,7 +671,7 @@ function installPostures(){
  }
  open.onclick=()=>expand(list.hidden)
  el('poseClose').onclick=()=>{expand(false);open.focus({preventScroll:true})}
- document.addEventListener('pointerdown',e=>{if(!list.hidden&&!poseDock.contains(e.target))expand(false)},true)
+
  document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&!list.hidden){expand(false);open.focus({preventScroll:true})}
  })
@@ -666,8 +679,7 @@ function installPostures(){
 function showTurns(){
  const show=!!avatar?.controls.canFlip?.()&&!dialog.open
  if(turnPad.hidden===show)turnPad.hidden=!show
- const canPose=dragMode&&!show&&!dialog.open&&!grab&&!avatar?.controls.carrying
- if(poseDock.hidden===canPose)poseDock.hidden=!canPose
+
 }
 function turnHeld(axis){
  if(!avatar?.controls.flip(axis))return
@@ -861,14 +873,14 @@ function waveform(t){
  const injuries=vitals?.injuries||0
  if((down||!s.motion)&&traceDown===down&&tracePhase===phase&&traceScale===strength&&traceHits===injuries&&traceMotion===s.motion)return
  traceDown=down;tracePhase=phase;traceScale=strength;traceHits=injuries;traceMotion=s.motion
- scope.clearRect(0,0,340,124);scope.fillStyle='#1a373e'
+ scope.clearRect(0,0,340,124);scope.fillStyle='#c5e2ff18'
  for(let i=0;i<340;i+=20)scope.fillRect(i,0,1,124)
  for(let i=0;i<124;i+=20)scope.fillRect(0,i,340,1)
  const focus=el('vitals')
  if(focus.dataset.hits!==String(injuries)){
   focus.dataset.hits=String(injuries)
   focus.classList.toggle('injured',injuries>0)
-  focus.querySelector('span').textContent=injuries?'器官 · '+injuries+' ↗':'器官 ↗'
+  focus.title=injuries?'器官 · '+injuries+' 处受损':'器官与状态 · B'
  }
  const xy=[],wave=[0,0,0,0,.04,.09,.05,0,0,-.15,1,-.7,.29,0,0,.03,.14,.19,.12,.03,0,0,0,0,0]
  for(let j=0;j<=340;j+=2){
@@ -876,7 +888,7 @@ function waveform(t){
   let v=wave[k]+(wave[k+1]-wave[k])*(r-k)
   xy.push(j,67-(!down?strength*(v*54+Math.sin(j*.15+(s.motion?t*.002:0))*1.9):0))
  }
- scope.shadowBlur=8;scope.shadowColor='#4c9881';path(scope,'#a0e2ce',xy,3);scope.shadowBlur=0
+ scope.shadowBlur=6;scope.shadowColor='#7c9cc4';path(scope,'#c7e2ff',xy,6);scope.shadowBlur=0
 }
 // ?perf=1 measures animation-frame intervals on this device. No
 // GPU readbacks, extra animation loops, persistence or network reports.
@@ -968,6 +980,7 @@ function animate(t){
 const dialog=el('dialog'),panel=el('panel')
 function openPanel(title,content){
  actions.cancel();avatar?.controls.cancel()
+ overlay.close()
  reticle.style.display='none'
  panel.innerHTML='<h2>'+title+'<button id="close" aria-label="关闭"><i>'+icon('close')+'</i></button></h2>'+content
  el('close').onclick=()=>dialog.close()
@@ -1000,24 +1013,24 @@ function shop(focus=-1){
  }
  panel.insertAdjacentHTML('beforeend','<p>出售 1 kWh 可得 1 金币。上限与耐受升级在「强化与调级」中购买。</p>')
  const cost=680
- const solution=button('腐蚀液 <small>溶液瓶升级 · 倾倒与滋水枪通用</small><span>'+(s.solvent?'已解锁':cost+' 金币')+'</span>',()=>{
+ const solution=button('<strong>腐蚀液<small>溶液瓶升级 · 适用两种模式</small></strong><span>'+(s.solvent?'已解锁':cost+' 金币')+'</span>',()=>{
   if(s.solvent||s.coins<cost)return
   s.coins-=cost;s.solvent=true
   log('解锁腐蚀液','−'+cost+' 金币');dialog.close();select(17);hud();save();sfx(-2)
   say('已解锁腐蚀液，在溶液瓶中切换。')
  },!!s.solvent||s.coins<cost)
- solution.id='buySolvent';solution.prepend(sprite(17))
+ solution.id='buySolvent';solution.classList.add('gearItem');solution.prepend(sprite(17))
  if(focus===17)solution.style.borderColor='#fbaa34'
  const list=[4,5,6,7]
  if(list.includes(focus))list.sort((a,b)=>(b===focus)-(a===focus))
  for(const i of list){
   const [name,kind,desc,,,,power,cost]=tools[i],owned=unlocked(i)
-  let b=button(name+' <small>'+kind+' · '+power+' kWh</small><span>'+(owned?'已解锁':cost+' 金币')+'</span>',()=>{
+  let b=button('<strong>'+name+'<small>'+kind+' · '+power+' kWh</small></strong><span>'+(owned?'已解锁':cost+' 金币')+'</span>',()=>{
    s.coins-=cost;s.unlocked.push(i);log('解锁'+name,'−'+cost+' 金币');dialog.close();select(i);hud();sfx(-2)
-  },owned||s.coins<cost);b.prepend(sprite(i));b.title=desc
+  },owned||s.coins<cost);b.classList.add('gearItem');b.prepend(sprite(i));b.title=desc
   if(focus===i)b.style.borderColor='#fbaa34'
  }
- button('增幅器 Lv.'+s.level+' <small>每级增产 25%</small><span>升级与调级 ›</span>',()=>shop('training'))
+ button('<strong>增幅器 Lv.'+s.level+'<small>每级增产 25%</small></strong><span>升级与调级 ›</span>',()=>shop('training')).classList.add('gearItem')
  panel.insertAdjacentHTML('beforeend','<hr><p>弥生入院时留下了一本病历。赎回它，找出她不死的秘密。</p>')
  button((s.ending?'回看结局':'旧病历')+'<span>'+(s.ending?'已解锁':'1,200 金币')+'</span>',()=>{
   if(!s.ending){s.coins-=1200;s.ending=1;log('旧病历','−1200 金币');hud();save();sfx(-2)}
@@ -1092,9 +1105,12 @@ el('log').onclick=()=>{
 el('help').onclick=()=>{
  openPanel('实验手册',`
  <p>弥生是已满 18 岁、不会衰老的成年不死人。本作采用动漫画风，她的外表看起来较年轻。情绪起伏会让她产生电流。收集金币，买下商店里的<b>旧病历</b>，可以解锁两种结局。</p>
- <p><b>01　工具箱与收藏</b><br>
- 点工具箱右侧的「收起」或按 H 隐藏工具，再点「展开」或按 H 恢复。选中的工具仍可使用。上下滑动、滚动鼠标，或点箭头翻页。点工具右上角的星标可收藏并置顶，点「收藏」只显示已收藏的工具。再点一次返回全部。<br>
- 点工具选中，点下方名称或立方体可旋转查看全部 25 件模型。数字键 1–9、0、−、= 对应原有工具，T 选择镊子。选择工具会退出拖动和视角模式。<br>
+ <p><b>01　界面与收藏</b><br>
+ 点两侧箭头展开或收起侧栏。点底部「固定」，依次选中常用按钮，再点「完成」。固定的按钮会排到顶部，收起后仍能使用。再次选择可取消固定。<br>
+ 左下角显示储存电量和金币余额。点「出售电量」将全部电量换成按钮上标出的金币。右下角显示痛觉、理智和生命力。点头像打开面部特写，点头像角落收起或展开。<br>
+ 左右滑动快捷栏或用滚轮循环浏览，点选的工具会移到中央。点右端「全部」打开工具箱，用星标收藏或移除，点「收藏」只看已收藏的工具。没有收藏时显示已解锁的工具。临时选用其他工具不会改动收藏。<br>
+ 点工具名称展开说明，点右边的立方体查看 3D 模型。点快捷栏左侧箭头或按 H 收起与展开，收起后仍可使用当前工具。右栏「清洁」可清除全场标记和固定物，也能撤销上次擦除。<br>
+ 数字键 1–9、0、−、= 对应原有工具，T 选择镊子。选择工具会退出拖动和视角模式。<br>
  <b>近身工具</b>　F 砍刀，G 皮鞭，J 绳索，K 针线，X 夹子，Z 橡皮擦。轻点砍击，划动改变方向。指趾和可分切的器官一击可断，手腕、脚腕在同一关节累计三刀才分开。皮鞭可沿划动方向留下痕迹。<br>
  <b>橡皮擦</b>　轻点清除单个橡皮筋、双面胶、夹子、绳索或缝线，沿表面拖动局部擦除刺青与颜料。可以切换清除对象与范围，点「撤销」恢复上一笔。<br>
  <b>固定与缝合</b>　用绳索点选身体，切到「拖动」抓住金色绳端，用滚轮或双指调高度。绳圈会随拉力压紧。用绳索再点绳结，表面会慢慢弹回并留下勒痕。针线先在切口一侧落针，再点另一侧，也可横跨切口划一针。用尖嘴钳点缝线拆开。夹子可多处放置，再点原夹子松开。<br>
@@ -1113,7 +1129,7 @@ el('help').onclick=()=>{
  <b>手足关节</b>　抓指尖时力量沿指节传向手腕，抓住掌缘时可带动掌弓。用镊子夹在指根、中节和末端，比较不同落点。鞋面、鞋口和鞋底会限制脚趾、前掌和足跟的活动。<br>
  <b>查看骨架</b>　点「3D」并选左手、右手、左脚或右脚。点「骨架」后拖指节、趾节或掌骨上的圆点，拖空白处旋转。按住圆点滚动滚轮可调深度。青色表示腕掌或足弓，金色表示指趾，橙色表示受力。可切换手势、掌心、足底与内侧视角。<br>
  <b>触屏</b>　握住手脚后放下第二指。转动两指之间的线，抓住的部位就随线改变朝向，连着身体时受关节范围限制。开合调高度，同向滑动平移，松开任意一指可继续拖。<br>
- <b>快速翻面</b>　抓住能独立旋转的部位或物件，点「左右翻」或「上下翻」，也可按空格或 Shift 加空格。抓点靠近边缘时，物件会围绕抓点翻转。<br>
+ <b>快速翻面</b>　抓住能独立旋转的部位或物件，工具名处会显示「左右翻」和「上下翻」，也可按空格或 Shift 加空格。抓点靠近边缘时，物件会围绕抓点翻转。<br>
  <b>分段旋转</b>　分离后抓住躯干，转动双指连线或按 Q、E 旋转。用 W、S 翻转，用 A、D 侧转。双指张开或滚轮上滚可抬高。<br>
  <b>鼠标</b>　抓住后用滚轮或 ↑ ↓ 升降，Q、E 或 Shift 加滚轮扭转。也可以抓住后按 Shift，横移扭转、竖移升降。按住 Alt 再上下拖，可沿视线推拉。<br>
  手臂松开后可搭在躯干或另一只手上。在床面、床栏、设备或地面上，腰背和颈部都会随着支撑点变化而弯曲。角色清醒时，视线会跟随正在操作的触点或光标。关节活动范围和软组织形变可在设置中调整。</p>
@@ -1122,7 +1138,7 @@ el('help').onclick=()=>{
  点「视角」或按 V 可从任意位置旋转。按 M 或点「全景」查看四周空地，按 R 或点「回正」重置镜头。可拖动输液架、药品车、监护车、病历车和已购买的废料桶，床架、其他设备和管线会限制移动。点「设备归位」或按 Shift + R 复位。<br>
  <b>拿取小件</b>　点「拖动」后抓药瓶、输液瓶、托盘、单片纱布、器械镊、无菌包、病历夹或笔。滚轮或双指开合升降，Q、E 转动，W、S 或 A、D 翻动。抓车框移动整辆车。<br>
  <b>病房升级</b>　可单独显示或收起设备。收起病床后复原，角色直接躺在地面。在商店购买后点「定位」。拖动模式下，点监护车绿色十字键复原，橙色闪电键放电。角色仍在病床上时，放电会使生命力归零。<br>
- <b>废料桶</b>　拖动池沿可移位。「投入服饰」收集已脱下的鞋、袜、袜段和头饰。「投入器官」收集已移出的器官、眼球和独立切片。其他保留部位另有按钮。12 秒内可拖出单件，或点对应的「取回」分批撤回。分解会使池水变色、变浑浊。衣橱里的款式会保留。</p>
+ <b>废料桶</b>　拖动池沿可移位。点右栏「投入」可批量投入物品。「投入服饰」收集已脱下的鞋、袜、袜段和头饰。「投入器官」收集已移出的器官、眼球和独立切片。其他保留部位另有按钮。12 秒内可拖出单件，或点对应的「取回」分批撤回。分解会使池水变色、变浑浊。衣橱里的款式会保留。</p>
  <p><b>05　切口与修复</b><br>
  <b>手术刀</b>　点选起点后看刀尖位置和深度。鼠标用滚轮，触屏用滑块。点「下刀」后移动鼠标或在画面上划动，刀尖会从选定位置跟随轨迹。也可直接拖动刀尖，单点刀尖做短划。改点别处可重选起点。「渐深」会参考之前的深度。<br>
  <b>调整切口</b>　用镊子、尖嘴钳或「拖动」抓住刀痕横拉。松开保留开度，向中心推可收窄。胸壁根据深度和开度显示不同组织。贯通胸腔或腹腔的切痕围成闭环后，圈内的表层会脱落。露出的器官可单独拖动，仍被胸壁、胸骨或肋骨挡住时无法选中。<br>
@@ -1134,7 +1150,7 @@ el('help').onclick=()=>{
  手术刀按实际划动距离、喷火器按持续接触时间计电。松手确认本次电量，主动取消会撤回本次操作。点「出售电量」换取金币。痛觉越高，发电越多。交替使用工具的连击加成最高为 40%。<br>
  <b>强化与调级</b>　在商店购买等级。痛觉与理智上限最高为 200，生命力最高为 300。用滑块或加减号免费调整已购等级。调低时暂存溢出值。致命伤耐受逐级免除腰腹横断、胸部横断、斩首、心脏缺失和大脑缺失造成的直接昏迷，改动等级立即重判。常规消耗仍会生效。<br>
  <b>断离保留</b>　在商店购买并开启，使用再生针或病床复原时，已分离的部位将作为可移动、可旋转的物件留在场内。复原以头部为核心。原件保留伤口、颜料与刺青，关节仍能活动。新长出的部位恢复底色。关闭只影响以后复原，已有物件可在设置里清理。<br>
- 理智或生命力归零后会持续昏迷。仍可继续使用工具。再生针只修复局部，点右下角病床才会苏醒并恢复全部部位与状态。</p>
+ 理智或生命力归零后会持续昏迷。仍可继续使用工具。再生针只修复局部，点对白下的恢复按钮才会苏醒并恢复全部部位与状态。</p>
  <p><b>07　衣橱与场景</b><br>
  <b>美甲</b>　选择手指或脚趾，可改两侧或单侧的款式、颜色、甲型和长度。「特写」能查看单片，鞋袜会在趾甲特写时暂时隐藏。放大后用尖嘴钳夹住甲片，拉动后松开可拔除，使用再生针可恢复。<br>
  <b>头饰</b>　选中未购买的款式可试戴，点购买才会扣款。云朵帽一次解锁奶油白、驼棕、咖啡和曜黑四种配色。帽子、眼镜各选一件，饰品可叠戴。黑布和白棉蒙眼布在眼镜栏里，共用解锁。可直接拖动预览中的发卡或用滑杆调整。在场内选择「拖动」，小幅挪动调整佩戴位置，向外拉远即可摘下。<br>
@@ -1145,8 +1161,8 @@ el('help').onclick=()=>{
  <b>鞋袜</b>　先选双脚或单脚，再选择种类和款式。黑丝、白丝和肉丝有四种蕾丝或素面，渔网独立调节。泡泡袜可调长度、层数和堆叠位置。连裤袜会同时穿到两腿。<br>
  <b>近景操作</b>　用「拖动」抓住鞋跟向外拉，继续沿脚掌拖过鞋尖。用镊子短拉袜面可起褶，顺腿拉动袜口可调高度，穿鞋时最低到鞋口。松手停住，反向拉回。脱鞋后把袜口拉过脚尖即可脱袜。袜段可分开夹取，两头开口的从任一端都能拉下。地上的袜子也能用镊子夹起、折叠或展开。尖嘴钳可撕开袜面，衣橱里的「换新袜」可修复所选侧。<br>
   点「脱下」移除单件，「还原」恢复刚打开衣橱时的搭配。点星标收藏当前搭配，包含各单品的款式和左右脚的设置。整套快换会直接返回。<br>
- 按 N 或点监护波形中的「头部结构」，可以切换颅腔、脑部、眼眶、眼球、口腔和咽喉。后两项可切换「侧剖」查看内部。关闭不同层或拉开层间距来查看内部。模型查看器的「面部」里也可以选择「眼球」和「剖面」。<br>
- 点监护波形或按 B 打开器官面板，可选择头颈、眼球、胸腹等结构、隐藏胸廓和观察状态。选择「胸壁」可分层查看，层间距调到零可观察原位结构。「全部显示」可恢复所有层并关闭局部剖视。点左下角头像可查看面部特写。设置中可以关闭像素后期和血腥细节。Esc 可以取消操作或关闭弹窗。</p>
+ 按 N 或点器官面板中的「头部结构」，可以切换颅腔、脑部、眼眶、眼球、口腔和咽喉。后两项可切换「侧剖」查看内部。关闭不同层或拉开层间距来查看内部。模型查看器的「面部」里也可以选择「眼球」和「剖面」。<br>
+ 点左栏「器官」或按 B 打开器官面板，可选择头颈、眼球、胸腹等结构、隐藏胸廓和观察状态。选择「胸壁」可分层查看，层间距调到零可观察原位结构。「全部显示」可恢复所有层并关闭局部剖视。点快捷栏左上方的头像可查看面部特写。设置中可以关闭像素后期和血腥细节。Esc 可以取消操作或关闭弹窗。</p>
  <p><b>09　连接与涂绘</b><br>
  <b>橡皮筋</b>　依次点两根手指、脚趾或其他能套住的位置。两端会互相拉近。调整拉力，点「撤销」解开最近的一条。若固定位置随指节分离，连接会随对应部位一起移动。<br>
  <b>双面胶</b>　先点一个表面，再换到「拖动」，让另一表面接触贴片。若已经贴在一起，先分开再接触。调高粘力可加强局部牵拉。<br>
@@ -1173,15 +1189,17 @@ document.addEventListener('keydown',e=>{
  let n=e.code==='KeyT'?12:'YUIOPLFGJKXZ'.includes(e.key.toUpperCase())?13+'YUIOPLFGJKXZ'.indexOf(e.key.toUpperCase()):'1234567890-='.indexOf(e.key)
  if(n>=0)select(n)
  // Preserve native Space activation on the depth and cancel buttons.
- if(e.key===' '&&!e.target.closest?.('button:not(.tool):not(#target),input,textarea,select,[contenteditable]')){
+ if(e.key===' '&&!e.target.closest?.('button:not(#target),input,textarea,select,[contenteditable]')){
   e.preventDefault()
   if(!dragMode&&!avatar?.controls.mode){if(benchTool(s.selected))avatar?.workshop.center();else actions.keyboard()}
  }
 })
+const overlay=makeInterface()
 function init(){
+ overlay.restore()
  wardrobeTitle()
  toolbox.sort();toolbox.fold(s.folded);hud();select(s.selected,true);drawWounds();save()
- say(trial?'全部工具可用，本次操作不存档。点击监护波形查看器官。':isDown()?'等待手动恢复。':s.taps?'又见面了。上次的实验数据还在。':'我是弥生。拖动空白处转动视角，推车和输液架也能移动。')
+ say(trial?'全部工具可用，本次操作不存档。点左侧「器官」查看状态。':isDown()?'等待手动恢复。':s.taps?'又见面了。上次的实验数据还在。':'我是弥生。拖动空白处转动视角，推车和输液架也能移动。')
 }
 viewerAction(el('wardrobe'),()=>openWardrobe())
 el('portrait').onclick=()=>{
@@ -1493,7 +1511,9 @@ function frameTrial(){
 
 
 function burst(x,y,i,amount){
- const span=document.createElement('span');span.textContent=amount;span.style.left=clamp(x/6.27,15,85)+'%';span.style.top=clamp(y/6.27,14,78)+'%'
+ const span=document.createElement('span');span.textContent=amount
+ const {x0,x1,y0,y1,span:size}=roomFrame,pad=627*38/size
+ span.style.left=clamp(x,x0+pad,x1-pad)/6.27+'%';span.style.top=clamp(y,y0+pad,y1-pad)/6.27+'%'
  if(i>=8)span.style.color='#79ffba'
  el('float').append(span);setTimeout(()=>span.remove(),1000)
 }

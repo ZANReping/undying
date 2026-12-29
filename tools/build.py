@@ -123,8 +123,8 @@ def bundle(dest, *, game_only=False):
                    for name in ('rigdata', 'refinements', 'loddata'))
     html = html[:start] + data + html[end:]
     # The standalone file embeds the same sources as the versioned web page.
-    html = re.sub(r'<link rel="stylesheet" href="style\.css(?:\?v=\d+)?">',
-                  lambda m: '<style>' + read('style.css') + '</style>', html)
+    html = re.sub(r'<link rel="stylesheet" href="(style|hud)\.css(?:\?v=\d+)?">',
+                  lambda m: '<style>' + read(m[1]+'.css') + '</style>', html)
     html = re.sub(r'<script src="([\w.\-]+\.js)(?:\?v=\d+)?"></script>',
                   lambda m: '<script>' + read(m[1]) + '</script>', html)
     # The web version defers the small action bank. A file:// launch must

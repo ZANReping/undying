@@ -91,7 +91,7 @@ class Viewer:
           window.centerHat=id=>{
             const r=avatar.headwear.get(id).root
             let v=r.localToWorld(new THREE.Vector3(id==='headphones'?48:0,id==='headphones'?9:id==='cloud'?15:0,id==='cloud'?60:id==='beret'?44:id==='round'?0:id==='headphones'?12:2))
-            const g=el('unit').getBoundingClientRect(),k=v.clone().project(avatar.controls.camera)
+            const g=renderArea.getBoundingClientRect(),k=v.clone().project(avatar.controls.camera)
             const u=(k.x+1)*313.5,w=(1-k.y)*313.5
             for(let d=0;d<60;d+=4)for(let a=0;a<6.28;a+=1.1){
               const x=u+Math.sin(a)*d,y=w+Math.cos(a)*d

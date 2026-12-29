@@ -38,6 +38,7 @@ def check(page, phone):
     mid=frame()
     assert ev("tools.length===25&&el('tools').children.length===25")
     ev("useTool(16);avatar.render(2016)")
+    press('#workFold')
     press('[data-tone="#282643"]')
     ev("""()=>{
       for(const [k,v] of [['size',4],['opacity',100]]){
@@ -60,6 +61,7 @@ def check(page, phone):
     ev("useTool(15);peek()")
     press('#workFold')
     press('[data-tone="#ff8b45"]')
+    press('#workFold')
     tap(*mid)
     color=ev('peek()')
     shot(page,label+'-tint')
@@ -68,7 +70,9 @@ def check(page, phone):
     tap(*mid)
     assert ev("s.inks.length===2&&el('workPick').getAttribute('aria-pressed')==='false'")
     ev("useTool(17);peek()")
+    press('#workFold')
     press('#workWash')
+    press('#workFold')
     ev("document.querySelector('[data-setting=opacity]').value=100;document.querySelector('[data-setting=opacity]').dispatchEvent(new Event('input'))")
     gesture('Start',mid)
     ev("for(let j=0;j<8;j++)avatar.workshop.tick(t+=90,false);peek()")

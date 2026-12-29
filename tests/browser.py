@@ -116,7 +116,7 @@ def equipment(page):
     ev("""()=>{
       window.projection=(x,y,z)=>{
         const p=new THREE.Vector3(x,-y,z).project(avatar.controls.camera)
-        const b=target.getBoundingClientRect()
+        const b=renderArea.getBoundingClientRect()
         return [b.left+(p.x+1)*b.width/2,b.top+(1-p.y)*b.height/2]
       }
       avatar.controls.reset()
@@ -131,7 +131,7 @@ def equipment(page):
         assert ev('avatar.controls.carrying?.key') == key, key
         page.mouse.move(*end, steps=4)
         page.mouse.up()
-        assert ev('k=>!!s.layout[k]&&!el("layoutHome").hidden&&!avatar.controls.carrying', key)
+        assert ev('k=>!!s.layout[k]&&el("layoutHome").classList.contains("moved")&&!avatar.controls.carrying', key)
 
     count = ev('s.taps')
     drag('supply', 103, 332, -26, 27, 87)
@@ -141,12 +141,12 @@ def equipment(page):
     assert ev('s.taps') == count
     ev('avatar.controls.state.turn=.67;renderFigure(5200)')
     page.keyboard.press('Shift+r')
-    assert ev('!Object.keys(s.layout).length&&el("layoutHome").hidden&&avatar.controls.state.turn===.67')
+    assert ev('!Object.keys(s.layout).length&&!el("layoutHome").classList.contains("moved")&&avatar.controls.state.turn===.67')
     ev('avatar.controls.reset();renderFigure(5600)')
     page.set_viewport_size(dict(width=390, height=844))
     drag('supply', 103, 332, -26, 24, -43)
     page.locator('#layoutHome').click(timeout=12000)
-    assert ev('!Object.keys(s.layout).length&&el("layoutHome").hidden')
+    assert ev('!Object.keys(s.layout).length&&!el("layoutHome").classList.contains("moved")')
     page.set_viewport_size(dict(width=1320, height=900))
     drag('iv', 130, 114, 106, -27, 66)
     print('OK  four equipment drags, no tool hit, keyboard and narrow-screen reset')
@@ -266,7 +266,7 @@ def neck_and_pose(page, mobile=False):
       for(let j=0;j<65;j++)simulate()
       renderFigure(301000)
       window.projectTap=(x,y,z)=>{
-        const b=target.getBoundingClientRect()
+        const b=renderArea.getBoundingClientRect()
         const p=new THREE.Vector3(x,-y,z).project(avatar.controls.camera)
         return [b.left+(p.x+1)*b.width/2,b.top+(1-p.y)*b.height/2]
       }
@@ -435,7 +435,7 @@ def presentation(page):
       s.pixel=true
       avatar.render(119)
       if(!live.hidden||overlay.hidden||visible(live)||!visible(overlay))return false
-      const pixels=overlay.getContext('2d').getImageData(614,614,26,26).data
+      const pixels=overlay.getContext('2d').getImageData(overlay.width/2-13,overlay.height/2-13,26,26).data
       if(!pixels.some((v,i)=>i%4!==3&&v>40))return false
       s.pixel=false
       avatar.render(134)
@@ -534,7 +534,7 @@ def desktop(browser, document):
     }""")
     assert lit > dim + 4, (lit, dim)
     print(f'OK  lit and dim iris levels {lit:.1f} and {dim:.1f}')
-    bounds = page.locator('#target').bounding_box()
+    bounds = page.locator('#aimFrame').bounding_box()
 
     def at(x, y):
         return bounds['x'] + bounds['width'] * x / 627, bounds['y'] + bounds['height'] * y / 627

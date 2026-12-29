@@ -104,10 +104,10 @@ function makeEraser(T,ink,bonds,controls){
   log('橡皮擦',msg);save()
   return msg
  }
- function clear(){
+ function clear(confirmed=false){
   if(current)return
   const now=performance.now()
-  if(!armed||armed<now){
+  if(!confirmed&&(!armed||armed<now)){
    armed=now+4500
    return '再点一次，清除全场'+(config.layer==='all'?'固定物与着色':layers[config.layer])+'。'
   }
@@ -121,6 +121,14 @@ function makeEraser(T,ink,bonds,controls){
   if(config.layer!=='items')current.ink=ink.wipe(config.layer)
   return finish(true,true)
  }
+ // The rail has its own confirmation panel. Use the very same undo
+ // entry, without changing the eraser brush's selected layer or size.
+ function clearAll(){
+  const previous=config
+  config={layer:'all'}
+  try{return clear(true)}
+  finally{config=previous}
+ }
  function undo(){
   armed=0
   const edit=history.pop()
@@ -128,5 +136,5 @@ function makeEraser(T,ink,bonds,controls){
   restore(edit);save()
   return true
  }
- return {layers,set,reset,hit,start,dab,stroke,finish,undo,clear,get armed(){return armed}}
+ return {layers,set,reset,hit,start,dab,stroke,finish,undo,clear,clearAll,get armed(){return armed}}
 }

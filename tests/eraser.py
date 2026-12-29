@@ -12,7 +12,14 @@ def check(page, phone):
     page.set_default_timeout(118000)
     touch = page.context.new_cdp_session(page) if phone else None
     tap = page.touchscreen.tap if phone else page.mouse.click
-    button = page.tap if phone else page.click
+    press = page.tap if phone else page.click
+
+    def button(selector):
+        if not page.locator(selector).is_visible():
+            press('#workFold')
+        press(selector)
+        if selector.startswith('[data-layer=') or selector == '#workClear' and '确认' not in ev("el('workClear').textContent"):
+            press('#workFold')
 
     def frame():
         ev("""()=>{
@@ -31,7 +38,7 @@ def check(page, phone):
           window.A=(x,y)=>avatar.controls.hit(x,y,true)
           window.press=(v)=>screenAt(v.x,v.y,v.z)
           window.toScreen=(x,y=313.5)=>{
-           const p=el('unit').getBoundingClientRect()
+           const p=renderArea.getBoundingClientRect()
            return [p.x+p.width*x/627,p.y+p.height*y/627]
           }
           window.snap=()=>[s.power,s.pain,s.health,s.marks.length,s.fixings?.length||0,s.bonds?.length||0,F.threads.size]
@@ -73,7 +80,15 @@ def check(page, phone):
     ev('useTool(15)')
     stroke(313.5,276,313.5,366)
     assert ev("rgb()[0]>220 && rgb(edge)[0]>220"),ev('[rgb(),rgb(edge)]')
+    # The side action works with another tool in use and preserves its selection.
+    press('#clean')
+    press('#cleanAll')
+    assert ev("rgb()[3]===0 && rgb(edge)[3]===0 && s.selected===15")
+    press('#clean')
+    press('#cleanUndo')
+    assert ev("rgb()[0]>220 && rgb(edge)[0]>220 && s.selected===15")
     page.keyboard.press('z')
+    press('#workFold')
     assert ev("s.selected===24&&el('workOptions').offsetWidth>0")
     if '--shots' in sys.argv:
         ev("avatar.render(t+=18)")
@@ -130,7 +145,7 @@ def check(page, phone):
      // one screen pixel of headroom for native touch rounding.
      for(const p of row.cable.points){
        const q=new THREE.Vector3(p.x,-p.y,p.z).project(avatar.controls.camera)
-       const xy=press(p).map(Math.round),box=el('unit').getBoundingClientRect()
+       const xy=press(p).map(Math.round),box=renderArea.getBoundingClientRect()
        const x=(xy[0]-box.x)*627/box.width,y=(xy[1]-box.y)*627/box.height
        if(document.elementFromPoint(...xy)!==target)continue
        if([[0,0],[0,1],[1,0],[-1,0],[0,-1]].every(([u,v])=>A(x+u,y+v)?.erasable===row))return xy

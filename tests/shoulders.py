@@ -34,7 +34,7 @@ def check(browser, data):
       const V=THREE.Vector3,dir=e=>new V(e.b.x-e.a.x,e.b.y-e.a.y,nodeHeight(c.id,e.b)-nodeHeight(c.id,e.a))
       const qa=window.palmQA={moves:0,turn:0,step:0,elbow:0,wrist:0,inward:0,travel:0,checks:0,
        rollMin:Infinity,rollMax:-Infinity,heights:[]}
-      const canvas=bay.getBoundingClientRect()
+      const canvas=renderArea.getBoundingClientRect()
       const {position,normal,bindPoint}=avatar.patient.mesh.geometry.attributes
       const rows=avatar.patient.sections.regionAt
       const selected=[]

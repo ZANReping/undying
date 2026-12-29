@@ -25,11 +25,14 @@ def check(page, phone):
       }
     }''')
     shot(page,plate+'-water')
+    press('#workFold')
     press('#workAcid')
     assert ev('dialog.open && el("buySolvent").disabled&&!s.solvent')
     ev('s.coins=850;shop(17)')
     press('#buySolvent')
     assert ev('!dialog.open&&s.solvent&&s.coins===170&&s.selected===17&&!lab.choice(17).acid')
+    if ev("el('workOptions').hidden"):
+        press('#workFold')
     press('#workJet')
     press('#workAcid')
     shot(page,plate+'-water-acid')
@@ -71,7 +74,10 @@ def check(page, phone):
     press('#workPour')
     assert ev('!lab.choice(17).acid&&!lab.choice(17).jet&&!lab.choice(17).wash')
     press('#workFold')
-    full=ev('avatar.renderer.domElement.width')
+    # Full-screen buffers are rectangular. Restoring normal mode must
+    # recover both dimensions (including the short one on portrait).
+    buffer='[avatar.renderer.domElement.width,avatar.renderer.domElement.height]'
+    full=ev(buffer)
     ev('s.economy=true')
     start()
     count,error,scale=ev('feed(45)')
@@ -80,7 +86,7 @@ def check(page, phone):
     assert ev('avatar.renderer.domElement.width===708&&avatar.renderer.domElement.height===708')
     stop()
     ev('s.economy=false;avatar.render(clock+=50)')
-    assert ev('avatar.renderer.domElement.width')==full>708
+    assert ev(buffer)==full and full[0]*full[1]>708*708
     ev("recover('monitor');avatar.render(clock+=50)")
     assert ev("!s.marks.length&&s.solvent&&!bath.etch.active&&!bath.moving&&avatar.renderer.getContext().getError()===0")
     print('OK',plate,'shop, wallet, save, active jet and wash, power saver, repair')

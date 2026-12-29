@@ -356,18 +356,7 @@ function loadFigure(){
 }
 
 function renderFigure(t,initial=false,clock){
- const cover=grab?.n?.y>408,prop=avatar?.controls.carrying
- const cam=avatar?.controls.state,far=(cam?.distance||0)>2260
- const attire=!!avatar?.patient.footwear?.hold
- const inspecting=attire||!!(cam&&cam.center.y< -392&&cam.distance<512&&
-   avatar?.patient.footwear?.sides.some(p=>p.shoe||p.sock))
- el('bay').classList.toggle('roomMap',far)
- el('bay').classList.toggle('closeFit',inspecting)
- const obstructed=far||inspecting||!!neckJoint.mark&&spine.head.x<190&&spine.head.y>430||
-  simulation.chains.some(c=>c.free&&c.nodes.some(n=>n.x<172&&n.y>455))
- el('portrait').classList.toggle('blocked',obstructed)
- el('portrait').classList.toggle('recede',obstructed||!!(cover&&grab.n.x<207)||!!(prop&&prop.x<209&&prop.y>395))
- el('speech').classList.toggle('recede',far&&!isDown()||attire||!!(cover&&grab.n.x>417)||!!(prop&&prop.x>417&&prop.y>395))
+ el('bay').classList.toggle('roomMap',(avatar?.controls.state.distance||0)>2260)
  if(dirty)rebuildRig()
  updateRegrowth(t)
  if(clock){clock.start=performance.now();clock.prior=simulation.dropped||0}

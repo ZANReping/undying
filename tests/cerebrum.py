@@ -39,7 +39,7 @@ def check(page, phone):
     }""")
     point=ev("""()=>{
       window.seekLobe=(key='leftBrain')=>{
-       const r=el('unit').getBoundingClientRect()
+       const r=renderArea.getBoundingClientRect()
        for(let i=0;i<17;i++)for(const sign of [1,-1]){
         const x=313.5+i*6*sign,y=313.5,q=avatar.controls.hit(x,y)
         if(q?.cranial===key&&avatar.patient.cranial.pick(q))
@@ -51,7 +51,7 @@ def check(page, phone):
       window.draw=t=>{avatar.render(t);avatar.scene.updateMatrixWorld(true)}
       useTool(7);draw(995)
       if(seekLobe())throw Error('through a closed vault')
-      const r=el('unit').getBoundingClientRect()
+      const r=renderArea.getBoundingClientRect()
       for(let i=0;i<20;i++){
        const q=c.hit(313.5,313.5-i*6)
        if(crownSite(q))return [r.x+r.width/2,r.y+r.height*(.5-i*6/627)]
@@ -67,7 +67,7 @@ def check(page, phone):
       return seekLobe()
     }""")
     assert start
-    width=ev('el("unit").getBoundingClientRect().width')
+    width=ev('renderArea.getBoundingClientRect().width')
     pointer('Start',start)
     assert ev("actions.handles.current?.op.part?.brain")
     ev("actions.tick(performance.now()+380)")

@@ -32,18 +32,21 @@ def check(page, phone):
         advanceBin(5)
     }""")
     assert ev("W.numberReady()===1&&W.numberReady(true)===4")
+    click('#deposit')
     assert ev("""()=>{
         const a=['binAction','binWearAction','layoutHome'].map(k=>el(k).getBoundingClientRect())
         return a.slice(0,2).every((r,i)=>r.height>16&&r.left>=0&&r.right<=innerWidth&&
            document.elementFromPoint(r.left+r.width*.5,r.top+r.height*.5)?.id===['binAction','binWearAction'][i])&&
-           a[0].right<a[1].left&&(!a[2].width||a[1].right<a[2].left)
+           a[0].bottom<a[1].top&&(!a[2].width||a[1].right<a[2].left)
     }""")
     if '--shots' in sys.argv:
         page.locator('#bay').screenshot(path=Path(sys.argv[1]).parent/(mode+'-bin-wear.png'))
-    x,y=ev('screenAt(R.x+55,R.y-144,-15)')
+    click('#deposit')
+    x,y=ev('screenAt(R.x+7,R.y-144,-15)')
     assert ev('([x,y])=>document.elementFromPoint(x,y)?.id',[x,y])=='target'
     tap(x,y)
     ev('advanceBin(10)')
+    click('#deposit')
     assert ev("W.pending.size===4&&W.numberReady()===1&&el('binWearAction').textContent.includes('取回')")
     click('#binAction')
     ev('advanceBin(10)')
@@ -58,7 +61,7 @@ def check(page, phone):
     ev('advanceBin(66)')
     assert ev('W.pending.size===4&&W.numberReady()===1')
     ev('for(let j=0;j<60;j++)W.tick(clockBin+=200)')
-    assert ev("!W.pending.size&&!L.live.size&&!s.floorWear&&!s.binLoads&&W.numberReady()===1&&el('binWearAction').hidden")
+    assert ev("!W.pending.size&&!L.live.size&&!s.floorWear&&!s.binLoads&&W.numberReady()===1&&el('binWearAction').disabled")
     print('OK',mode,'pool and HUD, batch selection, retrieval, timed removal')
 
 if __name__=='__main__':run(check)

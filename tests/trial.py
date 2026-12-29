@@ -102,8 +102,10 @@ with sync_playwright() as pw:
       for(let i=0;i<91;i++)simulate()
       return e.a.x>313&&e.a.y<165&&Math.abs(e.roll)<1.99&&!!c.resting
     }''')
+    tab.locator('#allTools').click()
     tab.locator('[data-tool="12"] + .pin').click()
     assert tab.evaluate("s.pinned.join(',')==='12' && storageCalls.length===0")
+    tab.locator('#closeTools').click()
     tab.goto(entry+'?trial=18&focus=sole')
     tab.wait_for_function('ready && dialog.open', polling=100)
     assert tab.evaluate("trial && inspector.mode===5 && inspector.plantar && !el('footPoses').hidden")

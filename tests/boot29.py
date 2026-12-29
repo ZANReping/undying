@@ -10,7 +10,7 @@ with sync_playwright() as pw:
     page = browser.new_page(offline=True, reduced_motion='reduce')
     # Only the static loader and the progress controller are needed.
     markup = (root/'index.html').read_text().split('<main id="game"')[0]
-    markup = markup[:markup.index('<link rel="stylesheet"')] + '<style>' + (root/'style.css').read_text() + '</style></head><body><section' + markup.split('<section', 1)[1]
+    markup = markup[:markup.index('<link rel="stylesheet"')] + '<style>' + (root/'style.css').read_text()+(root/'hud.css').read_text() + '</style></head><body><section' + markup.split('<section', 1)[1]
     page.set_content(markup+'</body></html>')
     for failed in (False,True):
         if failed:

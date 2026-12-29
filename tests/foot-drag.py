@@ -24,7 +24,7 @@ def check(page, phone):
         const C=avatar.controls;C.reset(true);C.state.distance=274
         C.state.center.copy(mid);C.place()
         avatar.render(3000+id*2000);avatar.scene.updateMatrixWorld(true)
-        const rect=el('unit').getBoundingClientRect()
+        const rect=renderArea.getBoundingClientRect()
         for(const k of [.32,.28,.72,.82,.21,.42])for(const w of [6,-6,4,-4,1,0]){
           const x=lerp(a.x,b.x,k)+w,y=lerp(a.y,b.y,k),z=lerp(nodeHeight(id,a),nodeHeight(id,b),k)
           const p=screenAt(x,y,z)

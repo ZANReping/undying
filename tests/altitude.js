@@ -3,7 +3,7 @@
  const V=THREE.Vector3,C=a.controls,{camera:cam,state}=C,{props}=a.ward,{loose}=a
  const target={style:{},setPointerCapture(){}},events={}
  Object.assign(globalThis,{target,window:{addEventListener(){}},point:e=>[e.clientX,e.clientY],actions:{cancel(){},handles:{wheel:()=>false},bladeWheel:()=>false,leave(){}},
-  reticle:{style:{},firstElementChild:{},classList:{toggle(){}}},renderArea:{clientWidth:627}})
+  reticle:{style:{},firstElementChild:{},classList:{toggle(){}}},renderArea:{clientWidth:627},roomFrame:{x0:0,x1:627,y0:0,y1:627,span:627,contains:(x,y)=>x>=0&&x<=627&&y>=0&&y<=627}})
  document.addEventListener=(k,f)=>events[k]=f
  const button=viewerAction
  viewerAction=()=>{}

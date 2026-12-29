@@ -1,4 +1,4 @@
-"""Inspect the six tool palettes in portrait and landscape at both range ends."""
+"""Inspect the seven tool palettes in portrait and landscape at both range ends."""
 from session import run, shot
 
 
@@ -12,20 +12,24 @@ def check(page, phone):
     for width, height in sizes:
         page.set_viewport_size(dict(width=width, height=height))
         report = page.evaluate("""()=>{
-          const issues=[],box=el('workbench'),bay=el('bay').getBoundingClientRect()
-          const rect=e=>e.getBoundingClientRect()
-          for(let i=13;i<=18;i++){
+          const issues=[],box=el('workbench'),rect=e=>e.getBoundingClientRect()
+          roomFrame.resize()
+          for(const i of [13,14,15,16,17,18,24]){
             useTool(i)
-            const r=rect(box)
-            if(!r.width||r.right>=bay.x+bay.width/2||r.bottom>bay.bottom)issues.push([i,'panel',r.right,r.bottom,bay])
-            if(document.elementFromPoint(bay.x+bay.width/2,bay.y+bay.height/2)!==target)issues.push([i,'centre'])
-            const portrait=rect(el('portrait'))
-            if(portrait.height && r.bottom>portrait.top+1)issues.push([i,'portrait',portrait.top,r.bottom])
-            const b=box.querySelector('b')
-            if(b.scrollWidth>b.clientWidth+1)issues.push([i,'title',b.scrollWidth,b.clientWidth])
+            const row=rect(el('toolBar')),tog=el('workFold')
+            if(!row.width||row.right>innerWidth+.5||row.left<-.5||row.bottom>innerHeight||!el('workOptions').hidden)
+              issues.push([i,'bar',row.width,row.right,row.bottom])
+            const aim=rect(renderArea)
+            if(document.elementFromPoint(innerWidth/2,aim.y+aim.height/2)!==target)issues.push([i,'centre'])
+            tog.click()
+            const opt=el('workOptions'),r=rect(opt)
+            if(r.x<-.1||r.right>innerWidth+.5||r.top<0||r.bottom>row.y||r.height<60)
+              issues.push([i,'panel',r.x,r.right,r.y,r.bottom,row.y])
+            if(opt.scrollWidth>opt.clientWidth+2)issues.push([i,'clipped',opt.scrollWidth,opt.clientWidth])
             for(const control of box.querySelectorAll('button,input[type="range"]')){
-              const q=rect(control)
-              if(q.width&&(q.x<r.left||q.right>r.right||q.width<12))issues.push([i,control.dataset.setting||control.textContent,Math.round(q.width)])
+              const q=rect(control),bounds=opt.contains(control)?r:row
+              if(q.width&&(q.x<bounds.left-1||q.right>bounds.right+1||q.width<17))
+                issues.push([i,control.dataset.setting||control.innerText,q.x,q.width])
               if(control.type==='range'){
                 const out=control.nextElementSibling
                 for(const value of [control.min,control.max]){
@@ -35,23 +39,20 @@ def check(page, phone):
                 }
               }
             }
-            if(el('workOptions').scrollHeight>el('workOptions').clientHeight+2)issues.push([i,'scroll',el('workOptions').scrollHeight,el('workOptions').clientHeight])
-            // Use a two-digit pin count and a fully unlocked drawer.
-            const title=document.querySelector('.section-title')
-            el('pinCount').textContent='19'
-            el('count').textContent='19 / 19'
-            if(title.scrollWidth>title.clientWidth+1)issues.push([i,'title overflow',title.scrollWidth,title.clientWidth])
-            if(box.scrollWidth>box.clientWidth+1)issues.push([i,'overflow',box.scrollWidth,box.clientWidth])
-            el('workFold').click()
-            if(!el('workOptions').hidden)issues.push([i,'fold'])
-            el('workFold').click()
+            const tones=Array.from(opt.querySelectorAll('[data-tone]'),rect)
+            if(tones.length&&(!tones.every(b=>b.width>=20&&Math.abs(b.width-b.height)<1)||tones.length!==8))
+              issues.push([i,'tones',tones.map(b=>b.width)])
+            tog.click()
+            if(!opt.hidden)issues.push([i,'fold'])
           }
           return issues
         }""")
-        assert not report, (width, height, report)
+        assert not report, (width,height,report[:8])
         if width in (320,844,740,568,1320):
+            page.evaluate("useTool(17);el('workFold').click()")
             shot(page, 'palette-'+str(width))
-    print('OK', 'touch' if phone else 'mouse', len(sizes), 'viewports, 6 palettes, both slider limits, fold and centre')
+            page.evaluate("el('workFold').click()")
+    print('OK', 'touch' if phone else 'mouse', len(sizes), 'viewports, 7 palettes, both slider limits, fold and centre')
 
 
 run(check)

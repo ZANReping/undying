@@ -104,6 +104,8 @@ function twistLimb(g,a,b,camera){
 }
 function createControls(T,model,ward){
  const camera=new T.PerspectiveCamera(32,1,1,5900)
+ // Picking uses the square chart, screen-space effects use the expanded frustum.
+ const renderCamera=typeof roomFrame!=='undefined'&&roomFrame.lens||camera
  const roomFar=3650
  const camMin=new T.Vector3(wardWalk.x0,-wardWalk.y1,wardFloorZ),camMax=new T.Vector3(wardWalk.x1,-wardWalk.y0,wardPoseZ)
  const ray=new T.Raycaster(),base=new T.Vector3(314,-308,-5)
@@ -135,10 +137,25 @@ function createControls(T,model,ward){
   camera.position.set(0,0,state.distance).applyQuaternion(camera.quaternion).add(state.center)
   camera.updateMatrixWorld()
  }
+ // A phone held sideways has room for the long axis across the screen.
+ // Reframe an untouched home view on rotation, never a player's orbit,
+ // a held object, a pose camera or a deliberately chosen overview.
+ let home=null
  function reset(overhead=false){
   Object.assign(state,defaults);state.center.copy(base)
   if(overhead){state.turn=state.tilt=0;state.distance=1120}
+  else if(typeof roomFrame!=='undefined'&&roomFrame.height<=560&&roomFrame.width>roomFrame.height*1.32){
+   state.turn=-Math.PI/2+.048
+   state.tilt=.26
+   state.distance=clamp(1180*roomFrame.span/(roomFrame.width*.943),419,1100)
+  }
+  home=overhead?null:{turn:state.turn,tilt:state.tilt,distance:state.distance}
   place()
+ }
+ function resize(){
+  if(!active.size&&!carrying&&postures.active)postures.resize()
+  if(home&&!active.size&&!carrying&&!grab&&state.center.equals(base)&&!state.roll&&
+     state.turn===home.turn&&state.tilt===home.tilt&&state.distance===home.distance)reset()
  }
  function panorama(){
   toggle(false)
@@ -341,7 +358,7 @@ function createControls(T,model,ward){
  }
  function syncLayout(){
   s.layout=fixtures.layout()
-  el('layoutHome').hidden=!Object.keys(s.layout).length
+  el('layoutHome').classList?.toggle('moved',Object.keys(s.layout).length>0)
  }
  function restoreLayout(){
   cancel()
@@ -352,12 +369,12 @@ function createControls(T,model,ward){
  function hoverLabel(x,y,text,moving){
   reticle.classList.toggle('equipment',moving)
   reticle.style.display='block'
-  reticle.style.left=clamp(x,1,626)/6.27+'%'
-  reticle.style.top=clamp(y,1,626)/6.27+'%'
-  const crop=s.folded?313.5*(1-bay.clientWidth/Math.max(1,renderArea.clientWidth)):0
-  reticle.classList.toggle('fromLeft',x<72+crop)
-  reticle.classList.toggle('fromRight',x>555-crop)
-  reticle.classList.toggle('above',y>562)
+  const {x0,x1,y0,y1,span}=roomFrame,pad=627*82/span
+  reticle.style.left=clamp(x,x0,x1)/6.27+'%'
+  reticle.style.top=clamp(y,y0,y1)/6.27+'%'
+  reticle.classList.toggle('fromLeft',x<x0+pad)
+  reticle.classList.toggle('fromRight',x>x1-pad)
+  reticle.classList.toggle('above',y>y1-pad||y>514)
   reticle.firstElementChild.textContent=text
  }
  const propAxis=new T.Vector3()
@@ -967,7 +984,7 @@ function createControls(T,model,ward){
    if(e.code.startsWith('Arrow'))e.preventDefault()
   })
   for(const name of ['onpointerdown','onpointermove','onpointerup','onwheel'])target[name]=timedGrip(target[name])
-  place()
+  reset()
  }
- return {camera,place,postures,frameLift,flip:turns.flip,canFlip:turns.canFlip,install,toggle,hit,state,reset,panorama,beginGrip,linkGrip,unlinkGrip,moveGrip,orbit,cancel,restoreLayout,get carrying(){return carrying?.item},get mode(){return mode},get moving(){return !!active.size}}
+ return {camera,renderCamera,place,resize,postures,frameLift,flip:turns.flip,canFlip:turns.canFlip,install,toggle,hit,state,reset,panorama,beginGrip,linkGrip,unlinkGrip,moveGrip,orbit,cancel,restoreLayout,get carrying(){return carrying?.item},get mode(){return mode},get moving(){return !!active.size}}
 }

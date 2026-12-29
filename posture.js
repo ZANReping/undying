@@ -350,14 +350,15 @@ function createPostures(T,state,place,camera){
  // Fit load-bearing poses in the part of the canvas the player can see.
  // This runs on selection or refit only. Project the end pose, not the
  // current animated mesh, so breathing and camera motion do not feed back.
- function fitKneeling(h,legs,dest,turn,tilt,zoom){
+ function fitStance(h,legs,dest,turn,tilt,zoom){
   const rect=id=>el(id)?.getBoundingClientRect?.()
-  const box=rect('unit'),bay=rect('bay')
+  const box=rect('aimFrame'),bay=rect('bay')
   if(!box?.width||!box.height||!bay?.width)return zoom
   const sx=x=>(x-box.left)/box.width-.5,sy=y=>(y-box.top)/box.height-.5
-  const portrait=rect('portrait'),speech=rect('speech'),bar=rect('drag'),button=rect('poseButton')
+  const portrait=rect('portraitDock'),speech=rect('speech'),bar=rect('drag'),button=rect('deck')
   if(!portrait||!speech||!bar)return zoom
-  const pad=.015,left=sx(bay.left)+pad,right=sx(bay.right)-pad
+  const pad=Math.max(.016,9/box.width),l=rect('west'),r=rect('east')
+  const left=sx(l?.right||bay.left)+pad,right=sx(r?.left||bay.right)-pad
   const high=sy(bar.bottom)+pad,low=button?.height?sy(button.top)-pad:.36
   const west=sx(portrait.right)+pad,east=sx(speech.left)-pad
   const footL=sy(portrait.top)-pad,footR=sy(speech.top)-pad
@@ -370,21 +371,25 @@ function createPostures(T,state,place,camera){
   }
   const {site:s,height}=h
   const forward=new V(-Math.sin(s.turn),Math.cos(s.turn),0)
-  mark(new V(s.x,s.y,s.z+height+216).addScaledVector(forward,38),52)
+  mark(new V(s.x,s.y,s.z+height+216).addScaledVector(forward,38),56)
   for(const [knee,ankle,tip] of legs){
-   mark(knee,22)
-   mark(ankle,16)
-   mark(ankle.clone().lerp(tip,.5).setZ(s.z+4),17)
+   mark(knee,26)
+   mark(ankle,22)
+   mark(tip,21)
+   const supported=h.kind!=='cross'
+   if(supported)mark(ankle.clone().lerp(tip,.5).setZ(s.z+4),19)
    // The articulated toe pad projects beyond the guide ray. Account
    // for that overhang and the rise of the ankle on a loaded foot.
    const end=tip.clone().addScaledVector(axis.subVectors(tip,ankle).setZ(0).normalize(),13)
-   end.z=s.z+7
-   mark(end,13)
+   if(supported)end.z=s.z+7
+   mark(end,22)
   }
   // Intersect legal pan intervals in camera space. Prefer the current
   // framing, with a small shift before backing the camera farther out.
   const cone=2*Math.tan(camera.fov*pi/360)
-  for(let n=0;n<=26;n++){
+  // The space between two open rails may be much narrower than the
+  // vertical input scale. Back up until the whole support polygon fits.
+  for(let n=0;n<=105;n++){
    const distance=zoom*(1+.015*n)
    let du=-Infinity,dv=Infinity,top=-Infinity,bottom=Infinity
    for(const p of samples){
@@ -424,7 +429,7 @@ function createPostures(T,state,place,camera){
   const tilt=kind==='stand'?1.315:1.22
   let zoom=kind==='stand'?1216:edge?1114:kind==='kneel'?942:kind==='cross'?864:kind==='duck'?813:826
   const legs=[],turn=viewpoint(h,dest,tilt,zoom,legs,preferred)
-  if(folded||kind==='kneel')zoom=fitKneeling(h,legs,dest,turn,tilt,zoom)
+  zoom=fitStance(h,legs,dest,turn,tilt,zoom)
   return {center:state.center.clone(),dest,first:state.turn,angle:wrap(turn-state.turn),roll:state.roll,
    pitch:state.tilt,tilt,distance:state.distance,zoom,
    old:state.center.clone(),last:state.turn,range:state.distance,slope:state.tilt,spin:state.roll}
@@ -727,7 +732,13 @@ function createPostures(T,state,place,camera){
    b.x+=dx*f;b.y+=dy*f;b.lift=Math.max(b.lower??0,b.lift+dz*f+load)
   }
  }
- return {start,release,advance,prepare,drive,available,names,
+ function resize(){
+  if(!task||!tracking(task.camera||task.framed))return
+  const a=task.camera||task.framed
+  task.camera=cameraMove(task,a.first+a.angle)
+  if(task.progress>=1)follow(task,1)
+ }
+ return {start,release,advance,prepare,drive,available,names,resize,
   observe(fn){watch=fn;announce()},
   get active(){return task},get kind(){return task?.kind||''}}
 }

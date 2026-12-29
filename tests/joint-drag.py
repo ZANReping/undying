@@ -42,7 +42,7 @@ def check(page, phone):
         mid.divideScalar(pts.length)
         const C=avatar.controls;C.reset(true)
         C.state.distance=148;C.state.center.copy(mid);C.place()
-        const r=el('unit').getBoundingClientRect()
+        const r=renderArea.getBoundingClientRect()
         pts.unshift(mid)
         // Require a visible, distal hit in screen space, not just a
         // projected vertex which may be occluded by its neighbour.

@@ -85,9 +85,9 @@ function createActions(){
    c.x=x;c.y=y
    setup.classList.toggle('below',y<310)
   }
-  pin.hidden=x<0||x>627||y<0||y>627||Math.abs(a.z)>1
+  pin.hidden=Math.abs(a.z)>1||!roomFrame.contains(x,y)
   pin.style.left=x/6.27+'%';pin.style.top=y/6.27+'%'
-  pin.classList.toggle('left',x>371)
+  pin.classList.toggle('left',roomFrame.fx(x)>.58)
   pin.classList.toggle('above',y>426)
   const text=Math.round(c.progress*100)+'%'
   if(depthTag.textContent!==text){

@@ -28,8 +28,8 @@ def check(page, mobile, destination=None):
         const g=avatar.patient.mesh.geometry,ids=avatar.patient.sections.regionAt
         const {bindPoint:B,position:P}=g.attributes,v=new THREE.Vector3()
         const rect=id=>el(id).getBoundingClientRect()
-        const panels=['portrait','speech','poseButton','drag','orbit','log','camera','roomView','homeView'].map(rect)
-        const r=rect('unit'),bay=rect('bay'),seen=new Set(),counts=[0,0,0]
+        const panels=['portrait','speech','drag','west','east','camera','toolBar','rack','charge','signals'].map(rect)
+        const r=rect('aimFrame'),bay=rect('bay'),seen=new Set(),counts=[0,0,0]
         const start=g.drawRange.start,end=Math.min(g.index.count,start+g.drawRange.count)
         for(let j=start;j<end;j++){
          const i=g.index.array[j],id=ids[i],y=B.getY(i)
@@ -61,11 +61,11 @@ def check(page, mobile, destination=None):
        }
     }""")
     hit('#drag')
-    assert ev("dragMode && !poseDock.hidden")
+    assert ev("dragMode && el('poseButton').offsetWidth>0")
     hit('#poseButton')
     assert ev("document.getElementById('poseRelease').disabled")
     assert ev("""()=>{
-     const a=poseDock.parentNode.getBoundingClientRect()
+     const a=bay.getBoundingClientRect()
      const b=document.getElementById('poseList').getBoundingClientRect()
      return b.x>=a.x&&b.y>=a.y&&b.right<=a.right&&b.bottom<=a.bottom
     }"""), 'pose panel spills outside the view'
@@ -103,7 +103,7 @@ def check(page, mobile, destination=None):
     hit('#poseRelease')
     assert ev("!assist.active&&ids.every(i=>!rig[i].main.guide)")
     hit('#drag')
-    assert ev("!dragMode&&poseDock.hidden")
+    assert ev("!dragMode&&el('poseButton').offsetWidth>0&&el('poseList').hidden")
     print('OK  pose selection, framing, mirror, release', 'touch' if mobile else 'desktop')
 
 

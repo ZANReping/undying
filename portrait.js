@@ -94,7 +94,7 @@ function liftGaze(camera,active,e,x,y){
  if(active.size){
   const [id,p]=active.entries().next().value
   aimGaze(camera,active,{pointerId:id},p.x,p.y)
- }else if(x<0||x>627||y<0||y>627)forgetGaze()
+  }else if(typeof roomFrame==='undefined'?x<0||x>627||y<0||y>627:!roomFrame.contains(x,y))forgetGaze()
  else{
   // Preserve a quick tap for a few frames even if pointerdown and up
   // are delivered together. A mouse stays at its last hover position.

@@ -167,7 +167,7 @@ def lift(browser, data, phone):
         return [z,Math.min(...pads.map(i=>attr.position.getZ(i)-z))]
       }
       measureLift(25)
-      const r=bay.getBoundingClientRect(), v=new THREE.Vector3()
+      const r=renderArea.getBoundingClientRect(), v=new THREE.Vector3()
       for(const x of [321,326,330,315,335,340])for(const y of [263,268,258,272]){
         v.set(x,-y,20).project(cam.camera)
         const u=(v.x+1)*313.5,w=(1-v.y)*313.5

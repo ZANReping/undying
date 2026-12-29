@@ -31,7 +31,7 @@ def check(browser, data, device):
         return Object.keys(s.loose)
       }
       window.inspectPoint=(pt,manual=dragMode)=>{
-        const r=bay.getBoundingClientRect(),x=(pt[0]-r.x)*627/r.width,y=(pt[1]-r.y)*627/r.height
+        const r=renderArea.getBoundingClientRect(),x=(pt[0]-r.x)*627/r.width,y=(pt[1]-r.y)*627/r.height
         const q=avatar.controls.hit(x,y,true),op=actions.handles.find(q,manual)
         return [q?.p,q?.x,q?.y,q?.depthZ,op?.kind,op?.part?.key,op?.rib,q?.fabric,q?.loose?.key,q?.item?.label]
       }

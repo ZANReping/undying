@@ -67,7 +67,7 @@ def check(page, phone):
         page.keyboard.press('Shift+r')
         page.keyboard.press('r')
         assert ev('avatar.controls.state.distance<2000')
-    assert ev("el('layoutHome').hidden&&!Object.keys(s.layout).length")
+    assert ev("!el('layoutHome').classList.contains('moved')&&!Object.keys(s.layout).length")
     print('OK',label,'panorama, cart, reload, home',origin)
 
 

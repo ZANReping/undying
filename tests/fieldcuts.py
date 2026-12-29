@@ -35,7 +35,7 @@ def check(page, phone):
       // Only accept an unoccluded, visible triangle returned by the
       // live camera. Check the projection and the actual UI hit target.
       function seek(name,predicate,step=12,rings=12){
-       const r=el('unit').getBoundingClientRect(),seen=new Set()
+       const r=renderArea.getBoundingClientRect(),seen=new Set()
        for(let k=0;k<=rings;k++)for(let j=0;j<(k?14:1);j++){
         const x=313.5+k*step*Math.sin(Math.PI*j/7),y=313.5+k*step*Math.cos(Math.PI*j/7)
         if(document.elementFromPoint(r.x+r.width*x/627,r.y+r.height*y/627)!==el('target'))continue

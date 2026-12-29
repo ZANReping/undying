@@ -45,7 +45,7 @@ def check(page, phone):
         const hits=[]
         for(const {sock} of avatar.patient.footwear.sides){
           const attr=sock.mesh.geometry.attributes.position,v=new V()
-          const r=el('unit').getBoundingClientRect()
+          const r=renderArea.getBoundingClientRect()
           let onScreen=0,point=null,low=Infinity
           for(let j=0;j<attr.count;j+=7){
             v.fromBufferAttribute(attr,j)
