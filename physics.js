@@ -1258,7 +1258,9 @@ function solveChain(c){
    // Reflect the same cone for both arms; do not treat adduction and
    // abduction as symmetric rotations about the shoulder.
    const shoulder=!j&&arm
-   if(shoulder&&!dressFit(s.outfit).blouse&&len>55){
+   // A free-falling chain already inherits its socket from anchorRoot.
+   // Applying the flat-bed reach offset again separates the two charts.
+   if(shoulder&&!loose&&!dressFit(s.outfit).blouse&&len>55){
     // The shoulder follows the ribs forward without widening the
     // clavicle span. Moving the socket outwards steals wrist reach
     // and can keep the wrist suspended when a supporting arm leaves.
