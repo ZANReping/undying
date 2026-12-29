@@ -1,0 +1,195 @@
+environment,check,result
+Linux,world,pass
+Linux,portrait,pass
+Linux,25 tools,pass
+Linux,new game,pass
+Linux,audio bank,pass
+Linux,home screenshot,pass
+Linux,no world capture settings,pass
+Linux,mouse settings,pass
+Linux,settings screenshot,pass
+Linux,third party credits,pass
+Linux,credits screenshot,pass
+Linux,save transfer,pass
+Linux,no world capture drag,pass
+Linux,drag mode,pass
+Linux,no world capture hideUI,pass
+Linux,hide HUD,pass
+Linux,clean screenshot,pass
+Linux,no world capture showUI,pass
+Linux,restore HUD,pass
+Linux,equipped tool,pass
+Linux,wardrobe,pass
+Linux,wardrobe screenshot,pass
+Linux,useHead screenshot,pass
+Linux,useHair screenshot,pass
+Linux,useFeet screenshot,pass
+Linux,useCoats screenshot,pass
+Linux,vitals,pass
+Linux,vitals screenshot,pass
+Linux,orbit,pass
+Linux,orbit screenshot,pass
+Linux,portrait,pass
+Linux,portrait screenshot,pass
+Linux,inspectTool,pass
+Linux,inspectTool screenshot,pass
+Linux,shop,pass
+Linux,shop screenshot,pass
+Linux,touch capture,pass
+Linux,second finger,pass
+Linux,release fingers,pass
+Linux,gesture screenshot,pass
+Linux,suspend,pass
+Linux,resume,pass
+Linux,persist after input,pass
+Linux,importable,pass
+Linux,no VM exceptions,pass
+Linux GLES,world,pass
+Linux GLES,portrait,pass
+Linux GLES,25 tools,pass
+Linux GLES,new game,pass
+Linux GLES,audio bank,pass
+Linux GLES,scale-full screenshot,pass
+Linux GLES,reduced viewport,pass
+Linux GLES,same GPU allocation,pass
+Linux GLES,active region,pass
+Linux GLES,scale-low screenshot,pass
+Linux GLES,logical touch after scale,pass
+Linux GLES,pixel effect on scaled target,pass
+Linux GLES,scale-grain screenshot,pass
+Linux GLES,restore full viewport,pass
+Linux GLES,scale-restored screenshot,pass
+Linux GLES,idle compositor,pass
+Linux GLES,touch immediately wakes compositor,pass
+Linux GLES,simulation awake,pass
+Linux GLES,background limit,pass
+Linux GLES,resume after input,pass
+Linux GLES,home screenshot,pass
+Linux GLES,no world capture settings,pass
+Linux GLES,mouse settings,pass
+Linux GLES,settings screenshot,pass
+Linux GLES,third party credits,pass
+Linux GLES,credits screenshot,pass
+Linux GLES,save transfer,pass
+Linux GLES,no world capture drag,pass
+Linux GLES,drag mode,pass
+Linux GLES,no world capture hideUI,pass
+Linux GLES,hide HUD,pass
+Linux GLES,clean screenshot,pass
+Linux GLES,no world capture showUI,pass
+Linux GLES,restore HUD,pass
+Linux GLES,equipped tool,pass
+Linux GLES,wardrobe,pass
+Linux GLES,wardrobe screenshot,pass
+Linux GLES,useHead screenshot,pass
+Linux GLES,useHair screenshot,pass
+Linux GLES,useFeet screenshot,pass
+Linux GLES,useCoats screenshot,pass
+Linux GLES,vitals,pass
+Linux GLES,vitals screenshot,pass
+Linux GLES,orbit,pass
+Linux GLES,orbit screenshot,pass
+Linux GLES,portrait,pass
+Linux GLES,portrait screenshot,pass
+Linux GLES,inspectTool,pass
+Linux GLES,inspectTool screenshot,pass
+Linux GLES,shop,pass
+Linux GLES,shop screenshot,pass
+Linux GLES,touch capture,pass
+Linux GLES,second finger,pass
+Linux GLES,release fingers,pass
+Linux GLES,gesture screenshot,pass
+Linux GLES,suspend,pass
+Linux GLES,resume,pass
+Linux GLES,persist after input,pass
+Linux GLES,importable,pass
+Linux GLES,no VM exceptions,pass
+Linux HiDPI,world,pass
+Linux HiDPI,portrait,pass
+Linux HiDPI,25 tools,pass
+Linux HiDPI,new game,pass
+Linux HiDPI,audio bank,pass
+Linux HiDPI,phone layout scale,pass
+Linux HiDPI,HiDPI 3D target,pass
+Linux HiDPI,home screenshot,pass
+Linux HiDPI,no world capture settings,pass
+Linux HiDPI,mouse settings,pass
+Linux HiDPI,settings screenshot,pass
+Linux HiDPI,third party credits,pass
+Linux HiDPI,credits screenshot,pass
+Linux HiDPI,save transfer,pass
+Linux HiDPI,no world capture drag,pass
+Linux HiDPI,drag mode,pass
+Linux HiDPI,no world capture hideUI,pass
+Linux HiDPI,hide HUD,pass
+Linux HiDPI,clean screenshot,pass
+Linux HiDPI,no world capture showUI,pass
+Linux HiDPI,restore HUD,pass
+Linux HiDPI,touch capture,pass
+Linux HiDPI,second finger,pass
+Linux HiDPI,release fingers,pass
+Linux HiDPI,gesture screenshot,pass
+Linux HiDPI,no VM exceptions,pass
+Wine x64,world,pass
+Wine x64,portrait,pass
+Wine x64,25 tools,pass
+Wine x64,new game,pass
+Wine x64,audio bank,pass
+Wine x64,home screenshot,pass
+Wine x64,no world capture settings,pass
+Wine x64,mouse settings,pass
+Wine x64,settings screenshot,pass
+Wine x64,third party credits,pass
+Wine x64,credits screenshot,pass
+Wine x64,save transfer,pass
+Wine x64,no world capture drag,pass
+Wine x64,drag mode,pass
+Wine x64,no world capture hideUI,pass
+Wine x64,hide HUD,pass
+Wine x64,clean screenshot,pass
+Wine x64,no world capture showUI,pass
+Wine x64,restore HUD,pass
+Wine x64,equipped tool,pass
+Wine x64,wardrobe,pass
+Wine x64,wardrobe screenshot,pass
+Wine x64,useHead screenshot,pass
+Wine x64,useHair screenshot,pass
+Wine x64,useFeet screenshot,pass
+Wine x64,useCoats screenshot,pass
+Wine x64,vitals,pass
+Wine x64,vitals screenshot,pass
+Wine x64,orbit,pass
+Wine x64,orbit screenshot,pass
+Wine x64,portrait,pass
+Wine x64,portrait screenshot,pass
+Wine x64,inspectTool,pass
+Wine x64,inspectTool screenshot,pass
+Wine x64,shop,pass
+Wine x64,shop screenshot,pass
+Wine x64,touch capture,pass
+Wine x64,second finger,pass
+Wine x64,release fingers,pass
+Wine x64,gesture screenshot,pass
+Wine x64,suspend,pass
+Wine x64,resume,pass
+Wine x64,persist after input,pass
+Wine x64,importable,pass
+Wine x64,no VM exceptions,pass
+Web to Linux,fixture path,pass
+Web to Linux,valid web profile,pass
+Web to Linux,web archive present,pass
+Web to Linux,start game,pass
+Web to Linux,runtime 1,pass
+Web to Linux,save before import,pass
+Web to Linux,confirmation,pass
+Web to Linux,runtime 2,pass
+Web to Linux,retained meshes,pass
+Web to Linux,mesh arrays,pass
+Web to Linux,re-export,pass
+Web to Linux,loaded coins,pass
+Web to Linux,loaded outfit,pass
+Web to Linux,loaded selected,pass
+Web to Linux,loaded visage,pass
+Web to Linux,rollback checkpoint,pass
+Web to Linux,runtime 3,pass
+Web to Linux,restore before import,pass
