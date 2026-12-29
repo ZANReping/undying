@@ -1411,8 +1411,8 @@ dialog:has(#neuroView){width:min(840px,96vw);max-height:96dvh}
  --gold:#e4b863;--champagne:#ffe0a0;--cyan:#bfd9fc;--ink:#101827;
  --muted:#b2bfd2;--hairline:rgba(255,255,255,.17);
  --ease:cubic-bezier(.16,1,.3,1);
- --glass-shadow:0 12px 36px rgba(3,7,18,.33),0 2px 8px rgba(3,7,18,.09),inset 0 1px 0 rgba(255,255,255,.22),inset 0 -1px 0 rgba(2,6,16,.35);
- --glass-fill:linear-gradient(152deg,rgba(255,255,255,.13),rgba(255,255,255,.045) 52%,rgba(255,255,255,.08));
+ --glass-shadow:0 10px 32px rgba(3,7,18,.26),0 2px 8px rgba(3,7,18,.09),inset 0 1px 0 rgba(255,255,255,.22),inset 0 -1px 0 rgba(2,6,16,.35);
+ --glass-fill:linear-gradient(152deg,rgba(255,255,255,.10),rgba(255,255,255,.032) 52%,rgba(255,255,255,.065));
  --ice:linear-gradient(155deg,#ffffff28,#ffffff0a);
  color-scheme:dark
 }
@@ -1425,13 +1425,15 @@ body{
 #game{
  position:fixed;inset:0;height:100%;height:100dvh;overflow:hidden;
  --outer:clamp(14px,1.75vw,32px);
- --left:max(var(--outer),env(safe-area-inset-left));--right:max(var(--outer),env(safe-area-inset-right));
+ --westEdge:env(safe-area-inset-left,0px);--eastEdge:env(safe-area-inset-right,0px);
+ --left:max(var(--outer),var(--westEdge));--right:max(var(--outer),var(--eastEdge));
  --top:max(var(--outer),env(safe-area-inset-top));--bottom:max(var(--outer),env(safe-area-inset-bottom));
  --topH:52px;--railW:68px;--row:clamp(48px,6.45dvh,62px);
  --footH:110px;--face:110px;--footGap:12px;
  --charge:clamp(206px,18vw,265px);--status:clamp(238px,21vw,304px);
  --dock:76px;--keyH:44px;--dockY:calc(var(--footH) - 24px);
- --dockW:min(754px,100% - 2 * var(--status) - 24px);--foldY:var(--dockY);
+ --dockW:min(754px,100% - 2 * var(--status) - 24px);--dockGap:8px;--rackH:var(--dock);--viewPad:0px;
+ --keysY:calc(var(--dockY) + var(--rackH) + var(--dockGap));
  --railTop:calc(var(--top) + var(--topH) + clamp(12px,2.4dvh,36px));
  --railLow:calc(var(--bottom) + var(--footH) + var(--face) + 2 * var(--footGap));
  --small:13px;--button:14px;--radius:24px;--symbol:22px;
@@ -1451,6 +1453,10 @@ body{
  background:linear-gradient(#030b1d42,transparent 18%,transparent 67%,#030a1857),
   radial-gradient(ellipse 76% 95% at 50% 40%,transparent 48%,#05091534)
 }
+/* This invisible ruler describes the original open layout at each
+   breakpoint. Nothing in it depends on live HUD state. */
+#viewBounds{position:absolute;visibility:hidden;pointer-events:none;inset:calc(var(--top) + var(--topH)) 0
+ calc(var(--bottom) + var(--dockY) + var(--dock) + var(--dockGap) + var(--keyH));padding-bottom:var(--viewPad)}
 #aimFrame{position:absolute;z-index:2;pointer-events:none}
 #game i{width:var(--symbol);height:var(--symbol);pointer-events:none}
 #game i svg path[stroke]{stroke-width:1.75}
@@ -1460,9 +1466,9 @@ body{
 #game button:focus-visible,dialog button:focus-visible{outline:2px solid var(--champagne)}
 #game button:active:not(:disabled,#target){translate:0 1px}
 .glass,#toolDetails,#workOptions,#toolProgress,#lidTape,#bladeSetup,dialog,.bootCard{
- --blur:40px;--shade:rgba(7,16,33,.54);
+ --blur:30px;--shade:rgba(7,16,33,.41);
  background:var(--glass-fill),var(--shade);
- -webkit-backdrop-filter:blur(var(--blur)) saturate(180%);backdrop-filter:blur(var(--blur)) saturate(180%);
+ -webkit-backdrop-filter:blur(var(--blur)) saturate(180%) brightness(.86);backdrop-filter:blur(var(--blur)) saturate(180%) brightness(.86);
  border:1px solid var(--hairline);border-radius:var(--radius,24px);box-shadow:var(--glass-shadow)
 }
 @supports not ((backdrop-filter:blur(8px)) or (-webkit-backdrop-filter:blur(8px))){
@@ -1482,19 +1488,22 @@ body{
 /* Side controls. The fixed subset is still scrollable when the available
    height is smaller than that subset, with both ends outside the scroll. */
 .rail{
- position:absolute;z-index:5;top:var(--railTop);width:var(--railW);
+ position:absolute;z-index:5;top:var(--railTop);width:calc(var(--railSize,var(--railW)) + var(--inset));
  max-height:calc(100% - var(--railLow) - var(--railTop) - var(--messageExtra,0px));min-height:0;display:flex;
  --gutter:5px;--toggle:32px;--fix:calc(var(--row) - 2px);--pitch:var(--row);
- flex-direction:column;align-items:stretch;padding:var(--gutter) 4px;
- --shade:rgba(9,18,35,.60);--symbol:22px
+ flex-direction:column;align-items:stretch;--rim:4px;padding:var(--gutter) var(--rim);
+ --shade:rgba(9,18,35,.44);--symbol:22px
 }
 .rail.folded{--fix:0px}
 .rail:after{
  content:"";position:absolute;pointer-events:none;top:calc(var(--gutter) + var(--toggle) + var(--drift,0px));
  right:1px;width:2px;border-radius:2px;height:var(--thumb,0px);background:#c8d8ef88
 }
-#west{left:var(--left)}
-#east{right:var(--right)}
+/* The glass meets the edge; keep the keys out of landscape notches. */
+#west{left:0;--inset:var(--westEdge);padding-left:calc(var(--inset) + var(--rim));border-left:0;border-radius:0 var(--lip) var(--lip) 0}
+#east{right:0;--inset:var(--eastEdge);padding-right:calc(var(--inset) + var(--rim));border-right:0;border-radius:var(--lip) 0 0 var(--lip)}
+#east:after{right:calc(var(--inset) + 1px)}
+.rail{--lip:min(21px,var(--radius))}
 .railList{
  display:grid;grid-template-columns:minmax(0,1fr);position:relative;min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;
  scrollbar-width:none;scroll-snap-type:y mandatory
@@ -1516,8 +1525,8 @@ body{
 .rail .railToggle:after,.fixKeys:before{content:"";height:1px;position:absolute;left:14%;right:14%;bottom:0;background:var(--hairline)}
 .rail .fixKeys{color:#cbdbf1;--symbol:19px;height:var(--fix)}
 .fixKeys:before{top:0}
-.rail.folded .railList button:not(.fixedKey),.rail.folded:not(:has(.fixedKey:not([hidden]))) .railToggle:after{display:none}
-.rail.folded:not(:has(.fixedKey:not([hidden]))){width:calc(var(--railW) - 14px);border-radius:999px}
+.rail.folded:not(.morphing) .railList button:not(.fixedKey),.rail.folded:not(:has(.fixedKey:not([hidden]))) .railToggle:after{display:none}
+.rail.folded:not(:has(.fixedKey:not([hidden]))){--railSize:calc(var(--railW) - 14px)}
 .railToggle i{transition:rotate .42s var(--ease)}
 #west.folded .railToggle i,#east:not(.folded) .railToggle i{rotate:180deg}
 #game .rail :is(.holding,.injured,.moved,.fixedKey,[aria-expanded=true]:not(.railToggle)){color:var(--champagne)}
@@ -1539,7 +1548,7 @@ body{
 #hudFoot{position:absolute;bottom:var(--bottom);left:var(--left);right:var(--right);height:0;z-index:4;pointer-events:none}
 #hudFoot>.glass,#hudFoot #deck>.glass,#hudFoot #info>.glass,#workOptions{pointer-events:auto}
 #charge,#signals{position:absolute;bottom:0;height:var(--footH);padding:12px 17px;display:flex;flex-direction:column;
- font-size:var(--small);justify-content:space-between;--shade:rgba(7,16,33,.62);--symbol:17px}
+ font-size:var(--small);justify-content:space-between;--shade:rgba(7,16,33,.46);--symbol:17px}
 #charge{width:var(--charge);left:0}
 #signals{width:var(--status);right:0;padding-block:15px}
 .chargeLabel,.wallet,.electric,.reading,#sell>span,.speaker,.section-title{display:flex;align-items:center}
@@ -1571,18 +1580,37 @@ body{
 .reading b{font-weight:600;min-width:3ch;text-align:right}
 .reading b:after{content:attr(data-max);color:#c1cde1;font-weight:400;font-size:.93em}
 #signals:has([data-max^="/"]) .reading b{min-width:6.5ch}
-#portraitDock,#speech{position:absolute;bottom:calc(var(--footH) + var(--footGap));--shade:rgba(9,18,35,.58)}
+#portraitDock,#speech{position:absolute;bottom:calc(var(--footH) + var(--footGap));--shade:rgba(9,18,35,.43)}
 #portraitDock{
  left:0;width:var(--face);height:var(--face);padding:3px;
  display:flex;align-items:stretch;justify-content:stretch;border-color:#ffffff52
 }
 #game #portrait{width:100%;border-radius:calc(var(--radius) - 4px);overflow:hidden;position:relative}
 #face{width:100%;height:100%;object-fit:cover;image-rendering:auto}
-#game #foldFace{position:absolute;right:4px;top:4px;z-index:1;background:#0d1629a8;--symbol:16px;border-radius:50%;
+#game :is(#foldFace,#foldSpeech){position:absolute;right:4px;top:4px;z-index:1;background:#0d162985;--symbol:16px;border-radius:50%;
  border:1px solid #fff4;width:31px;height:31px}
-#game #portraitDock.mini{background:none;border:none;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;pointer-events:none}
-#game #portraitDock.mini #foldFace{pointer-events:auto;inset:auto auto 0 0;width:42px;height:42px;--symbol:22px;
- background:#101f34ad;backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);box-shadow:var(--glass-shadow)}
+#game #foldSpeech{right:8px;top:8px}
+#speech .speaker{padding-right:30px}
+#speech.mini:not(.morphing) :is(.speaker,#line){display:none}
+#game #hudFoot :is(#portraitDock,#speech).mini{
+ display:block;bottom:var(--keysY);height:var(--keyH);width:var(--keyH);padding:0;
+ border-radius:50%;border:1px solid #ffffff40;--shade:rgba(6,15,31,.45)
+}
+#game #hudFoot .mini :is(#foldFace,#foldSpeech){
+ inset:-1px;width:var(--keyH);height:var(--keyH);--symbol:21px;background:none;border:none
+}
+#hudFoot.keysFull{--secondRow:calc(var(--keyH) + var(--footGap))}
+#game #hudFoot.keysFull :is(#portraitDock,#speech).mini{bottom:calc(var(--keysY) + var(--secondRow))}
+#game #speech.mini #recover{
+ position:absolute;inset:auto 0 calc(100% + 6px) auto;white-space:nowrap;width:auto;min-height:34px;
+ padding:5px 10px;gap:5px;margin:0;color:var(--deep);background:linear-gradient(110deg,#f8d892,var(--gold));font-size:12px
+}
+/* In the three-column layout the spare space for recovery lies to the
+   left of the chat key. Never put it underneath the short landscape rail. */
+@media(min-width:761px),(min-width:541px) and (max-height:620px){
+ #game #speech.mini #recover{right:calc(100% + 7px);bottom:50%;transform:translateY(50%)}
+ #game:has(#speech.unconscious.mini) #east{--messageExtra:0px}
+}
 #speech,#portraitDock{transition:opacity .32s var(--ease)}
 #speech{right:0;width:var(--status);padding:13px 16px 15px;font-weight:400;font-size:var(--button)}
 .speaker{line-height:1;height:1.4em;gap:7px;letter-spacing:.04em;white-space:nowrap}
@@ -1598,21 +1626,21 @@ body{
 #game #recover{background:var(--ice);border:1px solid #fcdf9959;min-height:36px;width:100%;color:var(--champagne);margin-top:9px;--symbol:18px}
 #game #portraitDock.recede,#speech.recede:not(.unconscious){opacity:.34}
 #game #portraitDock:hover{border-color:#fff8}
-#game #foldFace:hover{color:var(--champagne)}
+#game :is(#foldFace,#foldSpeech):hover{color:var(--champagne)}
 
 /* The selected instrument owns a single row. Both flip buttons replace
    that row in situ without moving the bottom shelf or altering aim. */
 #deck{position:absolute;display:flex;flex-direction:column;align-items:center;bottom:var(--dockY);left:50%;
- transform:translateX(-50%);width:var(--dockW);row-gap:8px}
+ transform:translateX(-50%);width:var(--dockW);row-gap:var(--dockGap)}
 #info{position:relative;width:100%;display:flex;justify-content:center;align-items:center;min-height:var(--keyH)}
 #toolBar,#turnPad{
  display:flex;align-items:stretch;justify-content:center;padding:4px;gap:5px;height:var(--keyH);max-width:100%;--symbol:18px;
- font-weight:500;font-size:var(--small);border-radius:18px;--shade:rgba(7,16,33,.62)
+ position:relative;left:var(--keyShift,0px);font-weight:500;font-size:var(--small);border-radius:18px;--shade:rgba(7,16,33,.46)
 }
 /* A backdrop filter on an ancestor prevents the open palette from
    blurring the scene and the side buttons below it. */
 #toolBar:has(#workOptions:not([hidden])){
- position:relative;-webkit-backdrop-filter:none;backdrop-filter:none;--shade:rgba(9,18,35,.83)
+ position:relative;-webkit-backdrop-filter:none;backdrop-filter:none;--shade:rgba(9,18,35,.68)
 }
 #game #toolBar button{border-radius:13px;gap:.38em}
 #toolBar>button,.workRow>button,#pinchMode>button,#bladeDepth>button{flex:none}
@@ -1628,8 +1656,12 @@ body{
  margin:3px 0 0 .18em;transition:rotate .3s var(--ease)}
 #toolName[aria-expanded=true]:after{rotate:135deg;margin:0 0 3px .18em}
 #inspectTool{width:calc(var(--keyH) - 10px);color:#d3e2ff}
-#toolDetails,#workOptions{position:absolute;bottom:calc(100% + 9px);z-index:2;left:50%;transform:translateX(-50%);
- width:min(calc(100vw - var(--left) - var(--right)),340px);padding:16px;font-size:14px;--shade:rgba(8,17,35,.83);border-radius:20px}
+#toolDetails,#workOptions{
+ --extra:calc(var(--secondRow,0px) + var(--wakeSpace,0px));
+ max-height:calc(100dvh - var(--top) - var(--bottom) - var(--keysY) - var(--keyH) - var(--extra) - 23px);
+ overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#f1f8ff55 transparent;
+ position:absolute;bottom:calc(100% + var(--extra) + 9px);z-index:2;left:50%;transform:translateX(-50%);
+ width:min(calc(100vw - var(--left) - var(--right)),340px);padding:16px;font-size:14px;--shade:rgba(8,17,35,.67);border-radius:20px}
 #toolDetails p{margin:0;color:#e9f2ff;line-height:1.62}
 #toolType:not([hidden]){display:block;font-size:12px;letter-spacing:.07em;margin-bottom:7px;color:var(--champagne)}
 #tuning,#pinchMode,#bladeDepth,.workRow,#workbench{display:flex;gap:3px;align-items:stretch}
@@ -1646,7 +1678,7 @@ body{
 #turnPad button+button:before{content:"";width:1px;height:60%;background:var(--hairline);transform:translateX(-1.2em)}
 #rack{
  position:relative;height:var(--dock);padding:5px;display:flex;align-items:stretch;
- width:100%;max-width:calc((var(--dock) - 10px)*var(--slots,25) + var(--dock)*1.65 + 16px);gap:3px;--shade:rgba(8,17,35,.57);--symbol:21px
+ width:100%;max-width:calc((var(--dock) - 10px)*var(--slots,25) + var(--dock)*1.65 + 16px);gap:3px;--shade:rgba(8,17,35,.42);--symbol:21px
 }
 #game #toolFold,#game #allTools{width:calc(var(--dock) * .8);flex:none;flex-direction:column;gap:4px;font-size:12px;line-height:1.12}
 #game #toolFold{color:#d7e5f7}
@@ -1670,6 +1702,7 @@ body{
 #game #quickTools [aria-pressed=true],#game .tool.selected{background:radial-gradient(ellipse at 50% 120%,#e4b86346,transparent),#ffe1a014;
  box-shadow:inset 0 0 0 1.6px #f6d188,inset 0 2px 8px #ffe1ac24,0 2px 12px #dda74425}
 #game :is([data-quick],[data-edge])>i,.tool>i{position:absolute;top:4px;left:4px;--symbol:14px;color:#ebf4ff}
+#game.toolsFolded{--rackH:var(--keyH)}
 #game.toolsFolded #rack{width:auto;--dock:var(--keyH);border-radius:18px}
 #game.toolsFolded #allTools{flex-direction:row;width:auto;padding:0 10px;--symbol:17px}
 #game.toolsFolded #toolFold i{rotate:180deg}
@@ -1680,7 +1713,7 @@ body{
 
 /* Touch screens keep a single strip above two small readouts. */
 @media(max-width:1060px){
- #game{--outer:14px;--face:95px;--status:216px;--charge:190px;--footH:101px;--radius:20px;
+ #game{--outer:14px;--face:95px;--status:clamp(190px,(100% - 330px)/2,216px);--charge:190px;--footH:101px;--radius:20px;
   --railW:61px;--small:12px;--dock:67px;--topH:48px;--footGap:9px}
  #charge,#signals{padding:10px 13px}
  #signals{padding-block:14px}
@@ -1688,7 +1721,6 @@ body{
  #speech{padding:10px 13px}
  #game #sell{font-size:12px;height:30px}
  #tuning button,#pinchMode label{padding-inline:8px}
- #deck{min-width:306px}
 }
 @media(max-width:760px) and (min-height:621px),(max-width:540px){
  #game{--outer:clamp(8px,2.5vw,14px);--topH:46px;--face:clamp(72px,20vw,94px);--footGap:8px;
@@ -1697,9 +1729,10 @@ body{
   --dock:clamp(58px,15.6vw,70px);--dockY:calc(var(--footH) + var(--footGap));
   --dockW:100%;--keyH:41px;--radius:19px;--symbol:20px;--button:14px;--small:12px;
   --railLow:calc(var(--bottom) + var(--floatY) + max(74px,var(--face)) + var(--footGap));
-  --floatY:calc(var(--dockY) + var(--dock) + var(--keyH) + 2 * var(--footGap))}
+  --dockGap:var(--footGap);--viewPad:calc(var(--face) + 5px);
+  --floatY:calc(var(--keysY) + var(--keyH) + var(--footGap))}
  .modeKeys button{padding-inline:13px}
- .rail{--symbol:20px;--gutter:4px;--toggle:34px;padding-inline:3px;border-radius:19px}
+ .rail{--symbol:20px;--gutter:4px;--toggle:34px;--rim:3px}
  .rail button{font-size:11px;gap:4px}
  #game #layoutHome span{font-size:10px}
  #charge,#signals{padding:9px 11px;--symbol:15px}
@@ -1719,9 +1752,9 @@ body{
  .speaker{font-size:13px;gap:6px}
  #line{line-height:1.46;max-height:4.38em;margin-top:4px;font-size:12px}
  .unconscious #line{max-height:2.92em}
- #game #foldFace{height:28px;width:28px;--symbol:15px;top:2px;right:2px}
- #game #foldFace:before{content:"";position:absolute;inset:-5px}
- #deck{min-width:0;row-gap:var(--footGap)}
+ #game :is(#foldFace,#foldSpeech){height:28px;width:28px;--symbol:15px;top:2px;right:2px}
+ #game #foldSpeech{top:4px;right:5px}
+ #game :is(#foldFace,#foldSpeech):not(.mini *):before{content:"";position:absolute;inset:-5px}
  #rack{padding:4px;gap:1px}
  #game #toolFold,#game #allTools{width:calc(var(--dock) * .74);font-size:10.5px;gap:2px;--symbol:20px}
  #game #toolBar,#turnPad{border-radius:17px;gap:2px}
@@ -1729,7 +1762,6 @@ body{
  #tuning,#pinchMode,#bladeDepth,.workRow{gap:1px}
  #tuning button,#pinchMode label{padding-inline:9px}
  #game :is([data-quick],[data-edge]){max-width:calc(var(--dock) - 10px)}
- #game.toolsFolded{--dock:var(--keyH)}
 }
 @media(max-width:370px){
  #game{--topH:42px;--small:11px;--button:13px;--symbol:18px;--railW:49px;--footGap:6px;--radius:17px;--keyH:38px}
@@ -1748,6 +1780,15 @@ body{
  #tuning button,#pinchMode label{padding-inline:7px}
  #game #toolFold,#game #allTools{width:38px}
 }
+@media(max-width:404px){
+ #game #hudFoot:has(.mini) #toolBar{gap:2px;padding-inline:3px}
+ #game #hudFoot:has(.mini) #toolName{padding-inline:6px}
+ #hudFoot:has(.mini) #tuning button,#hudFoot:has(.mini) #pinchMode label{padding-inline:6px}
+}
+@media(max-width:350px){
+ #game #hudFoot:has(.mini) #toolBar{gap:1px;padding-inline:2px}
+ #game #hudFoot:has(.mini) #tuning:before{margin-right:1px}
+}
 @media(max-width:540px) and (max-height:700px){
  #game{--footH:80px;--face:65px;--topH:41px;--keyH:37px;--dock:54px;--railW:48px;--row:42px;--footGap:5px;--railTop:calc(var(--top) + var(--topH) + 10px)}
  #charge,#signals{padding-block:7px}
@@ -1758,7 +1799,7 @@ body{
  #line{max-height:2.92em}
  .rail button{gap:2px;font-size:10px}
  .rail{--symbol:18px;--toggle:29px;--fix:38px}
- #game #foldFace{height:24px;width:24px}
+ #game :is(#foldFace,#foldSpeech){height:24px;width:24px}
 }
 @media(max-height:640px) and (min-width:761px),(max-height:620px) and (min-width:541px){
  #game{
@@ -1783,9 +1824,10 @@ body{
  #speech{padding:8px 11px}
  #line{line-height:1.42;max-height:2.84em}
  .speaker{font-size:12px}
- #game #foldFace{height:25px;width:25px}
+ #game :is(#foldFace,#foldSpeech){height:25px;width:25px}
+ #game #foldSpeech{right:5px;top:4px}
  #game #toolFold,#game #allTools{width:38px;font-size:10px;--symbol:18px;gap:2px}
- #deck{row-gap:6px;min-width:0}
+ #game{--dockGap:6px}
  #tuning,#pinchMode,#bladeDepth,.workRow{gap:1px}
  #tuning button,#pinchMode label{padding-inline:6px}
  #toolBar{gap:2px}
@@ -1794,9 +1836,9 @@ body{
 
 /* All tools is a separate pane. It never shares scroll position with
    the looping strip. Stars and locks remain individually actionable. */
-#toolBoxPanel{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--dock) + 9px);width:min(670px,100vw - var(--left) - var(--right));
- z-index:4;--shade:rgba(7,16,33,.86);padding:13px;--symbol:19px;pointer-events:auto;
- max-height:calc(100dvh - var(--bottom) - var(--dockY) - var(--dock) - var(--top) - 24px);display:flex;flex-direction:column}
+#toolBoxPanel{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--rackH) + 9px);width:min(670px,100vw - var(--left) - var(--right));
+ z-index:4;--shade:rgba(7,16,33,.68);padding:13px;--symbol:19px;pointer-events:auto;
+ max-height:calc(100dvh - var(--bottom) - var(--dockY) - var(--rackH) - var(--top) - 24px);display:flex;flex-direction:column}
 .section-title{font-size:16px;gap:6px;font-weight:600;margin-bottom:10px}
 #count{font-size:12px;font-weight:500;letter-spacing:.04em;color:var(--muted)}
 .section-title button{font-size:13px;gap:5px;border:1px solid #fff2;padding:0 9px;height:36px;--symbol:16px;background:#fff1;flex:none}
@@ -1835,8 +1877,8 @@ body{
 }
 
 /* Context menus and the physical tool controls. */
-.sideSheet,#workOptions,#bladeSetup,#lidTape,#toolProgress{--shade:rgba(8,17,35,.81);font-size:14px}
-.sideSheet{position:absolute;top:var(--railTop);right:calc(var(--right) + var(--railW) + 9px);
+.sideSheet,#workOptions,#bladeSetup,#lidTape,#toolProgress{--shade:rgba(8,17,35,.66);font-size:14px}
+.sideSheet{position:absolute;top:var(--railTop);right:calc(var(--eastEdge) + var(--railW) + 9px);
  width:min(260px,100% - var(--left) - var(--right) - var(--railW) - 10px);max-height:calc(100% - var(--railTop) - var(--bottom) - 12px);
  overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;z-index:7;padding:14px;border-radius:21px}
 .sideSheet header,.lightsHead{display:flex;gap:6px;align-items:center;justify-content:space-between;
@@ -1857,7 +1899,7 @@ body{
 #poseChoices svg{width:34px;height:34px;stroke-width:1.8}
 #poseChoices .base{stroke:#9abbdaaa}
 #poseSwap svg{width:17px;height:17px}
-#whiteLights{left:calc(var(--left) + var(--railW) + 10px);width:min(348px,100% - var(--left) - var(--right) - var(--railW) - 12px);
+#whiteLights{left:calc(var(--westEdge) + var(--railW) + 10px);width:min(348px,100% - var(--left) - var(--right) - var(--railW) - 12px);
  right:auto;max-height:calc(100% - var(--railTop) - var(--bottom) - 10px);padding:13px 14px}
 .lightsHead strong{margin-right:auto;font-weight:600;font-size:15px}
 #whitePresets{display:flex;gap:5px;margin-bottom:8px;flex-wrap:wrap}
@@ -1866,8 +1908,7 @@ body{
  min-height:39px;font-size:13px;line-height:1.2}
 #whiteLights output,.workSlide output,#bladeValue{font-variant-numeric:tabular-nums;text-align:right;color:var(--champagne)}
 #whiteLights input,.workSlide input,#bladeRange{width:100%;height:33px;accent-color:var(--gold);min-width:0;margin:0;touch-action:none}
-#workOptions{display:flex;flex-direction:column;gap:5px;max-height:calc(100dvh - var(--top) - var(--bottom) - var(--dockY) - var(--dock) - var(--keyH) - 34px);
- overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#f1f8ff55 transparent;z-index:5}
+#workOptions{left:calc(50% - var(--keyShift,0px));display:flex;flex-direction:column;gap:5px;z-index:5}
 #workHint{font-size:12px;line-height:1.5;color:#d0dff3;margin-top:3px}
 .colorWell{align-self:center;display:block;width:28px;height:28px;padding:2px;overflow:hidden;border:1px solid #fff6;
  border-radius:50%;cursor:pointer;margin-inline:3px}
@@ -1892,7 +1933,7 @@ body{
 #game #lidStick,#game #bladeStart{color:var(--champagne)}
 #bladeSetup>div{display:flex;align-items:center;gap:8px}
 #bladeSetup>div+div{margin-top:7px}
-#bladeSetup.below{bottom:calc(var(--bottom) + var(--dockY) + var(--dock) + var(--keyH) + 22px);top:auto}
+#bladeSetup.below{bottom:calc(var(--bottom) + var(--keysY) + var(--keyH) + 14px);top:auto}
 #bladeSetup.ready #bladeStart{background-color:var(--gold);color:var(--night)}
 #bladeHint{font-size:12px;color:#cdddf2;margin-left:auto}
 #game #bladeSetup button{flex-shrink:0}
@@ -1957,11 +1998,11 @@ body{
 /* Viewers keep their own camera gestures and size limits. They share the
    HUD's glass, typography, separators and the one gold selection color. */
 dialog{
- --shade:rgba(8,16,32,.87);--radius:26px;
+ --shade:rgba(8,16,32,.73);--radius:26px;
  color:#f1f5ff;padding:0;scrollbar-color:#b5cbee66 transparent;scrollbar-width:thin;overscroll-behavior:contain;
  box-shadow:0 22px 62px #02071588,inset 0 1px #ffffff36,inset 0 -1px #02061059
 }
-dialog::backdrop{background:#0309135e;backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px)}
+dialog::backdrop{background:#03091342;backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px)}
 #panel h2{font-weight:600;color:#f6f8ff;letter-spacing:.02em}
 #panel #close,#panel:has(#closet) #close{
  background:#f1f6ff10;border:1px solid #fff2;border-radius:999px;
@@ -1986,7 +2027,7 @@ dialog::backdrop{background:#0309135e;backdrop-filter:blur(9px);-webkit-backdrop
 #closetCurrent{color:#c5d7e9}
 #panel .jointSetting{padding:12px}
 #panel input[type=range],#panel input[type=checkbox]{accent-color:var(--gold)}
-#panel .shopBar{background:#172338f5;border:0;border-radius:15px;padding:6px;box-shadow:0 3px 18px #02071635}
+#panel .shopBar{background:#172338cc;border:0;border-radius:15px;padding:6px;box-shadow:0 3px 18px #02071635}
 #panel .shopTabs,#panel .shopWallet,#panel .organLayer,#panel .headRule{border-radius:12px;background:#0107143b;border-color:#fff1}
 #panel .shopWallet{color:var(--champagne)}
 #panel .shopTabs button{border-radius:10px}
@@ -2016,13 +2057,13 @@ dialog::backdrop{background:#0309135e;backdrop-filter:blur(9px);-webkit-backdrop
 #hudFoot:has(#toolBoxPanel:not([hidden]),#workOptions:not([hidden]),#toolDetails:not([hidden])){z-index:8}
 @media(max-height:620px) and (min-width:541px){
  #game{--railW:clamp(80px,11.3vw,99px)}
- .rail{padding-inline:3px;--symbol:17px;--toggle:25px;--fix:27px;border-radius:16px;
+ .rail{--rim:3px;--symbol:17px;--toggle:25px;--fix:27px;--lip:16px;
   --pitch:clamp(32px,calc((100dvh - var(--railLow) - var(--railTop) - 60px)/3),45px)}
  .rail .railList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:1px}
  .rail .railList button{gap:2px}
  .rail .fixKeys{flex-direction:row}
- .rail.folded:not(:has(.fixedKey:not([hidden]))){width:46px}
- .rail.folded:not(:has(.fixedKey~.fixedKey)){width:49px}
+ .rail.folded:not(:has(.fixedKey:not([hidden]))){--railSize:46px}
+ .rail.folded:not(:has(.fixedKey~.fixedKey)){--railSize:49px}
  .rail.folded:not(:has(.fixedKey~.fixedKey)) .railList{display:flex;flex-direction:column}
  #game #layoutHome span{font-size:9px}
 }
@@ -2031,9 +2072,9 @@ dialog::backdrop{background:#0309135e;backdrop-filter:blur(9px);-webkit-backdrop
 
 .electric,.wallet,#income,.reading b{font-family:Inter,system-ui,sans-serif;letter-spacing:0}
 #game [data-edge]{display:flex;align-items:center;justify-content:center;opacity:.72}
-#game #hudFoot:has(#workOptions:not([hidden]),#toolDetails:not([hidden])) #speech:not(.unconscious){pointer-events:none}
+#game #hudFoot:has(#workOptions:not([hidden]),#toolDetails:not([hidden])) #speech:not(.unconscious,.mini){pointer-events:none}
 #game:has(.unconscious) #east{--messageExtra:40px}
-#game.still *,#game.eco *{transition-duration:0s!important}
+#game.still *,#game.eco *{transition-duration:0s!important;animation-duration:0s!important}
 #game.eco :is(.glass,#workOptions,#toolDetails,#toolProgress,#bladeSetup,#lidTape){
  --shade:rgba(10,20,38,.82);backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:0 3px 12px #0307124a,inset 0 1px #fff3
 }
@@ -2057,7 +2098,8 @@ dialog::backdrop{background:#0309135e;backdrop-filter:blur(9px);-webkit-backdrop
  #coins{font-size:9.5px}
 }
 @media(max-width:760px) and (min-height:621px),(max-width:540px){
- #game #hudFoot:has(#workOptions:not([hidden]),#toolDetails:not([hidden])) :is(#portraitDock,#speech:not(.unconscious)){
+ #hudFoot:has(#speech.unconscious.mini){--wakeSpace:40px}
+ #game #hudFoot:has(#workOptions:not([hidden]),#toolDetails:not([hidden])) :is(#portraitDock,#speech:not(.unconscious)):not(.mini){
   visibility:hidden;opacity:0
  }
 }
@@ -2079,7 +2121,9 @@ dialog::backdrop{background:#0309135e;backdrop-filter:blur(9px);-webkit-backdrop
    when the recovery action is visible on a short landscape screen. */
 @media(max-height:395px) and (min-width:541px),(max-height:569px) and (max-width:540px){
  #game:has(.unconscious) #east{--messageExtra:0px}
- #speech.unconscious{display:grid;grid-template-columns:auto 1fr;gap:4px 6px;padding:7px 10px}
+ #speech.unconscious:not(.mini){display:grid;grid-template-columns:auto 1fr;gap:4px 6px;padding:7px 33px 7px 8px}
+ #speech.unconscious .speaker{padding-right:0}
+ #game #speech.unconscious:not(.mini) #recover{padding:0 4px}
  .unconscious .speaker{flex-direction:column;justify-content:center;gap:4px;height:auto}
  .unconscious .speaker b{display:none}
  #game #recover{margin:0;min-height:33px;grid-column:2;grid-row:1;font-size:11px;gap:4px;--symbol:15px}
@@ -2096,6 +2140,74 @@ dialog::backdrop{background:#0309135e;backdrop-filter:blur(9px);-webkit-backdrop
  .rail .railList button{gap:1px}
  .rail{--fix:26px}
  #game .rail .fixKeys{flex-direction:row;--symbol:12px}
+}
+
+/* Keep text readable against bright stages without painting a solid
+   bar. The article remains the same width as the glass retracts. */
+#game :is(.rail,#topControls,#speech,#toolBar,#signals,#charge){text-shadow:0 1px 3px #02091352}
+#game #sell{text-shadow:none}
+#game :is(#portraitDock,#speech).morphing{overflow:clip}
+#speech.morphing :is(.speaker,#line){width:var(--copyWidth)}
+#speech.mini.morphing :is(.speaker,#line){margin-left:10px}
+#speech.mini.morphing .speaker{margin-top:9px}
+#game #hudFoot #portraitDock.mini.morphing #portrait[hidden]{
+ display:block!important;position:absolute;inset:2px;width:calc(100% - 4px)
+}
+#game .mini.morphing :is(#portrait,.speaker,#line){pointer-events:none;animation:retractKeys .12s both}
+#game .morphing:not(.mini) :is(#portrait,.speaker,#line){animation:unfurlKeys .2s .04s var(--ease) both}
+#game #hudFoot .mini.morphing :is(#foldFace,#foldSpeech){
+ inset:-1px;margin:auto;animation:unfurlIcon .16s .06s both
+}
+@keyframes unfurlIcon{from{opacity:0;scale:.78}to{opacity:1;scale:1}}
+
+/* Folding the shelves clips the same live keys. Do not measure the
+   carousel on every frame of a resize or stretch any button artwork. */
+#rack.morphing,.rail.morphing{overflow:clip;max-width:none}
+.rail.morphing .railList{flex:none;overflow:hidden}
+.rail.morphing:after{opacity:0}
+#game.toolsFolded #rack.morphing #quickTools[hidden]{display:block!important}
+#game.toolsFolded #rack.morphing #quickTools,.rail.folded.morphing .railList button:not(.fixedKey){
+ pointer-events:none;visibility:hidden;animation:retractKeys .13s both
+}
+@keyframes retractKeys{
+ from{opacity:1;visibility:visible}
+ to{opacity:0;visibility:hidden}
+}
+@keyframes unfurlKeys{
+ from{opacity:0;translate:0 5px}
+ to{opacity:1;translate:0 0}
+}
+#game:not(.toolsFolded) #rack.morphing #quickTools,.rail.morphing:not(.folded) .railList button:not(.fixedKey),
+#turnPad:not([hidden]),#toolBar{animation:unfurlKeys .24s var(--ease)}
+
+/* Popovers keep their layout anchors. Transitioning display is progressive
+   enhancement; a browser without discrete transitions still toggles hidden. */
+#game :is(.sideSheet,#toolBoxPanel,#toolDetails,#workOptions,#pinNote,#bladeSetup,#lidTape,#toolProgress),dialog{
+ transition:opacity .17s ease-out,translate .24s var(--ease),scale .24s var(--ease);
+ transition:opacity .17s ease-out,translate .24s var(--ease),scale .24s var(--ease),display .24s allow-discrete,overlay .24s allow-discrete
+}
+/* A centred pane has a translateX(-50%) anchor. Scale from that
+   anchor and stay inside the gap above the buttons on every frame. */
+#game :is(#toolBoxPanel,#toolDetails,#workOptions){transform-origin:0 100%;--rise:0 6px}
+#game .sideSheet{--rise:12px 0}
+#game #whiteLights{--rise:-12px 0}
+#game :is(#pinNote,#bladeSetup,#lidTape,#toolProgress){--rise:0 -8px}
+#game :is(.sideSheet,#toolBoxPanel,#toolDetails,#workOptions,#pinNote,#bladeSetup,#lidTape,#toolProgress)[hidden],
+dialog:not([open]){
+ opacity:0;translate:var(--rise,0 12px);scale:.98;pointer-events:none!important;
+ transition-timing-function:ease-in
+}
+#game :is(.sideSheet,#toolBoxPanel,#toolDetails,#workOptions,#bladeSetup,#lidTape)[hidden] *,dialog:not([open]) *{pointer-events:none!important}
+dialog::backdrop{transition:opacity .21s,display .24s allow-discrete,overlay .24s allow-discrete}
+dialog:not([open])::backdrop{opacity:0;pointer-events:none}
+@starting-style{
+ #game :is(.sideSheet,#toolBoxPanel,#toolDetails,#workOptions,#pinNote,#bladeSetup,#lidTape,#toolProgress):not([hidden]),
+ dialog[open]{opacity:0;translate:var(--rise,0 12px);scale:.98}
+ dialog[open]::backdrop{opacity:0}
+}
+#game:is(.still,.eco)~dialog,#game:is(.still,.eco)~dialog::backdrop{transition:none}
+@media(prefers-reduced-motion:reduce){
+ dialog,dialog::backdrop{transition:none!important}
 }
 </style>
 </head>
@@ -2208,6 +2320,7 @@ const wardLoader=(()=>{
    <canvas id="figure" width="1254" height="1254" aria-hidden="true"></canvas>
   </div>
   <button id="target" aria-label="对躯干使用工具"></button>
+  <div id="viewBounds" aria-hidden="true"></div>
   <div id="aimFrame">
   <div id="brushGuide" hidden></div>
    <div id="gripLine" aria-hidden="true" hidden><i></i></div>
@@ -2307,6 +2420,7 @@ const wardLoader=(()=>{
     <button id="foldFace" aria-label="收起角色特写" aria-controls="portrait" aria-expanded="true"><i data-i="minimize"></i></button>
    </div>
    <div id="speech" class="glass">
+    <button id="foldSpeech" aria-label="收起弥生对话" aria-controls="line" aria-expanded="true"><i data-i="minimize"></i></button>
     <div class="speaker"><span>弥生</span><b>No. 07</b><strong>昏迷中</strong><canvas id="scope" width="340" height="124" aria-hidden="true"></canvas></div>
     <div id="line" aria-live="polite"></div>
     <button id="recover" hidden title="立即恢复生命力、理智和全部部位" aria-label="立即恢复"><i data-i="bed"></i>立即恢复</button>
@@ -2383,6 +2497,7 @@ const farIndices={"sailor":{"triangles":643962,"parts":[[163989,"moUBAoUE4gMFAww
  bin:'M2 9v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9M2 14h5l1.5 3h7L17 14h5M12 2v10m-4-4 4 4 4-4',
  clean:'m8.6 5.5 1.8 5.3 5.4 1.7-5.4 1.9-1.8 5.5-1.8-5.5-5.3-1.9 5.3-1.7zM17 2v6m-3-3h6m-.5 10v5m-2.5-2.5h5',
  grid:'M3 4a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1ZM14 4a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1ZM3 15a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1ZM14 15a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1Z',
+ chat:'M7 19H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-7l-5 3zm.5-9.5h9m-9 4H13',
  minimize:'M4 10h6V4M4 4l6 6m10 4h-6v6m6 0-6-6',
  face:'M3 8V5a2 2 0 0 1 2-2h3m8 0h3a2 2 0 0 1 2 2v3m0 8v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M8 9v2m8-2v2m-6 4q2 2 4 0',
  bed:'M2 5v15m20 0v-8H2m0 4h20M5 12V9h3l2 3m3 0V9h7l2 3m-5-9v4m-2-2h4',
@@ -19670,13 +19785,22 @@ function createPostures(T,state,place,camera){
   const box=rect('aimFrame'),bay=rect('bay')
   if(!box?.width||!box.height||!bay?.width)return zoom
   const sx=x=>(x-box.left)/box.width-.5,sy=y=>(y-box.top)/box.height-.5
-  const portrait=rect('portraitDock'),speech=rect('speech'),bar=rect('drag'),button=rect('deck')
+  const portrait=rect('portraitDock'),speech=rect('speech'),bar=rect('drag'),bounds=rect('viewBounds')
   if(!portrait||!speech||!bar)return zoom
   const pad=Math.max(.016,9/box.width),l=rect('west'),r=rect('east')
   const left=sx(l?.right||bay.left)+pad,right=sx(r?.left||bay.right)-pad
-  const high=sy(bar.bottom)+pad,low=button?.height?sy(button.top)-pad:.36
+  const high=sy(bar.bottom)+pad,low=bounds?.height?sy(bounds.bottom)-pad:.36
   const west=sx(portrait.right)+pad,east=sx(speech.left)-pad
-  const footL=sy(portrait.top)-pad,footR=sy(speech.top)-pad
+  // In the stacked layout the cards travel with the rack. Fit their
+  // heights against the stable open-rack boundary even if a pose is
+  // selected or re-fitted while the toolbar is folded.
+  const stacked=bounds?.height&&parseFloat(getComputedStyle(el('viewBounds')).paddingBottom)>0
+  function corner(id,r){
+   if(!stacked)return sy(r.top)-pad
+   if(el(id).classList.contains('mini')&&!el('hudFoot').classList.contains('keysFull'))return low
+   return low-r.height/box.height-pad
+  }
+  const footL=corner('portraitDock',portrait),footR=corner('speech',speech)
   const frame=new Q().setFromEuler(new T.Euler(tilt,0,turn,'ZXY'))
   const inv=frame.clone().invert()
   const samples=[]
@@ -63998,18 +64122,17 @@ function makeRoomFrame(stage,chart){
   fx:x=>(frame.left+frame.span*x/627)/frame.width,
   fy:y=>(frame.top+frame.span*y/627)/frame.height,
   contains:(x,y)=>x>=frame.x0&&x<=frame.x1&&y>=frame.y0&&y<=frame.y1}
- const top=el('topControls'),deck=el('deck'),head=el('portraitDock')
+ const bounds=el('viewBounds')
  let lensDirty=true
  function resize(){
   const rect=stage.getBoundingClientRect(),w=rect.width,h=rect.height
   if(!w||!h)return
-  const edge=top.getBoundingClientRect().bottom-rect.top
-  const controls=deck.getBoundingClientRect().top-rect.top
-  // On narrow screens, leave the toes above the two corner overlays.
-  // Use the unfolded height even if the portrait itself is hidden.
-  const stack=matchMedia('(max-width: 760px) and (min-height: 621px), (max-width: 540px)').matches
-  const reserve=stack?head.getBoundingClientRect().height+5:0
-  const low=Math.max(h*.53,controls-reserve)
+  // Only the viewport and safe-area metrics set the frustum. Moving a
+  // panel (even halfway through a transition) cannot refit a pose or
+  // change the camera's projection, the pointer chart or the pick ray.
+  const area=bounds.getBoundingClientRect()
+  const reserve=parseFloat(getComputedStyle(bounds).paddingBottom)||0,stack=reserve>0
+  const edge=area.top-rect.top,low=Math.max(h*.53,area.bottom-rect.top-reserve)
   const high=stack?Math.min(edge,h*.15):Math.min(edge*.43,h*.07)
   const span=Math.round(Math.min(w*1.52,Math.max(h*.46,(low-high)*(stack?1.045:1.09))))
   const x=(w-span)/2,y=Math.round((low+high-span)*.5-5)
@@ -64039,12 +64162,87 @@ function makeRoomFrame(stage,chart){
  resize()
  if(typeof ResizeObserver==='function'){
   const observer=new ResizeObserver(resize)
-  for(const node of [stage,deck,top,head])observer.observe(node)
+  observer.observe(stage);observer.observe(bounds)
  }
  window.addEventListener('resize',resize)
  window.visualViewport?.addEventListener('resize',resize)
  return frame
 }
+
+// Commit the UI state synchronously. Only the widgets involved in a fold
+// have moving geometry. Interruptions start at the last *visible* position,
+// without rebuilding the tool atlas, stealing focus or moving the camera.
+const hudFold=(()=>{
+ const reduced=window.matchMedia('(prefers-reduced-motion: reduce)')
+ const running=new Map()
+ function stop(node){
+  const job=running.get(node)
+  if(!job)return
+  running.delete(node)
+  job.cancel()
+  node.classList.remove('morphing')
+ }
+ function reset(){
+  for(const node of running.keys())stop(node)
+ }
+ window.addEventListener('resize',reset)
+ reduced.addEventListener?.('change',reset)
+ return function fold(nodes,apply){
+  if(!s.motion||s.economy||reduced.matches||el('game').inert||!Element.prototype.animate){
+   reset();apply();return
+  }
+  const before=nodes.map(e=>e.getBoundingClientRect())
+  const copy=nodes.includes(el('speech'))&&el('line')
+  const textWidth=copy&&copy.offsetWidth
+  for(const node of nodes)stop(node)
+  apply()
+  const after=nodes.map(e=>e.getBoundingClientRect())
+  const width=copy&&(copy.offsetWidth||textWidth)
+  const duration=before[0].height>after[0].height||before[0].width>after[0].width?255:320
+  nodes.forEach((node,i)=>{
+   const a=before[i],b=after[i]
+   if(!a.width||!b.width||!a.height||!b.height)return
+   const dx=a.left-b.left,dy=a.top-b.top,dw=a.width-b.width,dh=a.height-b.height
+   if(Math.max(Math.abs(dx),Math.abs(dy),Math.abs(dw),Math.abs(dh))<.1)return
+   const shelf=node.id==='rack'||node.classList.contains('rail')
+   const message=node.id==='speech'&&!node.classList.contains('unconscious')
+   const card=node.id==='portraitDock'||message
+   let frames
+   if(shelf){
+    // Clip real keys at the moving edge. The rail stays flush with the
+    // screen, and the rack stays centred even with one favourite.
+    frames=[{width:a.width+'px',height:a.height+'px'},{width:b.width+'px',height:b.height+'px'}]
+    node.classList.add('morphing')
+   }else{
+    // Both cards are anchored at the bottom. Keep the text column
+    // stable while the glass contracts, so individual lines never wrap
+    // in the middle of the transition. Recovery stays outside the clip.
+    if(card&&Math.abs(dw)>.1){
+     if(message)node.style.setProperty('--copyWidth',width+'px')
+     node.classList.add('morphing')
+     const shape=(w,h,y)=>({width:w+'px',height:h+'px',translate:'0px '+y+'px',borderRadius:Math.min(21,h/2)+'px'})
+     frames=[shape(a.width,a.height,dy+dh),shape(b.width,b.height,0)]
+     // On phones, round the corner of the name row before the speech
+     // card grows horizontally. Reverse the same path on its way back.
+     if(message&&Math.abs(dy+dh)>28&&Math.abs(dw)>80){
+      frames.splice(1,0,shape(Math.min(a.width,b.width)+6,Math.min(a.height,b.height)+4,Math.min(0,dy+dh)))
+     }
+    }else{
+     const changing=Math.abs(dw)>2
+     frames=[{translate:(dx+dw/2)+'px '+(dy+dh/2)+'px',opacity:changing?.4:1},
+      {translate:'0px 0px',opacity:1}]
+    }
+   }
+   const job=node.animate(frames,{duration,easing:'cubic-bezier(.2,.82,.24,1)'})
+   running.set(node,job)
+   job.oncancel=job.onfinish=()=>{
+    if(running.get(node)!==job)return
+    running.delete(node)
+    node.classList.remove('morphing')
+   }
+  })
+ }
+})()
 
 // One real button per tool. Only its signed distance from the centre
 // wraps. Focus, selected state and the original atlas ids stay unique.
@@ -64087,6 +64285,7 @@ function makeQuickTools(order){
   }
  }
  function measure(){
+  if(s.folded||strip.parentNode.classList.contains('morphing'))return
   const w=strip.clientWidth
   if(!w)return
   half=w/2
@@ -64235,12 +64434,12 @@ function makeQuickTools(order){
 // Rail membership belongs to the save. Store ids rather than ordinals:
 // scene changes can hide the light control without losing its pin.
 function makeInterface(){
- const rails=[],note=el('pinNote'),face=el('portraitDock'),fold=el('foldFace')
+ const rails=[],note=el('pinNote'),foot=el('hudFoot')
  const title=el('toolName'),description=el('toolDetails')
  // A captured pointer can travel behind either corner. Work in screen
  // space, even with a rotated, zoomed or panned camera. Measure on grip
  // rather than walking the physics rig or reading layout every frame.
- const corners=[el('portraitDock'),el('speech')]
+ const face=el('portraitDock'),speech=el('speech'),corners=[face,speech]
  let under=null
  target.addEventListener('pointerdown',e=>{
   if(e.isPrimary)under=corners.map(node=>node.getBoundingClientRect())
@@ -64328,16 +64527,48 @@ function makeInterface(){
    say(text||'请先结束当前操作。');close()
   }
  }
- function portrait(value){
-  s.faceFolded=value===true
-  face.classList.toggle('mini',s.faceFolded)
-  el('portrait').hidden=s.faceFolded
-  fold.setAttribute('aria-expanded',!s.faceFolded)
-  const label=s.faceFolded?'展开角色特写':'收起角色特写'
-  fold.setAttribute('aria-label',label);fold.title=label
-  fold.innerHTML='<i>'+icon(s.faceFolded?'face':'minimize')+'</i>'
+ // Reserve one control on each folded side of the live name row. One
+ // folded button may nudge the name off centre, but only by what it needs.
+ // Read layout dimensions, never a transform half-way through an animation.
+ function alignKeys(){
+  const bar=el('turnPad').hidden?el('toolBar'):el('turnPad')
+  const w=foot.clientWidth
+  if(!w||!bar.offsetWidth)return
+  const space=(w-bar.offsetWidth)/2
+  const slot=bar.offsetHeight+4
+  const a=s.faceFolded?slot:0,b=s.speechFolded?slot:0
+  const wrap=a+b>2*space
+  const shift=wrap?0:clamp(0,a-space,space-b)
+  foot.classList.toggle('keysFull',wrap)
+  const dx=shift+'px'
+  if(foot.style.getPropertyValue('--keyShift')!==dx)foot.style.setProperty('--keyShift',dx)
  }
- fold.onclick=()=>{portrait(!s.faceFolded);save()}
+ if(typeof ResizeObserver==='function'){
+  const sizes=new ResizeObserver(alignKeys)
+  for(const e of [foot,el('turnPad'),el('toolBar')])sizes.observe(e)
+ }else window.addEventListener('resize',alignKeys)
+ function corner(node,id,key,name,glyph){
+  const button=el(id)
+  function render(){
+   const closed=s[key]=s[key]===true
+   node.classList.toggle('mini',closed)
+   if(node===face)el('portrait').inert=el('portrait').hidden=closed
+   button.setAttribute('aria-expanded',!closed)
+   const label=(closed?'展开':'收起')+name
+   button.setAttribute('aria-label',label);button.title=label
+   button.innerHTML='<i>'+icon(closed?glyph:'minimize')+'</i>'
+  }
+  button.onclick=()=>{
+   hudFold([face,speech,el('toolBar'),el('turnPad')],()=>{
+    s[key]=!s[key]
+    render();alignKeys()
+   })
+   save()
+  }
+  return render
+ }
+ const portrait=corner(face,'foldFace','faceFolded','角色特写','face')
+ const message=corner(speech,'foldSpeech','speechFolded','弥生对话','chat')
  function editing(rail){
   edit=rail;note.hidden=!rail
   for(const r of rails)r.render()
@@ -64378,6 +64609,7 @@ function makeInterface(){
    toggle.setAttribute('aria-expanded',open);toggle.setAttribute('aria-label',toggle.title)
    for(const button of keys){
     const saved=pins.includes(button.id)
+    button.inert=!open&&!saved
     button.classList.toggle('fixedKey',saved)
     if(choosing)button.setAttribute('aria-pressed',saved)
     else button.removeAttribute('aria-pressed')
@@ -64388,8 +64620,11 @@ function makeInterface(){
   }
   toggle.onclick=()=>{
    const closing=edit===rail||!data.closed
-   data.closed=closing
-   editing(null);save()
+   hudFold([node],()=>{
+    data.closed=closing
+    editing(null)
+   })
+   save()
   }
   fix.onclick=()=>{close(fix);editing(edit===rail?null:rail)}
   // Intercept the touch release handlers as well as normal clicks.
@@ -64413,7 +64648,7 @@ function makeInterface(){
  function restore(){
   if(!s.hud||typeof s.hud!=='object'||Array.isArray(s.hud))s.hud={}
   for(const rail of rails)rail.read()
-  portrait(s.faceFolded)
+  portrait();message();alignKeys()
   close()
  }
  function screen(){
@@ -64459,7 +64694,7 @@ const tools=[
  ['橡皮擦','清除','轻点移除固定物，按住滑动擦去刺青和颜料。可调范围和擦除对象。',0,0,0,0,0]
 ]
 const clamp=(n,a=0,b=100)=>Math.min(b,Math.max(a,n))
-const initial=()=>({solvent:false,nailLoss:[],tweezerDrag:false,clinic:{},roomHidden:{},coins:0,power:0,training:baseTraining(),folded:false,pain:0,mind:100,health:100,unlocked:[],pinned:[],marks:[],log:[],total:0,combo:0,last:-1,level:0,taps:0,ending:0,selected:0,sound:true,hurtVoice:true,economy:false,motion:true,detail:true,coma:false,cycles:0,far:true,pixel:false,softness:100,mobility:100,outfit:'sailor',palette:0,designs:{},tights:0,footwear:barePair(),lookbook:[],blade:0,loose:{}})
+const initial=()=>({solvent:false,nailLoss:[],tweezerDrag:false,clinic:{},roomHidden:{},coins:0,power:0,training:baseTraining(),folded:false,faceFolded:false,speechFolded:false,pain:0,mind:100,health:100,unlocked:[],pinned:[],marks:[],log:[],total:0,combo:0,last:-1,level:0,taps:0,ending:0,selected:0,sound:true,hurtVoice:true,economy:false,motion:true,detail:true,coma:false,cycles:0,far:true,pixel:false,softness:100,mobility:100,outfit:'sailor',palette:0,designs:{},tights:0,footwear:barePair(),lookbook:[],blade:0,loose:{}})
 const key='undying-v2'
 // Optional test session for the release link. Do not read, overwrite
 // or reset normal progress, including when the player changes equipment.
@@ -64732,7 +64967,7 @@ const toolbox=(()=>{
  }
  function fold(value){
   quick.open(false)
-  el('quickTools').hidden=s.folded=!!value
+  el('quickTools').inert=el('quickTools').hidden=s.folded=!!value
   el('game').classList.toggle('toolsFolded',s.folded)
   foldButton.setAttribute('aria-expanded',!s.folded)
   const title=s.folded?'展开':'收起'
@@ -64740,10 +64975,10 @@ const toolbox=(()=>{
   foldButton.title=title+'工具栏 · H'
   foldButton.querySelector('strong').textContent=title
   if(!value)quick.measure()
-  roomFrame.resize()
  }
  function toggle(){
-  fold(!s.folded);save();sfx(-1)
+  hudFold([el('rack'),el('portraitDock'),el('speech')],()=>fold(!s.folded))
+  save();sfx(-1)
  }
  viewerAction(foldButton,toggle)
  function reveal(i){
@@ -65297,21 +65532,25 @@ function drawWounds(){
 }
 let tracePhase,traceScale,traceMotion,traceDown,traceHits
 function waveform(t){
- const vitals=avatar?.patient.organs.state,down=isDown()
- const phase=vitals?vitals.pulse:((s.motion?t*.0012:0)*(1+vitalScale('pain')/200))%1
- const strength=(waking.active?footSoft(0,420,waking.elapsed):1)*(vitals?.amplitude??1)
- const injuries=vitals?.injuries||0
- if((down||!s.motion)&&traceDown===down&&tracePhase===phase&&traceScale===strength&&traceHits===injuries&&traceMotion===s.motion)return
- traceDown=down;tracePhase=phase;traceScale=strength;traceHits=injuries;traceMotion=s.motion
- scope.clearRect(0,0,340,124);scope.fillStyle='#c5e2ff18'
- for(let i=0;i<340;i+=20)scope.fillRect(i,0,1,124)
- for(let i=0;i<124;i+=20)scope.fillRect(0,i,340,1)
- const focus=el('vitals')
- if(focus.dataset.hits!==String(injuries)){
+ const vitals=avatar?.patient.organs.state,injuries=vitals?.injuries||0
+ if(traceHits!==injuries){
+  traceHits=injuries
+  const focus=el('vitals')
   focus.dataset.hits=String(injuries)
   focus.classList.toggle('injured',injuries>0)
   focus.title=injuries?'器官 · '+injuries+' 处受损':'器官与状态 · B'
  }
+ // Retain the live status on the rail without painting an invisible
+ // waveform. Invalidate even a flat trace so unfolding redraws it once.
+ if(s.speechFolded){tracePhase=undefined;return}
+ const down=isDown()
+ const phase=vitals?vitals.pulse:((s.motion?t*.0012:0)*(1+vitalScale('pain')/200))%1
+ const strength=(waking.active?footSoft(0,420,waking.elapsed):1)*(vitals?.amplitude??1)
+ if((down||!s.motion)&&traceDown===down&&tracePhase===phase&&traceScale===strength&&traceMotion===s.motion)return
+ traceDown=down;tracePhase=phase;traceScale=strength;traceMotion=s.motion
+ scope.clearRect(0,0,340,124);scope.fillStyle='#c5e2ff18'
+ for(let i=0;i<340;i+=20)scope.fillRect(i,0,1,124)
+ for(let i=0;i<124;i+=20)scope.fillRect(0,i,340,1)
  const xy=[],wave=[0,0,0,0,.04,.09,.05,0,0,-.15,1,-.7,.29,0,0,.03,.14,.19,.12,.03,0,0,0,0,0]
  for(let j=0;j<=340;j+=2){
   let r=(j/169+phase+1.23)%1*24,k=Math.floor(r)
@@ -65477,7 +65716,7 @@ function endPanel(){
 }
 function settings(){
  openPanel('实验设置','<p>'+(trial?'全工具试用，本次操作不存档。':canSave?'进度自动保存在当前浏览器。':'浏览器存储不可用，关闭后进度会丢失。')+'</p>')
- for(const [k,t] of [['sound','操作音效'],['hurtVoice','受伤人声'],['motion','震动、闪光与粒子'],['pixel','场景像素后期'],['detail','血腥细节'],['far','远景与拖动性能优化'],['economy','省电模式 · 30 帧上限']]){
+ for(const [k,t] of [['sound','操作音效'],['hurtVoice','受伤人声'],['motion','界面动效、震动、闪光与粒子'],['pixel','场景像素后期'],['detail','血腥细节'],['far','远景与拖动性能优化'],['economy','省电模式 · 30 帧上限']]){
   button(t+'<span>'+(s[k]?'开启':'关闭')+'</span>',()=>{
    s[k]=!s[k]
    if(k==='sound'&&!s.sound)actionCues.hush()
@@ -65537,9 +65776,9 @@ el('help').onclick=()=>{
  <p>弥生是已满 18 岁、不会衰老的成年不死人。本作采用动漫画风，她的外表看起来较年轻。情绪起伏会让她产生电流。收集金币，买下商店里的<b>旧病历</b>，可以解锁两种结局。</p>
  <p><b>01　界面与收藏</b><br>
  点两侧箭头展开或收起侧栏。点底部「固定」，依次选中常用按钮，再点「完成」。固定的按钮会排到顶部，收起后仍能使用。再次选择可取消固定。<br>
- 左下角显示储存电量和金币余额。点「出售电量」将全部电量换成按钮上标出的金币。右下角显示痛觉、理智和生命力。点头像打开面部特写，点头像角落收起或展开。<br>
+ 左下角显示储存电量和金币余额。点「出售电量」将全部电量换成按钮上标出的金币。右下角显示痛觉、理智和生命力。点头像放大查看神态。点头像或对话框右上角分别收起，点工具名两侧的图标重新展开。对话收起时仍会保留最新消息和「立即恢复」。<br>
  左右滑动快捷栏或用滚轮循环浏览，点选的工具会移到中央。点右端「全部」打开工具箱，用星标收藏或移除，点「收藏」只看已收藏的工具。没有收藏时显示已解锁的工具。临时选用其他工具不会改动收藏。<br>
- 点工具名称展开说明，点右边的立方体查看 3D 模型。点快捷栏左侧箭头或按 H 收起与展开，收起后仍可使用当前工具。右栏「清洁」可清除全场标记和固定物，也能撤销上次擦除。<br>
+ 点工具名称展开说明，点右边的立方体查看 3D 模型。点快捷栏左侧箭头或按 H 收起与展开。取景和缩放保持不变，收起后仍可使用当前工具。右栏「清洁」可清除全场标记和固定物，也能撤销上次擦除。<br>
  数字键 1–9、0、−、= 对应原有工具，T 选择镊子。选择工具会退出拖动和视角模式。<br>
  <b>近身工具</b>　F 砍刀，G 皮鞭，J 绳索，K 针线，X 夹子，Z 橡皮擦。轻点砍击，划动改变方向。指趾和可分切的器官一击可断，手腕、脚腕在同一关节累计三刀才分开。皮鞭可沿划动方向留下痕迹。<br>
  <b>橡皮擦</b>　轻点清除单个橡皮筋、双面胶、夹子、绳索或缝线，沿表面拖动局部擦除刺青与颜料。可以切换清除对象与范围，点「撤销」恢复上一笔。<br>
