@@ -1,4 +1,5 @@
 #include "graphics.hpp"
+#include "shared_fence.hpp"
 #include <godot_cpp/classes/rendering_server.hpp>
 #include <godot_cpp/classes/image.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
@@ -50,7 +51,12 @@ bool Graphics::init(Isolate *i){
  return true;
 }
 bool Graphics::enter(){
- if(!active)active=ctx.enter();
+ if(active)return true;
+ // Finish sampling the previous frame before using it as a draw target.
+ GLsync sync=ctx.shared?publish_changes(gl,true):nullptr;
+ active=ctx.enter();
+ if(active)consume_changes(gl,sync);
+ else if(sync)gl.DeleteSync(sync);
  return active;
 }
 // Simulation-only ticks, menu updates and save reads do not need a GPU
@@ -63,8 +69,9 @@ bool Graphics::ensure(Isolate *isolate){
 }
 void Graphics::leave(){
  if(!active)return;
- if(gl.Flush)gl.Flush();
+ GLsync sync=publish_changes(gl,ctx.shared);
  ctx.leave();active=false;
+ consume_changes(gl,sync);
 }
 void Graphics::release(Surface& p){
  if(p.fbo)gl.DeleteFramebuffers(1,&p.fbo);
@@ -104,19 +111,27 @@ bool Graphics::allocate(int x,int y){
  g.BindRenderbuffer(GL_RENDERBUFFER,0);
  return true;
 }
-bool Graphics::fit(Surface& p,int w,int h){
+bool Graphics::fit(Surface& p,int w,int h,bool adaptive){
  if(!valid_size(w,h))return false;
  if(p.w==w&&p.h==h&&p.fbo)return true;
+ // Only the main view changes resolution while dragging. Retain its
+ // shared allocation through temporary reductions. Resizing the window,
+ // turning the device, switching to a much smaller preset or copying to
+ // a non-GL compositor still takes the exact-size path.
+ if(adaptive&&p.fbo&&!p.copy&&w<=p.storage_w&&h<=p.storage_h&&
+    int64_t(w)*h*2>=int64_t(p.storage_w)*p.storage_h&&
+    std::abs(int64_t(w)*p.storage_h-int64_t(h)*p.storage_w)<=2*std::max(p.storage_w,p.storage_h)){
+  p.w=w;p.h=h;return true;
+ }
  release(p);
  // Godot creates the UI texture on its own context. Reuse that exact
  // allocation as a framebuffer attachment, leaving pixels on the GPU.
  leave();
  auto im=Image::create_empty(w,h,false,Image::FORMAT_RGBA8);
  auto target=ImageTexture::create_from_image(im);
- p.texture=target;p.w=w;p.h=h;
+ p.texture=target;p.w=p.storage_w=w;p.h=p.storage_h=h;
  auto *rs=godot::RenderingServer::get_singleton();
  p.name=ctx.shared?GLuint(rs->texture_get_native_handle(target->get_rid())):0;
- if(ctx.shared&&gl.Flush)gl.Flush();
  if(!enter())return false;
  auto &g=gl;
  if(!p.name){
@@ -141,7 +156,7 @@ void Graphics::present(Info a){
   fail(i,"Invalid viewport "+pass+" "+std::to_string(w)+"x"+std::to_string(h)+" vs "+std::to_string(d.w)+"x"+std::to_string(d.h));return;
  }
  p.pixel=a[4]->BooleanValue(i);
- if(!d.fit(p,w,h)){fail(i,"UI target unavailable for "+pass);return;}
+ if(!d.fit(p,w,h,pass=="world")){fail(i,"UI target unavailable for "+pass);return;}
  GLint scissor=0;g.GetIntegerv(GL_SCISSOR_TEST,&scissor);
  if(scissor)g.Disable(GL_SCISSOR_TEST);
  g.BindFramebuffer(GL_READ_FRAMEBUFFER,d.fbo);
@@ -179,6 +194,11 @@ void Graphics::resize(Info a){
  a.GetReturnValue().Set(d.samples);
 }
 godot::Ref<ImageTexture> Graphics::image(const std::string& pass){auto p=passes.find(pass);return p==passes.end()?godot::Ref<ImageTexture>():p->second.texture;}
+godot::Vector2i Graphics::world_size()const{
+ auto p=passes.find("world");
+ if(p==passes.end())return {};
+ return {p->second.w,p->second.h};
+}
 bool Graphics::pixels(const std::string& pass)const{auto p=passes.find(pass);return p!=passes.end()&&p->second.pixel;}
 void Graphics::simple(Info a){
  auto &graphics=*static_cast<Graphics*>(a.GetIsolate()->GetData(1));

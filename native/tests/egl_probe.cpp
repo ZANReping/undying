@@ -1,7 +1,7 @@
 // Run on a Linux EGL device or Android before packaging. Exercise the exact
 // secondary context, ES 3 framebuffer and shared texture transfer used in-game.
 #include "../host/gpu_context.hpp"
-#include "../host/gl_functions.hpp"
+#include "../host/shared_fence.hpp"
 #include <EGL/egl.h>
 #include <cstdio>
 
@@ -34,8 +34,10 @@ int main() {
     g.GenTextures(1,&texture);
     g.BindTexture(GL_TEXTURE_2D,texture);
     g.TexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,64,64,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
-    g.Flush();
+    auto readDone=publish_changes(g,ctx.shared);
+    CHECK(readDone);
     CHECK(ctx.enter());
+    consume_changes(g,readDone);
     CHECK(eglGetCurrentContext()!=parent);
     GLuint buffers[2]={}, target=0;
     g.GenFramebuffers(2,buffers);
@@ -54,8 +56,10 @@ int main() {
     CHECK(g.CheckFramebufferStatus(GL_DRAW_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE);
     g.BlitFramebuffer(0,0,64,64,0,0,64,64,GL_COLOR_BUFFER_BIT,GL_NEAREST);
     CHECK(g.GetError()==GL_NO_ERROR);
-    g.Flush();
+    auto drawDone=publish_changes(g,ctx.shared);
+    CHECK(drawDone);
     ctx.leave();
+    consume_changes(g,drawDone);
     CHECK(eglGetCurrentContext()==parent);
     GLuint fbo=0;
     g.GenFramebuffers(1,&fbo);

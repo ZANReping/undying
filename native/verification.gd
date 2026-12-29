@@ -65,6 +65,8 @@ func start(node: Node) -> void:
 	if "--device-pixels" in args:
 		check(game._density()>=1.5 and absf(minf(game.size.x,game.size.y)-390.0)<2.0,"phone layout scale")
 		check(maxf(game.world.texture.get_width(),game.world.texture.get_height())>maxf(game.size.x,game.size.y),"HiDPI 3D target")
+	if "--check-scale" in args:
+		await _test_density()
 	if "--check-idle" in args:
 		var until := Time.get_ticks_msec()+45000
 		while Engine.max_fps!=30 and Time.get_ticks_msec()<until:
@@ -138,6 +140,41 @@ func start(node: Node) -> void:
 		check(not save_text.is_empty() and game.storage.read()==save_text,"persist after input")
 		check(not preload("res://ui/save_check.gd").validate(save_text).has("error"),"importable")
 	_finish()
+
+func _test_density() -> void:
+	# Keep the physical surface and aspect ratio stable. Simulate a
+	# temporary reduction of the main viewport, then restore it.
+	var base:Vector2i=game.view_size
+	var texture:Texture2D=game.views.world
+	var initial:float=game._density()
+	var down:=initial*.81
+	await capture("scale-full")
+	game._enqueue({"type":"resize","density":down,"insets":game.hud.view_insets()})
+	await frames(7)
+	var reduced:Vector2i=game.view_size
+	print("SCALE ",base," -> ",reduced," surface ",texture.get_size())
+	check(reduced.x<base.x and reduced.y<base.y,"reduced viewport")
+	check(game.views.world==texture and game.world.texture is AtlasTexture,"same GPU allocation")
+	check(game.world.texture.get_size()==Vector2(reduced),"active region")
+	await capture("scale-low")
+	var point:Vector2=game.size*0.5
+	_touch(0,point,true)
+	check(game.pointer.has(2) and Vector2(game.pointer[2].x,game.pointer[2].y).distance_to(point)<.1,"logical touch after scale")
+	game._cancel_points()
+	await tap("settings")
+	await tap("pixelSetting")
+	game._enqueue({"type":"close"})
+	await frames(3)
+	check(game.snapshot.get("pixel",false) and game.world.material==game.world_grain,"pixel effect on scaled target")
+	await capture("scale-grain")
+	await tap("settings")
+	await tap("pixelSetting")
+	game._enqueue({"type":"close"})
+	await frames(3)
+	game._commit_size()
+	await frames(7)
+	check(game.view_size==base and game.world.texture==texture,"restore full viewport")
+	await capture("scale-restored")
 
 func _finish() -> void:
 	check(game.vm.failure()=="","no VM exceptions")

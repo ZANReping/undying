@@ -17,6 +17,7 @@ for o in ['Buffer','Framebuffer','Renderbuffer','Texture','VertexArray']:
 for n in range(1,5):
  extra+=[f'Uniform{n}{suffix}v' for suffix in ['f','i','ui']]
  if n>1:extra+=[f'UniformMatrix{n}fv']
+extra+=["FenceSync","WaitSync","DeleteSync"]
 api=simple+extra
 def typename(t):
  return ''.join(t.itertext()).replace(t.findtext("name"),'!').split('!')[0].strip() if not t.findtext('ptype') else re.sub(r'\s*'+re.escape(t.findtext('name'))+'$','',''.join(t.itertext())).strip()
@@ -29,6 +30,7 @@ namespace undy {
 using GLenum=unsigned int; using GLbitfield=unsigned int; using GLuint=unsigned int; using GLint=int;
 using GLsizei=int; using GLchar=char; using GLfloat=float; using GLboolean=unsigned char;
 using GLubyte=unsigned char; using GLsizeiptr=intptr_t; using GLintptr=intptr_t;
+using GLsync=struct __GLsync*; using GLuint64=uint64_t;
 """
 for name in sorted(enum):
  if name in ('TRUE','FALSE','NONE','NO_ERROR','WAIT_FAILED','VERSION','RGB','DELETE_STATUS'):continue

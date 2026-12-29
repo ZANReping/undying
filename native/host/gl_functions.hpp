@@ -6,6 +6,7 @@ namespace undy {
 using GLenum=unsigned int; using GLbitfield=unsigned int; using GLuint=unsigned int; using GLint=int;
 using GLsizei=int; using GLchar=char; using GLfloat=float; using GLboolean=unsigned char;
 using GLubyte=unsigned char; using GLsizeiptr=intptr_t; using GLintptr=intptr_t;
+using GLsync=struct __GLsync*; using GLuint64=uint64_t;
 inline constexpr GLenum GL_ACTIVE_ATTRIBUTES=0x8b89;
 inline constexpr GLenum GL_ACTIVE_ATTRIBUTE_MAX_LENGTH=0x8b8a;
 inline constexpr GLenum GL_ACTIVE_TEXTURE=0x84e0;
@@ -662,6 +663,7 @@ struct GLFunctions {
  void (*DeleteProgram)(GLuint)=nullptr;
  void (*DeleteRenderbuffers)(GLsizei,const GLuint *)=nullptr;
  void (*DeleteShader)(GLuint)=nullptr;
+ void (*DeleteSync)(GLsync)=nullptr;
  void (*DeleteTextures)(GLsizei,const GLuint *)=nullptr;
  void (*DeleteVertexArrays)(GLsizei,const GLuint *)=nullptr;
  void (*DepthFunc)(GLenum)=nullptr;
@@ -676,6 +678,7 @@ struct GLFunctions {
  void (*DrawElementsInstanced)(GLenum,GLsizei,GLenum,const void *,GLsizei)=nullptr;
  void (*Enable)(GLenum)=nullptr;
  void (*EnableVertexAttribArray)(GLuint)=nullptr;
+ GLsync (*FenceSync)(GLenum,GLbitfield)=nullptr;
  void (*Finish)()=nullptr;
  void (*Flush)()=nullptr;
  void (*FramebufferRenderbuffer)(GLenum,GLenum,GLenum,GLuint)=nullptr;
@@ -766,6 +769,7 @@ struct GLFunctions {
  void (*VertexAttribIPointer)(GLuint,GLint,GLenum,GLsizei,const void *)=nullptr;
  void (*VertexAttribPointer)(GLuint,GLint,GLenum,GLboolean,GLsizei,const void *)=nullptr;
  void (*Viewport)(GLint,GLint,GLsizei,GLsizei)=nullptr;
+ void (*WaitSync)(GLsync,GLbitfield,GLuint64)=nullptr;
  template<class Fn> bool resolve(Fn load){
   ActiveTexture = reinterpret_cast<decltype(ActiveTexture)>(load("glActiveTexture"));
   AttachShader = reinterpret_cast<decltype(AttachShader)>(load("glAttachShader"));
@@ -802,6 +806,7 @@ struct GLFunctions {
   DeleteProgram = reinterpret_cast<decltype(DeleteProgram)>(load("glDeleteProgram"));
   DeleteRenderbuffers = reinterpret_cast<decltype(DeleteRenderbuffers)>(load("glDeleteRenderbuffers"));
   DeleteShader = reinterpret_cast<decltype(DeleteShader)>(load("glDeleteShader"));
+  DeleteSync = reinterpret_cast<decltype(DeleteSync)>(load("glDeleteSync"));
   DeleteTextures = reinterpret_cast<decltype(DeleteTextures)>(load("glDeleteTextures"));
   DeleteVertexArrays = reinterpret_cast<decltype(DeleteVertexArrays)>(load("glDeleteVertexArrays"));
   DepthFunc = reinterpret_cast<decltype(DepthFunc)>(load("glDepthFunc"));
@@ -816,6 +821,7 @@ struct GLFunctions {
   DrawElementsInstanced = reinterpret_cast<decltype(DrawElementsInstanced)>(load("glDrawElementsInstanced"));
   Enable = reinterpret_cast<decltype(Enable)>(load("glEnable"));
   EnableVertexAttribArray = reinterpret_cast<decltype(EnableVertexAttribArray)>(load("glEnableVertexAttribArray"));
+  FenceSync = reinterpret_cast<decltype(FenceSync)>(load("glFenceSync"));
   Finish = reinterpret_cast<decltype(Finish)>(load("glFinish"));
   Flush = reinterpret_cast<decltype(Flush)>(load("glFlush"));
   FramebufferRenderbuffer = reinterpret_cast<decltype(FramebufferRenderbuffer)>(load("glFramebufferRenderbuffer"));
@@ -906,6 +912,7 @@ struct GLFunctions {
   VertexAttribIPointer = reinterpret_cast<decltype(VertexAttribIPointer)>(load("glVertexAttribIPointer"));
   VertexAttribPointer = reinterpret_cast<decltype(VertexAttribPointer)>(load("glVertexAttribPointer"));
   Viewport = reinterpret_cast<decltype(Viewport)>(load("glViewport"));
+  WaitSync = reinterpret_cast<decltype(WaitSync)>(load("glWaitSync"));
   return GetString && CreateShader && GenVertexArrays && DrawArraysInstanced && BlitFramebuffer;
  }
 };

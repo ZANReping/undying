@@ -14,6 +14,7 @@ var sound: Sound
 var overlay: Transfer
 var loader: Loader
 var world: TextureRect
+var view_size := Vector2i.ZERO
 var world_grain := ShaderMaterial.new()
 var face_grain := ShaderMaterial.new()
 var safe: Control
@@ -144,6 +145,10 @@ func _phase(key: String) -> void:
 	if test_mode or mobile:
 		print("PHASE ",key," ",Time.get_ticks_msec()-launch_time)
 	await RenderingServer.frame_post_draw
+	# On Android the window surface is swapped only after Godot returns
+	# to GLSurfaceView. Leave this frame before starting the next heavy
+	# task so the phase that just drew is the one visible on the phone.
+	await get_tree().process_frame
 
 func _start() -> void:
 	launch_time=Time.get_ticks_msec()
@@ -305,6 +310,24 @@ func _platform(now: int) -> void:
 					var cue=JSON.parse_string(request)
 					if cue is Dictionary: sound.cue(cue)
 
+func _set_world(texture: Texture2D) -> void:
+	var current:Vector2i=vm.world_size()
+	if texture==views.get("world") and current==view_size: return
+	views["world"]=texture
+	view_size=current
+	world_grain.set_shader_parameter("live_uv",Vector2(current)/texture.get_size())
+	if texture.get_size()==Vector2(current):
+		world.texture=texture
+		return
+	# Share the resolved texture. The render target can be larger than
+	# the live region when the camera is moving. Clip at the last texel
+	# so that the previous frame cannot bleed in through linear filtering.
+	var region:=AtlasTexture.new()
+	region.atlas=texture
+	region.region=Rect2(Vector2.ZERO,Vector2(current))
+	region.filter_clip=true
+	world.texture=region
+
 func _update(force := false) -> void:
 	if not vm or leaving: return
 	var now:=Time.get_ticks_msec()
@@ -325,12 +348,12 @@ func _update(force := false) -> void:
 	if leaving: return
 	for key in PASS_NAMES:
 		var texture: Texture2D=vm.image(key)
-		if texture and texture!=views.get(key):
+		if not texture: continue
+		if key=="world":
+			_set_world(texture)
+		elif texture!=views.get(key):
 			views[key]=texture
-			if key=="world":
-				world.texture=texture
-			else:
-				hud.set_view(key,texture)
+			hud.set_view(key,texture)
 	if refresh:
 		var state=JSON.parse_string(vm.state())
 		if not state is Dictionary:

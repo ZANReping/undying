@@ -10,6 +10,7 @@ class Graphics {
   godot::Ref<godot::ImageTexture> texture;
   GLuint name=0, fbo=0;
   int w=0,h=0;
+  int storage_w=0,storage_h=0;
   bool copy=false, pixel=false;
  };
  GpuContext ctx;
@@ -28,7 +29,7 @@ class Graphics {
  std::vector<uint8_t> staging;
  std::unordered_map<std::string,Surface> passes;
  void release(Surface& p);
- bool fit(Surface&,int,int);
+ bool fit(Surface&,int,int,bool);
  bool allocate(int,int);
  void upload(Info);
 public:
@@ -39,5 +40,6 @@ public:
  void shutdown();
  godot::Ref<godot::ImageTexture> image(const std::string& pass);
  bool pixels(const std::string& pass) const;
+ godot::Vector2i world_size()const;
 };
 }
