@@ -31,6 +31,11 @@ pointing/emulate_mouse_from_touch=true
 pointing/emulate_touch_from_mouse=false
 
 [rendering]
+; Godot composites the native scene as a 2D texture. Native lights are
+; managed by the game. The general-purpose 3D template otherwise exceeds
+; the 256 uniform-vector limit of some OpenGL ES 3 GPUs on startup.
+limits/opengl/max_lights_per_object=2
+limits/opengl/max_renderable_lights=4
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 rendering_device/driver.windows="vulkan"

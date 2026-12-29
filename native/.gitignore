@@ -6,8 +6,10 @@ bin/*.a
 bin/*.framework/
 bin/*.xcframework/
 runtime/
-out/
-build/
+out/*
+!out/.gdignore
+build/*
+!build/.gdignore
 *.log
 *.keystore
 *.p12

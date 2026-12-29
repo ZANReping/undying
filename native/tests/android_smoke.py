@@ -7,6 +7,7 @@ import argparse
 import os
 from pathlib import Path
 import runpy
+import sys
 import subprocess
 
 N=Path(__file__).resolve().parents[1]
@@ -19,7 +20,9 @@ def probes(arch, device):
     if not (work/'solver.o').is_file():
         raise SystemExit('Build the Android native library for '+arch+' first.')
     triple=('aarch64' if arch=='arm64' else arch)+'-linux-android24'
-    ndk=X/'ndk/bin/clang++'
+    sys.path.insert(0,str(N/'tools'))
+    from setup import ndk_paths
+    ndk=ndk_paths(X)[1]/'bin/clang++'
     flags=[ndk,'--target='+triple,'-O2','-static-libstdc++','-Wl,-z,max-page-size=16384',
            '-Wl,--gc-sections','-s','-std=c++17','-fno-rtti','-fno-fast-math','-ffp-contract=off']
     run(*flags,N/'tests/egl_probe.cpp',work/'gpu_context.o','-lEGL','-ldl','-o',work/'egl-check')

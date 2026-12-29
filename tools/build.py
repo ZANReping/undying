@@ -103,6 +103,22 @@ def source_files(dest):
         relative = path.relative_to(ROOT)
         if dest in path.parents or not path.is_file() or path.is_symlink():
             continue
+        if relative.parts[0] == 'native':
+            # Only portable sources and checked-in assets. In particular the
+            # private SDK, signing credentials, native libraries and caches
+            # must never follow a developer into the public source archive.
+            parts = relative.parts[1:]
+            if parts[0] in ('out','build','bin','runtime','.godot') and parts[1:] != ('.gdignore',):
+                continue
+            if any(n.startswith('.') or n=='__pycache__' for n in parts[:-1]):
+                continue
+            allowed={'.js','.gd','.uid','.txt','.py','.import','.webp','.cpp','.inc','.hpp','.md',
+                     '.tscn','.svg','.mm','.h','.godot','.gdshader','.gdextension','.c','.sh'}
+            if path.name == 'generated.inc':
+                continue
+            if path.suffix in allowed or path.name in ('.gdignore','.gitignore','export_presets.cfg','profile.json'):
+                yield path, relative.as_posix()
+            continue
         if any(name.startswith('.') for name in relative.parts):
             continue
         if len(relative.parts) > 1 and relative.parts[0] not in ('assets', 'tools', 'tests'):

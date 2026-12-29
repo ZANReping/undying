@@ -38,6 +38,7 @@ var test_mode := false
 
 func _ready() -> void:
 	get_tree().auto_accept_quit=false
+	get_viewport().disable_3d=true
 	get_tree().quit_on_go_back=false
 	mobile=OS.get_name() in ["Android","iOS"]
 	test_mode="--verify" in OS.get_cmdline_user_args()

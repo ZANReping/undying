@@ -8,6 +8,13 @@ from pathlib import Path
 from subprocess import run, check_output
 import json, os, platform, struct
 from windows import sources
+from setup import ndk_paths
+
+def utility(x,llvm,name,variable):
+    if os.environ.get(variable):
+        return Path(os.environ[variable])
+    tool=llvm/name
+    return tool if tool.is_file() else ndk_paths(x)[1]/'bin'/name
 
 def universal(destination, libraries):
     """Fat binaries use a big-endian header and 16 KiB aligned Mach-O slices."""
@@ -35,7 +42,7 @@ def framework_stub(work,name,install,symbols):
     return out
 
 def cross_link(x,llvm,work,arch,objects,lib,dst):
-    nm=Path(os.environ.get('UNDYING_NM',x/'ndk/bin/llvm-nm'))
+    nm=utility(x,llvm,'llvm-nm','UNDYING_NM')
     imports=set(check_output([nm,'-u','-j',*objects,lib],text=True).splitlines())
     cxx={s for s in imports if s.startswith(('__ZNSt3__1','__ZNKSt3__1','__ZNSt','__ZNKSt',
         '__ZSt','__ZTINSt','__ZTVNSt','__ZTTNSt','__ZTISt','__ZTVSt','__ZTTSt','__ZTv0_n24_NSt','__ZThn16_NSt','___cxa_demangle',
@@ -116,7 +123,7 @@ def build_slice(n,x,jobs,only,target,arch):
         if apple:
             run(['xcrun','--sdk',sdk,'libtool','-static','-o',out,*obj,v8],check=True)
         else:
-            ar=Path(os.environ.get('UNDYING_AR',x/'ndk/bin/llvm-ar'))
+            ar=utility(x,llvm,'llvm-ar','UNDYING_AR')
             # Keep archive members independent. The Xcode linker strips
             # unreferenced code, including most of the optional V8 internals.
             data=f'CREATE "{out}"\nADDLIB "{v8}"\n'+''.join(f'ADDMOD "{p}"\n' for p in obj)+'SAVE\nEND\n'

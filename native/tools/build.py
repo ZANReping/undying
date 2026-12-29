@@ -56,9 +56,10 @@ def prepare(sdk,platform,arch,jobs):
         return lib
     env=dict(os.environ)
     if platform=='android':
+        from setup import ndk_paths
         env['ANDROID_HOME']=''
         env.pop('ANDROID_SDK_ROOT',None)
-        env['ANDROID_NDK_ROOT']=str(sdk/'android-ndk')
+        env['ANDROID_NDK_ROOT']=str(ndk_paths(sdk)[0])
     run(sys.executable,'-m','SCons','api_version=4.7','target=template_release',
         'platform='+platform,'arch='+arch,'build_profile='+str(N/'host/profile.json'),
         'disable_exceptions=false','-j'+str(jobs),cwd=sdk/'cpp',env=env)
@@ -79,8 +80,10 @@ def compile_gnu(platform,arch,jobs,objects_only=False):
         # native-width pointers. Defining pointer compression here crashes
         # V8::Initialize before the first game script runs.
         cxx.remove('-DV8_COMPRESS_POINTERS')
-        compiler=X/'ndk/bin/clang++'
-        cc=X/'ndk/bin/clang'
+        from setup import ndk_paths
+        tools=ndk_paths(X)[1]/'bin'
+        compiler=tools/'clang++'
+        cc=tools/'clang'
         triple='--target='+('aarch64' if arch=='arm64' else arch)+'-linux-android24'
         common += ['-DANDROID_ENABLED','-DUNIX_ENABLED',triple]
         link += [triple,'-static-libstdc++','-Wl,-z,max-page-size=16384']
