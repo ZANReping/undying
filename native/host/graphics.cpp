@@ -4,6 +4,18 @@
 #include <godot_cpp/variant/utility_functions.hpp>
 #include <godot_cpp/classes/file_access.hpp>
 
+// Decode immutable scan maps straight into the transfer buffer. Use the same
+// pinned STB decoder as PlutoVG but avoid creating 64 MiB canvas surfaces,
+// premultiplying pixels twice and retaining them on the JS heap.
+#define STB_IMAGE_STATIC
+#define STB_IMAGE_IMPLEMENTATION
+#define STBI_ONLY_JPEG
+#define STBI_NO_STDIO
+#define STBI_NO_HDR
+#define STBI_NO_LINEAR
+#define STBI_MAX_DIMENSIONS 4096
+#include <../source/plutovg-stb-image.h>
+
 namespace undy {
 using Image=godot::Image;
 using ImageTexture=godot::ImageTexture;
@@ -225,6 +237,30 @@ void Graphics::upload(Info a){
  int format=iv(a,k),type=iv(a,k+1);
  auto *i=a.GetIsolate();Bytes data(a[k+2]);
  if(!valid_size(tw,th)||td<1||td>2048||uint64_t(tw)*th*td>134217728){fail(i,"Invalid texture dimensions");return;}
+ std::unique_ptr<stbi_uc,decltype(&stbi_image_free)> atlas(nullptr,stbi_image_free);
+ if(a[k+2]->IsString()){
+  const auto key=utf(i,a[k+2]);
+  if(array||(key!="normal"&&key!="color")||type!=GL_UNSIGNED_BYTE||format!=GL_RGBA||
+     (tw!=2048&&tw!=4096)||tw!=th){
+   fail(i,"Unsupported scan texture transfer");return;
+  }
+  auto raw=godot::FileAccess::get_file_as_bytes(key=="color"?
+    "res://runtime/assets/scan/color.jpg.bin":"res://runtime/assets/scan/normal.jpg.bin");
+  int w=0,h=0,c=0;
+  if(!raw.is_empty()&&raw.size()<=INT_MAX)
+   atlas.reset(stbi_load_from_memory(raw.ptr(),int(raw.size()),&w,&h,&c,4));
+  if(!atlas||w!=4096||h!=4096){fail(i,"Missing or invalid scan texture");return;}
+  data.p=atlas.get();
+  // The minimum ES 3.0 texture size is 2048. Only downsample when the
+  // driver cannot address the full atlas. No device-name overrides.
+  if(tw<w){
+   for(int v=0;v<th;v++)for(int u=0;u<tw;u++){
+    auto from=data.p+(v*w+u)*8, to=data.p+(v*tw+u)*4;
+    for(int j=0;j<4;j++)to[j]=uint8_t((from[j]+from[4+j]+from[4*w+j]+from[4*w+4+j]+2)/4);
+   }
+  }
+  data.n=size_t(tw)*th*4;
+ }
  if(!a[k+2]->IsNullOrUndefined()){
   size_t bpp=pixel_stride(format,type);
   size_t line=(size_t(row?row:tw)*bpp+unpack-1)&~size_t(unpack-1);

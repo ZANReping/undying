@@ -141,7 +141,7 @@ func _commit_size() -> void:
 func _phase(key: String) -> void:
 	stage_name=key
 	loader.show_step(key)
-	if test_mode:
+	if test_mode or mobile:
 		print("PHASE ",key," ",Time.get_ticks_msec()-launch_time)
 	await RenderingServer.frame_post_draw
 

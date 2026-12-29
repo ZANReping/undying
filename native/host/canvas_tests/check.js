@@ -66,7 +66,6 @@
   assert.equal(loaded,1)
   assert.equal(image.naturalWidth,w)
   assert.equal(image.naturalHeight,h)
-  image.releaseAfterUpload=true
   const pixels=image._pixels()
   assert.equal(pixels.length,w*h*4)
   assert(pixels.some(v=>v>10))

@@ -16,7 +16,7 @@
 | --- | --- |
 | 模拟 | 沿用游戏循环、25 个工具、角色与衣物规则、场景、相机、射线拾取、训练、经济和物品进度。网格、接触等计算通过 core 绑定进入 C++。 |
 | 渲染 | Three.js 场景和材质交给 `createNativeRenderer` 的原生 GL 接口。每次绘制在恢复临时相机与模型状态前调用 `__present`，传实际视口、控件 ID 和像素模式。主画面、头像、面板预览分别为 world、portrait、studio。取色使用 `__readPixel(u,v)` 读取已完成的 world 图像，坐标原点在左上，原版笔迹覆盖规则保留。 |
-| 资源 | `stream.js` 通过 `__readFile` 读取同一发行版的 mesh.bin 和 motion.bin，按表校验长度。Image 同步读取贴图。Canvas 2D 和 Path2D 通过 PlutoVG 绘制程序纹理、标记和文字。两张大 JPG 上传后释放 CPU 副本，需要时再解码。 |
+| 资源 | `stream.js` 通过 `__readFile` 读取同一发行版的 mesh.bin 和 motion.bin，按表校验长度。Image 同步读取贴图。Canvas 2D 和 Path2D 通过 PlutoVG 绘制程序纹理、标记和文字。两张 4096 像素的 JPG 由原生图形接口在上传时逐张解码，完成后立即释放像素缓冲。仅在 GPU 最大纹理边长小于 4096 时降至 2048。 |
 | 控件 | `widgets.js` 仅实现原版逻辑用到的控件树、局部模板、属性、选择器、事件分派和计时。Godot 控件负责布局、滚动、图标、骨架辅助线和心电图。宿主不加载网页和样式表。浏览器专用的试用、对比页及网页载入流程已移除。 |
 | 声音 | 保留 cues.js 的片段选择、音量、变调、延迟与循环控制。`audio.js` 通过 `__audio` 发送 play、update、stop 消息，由宿主播放原版音效库。原先合成的两个界面音使用库内 click、pop 片段。 |
 | 系统 | `__platform` 请求 save、export、import、fullscreen 和 quit。文件位置、系统对话框、重启与实际写入由宿主决定。 |

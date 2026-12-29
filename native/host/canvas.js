@@ -60,11 +60,7 @@ class Image {
  _pixels(){
   this._allocate()
   if(!this._resident)throw Error('Image decode failed')
-  const rgba=vg(this,'read',0,0,this.naturalWidth,this.naturalHeight)
-  // Static scan maps are uploaded once per graphics context. Keep only the
-  // source path after the first upload, re-decoding on an explicit reupload.
-  if(this.releaseAfterUpload){vg(this,'release');this._resident=false}
-  return rgba
+  return vg(this,'read',0,0,this.naturalWidth,this.naturalHeight)
  }
 }
 class NativeCanvas{

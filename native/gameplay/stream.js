@@ -25,9 +25,16 @@ const wardStream=(()=>{
   Object.assign(farIndices,webTables.moving)
  }
  function load(key){
-  const image=new Image()
-  image.releaseAfterUpload=key==='color'||key==='normal'
-  image.src=base+key+(['skin','face'].includes(key)?'.png':'.jpg')
+  let image
+  if(globalThis.__gfx&&(key==='color'||key==='normal')){
+   // A read-only source descriptor. Only one full-sized atlas is decoded
+   // at a time, on demand, and released before the next texture upload.
+   const edge=__gfx(1,0x0d33)>=4096?4096:2048
+   image={width:edge,height:edge,naturalWidth:edge,naturalHeight:edge,complete:true,_pixels:()=>key}
+  }else{
+   image=new Image()
+   image.src=base+key+(['skin','face'].includes(key)?'.png':'.jpg')
+  }
   const map=new THREE.Texture(image)
   map.needsUpdate=true
   return map
