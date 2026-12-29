@@ -41,6 +41,14 @@ for item in pieces:
     if item in coats:
         assert all(isfinite(x) and 0 < x < 1.05 for x in item.dimensions), item.name
         assert mesh.uv_layers and len(mesh.polygons) > 12000
+        keys = mesh.shape_keys.key_blocks
+        assert [k.name for k in keys][1:] == ['右袖 · 盖过指尖', '左袖 · 盖过指尖']
+        for index in (1, 2):
+            delta = [b.co - a.co for a, b in zip(keys[0].data, keys[index].data)]
+            assert all(isfinite(d.length) for d in delta)
+            assert .11 < max(d.length for d in delta) < .24
+            assert all(d.length < .008 for v, d in zip(keys[0].data, delta)
+                       if v.co.x * (1 if index == 1 else -1) > 0)
         maps = [n.image for n in mesh.materials[0].node_tree.nodes if n.type == 'TEX_IMAGE']
         assert len(maps) == 1 and maps[0].packed_file and tuple(maps[0].size) == (256, 256)
         continue
@@ -59,4 +67,4 @@ for item in pieces:
             assert any(m.name == cloth for m in mesh.materials), item.name
         elif item['slot'] == 'eyes':
             assert any(m.name in ('glass', 'shade') for m in mesh.materials), item.name
-print('OK 3 coats, 17 fittings, 20 closed nail meshes, 8 groups, real scale and vertex colours')
+print('OK 3 coats, 17 fittings, 20 closed nail meshes, 8 groups, 6 cuff shape keys and vertex colours')

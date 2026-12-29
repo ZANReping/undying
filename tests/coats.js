@@ -160,6 +160,20 @@ document.addEventListener=()=>{}
  s.coat=readCoat({style:'shell'})
  update(41)
  const cur=coats.item,at=cur.cage.grid[cur.cage.front.at(2,11)]
+ // Pull along the arm on the touch surface. At close zoom the swipe
+ // covers almost half the view, but the cuff must remain in our hand.
+ const sleeve=cur.cage.arms[0],cuff=cur.cage.grid[sleeve.at(0,16)]
+ assert.equal(inRoom(cuff)?.item,cur)
+ pointer('down',313.5,313.5)
+ for(let j=1;j<=10;j++){
+  pointer('move',313.5-3*j,313.5+30*j);update(1)
+  assert(controls.carrying===cur&&coats.held?.slide,'lost cuff during touch pull')
+ }
+ pointer('up',283.5,613.5)
+ assert.equal(s.coat.cuffs[1],0)
+ assert(s.coat.cuffs[0]>=95,'sleeve failed to deploy '+s.coat.cuffs)
+ update(46)
+ console.log('OK close-zoom touch sleeve deployment',s.coat.cuffs)
  assert.equal(inRoom(at)?.item,cur)
  pointer('down',313.5,313.5);pointer('move',344,313)
  assert.equal(controls.carrying,cur);assert(coats.held&&s.coat)

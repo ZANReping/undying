@@ -136,14 +136,14 @@ footer a{color:var(--gold);white-space:nowrap}strong{color:#f7ead2}
 <main>
  <p class="lead">实机指南　/　以下试用均不读写正式存档，临时金币只在当前页面有效。</p>
  <section id="outerwear">
-  <div class="kicker">R30　/　3019.5　　衣橱</div>
+  <div class="kicker">R30　/　3019.6　　衣橱</div>
   <div class="line">
-   <h1>叠穿外套</h1>
-   <div id="outfitMode" role="group" aria-label="比较外套配色和穿法"></div>
+   <h1>外套与袖长</h1>
+   <div id="outfitMode" role="group" aria-label="比较外套的袖长、配色和穿法"></div>
   </div>
-  <p>点一件外套试穿。点「完成」回到场景，开启「拖动」后轻拉袖子，松手看布料回弹。拉远衣襟或袖口可以把外套脱下来，放在床上，也能换一个位置再抓起。</p>
+  <p>点一件外套试穿。点「完成」回到场景，开启「拖动」。抓住袖口向指尖拉，衣褶会舒展，松手保留袖长。往回推可收短，拉远衣襟就能脱下。</p>
   <div id="outerCards" aria-live="polite"></div>
-  <p class="note">上图为游戏网格的独立渲染。每款都能单独换色和敞开衣襟。开启「隔衣拖动」后，可以直接移动穿着外套的角色。</p>
+  <p class="note">上图为游戏网格的独立渲染。每款都能独立调左右袖长、换色和敞开衣襟。开启「隔衣拖动」后，可以直接移动穿着外套的角色。</p>
  </section>
  <section class="intro"><div class="kicker">全屏操作</div>
  <h2>收起界面，保持取景</h2>
@@ -288,12 +288,12 @@ const outerwear=[
  ['bear','熊耳绒外套',['香草白','太妃糖','雾藕紫'],['assets/r30/bear0.webp','assets/r30/bear1.webp','assets/r30/bear2.webp']],
  ['shell','拼色冲锋衣',['黑白','松石','暮橙'],['assets/r30/shell0.webp','assets/r30/shell1.webp','assets/r30/shell2.webp']]
 ]
-choices($('#outfitMode'),[[0,'原色合拢'],[1,'敞开衣襟'],[2,'换个颜色']],([tone])=>{
+choices($('#outfitMode'),[[0,'及腕'],[1,'半掌敞穿'],[2,'盖过指尖']],([tone])=>{
  const open=tone===1
  $('#outerCards').replaceChildren(...outerwear.map(([piece,name,colors,images])=>{
   const a=document.createElement('a'),b=document.createElement('b'),img=new Image(),label=document.createElement('small')
-  a.href='index.html?trial=30&focus=coats&piece='+piece+'&tone='+tone+'&open='+Number(open)+'&hood='+Number(!open)
-  img.alt=colors[tone]+name+(open?'，敞开衣襟':'，合拢衣襟')
+  a.href='index.html?trial=30&focus=coats&piece='+piece+'&tone='+tone+'&open='+Number(open)+'&hood='+Number(!open)+'&sleeve='+(tone*50)
+  img.alt=colors[tone]+name+['，袖口及腕','，袖口遮半掌','，袖口盖过指尖'][tone]+(open?'，敞开衣襟':'，合拢衣襟')
   img.src=images[tone];img.width=624;img.height=720
   b.textContent=name
   label.innerHTML=colors[tone]+'<span>　试穿</span> ↗'

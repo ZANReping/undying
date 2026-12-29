@@ -36,7 +36,7 @@ def confirm(folder, browser=False):
         assert src.testzip() is None
         assert {f'assets/r30/{style}{tone}.webp' for style in ('knit','bear','shell')
                 for tone in range(3)} <= set(src.namelist())
-        assert {'tests/coats.js', 'tests/coat-standby.js', 'coat-room.js', 'coat-pattern.js', 'coat.js', 'millinery.js', 'lacquer.js', 'woodland.js', 'interiors.js', 'atelier.js',
+        assert {'tests/coats.js', 'tests/cuffs.js', 'tests/coat-standby.js', 'coat-room.js', 'coat-pattern.js', 'coat.js', 'millinery.js', 'lacquer.js', 'woodland.js', 'interiors.js', 'atelier.js',
                 'tools/build.py', 'tools/export-atelier.cjs', 'tests/portable30.py',
                 'assets/r30/card-cellar.webp', 'changes-r30.html', 'tests/cap.py',
                 'interior-contact.js', 'cue-bank.js', 'tools/action_foley.py', 'assets/action-r30.mp3',
@@ -50,7 +50,7 @@ def confirm(folder, browser=False):
                 'assets/r30/whitebox.webp', 'assets/r30/card-whitebox.webp',
                 'assets/r30/cloud.webp', 'assets/r30/cap-3.webp', 'assets/r30/pair-3.webp'} <= set(src.namelist())
         if 'kernels.js' in (ROOT / 'index.html').read_text():
-            assert {'kernels.js', 'tools/mesh-kernels.c', 'tools/mesh-simd.c',
+            assert {'kernels.js', 'tools/mesh-kernels.c', 'tools/mesh-simd.c', 'tools/mesh-coat.c',
                     'tools/compile-kernels.py', 'assets/scan/motion.bin', 'tests/mesh-equivalence.py',
                     'tests/mesh-safety.js', 'tests/frame-browser.py', 'tests/frame-cost.js',
                     'tests/frame-clock.js', 'tests/material-browser.py'} <= set(src.namelist())

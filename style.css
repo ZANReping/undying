@@ -1411,8 +1411,13 @@ dialog:has(#neuroView){width:min(840px,96vw);max-height:96dvh}
 #coatOptions .coatChoices{display:grid;gap:var(--deck);flex-shrink:0}
 #coatDetail{font-size:var(--small);font-weight:600;color:#e6dfe5}
 #coatOptions .coatSwatches i{width:1.2em;height:1.2em;box-shadow:0 0 0 1px #ffffff80;border-radius:50%}
-#coatOptions .coatFasten{grid-template-columns:repeat(2,minmax(0,1fr))}
-#coatOptions .coatFasten:has([hidden]){grid-template-columns:1fr}
+#coatOptions .coatFasten:has([hidden]){grid-template-columns:repeat(2,minmax(0,1fr))}
+#coatOptions .cuffRange{display:grid;grid-template-columns:4.25em auto minmax(64px,1fr) 3.5em;gap:7px;align-items:center;font-size:var(--small);font-variant-numeric:tabular-nums}
+#coatOptions .cuffRange input{min-width:0;width:100%;height:28px;padding:0;margin:0;touch-action:pan-y;accent-color:#9fe7d3;cursor:pointer}
+#coatOptions .cuffRange output{color:#9fe7d3;text-align:center;font-weight:700}
+#closet #coatOptions #cuffSide{color:#e8effa;min-height:30px;font-size:inherit}
+#coatOptions #cuffSide:after{content:"";border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);width:5px;height:5px;margin-top:-3px}
+@media(max-width:380px),(max-height:660px){#closet #coatOptions .coatFasten button{font-size:12px}#coatOptions .cuffRange{gap:5px}}
 #coatOptions p{margin:0;font-size:clamp(11px,.89em,14px);font-weight:500;line-height:1.6;color:#c4c9d6}
 @media(max-width:660px) and (min-height:540px),(max-width:452px){
  #closet[data-coats]{height:calc(94dvh - var(--pad) - 58px);grid-template-rows:minmax(0,1fr) min(55%,358px);gap:7px}

@@ -43,11 +43,11 @@ function coatDye(T,mesh,thread){
   mesh.name=coatLabel(config)
  }
 }
-function cutCoat(T,config,panels){
+function cutCoat(T,config,panels,work){
  const {style}=config,knit=style==='knit',fur=style==='bear',sport=style==='shell'
  const base=0,edge=1,accent=2,patch=3,needle=4,crease=5,shade=6,pearl=7,glint=8,dark=9
  const {front,arms,cap}=panels
- const thread=[],uv=[],offset=[],tri=[],index=[],weight=[],influence=[]
+ const thread=[],uv=[],offset=[],tri=[],index=[],weight=[],influence=[],relief=[]
  const {sin,cos,PI}=Math,tau=2*PI
  const bs=(a,t)=>{const t2=t*t,t3=t2*t
   a[0]=t2-.5*(t+t3);a[1]=1+1.5*t3-2.5*t2;a[2]=.5*t+2*t2-1.5*t3;a[3]=.5*(t3-t2)}
@@ -68,22 +68,33 @@ function cutCoat(T,config,panels){
   const stretch=p===front?1:p===cap?.91:.49
   uv.push(u*stretch*scale,v*(p===cap?.6:1)*scale*.79)
   offset.push(h)
+  relief.push(wrinkle(p,u,v))
+ }
+ // Carry coarse folds separately from the yarn, trim and pile. Sewn-on
+ // details ride the same displacement as the fabric beneath them.
+ function wrinkle(p,u,v){
+  if(p===front){
+   if(knit&&v>.898)return 0
+   const folds=cos(tau*(v*2.7+.26*cos(u*19)))
+   const pleat=cos(tau*(7*u+.17*sin(v*6)))+.45*sin(72*u-v*2)
+   return (pleat*(.44+v*.87)+folds*.51)*(sport?.83:1)*clamp(Math.min(u,1-u)*35,0,1)
+  }
+  if(p===cap)return .64*sin(15*u+7*v)+.85*cos(47*u+v*6)+.36*sin(91*u+v*11)
+  if(v>.891)return 0
+  const fold=tau*(v*6.5+.37*sin(tau*u+v*7)),puff=footSoft(.18,.45,v)*footSoft(.93,.85,v)
+  return cos(tau*u*5+v*4)*.78+puff*(cos(fold)+.42*cos(fold*2))*(sport?1.27:.96)
  }
  function fabric(p,u,v){
   const hedge=Math.min(u,1-u)
   let h=0,tint=base
   if(p===front){
    const hem=knit?.898:fur?.946:.968
-   const folds=cos(tau*(v*2.7+.26*cos(u*19)))
-   const pleat=cos(tau*(7*u+.17*sin(v*6)))+.45*sin(72*u-v*2)
-   h=pleat*(.44+v*.87)+folds*.51
    if(knit){
     h+=.39*cos(26*tau*u)
     if(v>hem)h=.77+.36*cos(38*tau*u)
     if(v>hem||hedge<.03)tint=edge
    }else if(fur)h+=.65*sin(106*u+v*73)*cos(56*v-u*24)
    else{
-    h*=.83
     if(v<.089+.133*sin(PI*clamp(hedge*2.3,0,1))||hedge>.165&&hedge<.34&&v>.63+.61*(.307-hedge))tint=edge
     if(v>hem||hedge<.011)tint=accent
    }
@@ -91,18 +102,15 @@ function cutCoat(T,config,panels){
    h*=Math.min(1,hedge*35)
   }else if(p===cap){
    tint=sport&&v<.22?edge:base
-   h=.64*sin(15*u+7*v)+.85*cos(47*u+v*6)+.36*sin(91*u+v*11)
    if(v<.035)tint=edge
   }else{
-   const q=.5+.5*cos(tau*u),fold=tau*(v*6.5+.37*sin(tau*u+v*7))
-   const puff=footSoft(.18,.45,v)*footSoft(.93,.85,v)
-   h=cos(tau*u*5+v*4)*.78+puff*(cos(fold)+.42*cos(fold*2))*(sport?1.27:.96)
+   const q=.5+.5*cos(tau*u)
    if(fur)h+=.63*sin(49*u+v*67)
    if(knit)h+=.48*cos(12*tau*u+v*.4)
    if(sport)tint=v>.35+.06*q&&v<.446+.06*q?base:edge
    if(v>.891){h=.67+.36*cos(14*tau*u);tint=sport?accent:edge}
   }
-  return [h,tint]
+  return [h+wrinkle(p,u,v),tint]
  }
  function grid(n,m,fn,flip=false){
   const first=offset.length,k=n+1
@@ -175,7 +183,7 @@ function cutCoat(T,config,panels){
   // with the hood even when the garment is pinched or lying flat.
   const center=offset.length
   for(let i=0;i<cap.w;i++){index.push(cap.at(i,cap.h));weight.push(1/cap.w)}
-  influence.push(cap.w);thread.push(base);uv.push(.5,.5);offset.push(0)
+  influence.push(cap.w);thread.push(base);uv.push(.5,.5);offset.push(0);relief.push(0)
   for(let i=center-n-1;i<center-1;i++)tri.push(i,i+1,center)
  }
  const seams=knit?edge:sport?accent:needle
@@ -342,26 +350,27 @@ function cutCoat(T,config,panels){
  dye(config)
  mesh.castShadow=mesh.receiveShadow=true;mesh.userData.coat=true
  const pose=coatStencil(T,g,xyz,new Uint16Array(index),new Float32Array(weight),
-  new Uint8Array(influence),new Float32Array(offset))
+  new Uint8Array(influence),new Float32Array(offset),new Float32Array(relief),work)
  return {mesh,pose,dye,dispose(){mesh.removeFromParent();g.dispose();map.dispose();material.dispose()}}
 }
 // Packed cage and indexed normal pass. The outline, picking and
 // shadows all read the same buffer. A conservative sphere avoids a
 // second Three.js walk through every vertex of every flexible piece.
-function coatStencil(T,g,xyz,index,weights,degree,offset){
+function coatStencil(T,g,xyz,index,weights,degree,offset,relief,work){
  const dst=xyz.array,faces=g.index.array,norm=g.attributes.normal.array
  const bounds=g.boundingSphere=new T.Sphere()
  let count=0
  for(let i=0;i<index.length;i++){
   count=Math.max(count,index[i]+1)
-  index[i]*=6
+  index[i]*=7
  }
- const src=new Float64Array(6*count)
+ const src=new Float64Array(7*count)
+ const kernel=work&&coatSurfaceKernel(work,src,index,weights,degree,offset,relief,faces,dst,norm,bounds)
  return function pose(cage,origin){
   const o=origin?.pos,q=origin?.q
   const px=o?.x||0,py=o?.y||0,pz=o?.z||0
   const a=-q?.x||0,b=-q?.y||0,c=-q?.z||0,d=q?.w??1
-  for(let i=0,k=0;i<count;i++,k+=6){
+  for(let i=0,k=0;i<count;i++,k+=7){
    const p=cage[i],n=p.axis
    let x=p.x-px,y=p.y-py,z=p.z-pz,nx=n.x,ny=n.y,nz=n.z
    if(o){
@@ -371,13 +380,19 @@ function coatStencil(T,g,xyz,index,weights,degree,offset){
     nx+=d*dx+b*dz-c*dy;ny+=d*dy+c*dx-a*dz;nz+=d*dz+a*dy-b*dx
    }
    src[k]=x;src[k+1]=y;src[k+2]=z;src[k+3]=nx;src[k+4]=ny;src[k+5]=nz
+   src[k+6]=Math.max(p.taut,p.drawn*.88)
+  }
+  if(kernel){
+   kernel()
+   xyz.needsUpdate=true;g.attributes.normal.needsUpdate=true
+   return
   }
   let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity
   for(let j=0,loc=0,i=0;j<degree.length;j++){
    let x=0,y=0,z=0
-   const h=offset[j],end=loc+degree[j]
+   const rise=offset[j],fold=relief[j],end=loc+degree[j]
    for(;loc<end;loc++){
-    const k=index[loc],w=weights[loc]
+    const k=index[loc],w=weights[loc],h=rise-fold*src[k+6]
     x+=w*(src[k]+h*src[k+3]);y+=w*(src[k+1]+h*src[k+4]);z+=w*(src[k+2]+h*src[k+5])
    }
    dst[i++]=x;dst[i++]=y;dst[i++]=z
@@ -403,5 +418,47 @@ function coatStencil(T,g,xyz,index,weights,degree,offset){
    }else norm[i+2]=1
   }
   xyz.needsUpdate=true;g.attributes.normal.needsUpdate=true
+ }
+}
+
+// Keep a small, optional module apart from the character. The latter
+// can fill its own memory after switching outfits during a deep bend.
+function makeCoatSpace(){
+ if(typeof coatMeshBinary==='function'&&typeof WebAssembly==='object'){
+  try{
+   const bin=Uint8Array.from(atob(coatMeshBinary()),c=>c.charCodeAt(0))
+   const ops=new WebAssembly.Instance(new WebAssembly.Module(bin)).exports
+   return {ops,bytes:new Uint8Array(ops.memory.buffer,ops.__heap_base.value)}
+  }catch{/* Fall through when compilation or memory is unavailable. */}
+ }
+ return null
+}
+
+// The offsets in each stencil are stable for the lifetime of its cut.
+// The shared memory belongs to the last active stencil. Swap its static
+// data on demand and copy the results to each mesh's own render buffers.
+function coatSurfaceKernel(work,src,index,weights,degree,offset,relief,faces,dst,norm,bounds){
+ if(!(faces instanceof Uint16Array))return
+ const {bytes,ops}=work
+ let end=bytes.byteOffset
+ const view=a=>{
+  const start=(end+7)&~7
+  end=start+a.byteLength
+  if(end<=bytes.byteOffset+bytes.byteLength)return new a.constructor(bytes.buffer,start,a.length)
+ }
+ const id=Symbol(),data=view(src),ix=view(index),wt=view(weights),dg=view(degree)
+ const off=view(offset),fold=view(relief),tri=view(faces),p=view(dst),n=view(norm),box=view(new Float64Array(6))
+ if(!box)return
+ return function project(){
+  if(work.active!==id){
+   ix.set(index);wt.set(weights);dg.set(degree);off.set(offset);fold.set(relief);tri.set(faces)
+   work.active=id
+  }
+  data.set(src)
+  ops.coatSurface(data.byteOffset,ix.byteOffset,wt.byteOffset,dg.byteOffset,off.byteOffset,
+   fold.byteOffset,degree.length,tri.byteOffset,faces.length,p.byteOffset,n.byteOffset,box.byteOffset)
+  dst.set(p);norm.set(n)
+  bounds.center.set((box[0]+box[3])*.5,(box[1]+box[4])*.5,(box[2]+box[5])*.5)
+  bounds.radius=.5*Math.sqrt((box[3]-box[0])**2+(box[4]-box[1])**2+(box[5]-box[2])**2)+.02
  }
 }

@@ -39,8 +39,41 @@ function coatIcon({style,tone,open,hood}){
 }
 function makeCoatRack(panel,choose){
  const buttons=new Map(),tones=[],memory={}
- panel.innerHTML='<div class="coatCuts"></div><div class="coatChoices"><div class="coatHeading"><strong id="coatDetail"></strong><button id="coatGrip" aria-label="隔衣拖动角色"></button></div><div class="coatSwatches" role="group" aria-label="外套颜色"></div><div class="coatFasten"><button id="coatFront"></button><button id="coatHood"></button></div></div><p></p>'
+ panel.innerHTML='<div class="coatCuts"></div><div class="coatChoices"><div class="coatHeading"><strong id="coatDetail"></strong><button id="coatGrip" aria-label="隔衣拖动角色"></button></div><div class="coatSwatches" role="group" aria-label="外套颜色"></div><div class="coatFasten"><button id="coatFront"></button><button id="coatHood"></button><button id="coatCover"></button></div><div class="cuffRange"><button id="cuffSide" title="切换双袖、左袖或右袖"></button><label for="cuffLength">袖长</label><input id="cuffLength" type="range" min="0" max="100" step="1"><output id="cuffValue" for="cuffLength"></output></div></div><p></p>'
  const detail=el('coatDetail'),front=el('coatFront'),hood=el('coatHood'),grip=el('coatGrip'),help=panel.querySelector('p')
+ const length=el('cuffLength'),side=el('cuffSide'),cover=el('coatCover'),value=el('cuffValue')
+ let sleeve=-1
+ function cuffText(item){
+  const [r,l]=item.cuffs
+  const both=sleeve<0
+  const mixed=both&&r!==l
+  const names=['双袖','右袖','左袖'],name=names[sleeve+1]
+  const n=both?Math.round((r+l)/2):item.cuffs[sleeve]
+  const tag=mixed?'分侧':!n?'及腕':n===100?'盖手':n+'%'
+  side.textContent=name
+  side.setAttribute('aria-label','当前调节'+name+'，点击切换')
+  length.setAttribute('aria-label',name+'长度')
+  length.setAttribute('aria-valuetext',mixed?'左袖 '+l+'%，右袖 '+r+'%':tag)
+  value.textContent=tag
+  if(length.value!==String(n))length.value=String(n)
+  const long=!mixed&&n===100
+  cover.textContent=long?'收至手腕':'盖过指尖'
+  cover.setAttribute('aria-label',name+(long?'收至手腕':'延长至盖过指尖'))
+  cover.setAttribute('aria-pressed',long)
+ }
+ function setLength(n,sliding=false){
+  if(!s.coat)return
+  const cuffs=s.coat.cuffs.map((v,i)=>sleeve<0||sleeve===i?n:v)
+  choose({...s.coat,cuffs},sliding)
+  if(sliding)cuffText(s.coat)
+ }
+ viewerAction(side,()=>{
+  sleeve=sleeve===-1?1:sleeve===1?0:-1
+  if(s.coat)cuffText(s.coat)
+ })
+ viewerAction(cover,()=>setLength(cover.getAttribute('aria-pressed')==='true'?0:100))
+ length.oninput=()=>setLength(+length.value,true)
+ length.onchange=()=>setLength(+length.value)
  function button(host,fn){
   const b=document.createElement('button')
   host.append(b);viewerAction(b,fn)
@@ -65,17 +98,18 @@ function makeCoatRack(panel,choose){
   if(now)memory[now.style]=now
   for(const [style,b] of buttons){
    b.setAttribute('aria-pressed',now?.style===style)
-   const key=coatCode(memory[style])
+   const key=coatCode(memory[style]).split('~')[0]
    if(b.dataset.thread!==key){
     b.dataset.thread=key;b.innerHTML=coatIcon(memory[style])+'<span>'+coatRack[style].name+'</span>'
    }
   }
-  panel.querySelector('.coatSwatches').hidden=panel.querySelector('.coatFasten').hidden=grip.hidden=!now
+  panel.querySelector('.coatSwatches').hidden=panel.querySelector('.coatFasten').hidden=panel.querySelector('.cuffRange').hidden=grip.hidden=!now
   const through=s.grabThroughCoat===true
   grip.textContent='隔衣拖动'+(through?' · 开':' · 关')
   grip.setAttribute('aria-pressed',through)
-  help.textContent=through&&now?'拖动会直接移动角色。关闭隔衣拖动，即可抓住外套。':'开启拖动，轻拉可摆动衣料，拉远袖口或衣襟可脱下。再选同款即可穿回。'
+  help.textContent=through&&now?'拖动会直接移动角色。关闭隔衣拖动，即可抓住外套。':'顺着手臂拉袖口可调长短，轻拉可舒展衣褶。继续拉远可脱下。'
   if(!now){detail.textContent='选一件外套叠穿在当前衣装上';return}
+  cuffText(now)
   const info=coatRack[now.style]
   detail.textContent=info.detail
   for(let i=0;i<tones.length;i++){

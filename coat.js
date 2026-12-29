@@ -14,6 +14,7 @@ function coatCage(T,config){
    q.k=grid.length;q.part=part;q.u=i/w;q.v=j/h
    q.prev=new V();q.ref=new V();q.last=new V();q.axis=new V()
    q.drag=0;q.mobility=1;q.free=0;q.floor=-Infinity
+   q.drawn=0
    grid.push(q)
   }
   p.end=grid.length
@@ -141,12 +142,59 @@ function coatEase(T,patient,front,grid){
  return {ring,apply}
 }
 
+// Extend the sleeve along the wrist and the actual hand, including its
+// rolled palm and curled fingers. A few longitudinal slices are enough
+// to clear a projecting thumb without enlarging the whole forearm.
+function coatHand(T,patient){
+ const V=T.Vector3,samples=[[],[]],floor=new Float64Array(8)
+ if(patient&&typeof scanRefinement!=='undefined'){
+  const {handStart,handCount}=scanRefinement,ids=patient.sections.regionAt
+  for(let k=handStart;k<handStart+handCount;k+=12){
+   if(ids[k]===1||ids[k]===2)samples[ids[k]-1].push(3*k)
+  }
+ }
+ function size(p,id,wrist,lower,hand,ratio,base){
+  const axis=p.direction??=new V()
+  if(hand){
+   axis.set(hand.x-wrist.x,hand.y-wrist.y,nodeHeight(id,hand)-wrist.z)
+   if(axis.lengthSq()<25)axis.copy(lower)
+   else axis.normalize()
+  }else axis.copy(lower)
+  const pos=patient?.mesh.geometry.attributes.position.array
+  let end=0
+  floor.fill(0)
+  if(ratio&&pos&&hand){
+   for(const k of samples[id-1]){
+    const x=pos[k]-wrist.x,y=pos[k+1]-wrist.y,z=pos[k+2]-wrist.z
+    const d=x*axis.x+y*axis.y+z*axis.z,r=x*x+y*y+z*z
+    if(d< -13||r>64*64)continue
+    end=Math.max(end,d)
+    const j=clamp(Math.floor(d/8),0,7)
+    floor[j]=Math.max(floor[j],r-d*d)
+   }
+  }
+  // Empty sleeves keep their material length and fall with the loose
+  // arm guide. Never pick up geometry from a separated hand.
+  p.reach=clamp(Math.max(48,end)+9-base,47,62)
+  for(let i=0;i<floor.length;i++)floor[i]=Math.min(26,Math.sqrt(floor[i]))
+ }
+ function clearance(t){
+  const f=clamp(t/8-.5,0,7),i=Math.floor(f)
+  let r=0
+  for(let j=Math.max(0,i-2);j<=Math.min(7,i+3);j++)
+   r=Math.max(r,floor[j]-Math.max(0,Math.abs(j-f)-1.15)*3.9)
+  return r
+ }
+ return {size,clearance}
+}
+
 function coatForm(T,config,cage,patient){
  const {grid,front,arms,cap,springs}=cage
  const {cos,sin,sqrt,PI}=Math,tau=PI*2,V=T.Vector3,soft=footSoft
  const knit=config.style==='knit',fur=config.style==='bear'
  const padding=fur?3.45:knit?0:1.8
- const ease=coatEase(T,patient,front,grid)
+ const ease=coatEase(T,patient,front,grid),hand=coatHand(T,patient)
+ const bendAxis=new V(),handTurn=new T.Quaternion()
  // Horizontal sections of the pattern at collar, yoke, armholes,
  // waist and hip. Offsets are eased further over thick underlayers.
  // Each row gives the height, half width, front, and back of a form.
@@ -210,7 +258,7 @@ function coatForm(T,config,cage,patient){
   }
  }
  function xyz(out,id,n){out.set(n.x,n.y,nodeHeight(id,n))}
- function sleeve(p,id,fit){
+ function sleeve(p,id,fit,ratio){
   const sgn=id===1?-1:1,nodes=rig[id].main.nodes
   const cut=rig[id].mark,limit=cut?clamp((cut.y-128)/135,0,1):1
   const broad=fit.outerTop==='ribbon'||fit.outerTop==='storm'
@@ -230,13 +278,21 @@ function coatForm(T,config,cage,patient){
   lower.subVectors(b2,b1).normalize()
   if(upper.lengthSq()<.1)upper.copy(Y)
   if(lower.lengthSq()<.1)lower.copy(upper)
+  const forearm=Math.max(1,b2.distanceTo(b1))
+  const scale=knit?1.137:fur?1.146:1.128
+  const plain=forearm*(.91*scale-1)/.52
+  hand.size(p,id,b2,lower,!cut?nodes[3]:null,ratio,plain)
+  const extra=ratio*p.reach
+  const bend=16*soft(0,.42,ratio)
   // Minimum-rotation transport around the elbow keeps the underarm
   // seam on the same side through pronation and deep flexion.
   spin.setFromUnitVectors(Y,upper)
   sideAxis.copy(X).applyQuaternion(spin)
   downAxis.crossVectors(sideAxis,upper).normalize()
   for(let j=0;j<=p.h;j++){
-   const v=Math.max(0,(j-2)/(p.h-2)),at=(v-.09)*(knit?1.137:fur?1.146:1.128)
+   const v=Math.max(0,(j-2)/(p.h-2))
+   const easing=soft(.34,.96,v)
+   const at=(v-.09)*scale+extra*easing*.52/forearm
    const turn=soft(.296,.677,at)
    axis.lerpVectors(upper,lower,turn)
    if(axis.lengthSq()<.003)axis.copy(turn<.5?upper:lower)
@@ -245,6 +301,20 @@ function coatForm(T,config,cage,patient){
    across.copy(sideAxis).applyQuaternion(spin);out.copy(downAxis).applyQuaternion(spin)
    if(at<.48)p1.lerpVectors(b0,b1,at/.48)
    else p1.lerpVectors(b1,b2,(at-.48)/.52)
+   // Integrate a rounded wrist turn instead of projecting a long
+   // straight cylinder through a bent or sideways hand. Transport the
+   // cross section to preserve the seam when crossing the wrist.
+   const past=(at-1)*forearm/.52
+   if(bend>0&&past> -bend){
+    const k=past>=bend?past:(past+bend)**2/(4*bend)
+    p1.addScaledVector(lower,-k).addScaledVector(p.direction,k)
+    const t=clamp(.5+.5*past/bend,0,1)
+    bendAxis.lerpVectors(lower,p.direction,t)
+    if(bendAxis.lengthSq()<.003)bendAxis.copy(t<.5?lower:p.direction)
+    handTurn.setFromUnitVectors(lower,bendAxis.normalize())
+    across.applyQuaternion(handTurn);out.applyQuaternion(handTurn)
+    axis.copy(bendAxis)
+   }
    const round=soft(.39,.479,at)*soft(.59,.479,at)
    p1.addScaledVector(upper,-3.27*round).addScaledVector(lower,3.27*round)
    if(v<.18)p1.addScaledVector(X,-sgn*6.5*soft(.18,0,v))
@@ -252,11 +322,20 @@ function coatForm(T,config,cage,patient){
    const cap=1-soft(0,.12,v)
    const puff=soft(.38,.76,v)*soft(.905,.814,v)
    const cuff=soft(.804,.91,v)
-   const r=lerp(23.3+padding+.76*(broad?3:0),16.9+padding*.84,v)+puff*(fur?2.8:knit?4.15:3.14)-cuff*(knit?5.92:5.1)-cap*5.6+3.16*soft(.24,0,v)
+   const release=ratio*soft(.21,.74,v)
+   let r=lerp(23.3+padding+.76*(broad?3:0),16.9+padding*.84,v)
+    +puff*(fur?2.8:knit?4.15:3.14)*(1-.84*release)-cuff*(knit?5.92:5.1)-cap*5.6+3.16*soft(.24,0,v)
+   const bridge=soft(-18,7,past)*soft(0,.21,ratio)
+   if(bridge>0){
+    const clear=hand.clearance(past)+4.9+padding*.53
+    const full=Math.max(clear,16.2+padding*.63-3.6*soft(43,58,past))
+    r=lerp(r,Math.max(r,full),bridge)
+   }
    for(let i=0;i<p.w;i++){
     const a=grid[p.at(i,j)],u=a.u*tau
     const x=sin(u),z=cos(u)
-    const ripples=sin(5*u+v*2)*.56+cos(3*u+v*11)*.51
+    a.drawn=release
+    const ripples=(sin(5*u+v*2)*.56+cos(3*u+v*11)*.51)*(1-.8*release)
     guide(a,p1,j<2?(j?13.8+ripples:.32):r+ripples,x,z,-cap)
     a.free=1.57+puff*3+(v>limit?8.7:.86)
     a.mobility=v<.132?.47:.8
@@ -305,11 +384,11 @@ function coatForm(T,config,cage,patient){
   }
  }
  let previousClosure=0
- function fit(open,up,first=false){
+ function fit(open,up,first=false,cuffs=config.cuffs||[0,0]){
   const dress=dressFit(s.outfit)
   shell(open,dress)
   ease.apply(open)
-  sleeve(arms[0],1,dress);sleeve(arms[1],2,dress)
+  sleeve(arms[0],1,dress,cuffs[0]*.01);sleeve(arms[1],2,dress,cuffs[1]*.01)
   if(cap)hood(headPose(),neckJoint.mark?0:up)
   let shift=0
   for(const p of grid){
@@ -417,11 +496,22 @@ function coatSupports(grid){
 // with different stretch, damping and gravity per textile.
 function coatMotion(T,config,cage){
  const {grid,springs}=cage
+ for(const p of grid){p.taut=0;p.load=0;p.gather=0}
  const knit=config.style==='knit',fur=config.style==='bear'
  const viscous=knit?.866:fur?.812:.902,gravity=knit?.53:fur?.61:.42
  const V=T.Vector3,vec=new V(),base=new V()
  const rigid=knit?.91:fur?.94:1
  let quiet=0,flux=0,support=null
+ // The weave straightens under in-plane extension. Measure the load
+ // before the first length projection, once per step. The smooth grip
+ // field also catches slack drawn through the fingers before a local
+ // spring has reached its rest length. Relax more slowly on release.
+ function smoothFold(p){
+  const before=p.taut
+  p.taut+=(p.load>before ? .64 : .19)*(p.load-before)
+  if(p.taut<.002)p.taut=0
+  return Math.abs(p.taut-before)
+ }
  function solve(passes,loose,handle,pull){
   for(let j=0;j<passes;j++){
    // Alternating sweep avoids the bias of a single directed row.
@@ -434,7 +524,12 @@ function coatMotion(T,config,cage){
     const l=x*x+y*y+z*z
     if(l<.00001)continue
     const u=a===handle?.015:loose?1:a.mobility,v=b===handle?.015:loose?1:b.mobility
-    const d=(1-e.len/Math.sqrt(l))*e.weight*rigid/(u+v)
+    const strain=1-e.len/Math.sqrt(l)
+    if(!j&&strain>.026&&!e.seam&&e.weight>.8){
+     const load=Math.min(.94,(strain-.026)*7.4)
+     a.load=Math.max(a.load,load);b.load=Math.max(b.load,load)
+    }
+    const d=strain*e.weight*rigid/(u+v)
     const du=d*u,dv=d*v
     a.x+=x*du;a.y+=y*du;a.z+=z*du
     b.x-=x*dv;b.y-=y*dv;b.z-=z*dv
@@ -478,7 +573,9 @@ function coatMotion(T,config,cage){
   const stress=hold?.stress||0
   const free=footSoft(.25,1,stress)
   const stiff=fur?.125:knit?.101:.076
+  const tug=hold?footSoft(.8,10.5,hold.delta.length()):0
   for(const p of grid){
+   p.load=tug*p.gather
    const q=p.ref,dx=q.x-p.last.x,dy=q.y-p.last.y,dz=q.z-p.last.z
    const prev=p.prev
    if(warp){prev.copy(q);p.copy(q)}
@@ -493,7 +590,7 @@ function coatMotion(T,config,cage){
     const grip=free+(1-free)*local
     const k=stiff+(1-p.mobility)*.42
     base.copy(q)
-    if(hold)base.addScaledVector(hold.delta,free*(.71+.28*local)+local*(1-free))
+    if(hold)base.addScaledVector(hold.slide?.drive||hold.delta,free*(.71+.28*local)+local*(1-free))
     p.lerp(base,k*(1-grip)+(.41+.43*local)*grip)
    }
    p.last.copy(q)
@@ -502,7 +599,7 @@ function coatMotion(T,config,cage){
   flux=0
   for(const p of grid){
    if(hold?.node!==p)limit(p,hold?free+(1-free)*p.drag:0)
-   flux=Math.max(flux,p.distanceToSquared(p.prev))
+   flux=Math.max(flux,p.distanceToSquared(p.prev),.38*smoothFold(p))
   }
   quiet=!hold&&flux<.008?quiet+1:0
  }
@@ -518,7 +615,9 @@ function coatMotion(T,config,cage){
   const node=nearest(point)
   for(const p of grid){
    const distance=p.distanceToSquared(node)
-   p.drag=Math.exp(-distance/(p.part===node.part?1730:805))
+   const same=p.part===node.part
+   p.drag=Math.exp(-distance/(same?1730:805))
+   p.gather=Math.min(.97,p.drag*(same?2.06:.37))
   }
   return {node,stress:0,point:node.clone(),goal:node.clone(),delta:new V()}
  }
@@ -527,6 +626,7 @@ function coatMotion(T,config,cage){
   support.begin()
   const drift=carry.lengthSq(),drag=drift>.08?.933:fur?.739:.788
   for(const p of grid){
+   p.load=pressure>.09 ? Math.min(1,drift*.45)*p.gather : 0
    vec.subVectors(p,p.prev).multiplyScalar(drag).clampLength(0,15.5)
    p.prev.copy(p);p.add(vec)
    p.z-=.72
@@ -552,7 +652,7 @@ function coatMotion(T,config,cage){
     p.prev.y+=(p.y-p.prev.y)*.41
    }
    const speed=p.distanceToSquared(p.prev)
-   flux=Math.max(flux,speed);energy+=speed
+   flux=Math.max(flux,speed,.36*smoothFold(p));energy+=speed
   }
   quiet=flux<.046||flux<.31&&energy<.0042*grid.length?quiet+1:0
   if(quiet>=7)support.sleep()
@@ -570,15 +670,16 @@ function coatMotion(T,config,cage){
 // over world contacts instead of rotating as one large invisible box.
 function makeOuterwear(T,model,ward,patient){
  const V=T.Vector3,props=ward.props,loose=new Map()
- let worn=null,held=null,owner=null,revision=0,moving=false
+ let worn=null,held=null,owner=null,revision=0,moving=false,work
  function tailor(config){
   const item={attached:true,mobile:true,coat:true,label:coatLabel(config),config,
-   key:coatCode(config),open:Number(config.open),up:Number(config.hood),time:0}
+   key:coatCode(config),open:Number(config.open),up:Number(config.hood),time:0,cuffs:(config.cuffs||[0,0]).slice()}
   const cage=item.cage=coatCage(T,config)
   item.fit=coatForm(T,config,cage,patient)
   item.fit(item.open,item.up,true)
   item.motion=coatMotion(T,config,cage)
-  item.fabric=cutCoat(T,config,cage)
+  if(work===undefined)work=makeCoatSpace()
+  item.fabric=cutCoat(T,config,cage,work)
   return item
  }
  function refresh(item,root=null){
@@ -627,10 +728,18 @@ function makeOuterwear(T,model,ward,patient){
    // Relax stored unfastened edges after the sleeves leave the wrists.
    for(const p of grid)p.prev.lerp(p,.79)
   }
+  // Remove the guided stretch on release. A long sleeve carries its
+  // deployed warp into the room instead of snapping back to the length
+  // it happened to have on first equipping this style.
+  for(const q of grid)q.drawn=0
   for(const e of cage.springs){
    if(e.seam===2)e.active=false
    else if(e.seam)e.len=Math.min(9.5,Math.max(.65,e.p.distanceTo(e.q)*.71))
-   else e.len=e.rest*(config.style==='shell'?.99:.972)
+   else{
+    const arm=e.p.part===1||e.p.part===2
+    const deployed=arm&&Math.max(e.p.v,e.q.v)>.34
+    e.len=(deployed?e.len:e.rest)*(config.style==='shell'?.99:.972)
+   }
   }
   group.add(fabric.mesh)
   fabric.mesh.userData.coat=false;fabric.mesh.userData.looseWear=true
@@ -651,7 +760,7 @@ function makeOuterwear(T,model,ward,patient){
    props.saveRest(p,row)
   }
   p.beforeGrab=point=>{
-   node=motion.nearest(point)
+   node=motion.grasp(point).node
    p.pos.copy(node);last.copy(node);spin.copy(p.q)
    p.goal.copy(point)
    props.sync(p)
@@ -722,31 +831,41 @@ function makeOuterwear(T,model,ward,patient){
   const tension=held?.stress||0
   const q=config.open?1:footSoft(.09,.47,tension)
   const h=config.hood&&!neckJoint.mark?1-footSoft(.15,.63,tension):0
-  if(reuse&&!first&&!held&&!motion.moving&&item.open===q&&item.up===h){
+  let tailoring=false
+  const slide=held?.slide
+  for(let i=0;i<2;i++){
+   const goal=slide?.side===i?slide.length:config.cuffs?.[i]||0
+   const left=goal-item.cuffs[i]
+   if(!left)continue
+   tailoring=true
+   item.cuffs[i]=Math.abs(left)<.22||!s.motion||slide?goal:goal-left*Math.pow(.54,dt)
+  }
+  if(reuse&&!first&&!held&&!tailoring&&!motion.moving&&item.open===q&&item.up===h){
    item.time=t
    return false
   }
   const lerpK=1-Math.pow(.64,dt)
   item.open=Math.abs(item.open-q)<.005?q:lerp(item.open,q,lerpK)
   item.up=Math.abs(item.up-h)<.005?h:lerp(item.up,h,lerpK)
-  const change=item.fit(item.open,item.up,first)
+  const change=item.fit(item.open,item.up,first,item.cuffs)
+  if(slide)slide.drive.copy(held.delta).add(slide.rest).sub(held.node.ref)
   // fit() reports the squared shift since the last integrated pose.
   // Tiny changes accumulate across skipped uploads. Preserve the fine
   // threshold when the player or another moving object is nearby.
   const drift=simulation.idleBudget ? .04 : .0025
-  if(!held&&!first&&change<drift&&!motion.moving&&item.open===q&&item.up===h){
+  if(!held&&!tailoring&&!first&&change<drift&&!motion.moving&&item.open===q&&item.up===h){
    item.time=t
    return false
   }
   const steps=first?3:Math.max(1,Math.round(dt))
-  if(change>.10||held)motion.wake()
+  if(change>.10||held||tailoring)motion.wake()
   for(let i=0;i<steps;i++)motion.step(held,!i&&(change>130**2||first))
   item.time=t
   refresh(item)
   // The springs may still be settling at breathing amplitude. Continue
   // to integrate them on quiet ticks without requesting the active
   // frame rate and another shadow pass. A free coat has its own wake.
-  return !!held||motion.moving&&(change>.81||motion.speed>.04||item.open!==q||item.up!==h)
+  return !!held||tailoring||motion.moving&&(change>.81||motion.speed>.04||item.open!==q||item.up!==h)
  }
  function update(t,studio,inside,reuse=false){
   if(owner!==s)hydrate()
@@ -770,7 +889,10 @@ function makeOuterwear(T,model,ward,patient){
   if(worn&&(!config||worn.key!==coatCode(config))){
    worn.fabric.dispose();worn=held=null;revision++
   }
-  if(!config)return
+  if(!config){
+   if(work&&!loose.size)work=undefined
+   return
+  }
   const first=!worn
   if(first){
    worn=tailor(config);model.add(worn.fabric.mesh);revision++
@@ -782,6 +904,12 @@ function makeOuterwear(T,model,ward,patient){
  function begin(item,point){
   if(!worn||item!==worn)return
   held=worn.motion.grasp(point)
+  const {node}=held,side=node.part-1,arm=worn.cage.arms[side]
+  if(arm&&node.v>=.82){
+   const start=worn.cuffs[side]
+   held.slide={side,start,length:Math.round(start),axis:arm.direction.clone(),reach:arm.reach,
+    rest:node.ref.clone(),drive:new V(),moved:false}
+  }
   worn.motion.wake();moving=true
  }
  function move(delta,height,turn=0,editing=false,travel=0){
@@ -791,13 +919,34 @@ function makeOuterwear(T,model,ward,patient){
   // Net displacement, not the accumulated path length. Tiny repeated
   // adjustments and a stationary finger cannot strip the garment.
   const range=(isArm?99:120)*(worn.config.open?.85:1)
-  held.stress=clamp(Math.max(d.length()/range,travel/.36),0,1)
-  d.clampLength(0,range*1.06)
+  // Feed the gather over the palm first. Only motion left after paying
+  // out the sleeve counts towards unfastening the coat. Reversing a
+  // gesture takes up the same fabric, independently on either arm.
+  const distance=d.length(),slide=held.slide
+  let pull=distance,paid=0
+  if(slide){
+   const x=d.dot(slide.axis)
+   const axial=footSoft(.50,.83,Math.abs(x)/Math.max(distance,.1))
+   const shift=axial*Math.sign(x)*Math.max(0,Math.abs(x)-2)
+   slide.length=Math.round(clamp(slide.start+100*shift/slide.reach,0,100))
+   slide.moved=Math.abs(slide.length-slide.start)>.5
+   const used=(slide.length-slide.start)*.01*slide.reach
+   paid=Math.abs(used)
+   pull=Math.sqrt(Math.max(0,distance*distance+used*(used-2*x)))
+   slide.drive.copy(d).addScaledVector(slide.axis,-used)
+  }
+  held.stress=clamp(Math.max(pull/range,travel/.36*pull/Math.max(.001,distance)),0,1)
+  d.clampLength(0,range*1.06+paid)
   held.goal.copy(held.point).add(d)
   if(held.stress<1)return
   // Enough travel may arrive within one input frame. Advance the same
   // springs to the released configuration before handing over the grip.
-  worn.fit(1,0)
+  if(slide){
+   worn.cuffs[slide.side]=slide.length
+   worn.config={...worn.config,cuffs:worn.cuffs.map(Math.round)}
+  }
+  worn.fit(1,0,false,worn.cuffs)
+  if(slide)slide.drive.copy(held.delta).add(slide.rest).sub(held.node.ref)
   for(let i=0;i<3;i++)worn.motion.step(held)
   const item=worn
   held=worn=null
@@ -806,8 +955,16 @@ function makeOuterwear(T,model,ward,patient){
   const p=free(item,node)
   return props.begin(p,node.clone())
  }
- function finish(){
+ function finish(cancel=false){
   if(!held)return
+  const slide=held.slide
+  if(!cancel&&slide?.moved&&worn&&s.coat?.style===worn.config.style){
+   const cuffs=s.coat.cuffs.slice()
+   cuffs[slide.side]=slide.length
+   s.coat={...s.coat,cuffs}
+   if(typeof el==='function'&&el('wardrobe')?.setAttribute)wardrobeTitle()
+   if(typeof save==='function')save()
+  }
   held=null
   worn?.motion.wake()
  }
@@ -815,6 +972,6 @@ function makeOuterwear(T,model,ward,patient){
   for(const k of loose.keys())remove(k)
   delete s.floorCoats
  }
- return {update,begin,move,finish,clear,returnWorn,restore:hydrate,loose,get item(){return worn},
+ return {update,begin,move,finish,clear,returnWorn,restore:hydrate,loose,get item(){return worn},get accelerated(){return !!work?.active},
   get held(){return held},get moving(){return moving},get revision(){return revision}}
 }

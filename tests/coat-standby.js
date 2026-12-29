@@ -13,7 +13,7 @@
  simulation.last=t;simulation.lag=0
  for(const style of coatStyles){
   const budget=createFrameBudget(true)
-  s.coat=readCoat({style})
+  s.coat=readCoat({style,sleeve:Number(process.env.SLEEVE)})
   faceState.next=Infinity;faceState.started=-1e4
   let last=t,draws=0,moving=0,quiet=0,uploads=0
   for(let i=0;i<600;i++){

@@ -266,14 +266,25 @@ const coatStyles=Object.keys(coatRack)
 function readCoat(data){
  if(!data||!coatStyles.includes(data.style))return null
  const {style,tone}=data
- return {style,tone:Number.isInteger(tone)&&tone>=0&&tone<3?tone:0,open:data.open===true,hood:style!=='knit'&&data.hood!==false}
+ const cuff=i=>{
+  const v=Array.isArray(data.cuffs)?data.cuffs[i]:data.sleeve
+  return Number.isFinite(v)?Math.round(clamp(v,0,100)):0
+ }
+ return {style,tone:Number.isInteger(tone)&&tone>=0&&tone<3?tone:0,open:data.open===true,
+  hood:style!=='knit'&&data.hood!==false,cuffs:[cuff(0),cuff(1)]}
 }
 function coatCode(item=s.coat){
- return item?'@'+coatStyles.indexOf(item.style)+item.tone+Number(item.open)+Number(item.hood):''
+ if(!item)return ''
+ const base='@'+coatStyles.indexOf(item.style)+item.tone+Number(item.open)+Number(item.hood)
+ // Preserve the four-digit code used by existing outfit saves.
+ const [r,l]=item.cuffs||[0,0]
+ return r||l?base+'~'+r+'-'+l:base
 }
 function coatRecord(token){
- return token&&/^[0-2][0-2][01][01]$/.test(token)?
-  readCoat({style:coatStyles[token[0]],tone:+token[1],open:token[2]==='1',hood:token[3]==='1'}):null
+ const parts=token&&/^[0-2][0-2][01][01](?:~(\d{1,3})-(\d{1,3}))?$/.exec(token)
+ if(!parts||+parts[1]>100||+parts[2]>100)return null
+ return readCoat({style:coatStyles[token[0]],tone:+token[1],open:token[2]==='1',hood:token[3]==='1',
+  cuffs:[Number(parts[1]),Number(parts[2])]})
 }
 function coatLabel(item=s.coat,full=false){
  if(!item)return ''
@@ -603,8 +614,12 @@ function openWardrobe(back=null){
  const fav=el('saveFit'),sets=el('useSets'),pins=el('useBook')
  const items=[],dyes=[],frames=panel.querySelectorAll('.angles button')
  const shown=el('closetCurrent')
- const coats=el('useCoats'),rack=makeCoatRack(el('coatOptions'),v=>{
-  s.coat=readCoat(v);wardrobeTitle();save();sync()
+ const coats=el('useCoats'),rack=makeCoatRack(el('coatOptions'),(v,sliding=false)=>{
+  s.coat=readCoat(v)
+  // A range gesture repaints the garment without rebuilding the rest of
+  // the wardrobe or serializing the complete save on every input event.
+  if(sliding){canvas.edit=(canvas.edit||0)+1;return}
+  wardrobeTitle();save();sync()
  })
  const feet=el('useFeet'),pairs=el('pairOptions'),takeOff=el('removeFit'),mend=el('mendSocks')
  const ranges=el('pairSide').querySelectorAll('button[value]'),footButtons=[]

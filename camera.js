@@ -410,8 +410,12 @@ function createControls(T,model,ward){
     const free=clothing(p.item).move(delta,p.raise,p.turn||0,false,travel)
     p.turn=0
     if(!free){
-     const stretch=clothing(p.item).held?.stress||0,coat=p.item.coat
-     hoverLabel(x,y,p.item.label+(stretch>.22?(coat?' · 脱下 ':' · 摘下 ')+Math.round(stretch*100)+'%':coat?' · 拉动衣料':' · 移位'),true)
+     const grip=clothing(p.item).held,stretch=grip?.stress||0,coat=p.item.coat
+     const cuff=grip?.slide
+     const msg=stretch>.22?(coat?'脱下 ':'摘下 ')+Math.round(stretch*100)+'%':
+      cuff?.moved?(cuff.side?'左袖':'右袖')+(cuff.length===100?' · 盖过指尖':cuff.length===0?' · 及腕':' '+cuff.length+'%'):
+      coat?'拉动衣料':'移位'
+     hoverLabel(x,y,p.item.label+' · '+msg,true)
      return
     }
     p.item=free;p.bottom=free.z0

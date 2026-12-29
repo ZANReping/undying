@@ -2,27 +2,30 @@
 
 中文单人 3D 网页游戏。角色弥生为虚构的成年不死人。含非色情的虚构血腥表现，可在设置里关闭血腥细节、音效和命中闪光。人体结构用于游戏演示。
 
-## R30 · 3019.5　外套与布料物理
+## R30 · 3019.6　外套的袖长与衣褶
 
-[下载离线 HTML](https://github.com/ZANReping/undying/raw/backup-r30-3019.5/play/Undying.html) · [轻量包](https://github.com/ZANReping/undying/raw/backup-r30-3019.5/play/Undying-R30-lite.zip) · [模型及全部发布文件的还原说明](https://github.com/ZANReping/undying/tree/backup-r30-3019.5)
+[下载离线 HTML](https://github.com/ZANReping/undying/raw/backup-r30-3019.6/play/Undying.html) · [轻量包](https://github.com/ZANReping/undying/raw/backup-r30-3019.6/play/Undying-R30-lite.zip) · [模型及全部发布文件的还原说明](https://github.com/ZANReping/undying/tree/backup-r30-3019.6)
 
 在本地开发服务器打开 [实机指南](changes-r30.html)，可以先看动作和造型，再进入独立的试用存档。下载后游玩请直接打开 `Undying.html`。原来的角色、进度和衣橱搭配均可继续使用。
 
 ### 衣橱 → 外套
 
-<img width="704" src="assets/r30/outerwear.webp" alt="蝴蝶结开衫、熊耳绒外套、拼色冲锋衣的九款配色。由游戏网格独立渲染。">
+<img width="704" src="assets/r30/outerwear.webp" alt="蝴蝶结开衫、熊耳绒外套、拼色冲锋衣的九款配色。从上往下依次为及腕、半掌和盖过指尖。由游戏网格独立渲染。">
 
 | 款式 | 衣料与细节 | 试穿 |
 | --- | --- | --- |
-| 蝴蝶结开衫 | 绞花针织、罗纹边、袖侧蝴蝶结、熊形胸针 | [奶油白](index.html?trial=30&focus=coats&piece=knit) · [樱桃粉](index.html?trial=30&focus=coats&piece=knit&tone=1) · [月光蓝](index.html?trial=30&focus=coats&piece=knit&tone=2) |
-| 熊耳绒外套 | 羊羔绒、连帽、立体小熊耳、贴袋 | [香草白](index.html?trial=30&focus=coats&piece=bear) · [太妃糖](index.html?trial=30&focus=coats&piece=bear&tone=1) · [雾藕紫](index.html?trial=30&focus=coats&piece=bear&tone=2) |
-| 拼色冲锋衣 | 防风布、插肩袖、斜插袋、抽绳与拉链 | [黑白](index.html?trial=30&focus=coats&piece=shell) · [松石](index.html?trial=30&focus=coats&piece=shell&tone=1) · [暮橙](index.html?trial=30&focus=coats&piece=shell&tone=2) |
+| 蝴蝶结开衫 | 绞花针织、罗纹边、袖侧蝴蝶结、熊形胸针 | [奶油白](index.html?trial=30&focus=coats&piece=knit) · [樱桃粉](index.html?trial=30&focus=coats&piece=knit&tone=1&open=1&hood=0&sleeve=50) · [月光蓝](index.html?trial=30&focus=coats&piece=knit&tone=2&sleeve=100) |
+| 熊耳绒外套 | 羊羔绒、连帽、立体小熊耳、贴袋 | [香草白](index.html?trial=30&focus=coats&piece=bear) · [太妃糖](index.html?trial=30&focus=coats&piece=bear&tone=1&open=1&hood=0&sleeve=50) · [雾藕紫](index.html?trial=30&focus=coats&piece=bear&tone=2&sleeve=100) |
+| 拼色冲锋衣 | 防风布、插肩袖、斜插袋、抽绳与拉链 | [黑白](index.html?trial=30&focus=coats&piece=shell) · [松石](index.html?trial=30&focus=coats&piece=shell&tone=1&open=1&hood=0&sleeve=50) · [暮橙](index.html?trial=30&focus=coats&piece=shell&tone=2&sleeve=100) |
 
 - **穿搭**　外套单独叠穿，三款直接可用。纽扣或拉链可以开合，两款连帽可以戴上或放下。换色保留褶皱，收藏会记录穿法。预览里点「暂隐外套」可查看里面的衣装。
-- **手动脱下**　开启「拖动」，抓住衣襟、袖口或下摆。轻拉松手后衣料会回落，拉至满格整件脱下。要直接拖动角色，在外套页打开「隔衣拖动」。
+- **袖长**　选一件外套，点「盖过指尖」就能让两只袖子都盖住手。点「双袖」可切换到左袖或右袖，用滑杆单独调节。两边袖长会随搭配保存。
+- **拉平和收袖**　开启「拖动」，抓住袖口沿手臂向指尖拉，反向推回手腕可以收短。松手会保留新的袖长，拉直的衣褶随布料放松慢慢恢复。轻拉衣襟或下摆也能抚开褶皱。
+- **手动脱下**　袖口拉到头后继续往外拉，或直接拉远衣襟、下摆。脱下进度满格时可以拎走整件外套。要直接拖动角色，在外套页打开「隔衣拖动」。
 - **收纳**　落下的外套能重新抓取，换回同款会收回场景里的那一件。「脱下外套」直接收回衣橱。散落的外套还能从设置收起，或随「投入服饰」一起回收。
-- **性能**　静置的物件按支撑变化唤醒。减轻触屏自适应模式下的动态阴影与背景模糊开销，复用碰撞筛选和网格缓冲。连帽和饰件跟随同一组布料节点，每件外套用一个网格绘制。
-- **开发验证**　`node tests/continuity.cjs --coats` 检查触摸拖脱、松手回弹、折叠、支撑移走、换色与读档。`node tests/continuity.cjs --coat-standby` 检查呼吸时的刷新次数和静置后初次拖拽的响应。另可运行 `node tests/closet.cjs`、`node tests/continuity.cjs --quiet-load`、`node tests/continuity.cjs --garments` 和 `python3 tests/mesh-equivalence.py`。无图形界面的 CPU 测试不包含 GPU 绘制时间。
+- **性能**　静置的物件按支撑变化唤醒。减轻触屏自适应模式下的动态阴影与背景模糊开销，复用碰撞筛选和网格缓冲。连帽和饰件跟随同一组布料节点，每件外套用一个网格绘制。外套独立使用按需加载的 WebAssembly 模块，穿着和掉落的外套共用 2 MiB 临时空间。不支持时自动使用 JavaScript。
+- **模型导出**　导入 `Undying-atelier-r30.glb` 后，可以在 Blender 中选中任一外套，分别调节「右袖 · 盖过指尖」和「左袖 · 盖过指尖」两个形态键。
+- **开发验证**　`node tests/continuity.cjs --coats` 检查触摸拖脱、松手回弹、折叠、支撑移走、换色与读档。`node tests/continuity.cjs --cuffs` 检查独立调袖、整手覆盖、褶皱恢复与长袖拖脱。`node tests/continuity.cjs --coat-standby` 检查呼吸时的刷新次数和静置后初次拖拽的响应。命令前加 `SLEEVE=100` 可检查最长袖。另可运行 `node tests/closet.cjs`、`node tests/continuity.cjs --quiet-load`、`node tests/continuity.cjs --garments` 和 `python3 tests/mesh-equivalence.py`。无图形界面的 CPU 测试不包含 GPU 绘制时间。
 
 ### R30 · 3019.4　姿势与自然承重
 
@@ -109,7 +112,7 @@ python3 tests/portable30.py dist --browser
 工程源码在 `main`，可用 `git clone --single-branch --branch main https://github.com/ZANReping/undying.git` 单独下载。发布文件在 `backups`。每次完成更新，先验证本地发布文件，再提交和推送源码及同名版本标签。执行下列命令时把版本号换成新版本，保留前一版标签。最后一步需要有该仓库写权限的 GitHub CLI 登录状态。它只上传选定的发布目录，校验远端内容并创建对应的 `backup-版本号` 标签。
 
 ```sh
-version=r30-3019.5
+version=r30-3019.6
 python3 tools/backup/release.py "$version" dist --verify-local
 git tag "$version"
 git push origin main "refs/tags/$version"
@@ -137,7 +140,7 @@ python3 tools/backup/release.py "$version" dist
 - 碰撞支撑面、关节和衣料计算按相同输入复用中间结果。拟合服装的有效面列表只在裁片或切分状态变化时重新筛选。长袖与短袖切换时同步更新前臂的绘制和接触坐标。切分网格按属性宽度插值，保留原始数据布局。静止后保留接触唤醒，减少拖动独立物件时的重复更新。
 - 移位与落地分别覆盖床面和世界坐标下的支撑面。手臂接触同一投影时复用高度图，按实际位置计算接触和压力。足底采样较多时成批计算，足弓或脚趾变化后重新读取局部坐标。裙褶法线复用形变缓冲区，枕头只重算可压缩区域的位移。
 - 网格计算优先使用内置 WebAssembly。位置、法线等数组共用固定的 38 MiB 工作区，视图不会因内存增长失效。缺少 SIMD 时使用标量版本，无法实例化或分配超限时保留 JS 路径。常规运行和打包都无需安装编译器。
-- 编辑 `tools/mesh-kernels.c` 或 `tools/mesh-simd.c` 后，用带 WebAssembly 后端和 wasm-ld 的 Clang 19 运行 `python3 tools/compile-kernels.py`，将生成的 `kernels.js` 一同保留。可用环境变量 `CLANG` 指定编译器，附加 `--check` 比较编译结果。更换网格拓扑时也要重建远景数据及网页资源。
+- 编辑 `tools/mesh-kernels.c`、`tools/mesh-simd.c` 或 `tools/mesh-coat.c` 后，用带 WebAssembly 后端和 wasm-ld 的 Clang 19 运行 `python3 tools/compile-kernels.py`，将生成的 `kernels.js` 一同保留。可用环境变量 `CLANG` 指定编译器，附加 `--check` 比较编译结果。更换网格拓扑时也要重建远景数据及网页资源。
 
 用浏览器打开 `?perf=1` 可在左上角查看当前设备的帧率、P95 帧间隔和接触峰值。每约 1.6 秒更新一次。下排的物理、形变、绘制分别是物理步进、模型更新、场景提交的主线程平均耗时，单位为毫秒。绘制包含可能的等待，未强制 GPU 同步。丢步表示在该采样窗口中因过载舍弃的过期整步数。读数只留在本页，关掉窗口或去掉参数即停止。测量时尽量保持同一视角和操作。
 

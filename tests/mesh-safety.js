@@ -54,6 +54,7 @@
  grab={n:d,c:spine,spatial:true,x:d.x,y:d.y,startX:d.x,startY:d.y,zero:d.z,roll:0,height:179,
   world:new T.Vector3(origin.x,-origin.y,origin.z)}
  for(let i=0;i<26;i++)simulate()
+ s.coat=readCoat({style:'bear',sleeve:100})
  const styles=['gym','classic','tee.denim.none.none','sailor','storm.indigo.none.none']
  // Deep flexion activates the skirt edge solver late in the third
  // rotation. Include a complete extra rotation after that cold path.
@@ -71,6 +72,7 @@
    assert(position.array.every(Number.isFinite))
    assert(normal.array.every(Number.isFinite))
    assert.equal(patient.accelerated,typeof WebAssembly==='object')
+   assert.equal(a.coats.accelerated,patient.accelerated)
   }
   if(pass===3)assert.equal(patient.meshBytes,high,'wardrobe repeatedly allocated kernel memory')
   high=patient.meshBytes

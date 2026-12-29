@@ -1088,7 +1088,7 @@ function settings(){
   button('重新试用',()=>location.reload())
   button('返回正常游戏',()=>{
    const url=new URL(location.href)
-   for(const key of ['trial','focus','tool','dress','side','part','view','top','bottom','palette','shoe','sock','shoeTone','sockTone','sockTop','denier','pressure','folds','stack','lace','tights','cut','edit','pair','pose','joints','palm','orbit'])url.searchParams.delete(key)
+   for(const key of ['trial','focus','tool','dress','side','part','view','top','bottom','palette','shoe','sock','shoeTone','sockTone','sockTop','denier','pressure','folds','stack','lace','tights','cut','edit','pair','pose','joints','palm','orbit','piece','tone','hood','sleeve','open'])url.searchParams.delete(key)
    location.assign(url.href)
   })
   return
@@ -1274,12 +1274,12 @@ function frameTrial(){
   if(focus==='coats'){
    const piece=query.get('piece')
    s.coat=readCoat({style:coatStyles.includes(piece)?piece:'knit',tone:Number(query.get('tone')),
-    open:query.get('open')==='1',hood:query.get('hood')!=='0'})
+    open:query.get('open')==='1',hood:query.get('hood')!=='0',sleeve:Number(query.get('sleeve'))})
    s.grabThroughCoat=false
    return ()=>{
     toggleDrag(true)
     openWardrobe({coats:true})
-    say('外套试穿 · 点「完成」后轻拉衣料，拉远袖口或衣襟可脱下。')
+    say('外套试穿 · 点「完成」后沿手臂拉动袖口，可收短或盖过指尖。拉远衣襟可脱下。')
    }
   }
   if(focus==='postures'){
