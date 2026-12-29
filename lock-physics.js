@@ -24,7 +24,8 @@ function hangLocks(T,sculpt){
    const d=bodyShift(y)
    if(!d.gone){bodyPoint(u,d,x,y,z);add(r)}
   }
-  pad(314,109,3,21)
+  if(neckJoint.mark)pad(314,neckLine+11,4,11)
+  else pad(314,109,3,21)
   for(const dx of [-1,1]){
    pad(314+dx*40,133,0,22);pad(314+dx*22,158,0,27);pad(314+dx*31,194,0,24)
   }

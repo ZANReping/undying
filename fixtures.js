@@ -189,7 +189,7 @@ function createFixtures(T,room){
    }
    const w=contactMass(g,k,z)
    if(w<.015)continue
-   resolveVolume(g,k,x,y,z,Math.min(6,depth*.89/w),Math.min(6.2,depth))
+   resolveVolume(g,k,x,y,z,Math.min(6,depth*.89/w),Math.min(6.2,depth),h.a)
    simulation.contacts++;simulation.roomContacts++
    peak=Math.max(peak,depth)
   }

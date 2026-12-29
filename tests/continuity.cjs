@@ -78,6 +78,7 @@ const {position,rest,normal}=g.attributes,idsByPosition=new Map(),seams=[]
  process.argv.includes('--knees')?fs.readFileSync(require('node:path').join(__dirname,'knees.js'),'utf8'):
  process.argv.includes('--knee-motion')?fs.readFileSync(require('node:path').join(__dirname,'knee-motion.js'),'utf8'):
  process.argv.includes('--instep')?fs.readFileSync(require('node:path').join(__dirname,'instep.js'),'utf8'):
+ process.argv.includes('--passive-load')?fs.readFileSync(require('node:path').join(__dirname,'passive-load.js'),'utf8'):
  process.argv.includes('--postures')?fs.readFileSync(require('node:path').join(__dirname,'postures.js'),'utf8'):
  process.argv.includes('--organ-cost')?fs.readFileSync(require('node:path').join(__dirname,'organ-cost.js'),'utf8'):
  process.argv.includes('--chain-rest')?fs.readFileSync(require('node:path').join(__dirname,'chain-rest.js'),'utf8'):

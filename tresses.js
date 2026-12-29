@@ -52,7 +52,7 @@ function makeTresses(T,parent,scan,locks,rest,bind,pos,norm,map,plane,pool,dyes,
   then=t
   gravity.set(-m[2],-m[6],-m[10]).normalize()
   let change=0
-  const supported=!free&&!turned(trunk.upper)
+  const supported=bedPresent()&&(free?!!neckJoint.mark&&m[14]>mattressZ:!turned(trunk.upper))
   for(const guide of guides){
    const {dx,dz,fringe,p,v,prev,shown,speed,rate,slip}=guide
    const x=dx*37,y=37-fringe*23,z=dz*39
@@ -103,7 +103,10 @@ function makeTresses(T,parent,scan,locks,rest,bind,pos,norm,map,plane,pool,dyes,
  function pose(m,inside,pinched,lag){
   if(!visible||bald)inside=true
   extra.pose(then,m,inside)
-  if(!inside)slide.constrain(m)
+  if(!inside){
+   slide.constrain(m)
+   if(neckJoint.mark)slide.yieldToContacts(m)
+  }
   if(!inside&&!strands)strands=combStrands(T,parent,scan,locks,rest,bind,pos,norm,map,plane,dyes)
   if(strands)strands.pose(m,inside,pinched,lag,revision)
  }
@@ -302,6 +305,48 @@ function makeHairSlide(T,scan,locks,rest,P,N){
   const k=u|0,j=v|0,a=j*W+k%W,b=j*W+(k+1)%W
   return lerp(lerp(table[a],table[b],u-k),lerp(table[a+W],table[b+W],u-k),v-j)
  }
+ // The scan and the generated ribbons share these pressure-adjusted
+ // positions. Like the independent strand guides, they yield against
+ // the deck and the body without feeding a load back into the skull.
+ const nearby=[]
+ function yieldToContacts(m){
+  const x=m[12],y=m[13],z=m[14]
+  const sheet=bedPresent()&&z>mattressZ&&overEdge(x,y)<60
+  const low=sheet?mattressZ:wardFloorZ
+  nearby.length=0
+  for(const g of simulation.groups){
+   if(g.off||g.tag!=='trunk'&&(!g.e||g.i>1))continue
+   if(g.x1<x-58||g.x0>x+58||g.y1<y-58||g.y0>y+58||g.z1<z-58||g.z0>z+58)continue
+   for(const v of g.spans){
+    if(!v.r)continue
+    const dx=x-v.a.x,dy=y-v.a.y,dz=z-v.a.z
+    const t=clamp((dx*v.x+dy*v.y+dz*v.z)/(v.l2||1),0,1)
+    if((dx-v.x*t)**2+(dy-v.y*t)**2+(dz-v.z*t)**2<(v.r+56)**2)nearby.push(v)
+   }
+  }
+  if(!nearby.length&&z>low+58)return
+  for(let j=0;j<count;j++){
+   const k=indices[j]
+   let u=P[k],v=P[k+1],w=P[k+2]
+   for(let i=0;i<nearby.length;i++){
+    const b=nearby[i]
+    if(u<b.x0-1||u>b.x1+1||v<b.y0-1||v>b.y1+1||w<b.z0-1||w>b.z1+1)continue
+    let dx=u-b.a.x,dy=v-b.a.y,dz=w-b.a.z
+    const t=clamp((dx*b.x+dy*b.y+dz*b.z)/(b.l2||1),0,1)
+    dx-=t*b.x;dy-=t*b.y;dz-=t*b.z
+    const r=Math.sqrt(dx*dx+dy*dy+dz*dz),d=b.r+1-r
+    if(d<=0||r<.1)continue
+    const f=d*d/((d+1.2)*r)
+    u+=dx*f;v+=dy*f;w+=dz*f
+   }
+   if(w<low+1){
+    const deck=sheet?Math.max(wardFloorZ,low-2.4*Math.max(0,overEdge(u,v))):low
+    const d=deck+1-w
+    if(d>0)w+=d*d/(1+d)
+   }
+   P[k]=u;P[k+1]=v;P[k+2]=w
+  }
+ }
  function constrain(m){
   if(!wrap)return
   // Roaming tips, pinches, and moving knots all use the final skull
@@ -452,5 +497,5 @@ function makeHairSlide(T,scan,locks,rest,P,N){
   }
   return {deform,revert,R,count}
  }
- return {grip,constrain,cover(band){wrap=band}}
+ return {grip,constrain,yieldToContacts,cover(band){wrap=band}}
 }

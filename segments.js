@@ -836,6 +836,7 @@ function advanceBodyTurn(d,held){
  if(!f)return
  const guided=d===trunk.upper&&simulation.postures?.active
  const w=f.omega,q=f.q,goal=held?grab.bodyTurn?.goal:guided?.q
+ const tone=!held&&guided?.tone||0
  const mode=f.bow?.rotation
  if(mode)mode.reaction=held||mode.lastZ==null?0:d.z-mode.lastZ
  if(goal){
@@ -843,9 +844,15 @@ function advanceBodyTurn(d,held){
   const n=Math.hypot(spinDelta.x,spinDelta.y,spinDelta.z)
   const angle=2*Math.atan2(n,Math.abs(spinDelta.w))*Math.sign(spinDelta.w||1)
   const k=clamp(angle,-.58,.58)/Math.max(n,1e-8)
-  const recover=!held&&guided?.rebalance
-  const torque=recover?.012*footSoft(2,26,recover):.248
-  w.multiplyScalar(recover?.72:.46).addScaledVector(spinV.set(spinDelta.x,spinDelta.y,spinDelta.z),torque*k)
+  // A toppled trunk cannot right itself with a torque about its
+  // centre. Limit the balance response to a loaded, viable stance.
+  const brace=(f.grounded?1:f.support||0)*footSoft(.38,.83,-f.m.elements[5])
+  const power=lerp(.248,.024*brace,tone)
+  w.multiplyScalar(lerp(.46,.92-.21*brace,tone))
+  // Gravity and a finite righting moment compete about the loaded
+  // footprint. There is no righting torque without a support.
+  if(tone&&f.grounded&&f.count&&!f.bow?.rotation)bearingMoment(d)
+  w.addScaledVector(spinV.set(spinDelta.x,spinDelta.y,spinDelta.z),power*k)
  }else{
   // Angular momentum in flight, rolling friction at contact. A reaction
   // through an off-centre contact patch tips the fragment onto its side.
@@ -872,7 +879,7 @@ function advanceBodyTurn(d,held){
  const speed=w.length()
  if(speed<.000013){
   w.set(0,0,0)
-  if(goal&&(held||!guided?.rebalance)){q.copy(goal);refreshFrame(d)}
+  if(goal&&!tone){q.copy(goal);refreshFrame(d)}
   return
  }
  const step=Math.min(.17,speed)
@@ -886,10 +893,148 @@ function advanceBodyTurn(d,held){
 const bodyRings=[[101,12,14,6],[114,32,16,1],[126,48,20,-1],[141,37,26,4],[154,36,27,5],
  [171,33,20,2],[195,30,18,1],[216,34,21,0],[234,42,24,0],[252,46,26,-1],[269,49,26,-2],[286,46,25,-2]]
 const bedSample={},headSeat={}
+// Ground reactions travel back up a joint chain. The root of a mounted
+// thigh has zero inverse mass in solveChain, so applying them to the legs
+// alone pushes both knees out of the way of a falling pelvis.
+const loadHip={},seatPoint={}
+function legBearing(d,c,floor){
+ const f=d.frame,{id,nodes}=c
+ const [a,b,h]=nodes,[thigh,shin,foot]=c.edges
+ const pad=c.bearing??={grip:0}
+ pad.grip=0;pad.seated=pad.layer=pad.shin=pad.sole=pad.lap=false
+ if(c.free||c.gone||!h||!shin.deckGroup||!thigh.deckGroup)return floor
+ const hip=bodyPoint(loadHip,d,a.bx,a.by,bindHeight(id,a))
+ const knee=nodeHeight(id,b),ankle=nodeHeight(id,h)
+ // Read the last solved surfaces, but sample the deck again. A disappearing
+ // bed, a pulled foot or a gap under a shin must immediately drop the load.
+ let shank=Infinity,sole=Infinity,lap=Infinity,rear=Infinity
+ for(let i=0;i<3;i++){
+  const g=c.edges[i]?.deckGroup
+  if(!g||g.off)continue
+  let gap=Infinity
+  for(const span of g.spans){
+   if(!span.r||span.kind==='digit')continue
+   const {a,b,r}=span
+   const z=Math.min(a.z-r-spineDeck(a.x,a.y,a.z),b.z-r-spineDeck(b.x,b.y,b.z))
+   gap=Math.min(gap,z)
+   if(i===1&&a.k>.7||i===2&&(span.kind==='ankle'||span.kind==='heel'))rear=Math.min(rear,z)
+  }
+  if(!i)lap=gap
+  else if(i===1)shank=gap
+  else{
+   sole=gap
+   // The fitted sole can be several centimetres below the bare heel.
+   // Read the actual pads even if the ankle capsule clears the deck.
+   const pads=g.e.foot
+   if(pads&&pads.deck===bedPresent()&&g.z0<=4)sole=Math.min(sole,Math.min(...pads.gaps))
+  }
+ }
+ const grounded=shank<4.8,toes=sole<2.6
+ const held=grab?.c===c||grab?.n===d
+ const deck=spineDeck(hip.x,hip.y,hip.z)
+ pad.seated=!held&&hip.z-deck<35&&hip.z-deck>16
+ if(!grounded&&!toes&&lap>2.6&&!pad.seated)return floor
+ const l=thigh.len,r=shin.len
+ const dx=b.x-hip.x,dy=b.y-hip.y,ex=h.x-b.x,ey=h.y-b.y
+ const za=hip.z-knee,zb=knee-ankle
+ const column=za/l,vertical=zb/r
+ const fold=(dx*ex+dy*ey+za*zb)/(l*r)
+ const weight=footSoft(4,0,Math.min(shank,sole,lap))
+ if(!held)f.support=Math.max(f.support,weight)
+ pad.grip=held?0:weight
+ pad.shin=grounded;pad.sole=toes;pad.lap=lap<2.6
+ if(pad.seated&&lap<8&&knee<hip.z+8){pad.lap=true;pad.grip=1}
+ pad.press=0;pad.pillar=0
+ let high=-Infinity
+ // A folded knee has a minimum hip-to-ankle separation set by the
+ // thickness of the thigh and calf at the flexion stop. Resolve only
+ // its upward component, allowing a leg to slide away to either side.
+ if(fold<-.72&&hip.z>ankle&&(grounded||toes)){
+  const stop=maxKneeFlex()-.038
+  const width=l*l+r*r+2*l*r*Math.cos(stop)
+  const gap=width-(dx+ex)**2-(dy+ey)**2
+  if(gap>0){
+   const rise=Math.sqrt(gap)
+   high=ankle+rise*footSoft(.31,.67,rise/Math.sqrt(width))-Math.max(0,rear)
+   pad.press=weight*footSoft(11,1,hip.z-high)
+  }
+ }
+ // Compression through a nearly upright femur, or two stacked bones.
+ // Beyond the friction cone the knee can buckle under the same load.
+ if(column>.84){
+  let z=-Infinity
+  if(grounded)z=knee
+  if(toes&&vertical>.84&&fold>.88){
+   // A contact within the detection margin may still have air below
+   // it. Deduct that clearance before propagating the reaction.
+   z=Math.max(z,ankle-Math.max(0,sole)+Math.sqrt(Math.max(0,r*r-ex*ex-ey*ey)))
+   pad.pillar=weight*footSoft(.88,.97,fold)
+  }
+  if(z>-Infinity)high=Math.max(high,z+Math.sqrt(Math.max(0,l*l-dx*dx-dy*dy)))
+ }
+ // A thigh lying on a supported shin adds the knee to the base of
+ // support when its other end is seated. It cannot carry the pelvis
+ // across a gap on its own.
+ if((grounded||pad.lap)&&Math.abs(column)<.38&&hip.z>=knee&&d.z-floor<3.5)
+  noteBearing(f,b.x,b.y,floor)
+ if(high===-Infinity)return floor
+ const height=d.z+Math.min(.12,high-hip.z)
+ if(height>=floor-3.5){
+  if(height>floor+3.5)f.count=0
+  if(grounded){
+   const dx=ex/r,dy=ey/r
+   noteBearing(f,b.x-12*dx,b.y-12*dy,height)
+   noteBearing(f,b.x+ex*.65,b.y+ey*.65,height)
+  }
+  if(toes){
+   noteBearing(f,h.x,h.y,height)
+   const tip=nodes[3]
+   if(tip)noteBearing(f,lerp(h.x,tip.x,.78),lerp(h.y,tip.y,.78),height)
+  }
+ }
+ return Math.max(floor,height)
+}
+// The last torso ring ends at the femur sockets. The tissue below
+// those sockets is a pair of rounded pads. Project the ellipsoids in
+// the direction of gravity, with a finite footprint under compression.
+function pelvicBearing(d,floor){
+ const f=d.frame,m=f.m.elements
+ const motor=simulation.postures?.active
+ if(f.hi!==286||m[5]>=-.28||motor&&motor.tone<.35)return floor
+ const rx=20,ry=23.4,rz=18.2
+ const r=Math.hypot(m[2]*rx,m[5]*ry,m[8]*rz)
+ for(let id=5;id<=6;id++){
+  const p=bodyPoint(seatPoint,d,314+side(id)*20-m[2]*rx*rx/r,284-m[5]*ry*ry/r,-6-m[8]*rz*rz/r)
+  const height=spineDeck(p.x,p.y,p.z+5)+d.z-p.z
+  f.support=Math.max(f.support,footSoft(4,0,d.z-height))
+  if(height>=floor-1.08){
+   if(height>floor+1.08)f.count=0
+   for(let j=0;j<4;j++){
+    const x=p.x+(j===0?10:j===1?-10:0),y=p.y+(j===2?13:j===3?-13:0)
+    const z=spineDeck(x,y,p.z+5)+d.z-p.z
+    if(z>=height-1.08)noteBearing(f,x,y,height)
+   }
+   floor=Math.max(floor,height)
+  }
+  const c=rig[id]?.main
+  if(c)floor=legBearing(d,c,floor)
+ }
+ const a=rig[5]?.main,b=rig[6]?.main
+ if(a?.bearing?.seated&&b?.bearing?.seated){
+  const dz=nodeHeight(5,a.nodes[1])-nodeHeight(6,b.nodes[1])
+  if(Math.abs(dz)>21){
+   const high=dz>0?a:b,low=dz>0?b:a
+   if(low.bearing.lap||low.bearing.shin)high.bearing.layer=true
+  }
+ }
+ // Compliance at a loaded pad spreads pressure across nearby supports.
+ for(let j=2;j<f.count;j+=3)if(f.supports[j]>=floor-3.5)f.supports[j]=floor
+ return floor
+}
 function carrierBounds(d){
  const f=d.frame,E=f.m.elements
  let floor=-Infinity,top=-Infinity,base=Infinity,x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity
- f.count=0;f.skullFloor=-Infinity
+ f.count=0;f.skullFloor=-Infinity;f.support=0
  function sample(x,y,z,r=0){
   const p=rigidBodyPoint(bedSample,d,x,y,z)
   const over=overEdge(p.x,p.y)
@@ -922,6 +1067,7 @@ function carrierBounds(d){
    if(y>=136&&y<=163)for(const sign of [-1,1])sample(314+18*sign,y,36-4*Math.abs((y-152)/15))
   }
  }
+ floor=pelvicBearing(d,floor)
  f.trunkFloor=floor
  if(d===trunk.upper&&!neckJoint.mark){
   const pose=headPose(true)

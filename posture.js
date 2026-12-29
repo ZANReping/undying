@@ -1,6 +1,6 @@
 // Goal-directed pose assistance. All distances use the live chain lengths.
-// The reference frame follows the actual support. Motors act before the
-// ordinary length, angular and contact constraints on every solver pass.
+// A clearance path is used for changing pose only. After the transfer,
+// joint torques act once per step, before length and contact constraints.
 function createPostures(T,state,place,camera){
  const V=T.Vector3,Q=T.Quaternion,pi=Math.PI,up=new V(0,0,1)
  const hip=new V(),offset=new V(),axis=new V(),target=new V(),basis=new V(),anterior=new V(),rotate=new Q()
@@ -166,15 +166,45 @@ function createPostures(T,state,place,camera){
   return {angle:seat.angle,knee:lerp(profile(id,392)[1]-.72,seat.knee,t),
           ankle:lerp(10.9,seat.ankle+.5*profile(id,518)[1],t)}
  }
- function jointsFor(kind,id,site,mirror,height){
+ // Solve the elbow from the live shoulder and thigh dimensions. The
+ // wrist aims at the proximal thigh, with the fingers following the
+ // slope toward the knee. A crossed lap leaves the other hand free.
+ function onLap(kind,id,mirror){
+  return kind==='seiza'||kind==='duck'||kind==='cross'&&side(id)===(mirror?1:-1)
+ }
+ function restingArm(kind,c,site,mirror,height,goal){
+  const id=c.id,d=side(id),a=c.edges[0].len,b=c.edges[1].len
+  const root=c.nodes[0],leg=rig[id+4].main
+  const knee=jointsFor(kind,id+4,site,mirror,height)[0]
+  const shoulder=new V(root.bx-314,root.by-278,bindHeight(id,root)+3)
+   .applyQuaternion(goal).applyAxisAngle(up,-site.turn)
+  const k=kind==='cross'?.38:kind==='seiza'?.426:.41
+  const along=leg.edges[0].len*k
+  // Project the pad perpendicular to the supporting slope. The wrist
+  // clears both the skin and the metacarpal arch on a steep incline.
+  const thickness=(profile(leg.id,278+along)[1]+6.6)/Math.max(.68,Math.hypot(knee.x,knee.y))
+  const wrist=new V(leg.nodes[0].bx-314+d*(kind==='cross'?8:5),0,thickness)
+   .addScaledVector(knee,along).sub(shoulder)
+  const reach=clamp(wrist.length(),Math.abs(a-b)+1,a+b-.75)
+  const dist=(a*a-b*b+reach*reach)/(2*reach)
+  const axis=wrist.normalize()
+  const pole=new V(d*.9,-.72,0)
+  pole.addScaledVector(axis,-axis.dot(pole)).normalize()
+  const elbow=pole.multiplyScalar(Math.sqrt(Math.max(0,a*a-dist*dist))).addScaledVector(axis,dist)
+  const fore=axis.multiplyScalar(reach).sub(elbow).normalize()
+  const alongLap=knee.clone()
+  alongLap.x-=d*.09
+  alongLap.z+=kind==='cross'?-.095:kind==='seiza'?.038:.026
+  return [elbow.normalize(),fore,alongLap.normalize()]
+ }
+ function jointsFor(kind,id,site,mirror,height,goal){
   const c=rig[id].main,[a,b]=c.edges.map(e=>e.len),d=side(id)
-  const seated=kind==='duck'||kind==='cross'||kind==='seiza'
   const v=(x,y,z)=>new V(x,y,z).normalize()
   if(id<3){
-   if(kind==='cross')return [v(d*.38,.12,-1),v(.2*d,-.26,-1),v(-.02*d,.22,-1)]
-   if(seated)return [v(d*.24,.29,-1),v(-d*.32,.56,-1),v(-d*.25,1,-.23)]
-   if(kind==='kneel')return [v(d*.36,-.086,-1),v(.135*d,.167,-1),v(-.069*d,.08,-1)]
-   return [v(.34*d,-.055,-1),v(.109*d,.197,-1),v(-.096*d,.2,-1)]
+   if(onLap(kind,id,mirror))return restingArm(kind,c,site,mirror,height,goal)
+   if(kind==='cross')return [v(d*.28,-.22,-1),v(.14*d,-.14,-1),v(.15*d,.51,-1)]
+   if(kind==='kneel')return [v(d*.28,-.134,-1),v(.035*d,.186,-1),v(-.12*d,.035,-1)]
+   return [v(.244*d,-.11,-1),v(.048*d,.194,-1),v(-.108*d,.088,-1)]
   }
   const sock=sole(id),span=Math.abs(c.nodes[0].bx-314)
   const x0=d*span,sideways=mirror?1:-1
@@ -239,6 +269,14 @@ function createPostures(T,state,place,camera){
  function interpolate(l,p){
   const {c,diff,start,goals:g,from,to}=l
   for(let j=0;j<(from?1:3);j++)g[j].copy(start[j]).applyQuaternion(rotate.identity().slerp(diff[j],p))
+  if(l.lap){
+   // Clear the rising knee before lowering the hand. Directions are
+   // in the moving rib cage, so the path works on either side.
+   const lift=footSoft(.08,.51,p)*footSoft(1,.69,p),d=side(c.id)
+   g[0].lerp(target.set(d*.42,.86,.27),lift*.69).normalize()
+   g[1].lerp(target.set(-d*.27,.33,.96),lift*.87).normalize()
+   g[2].lerp(target.set(-d*.29,.17,1),lift*.93).normalize()
+  }
   if(from){
    // Raise the crossing knee first, then slide the calf past the other
    // leg. This arc also lets a supporting foot turn over in free space.
@@ -265,7 +303,7 @@ function createPostures(T,state,place,camera){
   for(let j=0;j<3;j++)g[j].multiplyScalar(c.edges[j].len)
  }
  function makeLink(kind,c,site,mirror,height,goal,inv,previous){
-  const directions=jointsFor(kind,c.id,site,mirror,height)
+  const directions=jointsFor(kind,c.id,site,mirror,height,goal)
   // Consecutive load-bearing movements share the previous motor's
   // unloaded direction. Reusing the deflected shin as a new motor
   // target would apply the same support force twice on the first tick.
@@ -285,7 +323,11 @@ function createPostures(T,state,place,camera){
   c.resting=null
   const link={c,start,diff,source:c.axial||0,rotation,weight:0,carry:!!previous,free:false,
    returning:0,twist:c.axial||0,blend:1,step:[new V(),new V(),new V()],goals:[new V(),new V(),new V()]}
-  if(c.id>=5){
+  if(c.id<3){
+   link.lap=onLap(kind,c.id,mirror)
+   link.palm=new V(link.lap?-side(c.id)*.085:-side(c.id),link.lap?0:.07,link.lap?-1:-.14)
+    .normalize().applyAxisAngle(up,site.turn).applyQuaternion(goal.clone().invert())
+  }else{
    const a=c.edges[0].rest
    link.above=kind==='cross'&&side(c.id)===(mirror?1:-1)
    link.across=dest[0].x*1.26
@@ -552,7 +594,7 @@ function createPostures(T,state,place,camera){
    previous?.find(l=>l.c===rig[id].main&&!l.free)))
   const travel=here.distanceTo(end)+129*f.q.angleTo(goal)
   const steps=Math.ceil(clamp(53+travel*.118+(kind==='duck'||kind==='seiza'?21:kind==='cross'?35:0),70,151))
-  task={kind,mirror,site,mobility:s.mobility,softness:s.softness,shoeA:fitted(5),shoeB:fitted(6),
+  task={kind,mirror,site,down:isDown(),mobility:s.mobility,softness:s.softness,shoeA:fitted(5),shoeB:fitted(6),
    links,here,end,height,steps,kneeling:!!bearing,tick:0,progress:0,offset:0,body:d,frame:f,
    begin:f.q.clone(),goal,q:f.q.clone(),root:new V(),bed:bedPresent(),camera:null}
   if(frame)task.camera=cameraMove(task)
@@ -564,46 +606,58 @@ function createPostures(T,state,place,camera){
  function advance(){
   const h=task
   if(!h)return
-  if(!available()||h.frame!==trunk.upper.frame||bedPresent()!==h.bed||
+  if(!h.down&&isDown()||!available()||h.frame!==trunk.upper.frame||bedPresent()!==h.bed||
    h.links.some(l=>rig[l.c.id].main!==l.c)){
    release();return
   }
-  const phase=Math.min(1,++h.tick/h.steps),d=trunk.upper
+  h.down=isDown()
+  const d=trunk.upper
   if(grab?.n===d){
+   // Taking the torso also interrupts an unfinished transfer. A release
+   // must never restart the world-space path, even above another deck.
+   if(!h.carried&&h.tick<h.steps+18){
+    h.tick=h.steps+18
+    for(const l of h.links){
+     l.returning=1;l.blend=0;l.swingBack=0
+     interpolate(l,1)
+    }
+   }
    h.carried=true;h.rebalance=0;h.camera=h.framed=null
   }else if(h.carried){
    h.carried=false;h.rebalance=1
-   // Carry the pose to the new support, not the character back to
-   // its old world coordinates. Preserve the orientation of a stance.
-   const here=bodyPoint(offset,d,314,278,-3)
-   const dx=here.x-h.site.x,dy=here.y-h.site.y
-   const ground=deck(here.x,here.y,here.z)
-   if(dx*dx+dy*dy>18*18||Math.abs(ground-h.site.z)>28){
-    const place=platform(h.kind,here,rig[5].main.edges[0].len)
-    if(place&&place.ledge===h.site.ledge&&(!place.ledge||place.turn===h.site.turn)){
-     Object.assign(h.site,place)
-     h.end.set(place.x,place.y,place.z+h.height)
-     h.offset=0;h.seatGap=null
-    }else if(!place||Math.abs(ground-h.site.z)>28||dx*dx+dy*dy>130*130){
-     // On a different kind of support re-solve the same stance. Do
-     // not drag across a room or through the side of a platform.
-     if(place&&start(h.kind,h.mirror)){
-      task.rebalance=1
-      for(const l of task.links){l.returning=1;l.blend=0}
-      return advance()
-     }
-     h.site.x=h.end.x=here.x;h.site.y=h.end.y=here.y
-     h.site.z=ground;h.end.z=ground+h.height
+   const {x,y,z}=bodyPoint(offset,d,314,278,-3)
+   const ground=deck(x,y,z),m=d.frame.m.elements
+   // Preserve the heading chosen by the player, not the heading of
+   // the original approach. There is no spring to an old X/Y position.
+   const turn=Math.hypot(m[0],m[1])>.46?Math.atan2(m[1],m[0]):h.site.turn
+   const reach=rig[5].main.edges[0].len
+   const ledge=h.kind==='cross'&&deck(x-Math.sin(turn)*reach,y+Math.cos(turn)*reach,z)<ground-55
+   const changed=!!h.site.ledge!==ledge
+   h.goal.premultiply(rotate.setFromAxisAngle(up,turn-h.site.turn))
+   if(h.refitStep!=null)h.refitFrom+=ground-h.site.z
+   Object.assign(h.site,{x,y,z:ground,turn,ledge})
+   h.end.set(x,y,ground+h.height)
+   h.offset=0;h.seatGap=null
+   if(changed){
+    // A shin that dangled over an edge now has to clear a flat floor.
+    // Retarget the joint angles only and let the load build gradually.
+    for(let i=0;i<h.links.length;i++){
+     const l=h.links[i]
+     const next=makeLink(h.kind,l.c,h.site,h.mirror,h.height,h.goal,null,l)
+     next.returning=1;next.blend=0
+     interpolate(next,1)
+     h.links[i]=next
     }
    }
   }
+  const phase=Math.min(1,++h.tick/h.steps)
   if(h.rebalance){
-   const p=h.root
-   const error=Math.hypot(p.x-d.x,p.y-d.y,p.z-d.z)
-   if(error<2.5&&Math.abs(h.q.dot(d.frame.q))>.9998&&h.rebalance>26)h.rebalance=0
+   const settled=(d.frame.grounded||d.frame.support>.77)&&Math.abs(d.vz)<.18
+   if(settled&&d.frame.omega.lengthSq()<.000045&&h.rebalance>26)h.rebalance=0
    else h.rebalance=Math.min(h.rebalance+1,80)
   }
   const p=h.progress=phase*phase*(3-2*phase)
+  h.tone=footSoft(h.steps-6,h.steps+18,h.tick)
   if(h.camera&&h.refitStep==null)follow(h,p)
   h.q.slerpQuaternions(h.begin,h.goal,p)
   const floor=deck(h.site.x,h.site.y,h.end.z)
@@ -727,12 +781,80 @@ function createPostures(T,state,place,camera){
     if(c.id>=5)c.axial=l.twist
    }
   }
+  if(task.tone)contract(l)
+ }
+ // During the approach we solve the clearance path. In the hold phase
+ // the actuator is a damped angular spring at each anatomical joint.
+ // It acts once per fixed step, before collision impulses. Turning the
+ // entire distal chain around the pivot preserves both adjacent lengths.
+ const current=new V(),wanted=new V(),parentPose=new V(),parentRotation=new Q()
+ const torque=new V(),velocity=new V(),arm=new V(),impulse=new V()
+ const restRotation=new Q()
+ function contract(l){
+  const c=l.c,{nodes,id}=c,hand=id<3
+  const power=task.tone*l.weight
+  if(!power)return
+  const returning=!!l.returning
+  const lift=-fallSpeed(0)*power
+  l.effort=0
+  // Balance a loaded foot over its full surface. If the toes alone
+  // touch, let the ankle and metatarsals share the load first.
+  let shift=0
+  const pads=c.edges[2].foot?.gaps
+  if(pads&&c.bearing?.shin){
+   const toe=Math.min(pads[7],pads[8],pads[9],pads[10],pads[11])
+   const mid=Math.min(pads[2],pads[3],pads[4],pads[5])
+   if(toe<.7&&mid>.2&&mid<10)shift=footSoft(.7,-.15,toe)*Math.min(.8,.31*mid)
+  }
+  for(let i=0;i<3;i++){
+   const a=nodes[i],b=nodes[i+1],len=c.edges[i].len
+   const h=nodeHeight(id,a)
+   current.set(b.x-a.x,b.y-a.y,nodeHeight(id,b)-h).normalize()
+   if(current.lengthSq()<.9)continue
+   // Directions are expressed in the moving trunk, then transported
+   // through the parent's actual swing. The parent can yield while
+   // the elbow or knee still keeps some of its own preferred angle.
+   const g=l.goals[i]
+   bodyVector(wanted,trunk.upper,g.x,g.y,g.z,false,hand?128:278).normalize()
+   parentPose.copy(wanted)
+   if(i)wanted.applyQuaternion(parentRotation)
+   torque.crossVectors(current,wanted)
+   const sin=torque.length(),dot=clamp(current.dot(wanted),-1,1)
+   const angle=Math.atan2(sin,dot)
+   const stiffness=hand?(i===2?.088:.075):(i===2?.108:.095)
+   const damping=hand?.32:.38
+   const gain=returning?lerp(.45,1,l.blend):1
+   torque.multiplyScalar(gain*stiffness*angle/Math.max(.001,sin))
+   // Estimate angular speed from the two joint velocities. Gravity
+   // compensation is tangential only. Contact has the last word.
+   velocity.set(b.x-b.px-a.x+a.px,b.y-b.py-a.y+a.py,b.lift-b.prevLift-a.lift+a.prevLift)
+   velocity.multiplyScalar(-damping/len)
+   if(!i)velocity.z+=lift*(1-damping)*.88/len
+   else if(shift)velocity.z-=shift*(i===1?1:.63)/len
+   torque.add(impulse.crossVectors(current,velocity))
+   const limit=(hand?(i===2?.032:.018):i===2?.026:.021)*gain
+   torque.clampLength(0,limit).multiplyScalar(power)
+   l.effort=Math.max(l.effort,torque.length())
+   for(let j=i+1;j<nodes.length;j++){
+    const n=nodes[j]
+    arm.set(n.x-a.x,n.y-a.y,nodeHeight(id,n)-h)
+    if(hand&&j>i+1){
+     // A shoulder torque translates the elbow. Distribute only part
+     // of the swing distally so resting fingers do not lever the arm
+     // through the lap when the upper arm meets the chest.
+     arm.lerp(axis.copy(current).multiplyScalar(len),.6)
+    }
+    impulse.crossVectors(torque,arm)
+    n.x+=impulse.x;n.y+=impulse.y;n.lift=Math.max(n.lower??0,n.lift+impulse.z)
+   }
+   if(i<2)parentRotation.setFromUnitVectors(parentPose,current).slerp(restRotation,hand?.72:i===1?.73:.32)
+  }
  }
  function drive(c,i){
   const l=c.guide
-  if(!l||i>7)return
-  const gain=lerp(l.swingBack?.023:.018,c.id<3?.247:.316,l.blend)*l.weight
-  const limit=lerp(c.id<3?.098:l.swingBack?.31:.214,c.id>=5?8.1:6.25,l.blend)*l.weight
+  if(!l||i>7||task.tone>=1)return
+  const gain=(1-task.tone)*lerp(l.swingBack?.023:.018,c.id<3?.247:.316,l.blend)*l.weight
+  const limit=(1-task.tone)*lerp(c.id<3?.098:l.swingBack?.31:.214,c.id>=5?8.1:6.25,l.blend)*l.weight
   for(let k=0;k<3;k++){
    const b=c.nodes[k+1],q=l.step[k]
    const dx=q.x-b.x,dy=q.y-b.y,dz=q.z-nodeHeight(c.id,b)

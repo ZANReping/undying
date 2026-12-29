@@ -213,7 +213,7 @@ function syncNeck(live){
  const placed=m&&live?headPose():null
  neckJoint.mark=m;neckJoint.planes=m?[m]:[]
  const n=spine.head
- n.frame=null;n.cervical=null;n.elev=n.twist=0
+ n.frame=null;n.cervical=null;n.bearing=null;n.elev=n.twist=0
  if(!m){
   const x=spine.neck.x,y=spine.neck.y-55
   Object.assign(n,{x,y,px:x,py:y,z:0,vz:0,turn:0,spin:0,tilt:0,roll:0})
@@ -226,9 +226,19 @@ function syncNeck(live){
  const x=live?placed.x:314+sign*52,y=live?placed.y-4.3:54
  faceState.breath=faceState.breathPhase=0
  Object.assign(n,{x,y,px:x,py:y,z:live?placed.z:33,vz:0,turn:live?placed.turn:-sign*.76,
-   spin:0,tilt:live?placed.tilt:0,roll:live?placed.roll:0,settle:live?12:0})
+   spin:0,tilt:live?placed.tilt:0,roll:live?placed.roll:0,settle:placed&&neckJoint.volume&&skullGap(placed)<5?12:0})
  n.supported=false;n.rollRadius=42
  orientHead(n,n)
+ if(live&&!n.settle){
+  // Rigid point velocity at release, including the tangential speed
+  // inherited from the moving shoulders. Never inject a side impulse.
+  const d=trunk.upper,w=d.frame.omega
+  const x=placed.x-d.x-314,y=placed.y-d.y-d.frame.cy,z=placed.z-d.z
+  n.px-=clamp(d.vx+w.y*z-w.z*y,-10,10)
+  n.py-=clamp(d.vy+w.z*x-w.x*z,-10,10)
+  n.vz=clamp(d.vz+w.x*y-w.y*x,-10,10)
+  n.frame.omega.copy(w)
+ }
 }
 function freeHeadImpulse(amp,dir){
  const n=spine.head
@@ -239,6 +249,22 @@ const skullContactPoint={}
 function spinHead(n,held,contact,dx,dy){
  if(!n.frame)orientHead(n,n)
  const f=n.frame,w=f.omega
+ const load=n.bearing
+ if(load?.weight){
+  // Integrate the pressure centroid once per time step, regardless
+  // of the number of solver iterations. About that point the head's
+  // weight has an eccentric moment and parallel-axis inertia.
+  if(!held&&contact&&!n.settle){
+   const x=load.x/load.weight,y=load.y/load.weight,r=Math.hypot(x,y)
+   const radius=clamp(load.z/load.weight,20,44)
+   n.rollRadius=radius
+   if(r>2.3){
+    const spin=-fallSpeed(0)*(1-2.3/r)/(470+radius*radius+r*r)
+    w.x+=y*spin;w.y-=x*spin
+   }
+  }
+  load.x=load.y=load.z=load.weight=0
+ }
  f.grounded=contact
  if(held&&grab.bodyTurn)advanceBodyTurn(n,true)
  else{
@@ -297,8 +323,11 @@ function stepHead(){
  n.z+=n.vz;n.spin=clamp(n.spin*(held?.82:contact?.75:.947),-.14,.14)
  spinHead(n,held,contact,dx,dy)
  n.x=clamp(n.x,wardHead.x0,wardHead.x1);n.y=clamp(n.y,wardHead.y0,wardHead.y1)
- // Use the rotated occiput when resting on the bed or floor.
- // The raised pillow and equipment have their own contact surfaces.
+ headDeck(n,held,contact)
+}
+// Use the rotated occiput when resting on the bed or floor.
+// The raised pillow and equipment have their own contact surfaces.
+function headDeck(n,held,contact){
  const f=headPose(),v=skullContactPoint
  let floor=-Infinity,rx=0,ry=0,depth=42
  for(const p of neckJoint.volume.points){
@@ -310,7 +339,7 @@ function stepHead(){
  }
  if(n.z<=floor+.002){
   const landing=Math.max(0,-n.vz)
-  n.z=floor;n.vz=0;n.supported=true;n.rollRadius=clamp(depth,29,52)
+  n.z=floor;n.vz=Math.max(n.vz,0);n.supported=true;n.rollRadius=clamp(depth,29,52)
   if(!held&&!contact&&!n.settle&&landing>1.2){
    // The actual supporting cheek, nape or crown supplies the moment
    // arm. A flat landing contributes very little rotation.
@@ -321,12 +350,19 @@ function stepHead(){
   }
  }
 }
-function moveHeadContact(x,y,z,w){
+function moveHeadContact(x,y,z,w,span){
  const n=spine.head
  const m=grab?.n===n?.22:.61
+ if(span?.g===neckJoint.volume&&z>.35&&grab?.n!==n){
+  const b=n.bearing??={x:0,y:0,z:0,weight:0}
+  const {a,r}=span,f=headPose(),load=w*m*z
+  b.x+=(a.x-f.x-x*r)*load;b.y+=(a.y-f.y-y*r)*load
+  b.z+=(f.z-a.z+z*r)*load;b.weight+=load
+ }
  n.x+=x*w*m;n.y+=y*w*m;n.z+=z*w*m
  if(z>.35){n.vz=Math.max(0,n.vz)*.55;n.supported=true}
  if(z<-.35)n.vz=Math.min(0,n.vz)
+ if(z<0)n.recheckDeck=true
 }
 
 // Exclude the jaw and the hair tips. The coordinates here are the scan

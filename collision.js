@@ -164,6 +164,16 @@ function hingeFillet(span,delta,arm,distal){
  const t=.5*(1+delta/span)
  return (span*(2-t)*t*t*t-Math.max(delta,0))*(distal?(arm?.73:.91):.79)
 }
+// A loose skull bears on the cranium, cheek, jaw and the short
+// remaining nape. The hair at the crown adds a thin compressible
+// layer. The loose ends are displaced by contacts, not load-bearing.
+const skullCore=[
+ [.45,-7,2.4,32.8],[.45,-15,1.9,30.5],[.45,-5,-11.3,23.6],
+ [.45,3,21.9,16.9],[.45,22,14.9,17.7],[.45,25,1.6,12.7],
+ [.45,30.5,-11,10.1],
+ ...[-1,1].flatMap(d=>[[.45+17*d,0,2.6,16.8],[.45+17*d,16.6,12.6,15.3],
+  [.45+19*d,-8,-6.8,15.2],[.45+19*d,8,-9,13.4]])
+]
 function createContacts(){
  const sim=simulation,groups=[]
  sim.chains=ids.flatMap(id=>rig[id].parts)
@@ -216,6 +226,7 @@ function createContacts(){
   c.edges.forEach((e,i)=>{
    e.pad??=padding();e.lastSpeed??=0;e.flex??=0;e.flexSpeed??=0
    const g=group('limb',c,e,i),start=e.a.by,end=e.b.by
+   if(!hand&&!c.free)e.deckGroup=g
    const along=(h,x=0,z=0)=>point(g,clamp((h-start)/(end-start),0,1),x*d,z)
    if(c.socket&&c.after?.rootJoint)g.hiddenSocket=true
    if(hand&&c.before?.rootJoint&&i===0){
@@ -323,15 +334,17 @@ function createContacts(){
  neckJoint.volume=head
  // Fitted to the outer envelope of this scan. Each sphere covers a
  // different patch of the scalp, fringe, cheeks, jaw or nape.
- for(const [x,y,z,r] of scanRefinement.head){
+ for(const [x,y,z,r] of neckJoint.mark?skullCore:scanRefinement.head){
   const p=point(head,0,x,y,z)
   p.radius=r
-  p.lock=clamp((Math.abs(x)+.52*r-17)/15,0,1)*clamp((y+14)/47,0,1)
+  if(!neckJoint.mark)p.lock=clamp((Math.abs(x)+.52*r-17)/15,0,1)*clamp((y+14)/47,0,1)
   p.jaw=clamp((y+r-25)/15,0,1)*clamp((z+r-16)/10,0,1)*clamp((29-Math.abs(x))/19,0,1)
   connect(head,p,p,r)
  }
  const body=group('trunk')
- for(const [y,half,z,r] of [[106,0,4,14],[124,21,2,16.4],[142,14,6,23.7],
+ // Keep the upper cap of the neck on its own side of the cut plane.
+ const neckPad=neckJoint.mark?[neckLine+11,0,4,11]:[106,0,4,14]
+ for(const [y,half,z,r] of [neckPad,[124,21,2,16.4],[142,14,6,23.7],
      [157,12,8,24.8],[174,12.2,2.4,18.9],[188,11.25,2.06,16.6],[202,12.2,1.92,17.73],
      [214,14.2,1.86,20.2],[226,16.3,.96,22.25],[238,18.7,.5,24.1],
      [250,21.7,-.36,25.35],[262,24.4,-1.72,25.4],[274,25.3,-2.85,24.1]]){
@@ -780,8 +793,8 @@ function palmShare(e,k){
 function palmMass(e,k,t){
  return e.a.invMass*(1-k)*(1-t)+e.b.invMass*k*t
 }
-function resolveVolume(g,k,x,y,z,f,pressure){
- if(g.tag==='head'&&neckJoint.mark){moveHeadContact(x,y,z,f);return}
+function resolveVolume(g,k,x,y,z,f,pressure,span){
+ if(g.tag==='head'&&neckJoint.mark){moveHeadContact(x,y,z,f,span);return}
  if(!g.e||g.c.socket)return
  const e=g.e,{a,b}=e
  // Latch only the joints actually bearing a load. Several simulation
@@ -811,6 +824,7 @@ function applyContact(A,B,h){
  if(h.layer){
   const g=h.layer,t=g===A?k:h.h,w=contactMass(g,t,1)
   if(w>.015){
+   if(g.c.bearing?.layer&&g.thigh)g.c.bearing.grip=1
    if(g.c.id>=5&&g.c.resting){
     const r=g.c.resting
     r.support=(g===A?B:A).c
@@ -825,8 +839,19 @@ function applyContact(A,B,h){
  // cone project the load vertically, so a rounded collider cannot propel a
  // resting forearm sideways every solver pass. A moving support can still
  // lift the part or slide out from underneath it.
- if(A.c?.resting&&z>.385||B.c?.resting&&z<-.385){
-  const top=z>0?A:B, t=z>0?k:h.h
+ const up=z>0?A:B,base=z>0?B:A,t=z>0?k:h.h
+ // A forearm or palm can bear on a loaded thigh even if the player
+ // never placed it manually. Use the actual contact normal, never
+ // the pose name. A lifted thigh or a grip releases this friction.
+ const lap=base.thigh&&up.e?.id<3&&!up.c.free&&(up.e.palm||up.i===1&&t>.64)&&
+  (base.c.bearing?.grip||base.c.bearing?.layer)&&Math.abs(z)>.61&&
+  grab?.c!==up.c&&grab?.c!==base.c
+ if(lap||A.c?.resting&&z>.385||B.c?.resting&&z<-.385){
+  const top=up
+  if(lap){
+   if(t<.72)top.e.a.lapLoad=3
+   if(t>.28)top.e.b.lapLoad=3
+  }
   const mass=contactMass(top,t,1)
   if(mass>.015){
    resolveVolume(top,t,0,0,1,Math.min(5,.85*depth/(Math.abs(z)*mass)),Math.min(6,depth))
@@ -837,7 +862,7 @@ function applyContact(A,B,h){
  const high=B.body&&B.tag!=='rail'&&B.tag!=='pillow'
  // A constrained wrist being brought in from the side can ride up the
  // rounded garment instead of being forced sideways into the mattress.
- if(B.body&&(!high||z<0||grab?.c===A.c)){
+ if(B.body&&A.tag!=='head'&&!(B.tag==='head'&&neckJoint.mark)&&(!high||z<0||grab?.c===A.c)){
   // Never resolve a torso contact into the bed. When there is space
   // above the arm, guide a held wrist over the fabric's silhouette.
   const slope=high?(grab?.c===A.c?.54:0):.64
@@ -856,8 +881,8 @@ function applyContact(A,B,h){
  if(w<(close?.0013:.015))return
  const cap=close?Math.max(6,1.8/Math.sqrt(w)):6
  const f=Math.min(cap,depth*.86/w),pressure=Math.min(6.4,depth*1.26)
- resolveVolume(A,k,x,y,z,f,pressure)
- resolveVolume(B,h.h,-x,-y,-z,f,pressure)
+ resolveVolume(A,k,x,y,z,f,pressure,h.a)
+ resolveVolume(B,h.h,-x,-y,-z,f,pressure,h.b)
  simulation.contacts++
 }
 // A loose article can bear weight when backed by another support.
@@ -1050,6 +1075,10 @@ function narrowPair(A,B,hit){
   // When a released knee rides over a supported thigh, resolve the
   // overlapping muscle against its upper surface. The two spherical
   // caps next to the hip otherwise wedge the leg on its original side.
+  if(A.thigh&&B.thigh){
+   if(A.c.bearing?.layer)return layerContact(A,B,hit,false)
+   if(B.c.bearing?.layer)return layerContact(B,A,hit,true)
+  }
   if(A.thigh&&B.thigh&&A.c.guide&&B.c.guide&&
       (A.c.guide.returning||B.c.guide.returning)){
    const dz=nodeHeight(A.c.id,A.e.b)-nodeHeight(B.c.id,B.e.b)
@@ -1104,8 +1133,12 @@ function narrowPair(A,B,hit){
   if(A.c.above?.includes(B.c)&&(B.c.resting||B.c.dragged||B.i===0&&A.c.resting&&A.z1>B.z1))return layerContact(A,B,hit,false)
   if(B.c.above?.includes(A.c)&&(A.c.resting||A.c.dragged||A.i===0&&B.c.resting&&B.z1>A.z1))return layerContact(B,A,hit,true)
  }
- const bearing=skin&&A.tag==='head'&&(B.tag==='trunk'||B.tag==='skirt')&&spine.head.z>B.z0+16
- const head=skin&&A.e&&B.tag==='head'&&A.z1>headPose().z
+ // A height field describes a garment laid flat. At steep inclines
+ // the neck and shoulders need their actual three-dimensional normals.
+ const bearing=skin&&A.tag==='head'&&B.tag==='trunk'&&Math.abs(trunk.upper.frame.m.elements[5])<.56&&spine.head.z>B.z0+16
+ // A free head can land on a limb. Projecting the limb upward
+ // through its top surface would drive the head through the deck.
+ const head=skin&&A.e&&B.tag==='head'&&!neckJoint.mark&&A.z1>headPose().z
  // The pleated lining encloses the attached legs. Its top surface is
  // external support for hands and loose items, never for its own shins.
  // Retain actual abdominal / gluteal contacts on the fitted body spans.
@@ -1141,14 +1174,25 @@ function narrowPair(A,B,hit){
  // shoulder even when it is touching the rib cage from the side.
  // As the long axis rises, transfer that contact to the rotated
  // volumes. Keep the real side normal, including during a roll.
- const sideLoad=!bearing&&B.tag==='trunk'&&!trunk.parts.length&&turned(trunk.upper)?
+ // The trunk can be upright while the skirt is lying across the
+ // knees. A bearing hand still needs the cloth's projected surface.
+ // Only opt in near a horizontal patch under the metacarpals.
+ let drape=false
+ if(A.e?.palm&&B.tag==='trunk'&&turned(trunk.upper)&&dressFit(s.outfit).skirt&&
+    (A.c.guide?.lap||A.e.a.lapLoad||A.e.b.lapLoad)&&grab?.c!==A.c){
+  const {a,b,id}=A.e
+  const x=lerp(a.x,b.x,.48),y=lerp(a.y,b.y,.48),z=lerp(nodeHeight(id,a),nodeHeight(id,b),.48)
+  const gap=z-skin.at(x,y,z)
+  drape=gap<23&&gap> -16
+ }
+ const sideLoad=!bearing&&!drape&&B.tag==='trunk'&&!trunk.parts.length&&turned(trunk.upper)?
   footSoft(.56,.84,Math.abs(trunk.upper.frame.m.elements[5])):0
- if(out.depth>hit.depth&&(out.z<.2||sideLoad)){
+ if(out.depth>hit.depth&&(bearing||out.z<.2||sideLoad)){
   Object.assign(hit,out)
-  if(out.z>=.2)hit.depth*=sideLoad
+  if(!bearing&&out.z>=.2)hit.depth*=sideLoad
  }
  if(bearing){
-  if(B.tag==='trunk')skin.headRest(A,B,hit)
+  skin.headRest(A,B,hit)
  }else if(head||B.tag==='trunk'&&sideLoad<1){
   const volume=hit.depth
   skin.test(A,B,hit)

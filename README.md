@@ -2,13 +2,21 @@
 
 中文单人 3D 网页游戏。角色弥生为虚构的成年不死人。含非色情的虚构血腥表现，可在设置里关闭血腥细节、音效和命中闪光。人体结构用于游戏演示。
 
-## R30 · 3019.3　一键隐藏界面
+## R30 · 3019.4　姿势与自然承重
 
-[下载离线 HTML](https://github.com/ZANReping/undying/raw/backup-r30-3019.3/play/Undying.html) · [轻量包](https://github.com/ZANReping/undying/raw/backup-r30-3019.3/play/Undying-R30-lite.zip) · [模型及全部发布文件的还原说明](https://github.com/ZANReping/undying/tree/backup-r30-3019.3)
+[下载离线 HTML](https://github.com/ZANReping/undying/raw/backup-r30-3019.4/play/Undying.html) · [轻量包](https://github.com/ZANReping/undying/raw/backup-r30-3019.4/play/Undying-R30-lite.zip) · [模型及全部发布文件的还原说明](https://github.com/ZANReping/undying/tree/backup-r30-3019.4)
 
 在本地开发服务器打开 [实机指南](changes-r30.html)，可以先看动作和造型，再进入独立的试用存档。下载后游玩请直接打开 `Undying.html`。原来的角色、进度和衣橱搭配均可继续使用。
 
 ### 本次更新
+
+- **松手与放松**　选定姿势后，关节靠有限的回转力和阻尼维持角度。拖动一只手或脚时，该侧让开，松手后逐渐恢复用力。抬起躯干再放开，角色从松手处落下。
+- **承重与平衡**　放松或失去意识后，姿势辅助停止。坐骨、叠放的大腿、屈膝的小腿和鞋底分别传递支撑力。移开支撑物或推离平衡点后，身体仍会滑动或倾倒。
+- **掌心与手指**　跪坐、鸭子坐时双手放在腿上，跷腿时一手随上方的腿换边。高跪和站立时手臂垂在体侧，手指的弯曲程度各有不同。
+- **头部滚动**　头部脱离后，根据实际接触位置和重心计算滚动，头发受压时会让开。
+- 开发时运行 `node tests/continuity.cjs --passive-load` 检查解除辅助、手指接触、搬动、撤去支撑和脱离后的滚动。另可运行 `--postures`、`--instep` 和 `--rolling` 检查换姿、鞋型和落地。
+
+### R30 · 3019.3　一键隐藏界面
 
 - **净屏操作**　点右上角划线眼睛隐藏界面。长按剩下的眼睛循环切换拖动、视角和当前工具，轻点恢复原布局。桌面端可按反引号键切换，Esc 恢复。
 - **移动端网页**　运行 `python3 tools/mobile.py` 生成 `mobile/`，通过 HTTP 打开该目录。脚本随页面传输，模型及纹理仍分批加载。同一浏览器下的同源页面共用存档，切换域名不会自动迁移。
@@ -85,7 +93,7 @@ python3 tests/portable30.py dist --browser
 工程源码在 `main`，可用 `git clone --single-branch --branch main https://github.com/ZANReping/undying.git` 单独下载。发布文件在 `backups`。每次完成更新，先验证本地发布文件，再提交和推送源码及同名版本标签。执行下列命令时把版本号换成新版本，保留前一版标签。最后一步需要有该仓库写权限的 GitHub CLI 登录状态。它只上传选定的发布目录，校验远端内容并创建对应的 `backup-版本号` 标签。
 
 ```sh
-version=r30-3019.3
+version=r30-3019.4
 python3 tools/backup/release.py "$version" dist --verify-local
 git tag "$version"
 git push origin main "refs/tags/$version"

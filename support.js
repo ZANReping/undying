@@ -246,6 +246,7 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
   const {e,c}=g,{foot,a,b,id}=e
   if(final&&foot.sweep)foot.sweep.tick=-1
   const gaps=foot.gaps
+  foot.deck=bedPresent()
   gaps.fill(Infinity)
   let depth=0,k=0
   const liner=footwear?.loose?.occupied.get(id)?.p.fitting
@@ -867,35 +868,20 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
   }
   return f.z+top
  }
- // When the head is loose the load is reversed. The occiput can land
- // directly on a moving garment, even between two of its folds.
- let back
+ // Resolve the fabric between the trunk capsules against the same
+ // bearing surface used for the floor. Hair tips are not skull contacts.
  function headRest(g,h,hit){
   const ceiling=contactHeight()
   if(g.z0>ceiling+3||disjoint(g,h))return
-  if(!back){
-   const cells=new Set()
-   back=[]
-   for(let i=0;i<pattern.base;i++){
-    const k=i*3
-    if(region[i]!==0||rest[k+2]>-7)continue
-    const hash=Math.round(rest[k]*.55)*16384+Math.round(rest[k+1]*.55)*128+Math.round(rest[k+2]*.55)
-    if(!cells.has(hash)){back.push(i);cells.add(hash)}
+  const z=headPose().z
+  for(const span of g.spans){
+   const {a,r}=span
+   if(!r||a.z-r>=ceiling-hit.depth)continue
+   const level=at(a.x,a.y,z)
+   if(level<=a.z&&level+r-a.z>hit.depth){
+    hit.depth=level+r-a.z;hit.k=hit.h=hit.x=hit.y=0;hit.z=1
+    hit.a=span;hit.b=h.spans[0];hit.fromSkin=false
    }
-  }
-  const f=headPose()
-  let best=hit.depth
-  for(const i of back){
-   const k=i*3
-   headOffset(point,i,rest[k],rest[k+1],rest[k+2],f.lag)
-   placeHeadPoint(point,f,point.x,point.y,point.z)
-   if(point.z>=ceiling-best)continue
-   const level=at(point.x,point.y,f.z)
-   best=Math.max(best,level-point.z)
-  }
-  if(best>hit.depth){
-   hit.depth=best;hit.k=hit.h=hit.x=hit.y=0;hit.z=1
-   hit.a=g.spans[0];hit.b=h.spans[0]
   }
  }
  // A sampled contact may fall between two capsules. Route its normal

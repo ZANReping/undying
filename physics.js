@@ -115,6 +115,10 @@ function surface(pad,dir,k){
 // The bed cancels vertical speed, without pulling a released grip home.
 function integrateTrunk(){
  const free=movableTorso()
+ for(let id=5;id<=6;id++){
+  const p=rig[id]?.main?.bearing
+  if(p){p.grip=0;p.layer=false;p.seated=false}
+ }
  for(const d of trunk.bands)if(!d.gone)advanceBodyTurn(d,grab?.n===d)
  let prev=null
  for(let i=-1;i<trunk.parts.length;i++){
@@ -129,20 +133,16 @@ function integrateTrunk(){
   const drag=held?.68:p.frame.grounded?.57:.969
   p.vx=clamp((p.vx+(x-p.x)*.22)*drag,-11,11)
   p.vy=clamp((p.vy+(y-p.y)*.22)*drag,-11,11)
-  if(motor){
-   // Balance supplies the anti-gravity force while the stance is held.
-   // Keep the motor compliant and let all ordinary contacts act on it.
+  const approach=motor?1-motor.tone:0,vz=p.vz
+  p.vz=held?clamp((p.vz+(z-p.z)*.21)*.66,-11,11):fallSpeed(vz)
+  if(approach){
+   // Only the initial transfer has a path in world space. After it
+   // finishes, balance cannot translate the body back to that path.
    const goal=motor.root
-   if(motor.rebalance){
-    const x=goal.x-p.x,y=goal.y-p.y,z=goal.z-p.z
-    const pull=footSoft(2,28,motor.rebalance)*Math.min(.016,.51/Math.max(1,Math.hypot(x,y,z)))
-    p.vx=p.vx*.76+x*pull;p.vy=p.vy*.76+y*pull;p.vz=p.vz*.74+z*pull
-   }else{
-    p.vx=clamp(.5*p.vx+.32*(goal.x-p.x),-12,12)
-    p.vy=clamp(.5*p.vy+.32*(goal.y-p.y),-12,12)
-    p.vz=clamp(.5*p.vz+.32*(goal.z-p.z),-12,12)
-   }
-  }else p.vz=held?clamp((p.vz+(z-p.z)*.21)*.66,-11,11):fallSpeed(p.vz)
+   p.vx=lerp(p.vx,clamp(.5*p.vx+.32*(goal.x-p.x),-12,12),approach)
+   p.vy=lerp(p.vy,clamp(.5*p.vy+.32*(goal.y-p.y),-12,12),approach)
+   p.vz=lerp(p.vz,clamp(.5*vz+.32*(goal.z-p.z),-12,12),approach)
+  }
   // Transfer the first landing impulse before the lifted end drops.
   // The opposite shoulder (or the pelvis) may already be supported
   // while the centre of the carrier is still in flight.
@@ -177,7 +177,7 @@ function integrateTrunk(){
   p.frame.count=0
   const sampling=rotated||!bedPresent()||nearMargin&&!loaded
   let floor=sampling?carrierBounds(p):Math.abs(p.x)>=lip||!across()?wardFloorZ+(i<0?36:32):0
-  if(!sampling){p.frame.trunkFloor=floor;p.frame.skullFloor=-Infinity}
+  if(!sampling){p.frame.support=0;p.frame.trunkFloor=floor;p.frame.skullFloor=-Infinity}
   const start=(p.mark?.y??10)+p.y,end=(trunk.cuts[i+1]?.y??286)+p.y
   for(let j=-1;j<trunk.parts.length;j++){
    const q=j<0?trunk.upper:trunk.parts[j]
@@ -186,6 +186,14 @@ function integrateTrunk(){
    if(p.z-q.z<37||Math.abs(p.x-q.x)>57)continue
    const top=(q.mark?.y??10)+q.y,bottom=(trunk.cuts[j+1]?.y??286)+q.y
    if(Math.min(end,bottom)-Math.max(start,top)>4)floor=Math.max(floor,q.z+45)
+  }
+  if(motor?.tone&&p.frame.support){
+   // The thighs can push, never pull, through a bearing leg. They
+   // have no reaction force in flight. The spring acts on extension
+   // above the deck and yields to momentum instead of erasing it.
+   const extension=motor.root.z-p.z
+   const push=clamp(-fallSpeed(0)+.057*extension-.32*vz,0,1.24)
+   p.vz+=motor.tone*p.frame.support*push
   }
   p.z=clamp(p.z+p.vz,floor,Math.max(free?wardCeilingZ:184,floor))
   p.frame.restZ=floor
@@ -454,7 +462,8 @@ function rollPalm(c,e,yaw,pitch,cp){
   if(Math.abs(e.roll)>Math.PI)e.roll=wrap(e.roll)
   e.roll=wristAngle(c,e.roll)
  }
- if(!e.live&&!c.free&&!held&&!c.resting)return
+ const guide=c.guide
+ if(!e.live&&!c.free&&!held&&!c.resting&&!guide)return
  e.live=true
  const sn=Math.sin(e.roll+(e.mount||0)),cs=Math.cos(e.roll+(e.mount||0))
  // Wrist-relative mass bias of the thenar pad and the curled fingers.
@@ -481,12 +490,23 @@ function rollPalm(c,e,yaw,pitch,cp){
  const leverage=c.edges.length>1?.077:.036
  const bearing=held&&c.free&&!load?-leverage*(1-cp)*sn*cs:0
  const goal=manual&&grab.palmStart!=null?grab.palmStart+c.roll-grab.baseRoll:c.roll
- const drive=manual?.23*(c.free?wrap(goal-e.roll):wristAngle(c,goal)-e.roll):bearing
- const damp=manual?.71:load>0?.72:.857
+ let drive=manual?.23*(c.free?wrap(goal-e.roll):wristAngle(c,goal)-e.roll):bearing
+ if(guide?.palm&&!manual&&!e.pincer&&!e.handPose){
+  const p=guide.palm,u=bodyVector(relativeBone,trunk.upper,p.x,p.y,p.z,false,128)
+  const s=Math.sin(yaw),c0=Math.cos(yaw),r=Math.sin(pitch)
+  const across=c0*u.x+s*u.y,down=r*(c0*u.y-s*u.x)-cp*u.z
+  // The forearm pronates to present its palm, rather than bending
+  // the wrist sideways. Ease out near a singularity or blocked palm.
+  const angle=wrap(Math.atan2(across,down)-(e.mount||0))
+  const power=guide.weight*footSoft(.05,.42,across*across+down*down)
+  drive+=power*clamp(.082*(wristAngle(c,angle)-e.roll),-.043,.043)/(1+.105*load)
+ }
+ const damp=manual?.71:guide?.palm?.67:load>0?.72:.857
  // Static friction at a loaded palm balances small changes of moment
  // when the point of support alternates between neighbouring fingers.
  // An unloaded wrist always retains its full gravitational torque.
- const rest=c.resting?clamp((c.resting.age-26)/44,0,1):0
+ const rest=c.resting?clamp((c.resting.age-26)/44,0,1):
+  !held&&!guide&&(e.a.lapLoad||e.b.lapLoad)?.82:0
  const friction=.033*Math.min(1,load)*rest
  const force=torque-clamp(torque,-friction,friction)
  e.rollV=clamp((e.rollV+force+drive)*lerp(damp,.48,rest),-.159,.159)
@@ -562,6 +582,7 @@ function stepDigits(c,e){
   if(i===3)chain.splay+=mirror*.039*clamp(air+pressure-.1,0,1)
   if(thumb)chain.splay-=mirror*(.025+.054*air-.034*pressure)
   chain.splay+=palm.fan*(thumb?.38:1)
+  if(c.guide?.palm&&!pose&&!pull)chain.splay+=mirror*handFan[i]*(c.guide.lap?.041:.017)*c.guide.weight
   if(pose||chain.previewFan){
    const aim=pose?.pinch?(i===0?.181:i===4?-.186:0):(pose?.spread||0)*handFan[i]
    chain.previewFan=lerp(chain.previewFan||0,aim,.24)
@@ -611,9 +632,17 @@ function stepDigits(c,e){
    const relaxed=rest[j]+(!thumb?.014*(1-air):0)+pressure*phalanxFlex[j]*(thumb?.64:i<2?.74:1)
      +passive*torque*(torque>0?phalanxLoad[j]:phalanxExtension[j])
    // Relax a placed palm instead of balancing it on one curled digit.
-   const contact=c.resting?clamp((digitSupport(c,X,Y,H,r)+17-H)/15,0,1):0
+   const contact=c.resting||c.guide?.lap?clamp((digitSupport(c,X,Y,H,r)+17-H)/15,0,1):0
    const reaction=(ray?.bend[j]||0)*(j===0?.31:j===1?.52:.37)
    let aim=relaxed*(1-contact*(thumb?.28:.68))
+   if(c.guide?.palm&&!pose&&!pull){
+    // Separate resting tension at each knuckle. The outer fingers
+    // curl progressively. A bearing fingertip opens its own chain.
+    const onLap=c.guide.lap
+    const flex=thumb?(onLap?.032:.115):onLap?.02+i*.019:.12+i*.058
+    const tone=rest[j]*(onLap?.36:.82)+phalanxFlex[j]*flex+.065*torque
+    aim=lerp(aim,tone*(1-.69*contact),.78*c.guide.weight)
+   }
    if(pose&&(!pose.pinch||i===0||thumb))
     aim=(thumb?pose.thumb:pose.bend)[j]+.055*torque
    const target=(pull?pull.angles[j]:aim)+reaction*(pull?.54:1)
@@ -761,7 +790,9 @@ function freeFall(c,n){
  const ground=n.prevLift< -130&&(n.supported||n.floorLoad>0)
  const swinging=grab?.c===c&&c.free&&(c.id<3||c.edges.at(-1).foot)
  const returning=c.guide?.returning
- const drag=c.resting?.37:ground?.57:n.supported?.7:returning?.74:swinging?.927:c.overhang?.927:.967
+ const lap=n.lapLoad>0&&!c.guide&&grab?.c!==c
+ if(n.lapLoad>0)n.lapLoad--
+ const drag=c.resting?.37:lap?.32:ground?.57:n.supported?.7:returning?.74:swinging?.927:c.overhang?.927:.967
  if(n.floorLoad>0)n.floorLoad--
  n.supported=false
  n.px=n.x;n.py=n.y
@@ -818,7 +849,7 @@ function predict(c){
    if(!base||!base.nodes.some(n=>n.floorLoad>0))c.resting=null
   }
  }
- if(c.axial&&!c.guide){c.axial*=.949;if(Math.abs(c.axial)<.0001)c.axial=0}
+ if(c.axial&&!c.guide&&!c.bearing?.grip&&!c.bearing?.layer){c.axial*=.949;if(Math.abs(c.axial)<.0001)c.axial=0}
  const rest=c.resting,loose=c.free
  const twist=heldChain&&grab.spatial?grab.roll:loose?(heldChain&&grab.roll?grab.roll:c.roll):
   heldChain?clamp((grab.roll||0)+(grab.x-grab.startX)*.003,arm?-1.41:-.74,arm?1.41:.74):rest?.roll||0
@@ -836,6 +867,7 @@ function predict(c){
   for(const n of c.nodes){
    if(!n.invMass){anchorRoot(c,n,shift);continue}
    freeFall(c,n)
+   if(!c.guide&&c.bearing?.grip&&n===c.nodes[2])n.lift=Math.max(n.lower,n.lift-1.45*c.bearing.press)
    // Static friction belongs to the support contact, even when the
    // chain is outside the bed chart. Limit only tangential slip while
    // the bearing is active. A falling or lifted foot is always free.
@@ -970,7 +1002,7 @@ function guideElbow(c){
 // balancing indefinitely at the angular stop. Rotate the *whole* distal
 // chain by the same small impulse, leaving the ankle's own angle intact.
 function relaxKnee(c){
- if(c.nodes.length<3||grab?.c===c)return
+ if(c.nodes.length<3||grab?.c===c||c.bearing?.grip||c.bearing?.layer)return
  const {id,nodes}=c,[a,b,h]=nodes,z=nodeHeight(id,b)
  const ax=b.x-a.x,ay=b.y-a.y,az=z-nodeHeight(id,a)
  const bx=h.x-b.x,by=h.y-b.y,bz=nodeHeight(id,h)-z
@@ -1167,7 +1199,7 @@ function kneeReaction(c){
  const stop=2*Math.cos(.5*maxKneeFlex())
  if(load<=0&&open>=stop)return
  const soft=clamp((s.softness??100)*.01,.45,1.55)
- const bias=Math.min(1.65,.0022*load/soft+Math.max(0,stop-open)*4.1)
+ const bias=Math.min(1.65,(c.bearing?.grip?0:.0022*load/soft)+Math.max(0,stop-open)*4.1)
  const l=y/left,d=y/right
  const k=bias/Math.max(.001,(l*l*a.invMass+(l-d)**2*m.invMass+d*d*b.invMass)*open)
  if(open<.001)return
@@ -1265,7 +1297,8 @@ function solveChain(c){
   // Bound the height difference before solving projected bone length.
   const diff=nodeHeight(id,b)-nodeHeight(id,a)
   if(loose){
-   const overflow=diff-clamp(diff,-len*.987,len*.987)
+   const reach=id>=5&&mount?len:len*.987
+   const overflow=diff-clamp(diff,-reach,reach)
    const share=a.invMass/(a.invMass+b.invMass)
    if(a.invMass)a.lift+=overflow*share
    b.lift-=overflow*(1-share)
@@ -1312,7 +1345,25 @@ function solveChain(c){
 // integration. Conserve the passive arm's per-tick travel budget across
 // all of them. A wrist and forearm sharing one support were otherwise
 // able to gain the full correction twice per pass. Pin length last.
+// Static friction is measured against the previous integration sample,
+// never a pose target. Cap the tangential correction so a sliding contact
+// dissipates energy instead of becoming a pin.
+function groundFriction(c){
+ const p=c.bearing
+ if(!p?.grip||c.free||c.guide)return
+ const n=c.nodes
+ for(let i=1;i<n.length;i++){
+  if(i===1?!p.shin&&!p.lap&&!p.pillar&&!p.layer:i===2?!p.shin&&!p.sole:!p.sole)continue
+  const a=n[i],x=a.x-a.px,y=a.y-a.py
+  const slip=Math.sqrt(x*x+y*y)
+  if(!slip)continue
+  const support=i===1&&!p.shin&&!p.lap&&!p.layer?p.pillar:1
+  const k=p.grip*support*(slip<1.35?1:.41/slip)
+  a.x-=k*x;a.y-=k*y
+ }
+}
 function finishContacts(c){
+ if(c.bearing?.grip)groundFriction(c)
  if(c.id<3&&c.overhang&&grab?.c!==c)limitTravel(c)
  fixLength(c)
 }
@@ -1454,10 +1505,9 @@ function distantItem(p,margin){
 function balancedPose(d){
  const h=simulation.postures?.active
  if(!h||h.body!==d||h.refitStep!=null||h.rebalance||h.tick<h.steps+13||h.links.some(l=>l.free||l.returning))return false
- const p=h.root
- return Math.abs(d.x-p.x)+Math.abs(d.y-p.y)+Math.abs(d.z-p.z)<.09&&
+ return h.tone===1&&(d.frame.grounded||d.frame.support>.88)&&
   Math.abs(d.vx)+Math.abs(d.vy)+Math.abs(d.vz)<.033&&
-  Math.abs(h.goal.dot(d.frame.q))>.9999999
+  d.frame.omega.lengthSq()<.000001
 }
 // A chain with two supported nodes can settle independently of
 // the torso. Avoid caching a slow slide or a brief ballistic apex.
@@ -1771,16 +1821,17 @@ function simulate(idle=false){
  }
  sim.bonds?.step()
  sim.field?.step()
+ const transfer=sim.postures?.active?.tone<1
  for(let i=0;i<(grab?16:12);i++){
   if(i<7)solveGrab(i===0)
   if(sim.hinge&&i<4)articulation.torque(sim.hinge)
   else if(i<12&&grab?.edge&&grab.line?.weight)alignGripLine(grab)
   if((sim.bonds?.mask&1)&&!(i%2))sim.bonds.project(1,grab?.125:1/6)
-  for(const c of sim.dynamic){if(c.guide)sim.postures.drive(c,i);solveChain(c);limitTravel(c)}
+  for(const c of sim.dynamic){if(transfer&&c.guide)sim.postures.drive(c,i);solveChain(c);limitTravel(c)}
   if(i===5)advanceDigits()
   if(i%2===0||i>=7)collisionPass(i!==0&&i!==6)
  }
- for(const c of sim.dynamic){limitTravel(c);fixLength(c)}
+ for(const c of sim.dynamic){limitTravel(c);if(c.bearing?.grip)groundFriction(c);fixLength(c)}
  // Restoring lengths can reintroduce a small penetration after a fast
  // pull. Reproject active contacts only, stopping as soon as they clear.
  if(sim.contacts){
@@ -1848,6 +1899,12 @@ function simulate(idle=false){
    stepPadding(e.pad,profile(c.id,(a.by+b.by)/2)[1],inertia)
    e.lastSpeed=speed
   }
+ }
+ // A collision from above may lower the cranium after free fall.
+ // Enforce the unilateral deck contact without a second impact impulse.
+ if(neckJoint.mark&&h.recheckDeck&&!neckJoint.body.gone){
+  h.recheckDeck=false
+  headDeck(h,grab?.n===h,true)
  }
  if(settling){
   // Settle into the pillow over the first few ticks. The attached
