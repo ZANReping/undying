@@ -38,7 +38,7 @@ let s=initial(),canSave=true
 if(trial){
  s.unlocked=[4,5,6,7];s.solvent=true
  const focus=new URLSearchParams(location.search).get('focus')
- const label=['wardrobe','footwear','nails','headwear','hair','eyes','brows'].includes(focus)?'衣橱试穿':
+ const label=['wardrobe','coats','footwear','nails','headwear','hair','eyes','brows'].includes(focus)?'衣橱试穿':
   focus==='postures'?'姿势体验':
   focus==='scenes'||locationKeys.includes(focus)?'场景体验':'工具试用'
  document.title=label+' · 不死实验'
@@ -949,7 +949,7 @@ function animate(t){
  const busy=!!(grab||actions.active||avatar.controls.moving||avatar.controls.carrying||
   avatar.workshop?.active||waking.active||atlasOpening||dirty||heal||t-hitAt<470)
  const settled=restIsland.still&&restIsland.quiet>=8&&!avatar.loose.moving&&!simulation.props?.moving&&
-  !avatar.patient.footwear?.moving&&!avatar.workshop?.bath?.moving&&!Object.keys(growing).length
+  !avatar.coats?.moving&&!avatar.patient.footwear?.moving&&!avatar.workshop?.bath?.moving&&!Object.keys(growing).length
  const blink=s.motion&&(t-faceState.started<224||Math.abs(t-faceState.next)<54)
  if(!frameBudget.due(t,lastFrame,dialog.open,busy,settled,blink,s.far!==false,!!s.economy))return
  showTurns()
@@ -1070,6 +1070,9 @@ function settings(){
   panel.append(label)
  }
  panel.insertAdjacentHTML('beforeend','<div class="hint">默认均为 100%。调低关节活动范围后，跪坐和鸭子坐会坐得高些。抓住手脚后，双指扭转或按 Q、E。</div><hr>')
+ if(s.floorCoats&&avatar?.coats?.loose.size)button('收起场内外套<span>'+avatar.coats.loose.size+' 件</span>',()=>{
+  avatar.coats.clear();save();settings()
+ })
  const floorWear=avatar?.patient.footwear?.loose
  if(floorWear&&s.floorWear?.length)button('收起场内鞋袜<span>'+s.floorWear.length+' 件</span>',()=>{
   floorWear.clear();save();settings()
@@ -1144,7 +1147,7 @@ el('help').onclick=()=>{
  点「视角」或按 V 可从任意位置旋转。按 M 或点「全景」查看四周空地，按 R 或点「回正」重置镜头。可拖动输液架、药品车、监护车、病历车和已购买的废料桶，床架、其他设备和管线会限制移动。点「设备归位」或按 Shift + R 复位。<br>
  <b>拿取小件</b>　点「拖动」后抓药瓶、输液瓶、托盘、单片纱布、器械镊、无菌包、病历夹或笔。滚轮或双指开合升降，Q、E 转动，W、S 或 A、D 翻动。抓车框移动整辆车。<br>
  <b>病房升级</b>　可单独显示或收起设备。收起病床后复原，角色直接躺在地面。在商店购买后点「定位」。拖动模式下，点监护车绿色十字键复原，橙色闪电键放电。角色仍在病床上时，放电会使生命力归零。<br>
- <b>废料桶</b>　拖动池沿可移位。点右栏「投入」可批量投入物品。「投入服饰」收集已脱下的鞋、袜、袜段和头饰。「投入器官」收集已移出的器官、眼球和独立切片。其他保留部位另有按钮。12 秒内可拖出单件，或点对应的「取回」分批撤回。分解会使池水变色、变浑浊。衣橱里的款式会保留。</p>
+ <b>废料桶</b>　拖动池沿可移位。点右栏「投入」可批量投入物品。「投入服饰」收集已脱下的鞋、袜、袜段、头饰和外套。「投入器官」收集已移出的器官、眼球和独立切片。其他保留部位另有按钮。12 秒内可拖出单件，或点对应的「取回」分批撤回。分解会使池水变色、变浑浊。衣橱里的款式会保留。</p>
  <p><b>05　切口与修复</b><br>
  <b>手术刀</b>　点选起点后看刀尖位置和深度。鼠标用滚轮，触屏用滑块。点「下刀」后移动鼠标或在画面上划动，刀尖会从选定位置跟随轨迹。也可直接拖动刀尖，单点刀尖做短划。改点别处可重选起点。「渐深」会参考之前的深度。<br>
  <b>调整切口</b>　用镊子、尖嘴钳或「拖动」抓住刀痕横拉。松开保留开度，向中心推可收窄。胸壁根据深度和开度显示不同组织。贯通胸腔或腹腔的切痕围成闭环后，圈内的表层会脱落。露出的器官可单独拖动，仍被胸壁、胸骨或肋骨挡住时无法选中。<br>
@@ -1164,6 +1167,7 @@ el('help').onclick=()=>{
  <p><b>08　查看模型</b><br>
  点「3D」旋转、缩放模型。在「面部」预览眨眼或咬牙，在「上身」原位换装，选择右脚或左脚，点「内侧」看足弓和拇趾，点「足底」看趾垫。<br>
  <b>分层衣橱</b>　按 C 或点衣橱，左右滑动选择外衣和内搭的上身、下身。选定单品后在「款式」里改剪裁和细节。点「单看内衣」隐藏外衣，点「查看叠穿」恢复。带锁单品可先试穿，点「购买并穿上」才扣金币，一次解锁该单品的四种款式。<br>
+ <b>外套</b>　可在原有穿搭上加一件开衫、绒外套或冲锋衣，调节颜色、衣襟和连帽。切到「拖动」，轻拉袖口或衣襟可调整衣料，拉远至进度满即可脱下。松开后外套留在场景里，可以再次抓起。想直接拖动角色，就在衣橱开启「隔衣拖动」。再选同款会将它穿回，点「脱下外套」会直接收进衣橱。<br>
  <b>鞋袜</b>　先选双脚或单脚，再选择种类和款式。黑丝、白丝和肉丝有四种蕾丝或素面，渔网独立调节。泡泡袜可调长度、层数和堆叠位置。连裤袜会同时穿到两腿。<br>
  <b>近景操作</b>　用「拖动」抓住鞋跟向外拉，继续沿脚掌拖过鞋尖。用镊子短拉袜面可起褶，顺腿拉动袜口可调高度，穿鞋时最低到鞋口。松手停住，反向拉回。脱鞋后把袜口拉过脚尖即可脱袜。袜段可分开夹取，两头开口的从任一端都能拉下。地上的袜子也能用镊子夹起、折叠或展开。尖嘴钳可撕开袜面，衣橱里的「换新袜」可修复所选侧。<br>
   点「脱下」移除单件，「还原」恢复刚打开衣橱时的搭配。点星标收藏当前搭配，包含各单品的款式和左右脚的设置。整套快换会直接返回。<br>
@@ -1267,6 +1271,17 @@ function frameTrial(){
  if(query.get('trial')==='30'){
   s.coins=12000;hud()
   if(focus==='scenes')return ()=>shop('scenes')
+  if(focus==='coats'){
+   const piece=query.get('piece')
+   s.coat=readCoat({style:coatStyles.includes(piece)?piece:'knit',tone:Number(query.get('tone')),
+    open:query.get('open')==='1',hood:query.get('hood')!=='0'})
+   s.grabThroughCoat=false
+   return ()=>{
+    toggleDrag(true)
+    openWardrobe({coats:true})
+    say('外套试穿 · 点「完成」后轻拉衣料，拉远袖口或衣襟可脱下。')
+   }
+  }
   if(focus==='postures'){
    const kind=query.get('pose')
    s.outfit='gym';drawWounds()

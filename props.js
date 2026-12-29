@@ -254,7 +254,7 @@ function makeProps(T,room,fixtures,contact){
   // An archived component has one visible mesh but several contact
   // bodies. Hold the one beneath the pointer, not the root of the rig.
   if(p.articulation)p=p.articulation.pick(point)
-  p.beforeGrab?.()
+  p.beforeGrab?.(point)
   held=p;p.held=true;p.chase=0;p.flipGrip=null;p.startedGrounded=p.sleep
   p.grasp=point.clone().sub(p.pos).applyQuaternion(spin.copy(p.q).invert())
   p.initial=p.pos.clone();p.goal.copy(point);p.target.copy(p.q)

@@ -34,7 +34,9 @@ def confirm(folder, browser=False):
         assert len(data['skins'][0]['joints']) == 97
     with ZipFile(folder / SOURCE) as src:
         assert src.testzip() is None
-        assert {'millinery.js', 'lacquer.js', 'woodland.js', 'interiors.js', 'atelier.js',
+        assert {f'assets/r30/{style}{tone}.webp' for style in ('knit','bear','shell')
+                for tone in range(3)} <= set(src.namelist())
+        assert {'tests/coats.js', 'coat-room.js', 'coat-pattern.js', 'coat.js', 'millinery.js', 'lacquer.js', 'woodland.js', 'interiors.js', 'atelier.js',
                 'tools/build.py', 'tools/export-atelier.cjs', 'tests/portable30.py',
                 'assets/r30/card-cellar.webp', 'changes-r30.html', 'tests/cap.py',
                 'interior-contact.js', 'cue-bank.js', 'tools/action_foley.py', 'assets/action-r30.mp3',

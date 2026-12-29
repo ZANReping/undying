@@ -194,7 +194,8 @@ function* assembleAvatar(stage=makeWardScene()){
  const instruments=typeof actions!=="undefined"?makeInstrumentFX(T,scene,patient,controls.camera):null
  const workshop=typeof actions!=='undefined'?makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer):null
  const field=workshop?makeFieldKit(T,model,patient,ward,controls,workshop,instruments.kit):null
- const waste=makeDisposal(T,ward,patient,loose,remnants,workshop,field,headwear)
+ const coats=typeof makeOuterwear==="function"?makeOuterwear(T,model,ward,patient):null
+ const waste=makeDisposal(T,ward,patient,loose,remnants,workshop,field,headwear,coats)
  let hairStudy=false,hatFit=null,poseTime=-Infinity,poseBlink=-1,poseJaw=0,poseBite=0,poseStamp='',poseEpoch=-1,poseRoll=0,poseTilt=0,poseTurn=0
  // headPose returns scratch storage. Posing a carrier also requests a
  // head in *local* coordinates. Cache the world transform we actually
@@ -250,6 +251,7 @@ function* assembleAvatar(stage=makeWardScene()){
    poseBlink=face.blink;poseBite=face.clench;poseJaw=face.jaw
    poseRoll=f.roll;poseTilt=f.tilt;poseTurn=f.turn
   }else patient.face.trackGaze()
+  coats?.update(t,studio,inside,reuse)
   remnants.separate()
   loose.update(t,!!inside)
   workshop?.follow(t,!!inside)
@@ -289,16 +291,16 @@ function* assembleAvatar(stage=makeWardScene()){
   g.restore()
  }
  // Reuse the light-space map when only the camera is moving.
- let shadowLayout=-1,lastShadow=-Infinity,shadowDress='',shadowRevision=-1,shadowRoom=null,shadowGear=-1,shadowProps=-1,shadowHats=-1
+ let shadowLayout=-1,lastShadow=-Infinity,shadowDress='',shadowRevision=-1,shadowRoom=null,shadowGear=-1,shadowProps=-1,shadowHats=-1,shadowCoat=-1
  function refreshShadow(t){
   const head=spine.head
   const gear=patient.footwear
-  const moving=grab||ward.props.casting||gear?.moving||loose.moving||trunk.bands.some(d=>d.frame.omega.lengthSq()>.000001)||Math.abs(trunk.upper.vz)>.02||trunk.parts.some(p=>Math.abs(p.vz)>.02)||neckJoint.mark&&(Math.abs(head.x-head.px)+Math.abs(head.y-head.py)+Math.abs(head.vz)+Math.abs(head.spin)>.02)||
+  const moving=grab||coats?.moving||ward.props.casting||gear?.moving||loose.moving||trunk.bands.some(d=>d.frame.omega.lengthSq()>.000001)||Math.abs(trunk.upper.vz)>.02||trunk.parts.some(p=>Math.abs(p.vz)>.02)||neckJoint.mark&&(Math.abs(head.x-head.px)+Math.abs(head.y-head.py)+Math.abs(head.vz)+Math.abs(head.spin)>.02)||
    Object.keys(growing).length||simulation.chains.some(c=>c.nodes.some(n=>
    Math.abs(n.x-n.px)+Math.abs(n.y-n.py)+Math.abs(n.liftV||0)+Math.abs(n.vz||0)>.025))
   // Turning the inspection camera does not rotate the lights. Reuse
   // its map until the pose changes or we go back to the furnished ward.
-  const layout=shadowHats===headwear?.revision&&shadowRoom===ward.room.visible&&
+  const layout=shadowCoat===coats?.revision&&shadowHats===headwear?.revision&&shadowRoom===ward.room.visible&&
    shadowLayout===ward.fixtures.revision&&shadowDress===s.outfit&&
    shadowRevision===markRevision&&shadowGear===gear?.revision
   if(layout&&t>=lastShadow&&!renderer.shadowMap.needsUpdate){
@@ -312,7 +314,7 @@ function* assembleAvatar(stage=makeWardScene()){
    if(slowScene&&s.far!==false&&!dialog.open&&ward.room.visible&&
       t-lastShadow<Math.min(82,Math.max(software?68:38,interval*1.22)))return
   }
-  shadowHats=headwear?.revision;shadowRoom=ward.room.visible;shadowGear=gear?.revision
+  shadowCoat=coats?.revision;shadowHats=headwear?.revision;shadowRoom=ward.room.visible;shadowGear=gear?.revision
   shadowLayout=ward.fixtures.revision;shadowProps=ward.props.revision;lastShadow=t;shadowDress=s.outfit;shadowRevision=markRevision
   renderer.shadowMap.needsUpdate=true
  }
@@ -666,6 +668,9 @@ function* assembleAvatar(stage=makeWardScene()){
      const {x,y,z}=skull.position
      shot(studio.getContext('2d'),x,y-4,z,Math.max(157,145*H/W)*zoom,yaw,pitch,true,W/H,roll)
      studio.hatCamera=cam
+    }else if(studio.coatView&&!full){
+     const span=Math.max(353,220*H/W)*zoom
+     shot(studio.getContext('2d'),314,150,5,span,yaw,pitch,true,W/H,roll)
     }else if(studio.stockingView&&!full){
      const span=Math.max(442,205*H/W)*zoom
      shot(studio.getContext('2d'),314,387,2,span,yaw,pitch,true,W/H,roll)
@@ -766,7 +771,7 @@ function* assembleAvatar(stage=makeWardScene()){
   display.show(w,h)
 
  }
- return {render,cadence,model,renderer,controls,ward,scene,patient,headwear,instruments,loose,remnants,workshop,field,waste,distanceView,closeView,get portraitFrames(){return portraits}}
+ return {render,cadence,model,renderer,controls,ward,scene,patient,headwear,coats,instruments,loose,remnants,workshop,field,waste,distanceView,closeView,get portraitFrames(){return portraits}}
 }
 const samplePad=surface
 const inspector={mode:0,palmar:false,bones:false,yaw:0,pitch:0,roll:0,zoom:1,lids:0,epoch:0,bite:false,globe:-1,torso:false,plantar:false,medial:false}

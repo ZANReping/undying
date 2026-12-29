@@ -1,4 +1,4 @@
-// Export the game's actual crown meshes and nail plates in metres.
+// Export the game's actual outerwear, crown meshes and nail plates in metres.
 // One selectable glTF mesh per piece, one primitive per surface finish.
 'use strict'
 const path=require('node:path'),fs=require('node:fs'),assert=require('node:assert/strict')
@@ -6,8 +6,8 @@ const THREE=require('../three.min.js'),V=THREE.Vector3
 const src=require('./glb/rig-source.cjs')
 const out=path.resolve(process.argv[2]||'dist/Undying-atelier-r30.glb')
 const doc={asset:{version:'2.0',generator:'Undying R30 · Atelier'},scene:0,
- scenes:[{name:'头饰与美甲',nodes:[]}],nodes:[],meshes:[],materials:[],accessors:[],buffers:[],bufferViews:[],
- extras:{units:'metres',pose:'Static, separated by item',source:'millinery.js, craft.js, lacquer.js'}}
+ scenes:[{name:'外套、头饰与美甲',nodes:[]}],nodes:[],meshes:[],materials:[],accessors:[],buffers:[],bufferViews:[],
+ extras:{units:'metres',pose:'Static, separated by item',source:'millinery.js, craft.js, lacquer.js, coat.js, coat-pattern.js'}}
 const {add,blob,finish}=require('./glb/binary.cjs')(doc)
 const metre=.002899628132581711,clamp=(n,a=0,b=100)=>Math.min(b,Math.max(a,n))
 function group(name,x,y){
@@ -31,17 +31,17 @@ function material(name,opacity,texture=null){
 }
 // Store the nine colours as texels on a single row. Material variants
 // only replace this row. The editable crown and seam vertices are shared.
+const {deflateSync,crc32}=require('node:zlib')
+function chunk(type,bytes){
+ const out=Buffer.alloc(12+bytes.length)
+ out.writeUInt32BE(bytes.length,0);out.write(type,4);bytes.copy(out,8)
+ out.writeUInt32BE(crc32(out.subarray(4,-4)),8+bytes.length)
+ return out
+}
 function swatches(styles){
- const {deflateSync,crc32}=require('node:zlib')
  const extension='KHR_materials_variants'
  const order=[1,2,3,7,4,5,6,8,9] // band's inner edge blends into the lining
  const width=16
- function chunk(type,bytes){
-  const out=Buffer.alloc(12+bytes.length)
-  out.writeUInt32BE(bytes.length,0);out.write(type,4);bytes.copy(out,8)
-  out.writeUInt32BE(crc32(out.subarray(4,-4)),8+bytes.length)
-  return out
- }
  doc.extensionsUsed=[extension]
  doc.extensions={[extension]:{variants:styles.map(([name])=>({name}))}}
  doc.samplers=[{magFilter:9729,minFilter:9729,wrapS:33071,wrapT:33071}]
@@ -111,6 +111,35 @@ function place(parent,name,x,y,primitives,extras){
  doc.nodes.push({name,mesh:doc.meshes.length,translation:[x,y,0],extras})
  doc.meshes.push({name,primitives})
 }
+function exportCloth(item,slot){
+ const {mesh}=item.fabric,{width,height,data}=mesh.material.map.image
+ const header=Buffer.alloc(13),pixels=Buffer.alloc(height*(width+1))
+ header.writeUInt32BE(width,0);header.writeUInt32BE(height,4);header[8]=8
+ for(let j=0;j<height;j++)for(let i=0;i<width;i++){
+  const v=data[4*(j*width+i)]/255
+  pixels[j*(width+1)+1+i]=Math.round(255*(v<=.0031308?v*12.92:1.055*v**(1/2.4)-.055))
+ }
+ const png=Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),chunk('IHDR',header),
+  chunk('IDAT',deflateSync(pixels)),chunk('IEND',Buffer.alloc(0))])
+ const source=doc.images.push({name:item.label,bufferView:blob(png),mimeType:'image/png'})-1
+ const texture=doc.textures.push({sampler:slot,source})-1
+ const index=material(mesh.material.name,1,texture)
+ doc.materials[index].pbrMetallicRoughness.roughnessFactor=mesh.material.roughness
+ return {uv:mesh.geometry.attributes.uv.array,material:index}
+}
+function coats(avatar,styles,config){
+ const mirror=new THREE.Matrix3().set(1,0,0,0,-1,0,0,0,1)
+ const row=group('外套',0,-.91)
+ const sampler=doc.samplers.push({magFilter:9729,minFilter:9987,wrapS:10497,wrapT:10497})-1
+ for(const [j,style] of styles.entries()){
+  s.coat=config({style})
+  for(let i=0;i<36;i++)avatar.coats.update(602+i*17,null,null)
+  const item=avatar.coats.item,{mesh}=item.fabric
+  const origin=new THREE.Box3().setFromBufferAttribute(mesh.geometry.attributes.position).getCenter(new V())
+  const shape=primitive(mesh.geometry,origin,mirror,mesh.material.name,1,-1,()=>exportCloth(item,sampler))
+  place(row,item.label,.68*(j-1),0,[shape],{key:style,slot:'coat',price:0})
+ }
+}
 function atelier(avatar,items,catalog,styles){
  const finishes=swatches(styles)
  const rows={hat:group('帽子',0,.49),eyes:group('眼镜',0,.22),extra:group('饰品',0,.01)}
@@ -157,8 +186,9 @@ eval(src+'\n'+`
  s.footwear=barePair()
  ward.render(601)
  atelier(ward,headItems,headCatalog,bakerStyles)
+ coats(ward,coatStyles,readCoat)
 `)
-assert.equal(doc.meshes.length,37)
+assert.equal(doc.meshes.length,40)
 const glb=finish()
 fs.mkdirSync(path.dirname(out),{recursive:true})
 fs.writeFileSync(out,glb)

@@ -2,13 +2,29 @@
 
 中文单人 3D 网页游戏。角色弥生为虚构的成年不死人。含非色情的虚构血腥表现，可在设置里关闭血腥细节、音效和命中闪光。人体结构用于游戏演示。
 
-## R30 · 3019.4　姿势与自然承重
+## R30 · 3019.5　外套与布料物理
 
-[下载离线 HTML](https://github.com/ZANReping/undying/raw/backup-r30-3019.4/play/Undying.html) · [轻量包](https://github.com/ZANReping/undying/raw/backup-r30-3019.4/play/Undying-R30-lite.zip) · [模型及全部发布文件的还原说明](https://github.com/ZANReping/undying/tree/backup-r30-3019.4)
+[下载离线 HTML](https://github.com/ZANReping/undying/raw/backup-r30-3019.5/play/Undying.html) · [轻量包](https://github.com/ZANReping/undying/raw/backup-r30-3019.5/play/Undying-R30-lite.zip) · [模型及全部发布文件的还原说明](https://github.com/ZANReping/undying/tree/backup-r30-3019.5)
 
 在本地开发服务器打开 [实机指南](changes-r30.html)，可以先看动作和造型，再进入独立的试用存档。下载后游玩请直接打开 `Undying.html`。原来的角色、进度和衣橱搭配均可继续使用。
 
-### 本次更新
+### 衣橱 → 外套
+
+<img width="704" src="assets/r30/outerwear.webp" alt="蝴蝶结开衫、熊耳绒外套、拼色冲锋衣的九款配色。由游戏网格独立渲染。">
+
+| 款式 | 衣料与细节 | 试穿 |
+| --- | --- | --- |
+| 蝴蝶结开衫 | 绞花针织、罗纹边、袖侧蝴蝶结、熊形胸针 | [奶油白](index.html?trial=30&focus=coats&piece=knit) · [樱桃粉](index.html?trial=30&focus=coats&piece=knit&tone=1) · [月光蓝](index.html?trial=30&focus=coats&piece=knit&tone=2) |
+| 熊耳绒外套 | 羊羔绒、连帽、立体小熊耳、贴袋 | [香草白](index.html?trial=30&focus=coats&piece=bear) · [太妃糖](index.html?trial=30&focus=coats&piece=bear&tone=1) · [雾藕紫](index.html?trial=30&focus=coats&piece=bear&tone=2) |
+| 拼色冲锋衣 | 防风布、插肩袖、斜插袋、抽绳与拉链 | [黑白](index.html?trial=30&focus=coats&piece=shell) · [松石](index.html?trial=30&focus=coats&piece=shell&tone=1) · [暮橙](index.html?trial=30&focus=coats&piece=shell&tone=2) |
+
+- **穿搭**　外套单独叠穿，三款直接可用。纽扣或拉链可以开合，两款连帽可以戴上或放下。换色保留褶皱，收藏会记录穿法。预览里点「暂隐外套」可查看里面的衣装。
+- **手动脱下**　开启「拖动」，抓住衣襟、袖口或下摆。轻拉松手后衣料会回落，拉至满格整件脱下。要直接拖动角色，在外套页打开「隔衣拖动」。
+- **收纳**　落下的外套能重新抓取，换回同款会收回场景里的那一件。「脱下外套」直接收回衣橱。散落的外套还能从设置收起，或随「投入服饰」一起回收。
+- **性能**　静置的物件按支撑变化唤醒。减轻触屏自适应模式下的动态阴影与背景模糊开销，复用碰撞筛选和网格缓冲。连帽和饰件跟随同一组布料节点，每件外套用一个网格绘制。
+- **开发验证**　`node tests/continuity.cjs --coats` 检查触摸拖脱、松手回弹、折叠、支撑移走、换色与读档。另可运行 `node tests/closet.cjs`、`node tests/continuity.cjs --quiet-load`、`node tests/continuity.cjs --garments` 和 `python3 tests/mesh-equivalence.py`。无图形界面的 CPU 测试不包含 GPU 绘制时间。
+
+### R30 · 3019.4　姿势与自然承重
 
 - **松手与放松**　选定姿势后，关节靠有限的回转力和阻尼维持角度。拖动一只手或脚时，该侧让开，松手后逐渐恢复用力。抬起躯干再放开，角色从松手处落下。
 - **承重与平衡**　放松或失去意识后，姿势辅助停止。坐骨、叠放的大腿、屈膝的小腿和鞋底分别传递支撑力。移开支撑物或推离平衡点后，身体仍会滑动或倾倒。
@@ -93,7 +109,7 @@ python3 tests/portable30.py dist --browser
 工程源码在 `main`，可用 `git clone --single-branch --branch main https://github.com/ZANReping/undying.git` 单独下载。发布文件在 `backups`。每次完成更新，先验证本地发布文件，再提交和推送源码及同名版本标签。执行下列命令时把版本号换成新版本，保留前一版标签。最后一步需要有该仓库写权限的 GitHub CLI 登录状态。它只上传选定的发布目录，校验远端内容并创建对应的 `backup-版本号` 标签。
 
 ```sh
-version=r30-3019.4
+version=r30-3019.5
 python3 tools/backup/release.py "$version" dist --verify-local
 git tag "$version"
 git push origin main "refs/tags/$version"
@@ -168,7 +184,7 @@ python3 tests/streaming.py
 - `node tests/headband.cjs` 在 456 组姿势下对比耳机和四款帽子的实际网格。另用 `node tests/continuity.cjs --millinery` 检查穿戴顺序、实时拖动、撤销和掉落。用 `python3 tests/atelier.py dist/Undying.html --only head --hat cloud` 在戴帽、戴耳机和别发卡时做触屏试验，检查移动发卡、拉动帽檐和摘帽后头梁复位。
 - `python3 tests/atelier.py dist/Undying.html` 检查触屏操作，附加 `--desktop` 检查鼠标。`python3 tests/cap.py dist/Undying.html` 检查云朵帽试戴、取消、扣款、保存和再次佩戴，也支持 `--desktop`。`python3 tests/release30.py dist/Undying-R30-lite.zip` 检查离线图集、试用入口和旧存档隔离。浏览器测试需要 Playwright 与 Chromium，可指定环境变量 `CHROMIUM`。
 - `python3 tools/review30.py dist/Undying.html` 用实际游戏画面更新图集和场景卡片。可附加 `--room dining` 只渲染一个地点。用 `python3 tools/render_cap.py --sheet 云朵帽.png` 单独更新帽型图和四色对照图。更新图片后重新构建。
-- `node tools/export-atelier.cjs dist/Undying-atelier-r30.glb` 单独导出 17 件头饰及 20 枚甲片。`blender -b --factory-startup --python-exit-code 1 --python tests/verify_atelier.py -- dist/Undying-atelier-r30.glb` 检查分组、材质和闭合甲片。云朵帽通过 `KHR_materials_variants` 提供四款材质，不支持该扩展的查看器会显示奶油白。导出工具用 Node.js 22.2 或更高版本。此 GLB 用于编辑几何体，游戏中的物理与动态光泽由代码驱动。
+- `node tools/export-atelier.cjs dist/Undying-atelier-r30.glb` 单独导出 3 件外套、17 件头饰及 20 枚甲片。`blender -b --factory-startup --python-exit-code 1 --python tests/verify_atelier.py -- dist/Undying-atelier-r30.glb` 检查分组、材质和闭合甲片。云朵帽通过 `KHR_materials_variants` 提供四款材质，不支持该扩展的查看器会显示奶油白。导出工具用 Node.js 22.2 或更高版本。此 GLB 用于编辑几何体，游戏中的物理与动态光泽由代码驱动。
 
 ## R29 衣橱与病房
 

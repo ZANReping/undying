@@ -1396,3 +1396,45 @@ dialog:has(#neuroView){width:min(840px,96vw);max-height:96dvh}
 #closet .salonFoot button[aria-pressed=true]{color:#9ef3de;border-color:#578885}
 #closet .salonFoot span{min-width:0;overflow-wrap:anywhere}
 @media(max-width:420px){#closet .salonFoot button{padding-inline:5px}}
+
+/* Independent outer layer. Keep the stage at a stable height while
+   changing the fasteners, even on a narrow phone in landscape. */
+#closet[data-coats] .dressOptions{min-height:0;grid-template-rows:auto minmax(0,1fr) var(--action);height:clamp(365px,calc(90dvh - 102px),490px)}
+#closet[data-coats] .closetTabs{margin-bottom:0}
+#closet #coatOptions{display:flex;flex-direction:column;gap:clamp(6px,1.5vh,14px);min-height:0;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
+#coatOptions .coatCuts,#coatOptions .coatSwatches,#coatOptions .coatFasten{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+#coatOptions .coatCuts{flex:1;min-height:94px;max-height:188px}
+#closet #coatOptions button{border:1px solid #d6dfef38;background:#171e2e60;gap:6px;font-size:var(--small);padding:0 4px;min-height:35px}
+#closet #coatOptions .coatCuts button{flex-direction:column;min-height:0;background:radial-gradient(ellipse at 50% 25%,#826e7d96,#2d2a3973 75%);padding:6px 3px;gap:4px}
+#closet #coatOptions button[aria-pressed=true]{color:#ffd39a;border-color:#f2ba71;box-shadow:inset 0 0 0 1px #fcbb6540;background-color:#7951286b}
+#closet .coatCuts svg,#outfitPins .coatThumbnail svg{flex:1 1 auto;min-height:0;width:100%;max-height:134px;filter:drop-shadow(0 3px 4px #11122570)}
+#coatOptions .coatChoices{display:grid;gap:var(--deck);flex-shrink:0}
+#coatDetail{font-size:var(--small);font-weight:600;color:#e6dfe5}
+#coatOptions .coatSwatches i{width:1.2em;height:1.2em;box-shadow:0 0 0 1px #ffffff80;border-radius:50%}
+#coatOptions .coatFasten{grid-template-columns:repeat(2,minmax(0,1fr))}
+#coatOptions .coatFasten:has([hidden]){grid-template-columns:1fr}
+#coatOptions p{margin:0;font-size:clamp(11px,.89em,14px);font-weight:500;line-height:1.6;color:#c4c9d6}
+@media(max-width:660px) and (min-height:540px),(max-width:452px){
+ #closet[data-coats]{height:calc(94dvh - var(--pad) - 58px);grid-template-rows:minmax(0,1fr) min(55%,358px);gap:7px}
+ #closet[data-coats] .dressOptions{height:auto;gap:6px}
+ #closet #coatOptions{gap:6px}
+ #closet #coatOptions button{min-height:32px}
+ #coatOptions .coatChoices{gap:6px}
+}
+@media(max-height:665px){
+ #closet[data-coats] .dressOptions{height:calc(93dvh - 56px);gap:4px}
+ #coatOptions .coatCuts{min-height:73px}
+ #closet #coatOptions{gap:5px}
+ #closet #coatOptions button{min-height:29px}
+ #coatOptions .coatChoices{gap:4px}
+ #closet #coatOptions .coatCuts button{padding:2px;gap:1px}
+}
+@media(max-height:665px) and (max-width:660px) and (min-height:540px),(max-height:665px) and (max-width:452px){
+ #closet[data-coats] .dressOptions{height:auto}
+ #closet[data-coats]{grid-template-rows:minmax(0,1fr) min(61%,295px)}
+}
+#coatOptions .coatHeading{display:flex;align-items:center;gap:5px;justify-content:space-between}
+#closet #coatGrip{min-height:28px;flex-shrink:0;padding:0 8px;font-size:12px}
+#closet #coatOptions .coatCuts button{border-radius:12px}
+#closet #coatOptions .coatCuts button[aria-pressed=true] svg{filter:drop-shadow(0 2px 5px #24170e99)}
+@media(max-width:360px),(max-height:540px){#coatDetail{font-size:11px}#closet #coatGrip{padding:0 4px;font-size:11px;min-height:26px}}

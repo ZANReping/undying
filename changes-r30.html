@@ -107,6 +107,25 @@ footer a{color:var(--gold);white-space:nowrap}strong{color:#f7ead2}
 #fresh h2{font-size:21px}
 #fresh p{margin-block:5px 4px}
 @media(max-width:420px){#fresh .text{padding:16px 14px 20px}#fresh .choose{gap:4px}#fresh .badge{font-size:11px}}
+#outerwear{padding:6px 0 24px}
+#outerwear p{max-width:48em}
+#outerwear .line{margin:7px 0 10px}
+#outfitMode{display:flex;align-items:center;gap:5px}
+#outfitMode button{min-height:40px;padding-inline:14px}
+#outerCards{margin-top:18px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(5px,1.8vw,16px)}
+#outerCards a{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+#outerCards a:hover{border-color:var(--gold)}
+#outerCards img{display:block;width:100%;height:auto;aspect-ratio:13/15}
+#outerCards b,#outerCards small{display:block;padding-inline:clamp(4px,1.6vw,16px)}
+#outerCards b{font-size:clamp(12px,2.96vw,18px);padding-top:12px}
+#outerCards small{color:var(--gold);padding-bottom:12px;font-size:clamp(11px,2.8vw,14px)}
+#outerwear .note{font-size:13px;margin:10px 0 0}
+@media(max-width:525px){
+ #outfitMode{width:100%}#outfitMode button{flex:1;padding-inline:0;font-size:12px}
+ #outerCards b,#outerCards small{text-align:center}
+ #outerCards b{padding-top:7px}#outerCards small{padding-bottom:8px}
+ #outerCards a{border-radius:9px}#outerCards small span{display:none}
+}
 </style>
 </head>
 <body>
@@ -116,8 +135,18 @@ footer a{color:var(--gold);white-space:nowrap}strong{color:#f7ead2}
 </header>
 <main>
  <p class="lead">实机指南　/　以下试用均不读写正式存档，临时金币只在当前页面有效。</p>
- <section class="intro"><div class="kicker">R30　/　3019.4</div>
- <h1>收起界面，保持取景</h1>
+ <section id="outerwear">
+  <div class="kicker">R30　/　3019.5　　衣橱</div>
+  <div class="line">
+   <h1>叠穿外套</h1>
+   <div id="outfitMode" role="group" aria-label="比较外套配色和穿法"></div>
+  </div>
+  <p>点一件外套试穿。点「完成」回到场景，开启「拖动」后轻拉袖子，松手看布料回弹。拉远衣襟或袖口可以把外套脱下来，放在床上，也能换一个位置再抓起。</p>
+  <div id="outerCards" aria-live="polite"></div>
+  <p class="note">上图为游戏网格的独立渲染。每款都能单独换色和敞开衣襟。开启「隔衣拖动」后，可以直接移动穿着外套的角色。</p>
+ </section>
+ <section class="intro"><div class="kicker">全屏操作</div>
+ <h2>收起界面，保持取景</h2>
  <p>点头像或对话框右上角分别收起，点工具名两侧的图标展开。点快捷栏左端的箭头或按 H，收起后画面仍对准原处。点侧栏底部「固定」，选好常用操作后点「完成」，收起侧栏时也能使用。</p>
  <div id="hudChoice" role="group" aria-label="同一机位下的界面对比">
   <button type="button" aria-pressed="true">展开头像和对话</button>
@@ -254,6 +283,24 @@ function choices(parent,list,draw,thumb=false){
  }
  set(0)
 }
+const outerwear=[
+ ['knit','蝴蝶结开衫',['奶油白','樱桃粉','月光蓝'],['assets/r30/knit0.webp','assets/r30/knit1.webp','assets/r30/knit2.webp']],
+ ['bear','熊耳绒外套',['香草白','太妃糖','雾藕紫'],['assets/r30/bear0.webp','assets/r30/bear1.webp','assets/r30/bear2.webp']],
+ ['shell','拼色冲锋衣',['黑白','松石','暮橙'],['assets/r30/shell0.webp','assets/r30/shell1.webp','assets/r30/shell2.webp']]
+]
+choices($('#outfitMode'),[[0,'原色合拢'],[1,'敞开衣襟'],[2,'换个颜色']],([tone])=>{
+ const open=tone===1
+ $('#outerCards').replaceChildren(...outerwear.map(([piece,name,colors,images])=>{
+  const a=document.createElement('a'),b=document.createElement('b'),img=new Image(),label=document.createElement('small')
+  a.href='index.html?trial=30&focus=coats&piece='+piece+'&tone='+tone+'&open='+Number(open)+'&hood='+Number(!open)
+  img.alt=colors[tone]+name+(open?'，敞开衣襟':'，合拢衣襟')
+  img.src=images[tone];img.width=624;img.height=720
+  b.textContent=name
+  label.innerHTML=colors[tone]+'<span>　试穿</span> ↗'
+  a.append(img,b,label)
+  return a
+ }))
+})
 choices($('#places'),spots,([id,name,tone,price,note,color,image])=>{
  const pic=$('#scene')
  pic.src=image;pic.alt=name+'实机全景'

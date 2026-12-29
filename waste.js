@@ -69,7 +69,7 @@ function meltShader(shader,value,skin=false){
   }
   #include <opaque_fragment>`)
 }
-function makeDisposal(T,ward,patient,loose,remnants,workshop,field,headwear){
+function makeDisposal(T,ward,patient,loose,remnants,workshop,field,headwear,coats){
  const {props,station}=ward,zone=station.position
  const pending=new Map(),stored=new Map(),target=new T.Vector3()
  const geo=patient.mesh.geometry,A=geo.attributes,R=patient.sections.regionAt
@@ -186,6 +186,7 @@ function makeDisposal(T,ward,patient,loose,remnants,workshop,field,headwear){
    const wear=patient.footwear?.loose?.live
    if(wear)for(const row of wear.values())visit(row.p,false)
    if(headwear)for(const p of headwear.loose.values())visit(p,false)
+   if(coats)for(const p of coats.loose.values())visit(p,false)
    return
   }
   const organs=category==='organ'

@@ -246,9 +246,43 @@ function applyPair(pair){
   delete s.footwear[i].peel
  }
 }
+// This slot sits over the four existing fabric layers. Old books keep
+// their exact keys. The optional suffix also records the front and hood.
+const coatRack={
+ knit:{name:'蝴蝶结开衫',front:'纽扣',detail:'绞花针织 · 落肩灯笼袖',tones:[
+  ['奶油白','#f6eed9','#ede0ca','#e696a1','#9ac4dc'],
+  ['樱桃粉','#db96a4','#f0bdc0','#932e50','#ffefc4'],
+  ['月光蓝','#7e97bb','#abbed7','#eddcd2','#e3ae84']]},
+ bear:{name:'熊耳绒外套',front:'拉链',detail:'羊羔绒 · 立体熊耳帽',tones:[
+  ['香草白','#f6e8d7','#ebd5bc','#cf927d','#9a7356'],
+  ['太妃糖','#ad7957','#e4bd90','#603d37','#fad7af'],
+  ['雾藕紫','#b0a1be','#ecdced','#896287','#dcdafe']]},
+ shell:{name:'拼色冲锋衣',front:'拉链',detail:'防风布 · 插肩袖与斜袋',tones:[
+  ['黑白','#eff2ed','#1f2634','#141c27','#9ba8b5'],
+  ['松石','#c4ded9','#245051','#132d35','#e8b87c'],
+  ['暮橙','#e99966','#333344','#232335','#ffda85']]}
+}
+const coatStyles=Object.keys(coatRack)
+function readCoat(data){
+ if(!data||!coatStyles.includes(data.style))return null
+ const {style,tone}=data
+ return {style,tone:Number.isInteger(tone)&&tone>=0&&tone<3?tone:0,open:data.open===true,hood:style!=='knit'&&data.hood!==false}
+}
+function coatCode(item=s.coat){
+ return item?'@'+coatStyles.indexOf(item.style)+item.tone+Number(item.open)+Number(item.hood):''
+}
+function coatRecord(token){
+ return token&&/^[0-2][0-2][01][01]$/.test(token)?
+  readCoat({style:coatStyles[token[0]],tone:+token[1],open:token[2]==='1',hood:token[3]==='1'}):null
+}
+function coatLabel(item=s.coat,full=false){
+ if(!item)return ''
+ const rack=coatRack[item.style]
+ return rack.tones[item.tone][0]+rack.name+(full?(item.open?' · 敞开':' · 合拢')+(item.style==='knit'?'':item.hood?' · 戴帽':' · 落帽'):'')
+}
 function pinValid(value){
  if(typeof value!=='string'||value.length>160)return false
- const [look,pattern,pair]=value.split(':')
+ const [base,coat]=value.split('@'),[look,pattern,pair]=base.split(':')
  if(!/^([0-4]|v[0-7]{4})(t[1-4])?$/.test(pattern))return false
  const [tone,stockings]=pattern.split('t')
  if(!fitOwned(look))return false
@@ -260,12 +294,13 @@ function pinValid(value){
   if(digits==='0000')return false
   color='v'+digits
  }
- return value===look+':'+color+(stockings?'t'+stockings:'')+pairCode(pairFromToken(pair))
+ return value===look+':'+color+(stockings?'t'+stockings:'')+pairCode(pairFromToken(pair))+coatCode(coatRecord(coat))
 }
-function fitToken(){return s.outfit+':'+designToken()+pairCode()}
+function fitToken(){return s.outfit+':'+designToken()+pairCode()+coatCode()}
 function applyPinnedLook(key){
  if(!pinValid(key))return
- const [name,pattern,shod]=key.split(':'),[hue,hosiery]=pattern.split('t')
+ const [base,coat]=key.split('@'),[name,pattern,shod]=base.split(':'),[hue,hosiery]=pattern.split('t')
+ s.coat=coatRecord(coat)
  applyPair(pairFromToken(shod))
  s.tights=+hosiery||0
  s.designs??={}
@@ -288,7 +323,7 @@ function readDesigns(raw){
 }
 function fittingTitle(){
  const detail=designCaption(dressFit(s.outfit),designSet())||(s.palette?swatches[s.palette][0]:'')
- return fitLabel(s.outfit)+(detail?' · '+detail:'')
+ return (s.coat?coatLabel()+' · ':'')+fitLabel(s.outfit)+(detail?' · '+detail:'')
 }
 function splitPalette(book=s.designs??={}){
  if(s.palette){
@@ -319,6 +354,7 @@ function readCloset(){
  s.designs=readDesigns(s.designs)
  s.tights=paletteId(s.tights)
  s.footwear=readPair(s.footwear)
+ s.coat=readCoat(s.coat)
  const pins=Array.isArray(s.lookbook)?s.lookbook:[]
  s.lookbook=[...new Set(pins.filter(pinValid))]
 }
@@ -462,6 +498,7 @@ function bindGarmentTrack(track){
  }
 }
 function openWardrobe(back=null){
+ const originalCoat=readCoat(s.coat)
  const original=s.outfit,colour=s.palette,stockings=s.tights||0,originalPair=readPair(s.footwear),originalDesigns={...s.designs}
  // Commit a removal once, after the clothing panel closes. Trying
  // styles and resetting the preview must not scatter duplicate items.
@@ -469,6 +506,7 @@ function openWardrobe(back=null){
  dialog.addEventListener('close',()=>{
   if(s!==wardrobeOwner)return
   avatar?.patient.footwear?.loose?.fromCloset(originalPair)
+  avatar?.coats?.returnWorn()
   save()
  },{once:true})
  const returnToFit=back&&typeof back.yaw==='number'
@@ -486,6 +524,7 @@ function openWardrobe(back=null){
     <div class="quick">
      <div class="closetTabs" role="group" aria-label="选择搭配列表">
       <button id="useSets" aria-pressed="true">套装</button>
+      <button id="useCoats" aria-pressed="false">外套</button>
       <button id="useFeet" aria-pressed="false">鞋袜</button>
       <button id="useNails" aria-pressed="false">美甲</button>
       <button id="useHead" aria-pressed="false">头饰</button>
@@ -507,6 +546,7 @@ function openWardrobe(back=null){
       <button id="rightPin" aria-label="下一组收藏"><i>${icon('up')}</i></button>
      </div>
     </div>
+    <div id="coatOptions" role="group" aria-label="外套款式" hidden></div>
     <div class="separate" id="clothesOptions">
      ${garmentRows.map(([layer,host,slot,type,part])=>`
       <div class="pieceRow garmentRow" role="group" aria-label="${part+type}">
@@ -563,6 +603,9 @@ function openWardrobe(back=null){
  const fav=el('saveFit'),sets=el('useSets'),pins=el('useBook')
  const items=[],dyes=[],frames=panel.querySelectorAll('.angles button')
  const shown=el('closetCurrent')
+ const coats=el('useCoats'),rack=makeCoatRack(el('coatOptions'),v=>{
+  s.coat=readCoat(v);wardrobeTitle();save();sync()
+ })
  const feet=el('useFeet'),pairs=el('pairOptions'),takeOff=el('removeFit'),mend=el('mendSocks')
  const ranges=el('pairSide').querySelectorAll('button[value]'),footButtons=[]
  let page=0,side=-1,clothesPose=null
@@ -572,7 +615,7 @@ function openWardrobe(back=null){
  const group=(p,slot)=>slot==='tights'?'tights':slot==='shoe'?p.shoe:sockGroup(p.sock)
  let editPart=back?.edit==='tights'?'tights':back?.edit==='shoe'?'shoe':back?.edit==='sock'?'sock':null,lastPalette=''
  const offer=el('garmentOffer'),buy=el('buyGarment'),cover=el('coverFit')
- let pending=null,solo=false,activeTab=sets
+ let pending=null,solo=false,underCoat=false,activeTab=sets
  let variantLayer=Object.hasOwn(layerSlots,back?.edit)?back.edit:'outerTop'
  const racks=new Map()
  function selectLayer(layer,id){
@@ -581,19 +624,26 @@ function openWardrobe(back=null){
   const key=layerKey(look.outerTop,look.outerBottom,look.innerTop,look.innerBottom)
   solo=layer.startsWith('inner')&&id!=='none'&&(look[layer.replace('inner','outer')]!=='none'||
    id==='tank'&&look.outerBottom!=='none')
+  underCoat=!!s.coat
   pending=garmentOwned(id)?null:{id,key,layer,design:designId(layer,id)}
   if(!pending)wearLayer(key)
   sync()
   racks.get(layer)()
  }
+ function layered(look){
+  return look.outerTop!=='none'&&look.innerTop!=='none'||look.outerBottom!=='none'&&(look.innerBottom!=='none'||look.innerTop==='tank')
+ }
  function updateFitting(){
   const look=dressFit(pending?.key||s.outfit)
-  const hidden=look.outerTop!=='none'&&look.innerTop!=='none'||look.outerBottom!=='none'&&(look.innerBottom!=='none'||look.innerTop==='tank')
-  cover.hidden=pose.feet||!hidden
-  if(cover.hidden)solo=false
-  cover.textContent=solo?'查看叠穿':'单看内衣'
-  cover.setAttribute('aria-pressed',String(solo))
-  panel.querySelector('.dressCompass').hidden=pose.feet||hidden
+  const hidden=layered(look)
+  const covered=!!s.coat&&(look.outerTop!=='none'||look.outerBottom!=='none'||look.innerTop!=='none'||look.innerBottom!=='none')
+  cover.hidden=pose.feet||activeTab===coats||!hidden&&!covered
+  if(!hidden||cover.hidden)solo=false
+  if(!covered||cover.hidden)underCoat=false
+  cover.textContent=solo?'查看叠穿':covered&&!underCoat?'暂隐外套':hidden?'单看内衣':'显示外套'
+  cover.setAttribute('aria-pressed',String(!!(solo||underCoat)))
+  panel.querySelector('.dressCompass').hidden=pose.feet||!cover.hidden
+  canvas.noCoat=solo||underCoat
   // Hide only overlaid rows. An empty inner slot leaves its outer
   // piece intact. This temporary key is never saved or bookmarked.
   canvas.fitting=solo?layerKey(look.innerTop==='none'?look.outerTop:'none',
@@ -618,8 +668,16 @@ function openWardrobe(back=null){
   }
   return look
  }
- function clearFitting(){pending=null;solo=false}
- cover.onclick=()=>{solo=!solo;sync()}
+ function clearFitting(){pending=null;solo=underCoat=false}
+ cover.onclick=()=>{
+  if(solo)solo=underCoat=false
+  else if(s.coat&&!underCoat)underCoat=true
+  else{
+   solo=layered(dressFit(pending?.key||s.outfit))
+   if(!solo)underCoat=false
+  }
+  sync()
+ }
  el('cancelGarment').onclick=()=>{clearFitting();sync();revealRacks()}
  buy.onclick=()=>{
   if(!pending||garmentOwned(pending.id))return
@@ -730,17 +788,20 @@ function openWardrobe(back=null){
  function sync(){
   canvas.edit=(canvas.edit||0)+1
   const look=updateFitting()
-  const isFeet=!!pose.feet,selected=selectedFeet()
+  const isFeet=!!pose.feet,selected=selectedFeet(),isCoat=activeTab===coats
+  if(isCoat)rack.sync()
   shown.textContent=isFeet?([tightsLabel(),pairLabel()].filter(Boolean).join(' · ')||'尚未穿戴鞋袜'):fittingTitle()
+  if(isCoat)shown.textContent=coatLabel(s.coat,true)||'未穿外套'
   if(pending)shown.textContent='试穿 · '+garmentCatalog[pending.id][0]
   if(solo)shown.textContent='内衣预览 · '+shown.textContent
+  else if(underCoat)shown.textContent='外套已暂隐 · '+shown.textContent
   const suit=!isFeet&&look.innerTop==='tank'
-  if(suit)shown.textContent='连体衣覆盖下身内衣 · '+shown.textContent
+  if(suit&&!isCoat)shown.textContent='连体衣覆盖下身内衣 · '+shown.textContent
   shown.title=shown.textContent
-  el('resetFit').disabled=!pending&&!solo&&(s.tights||0)===stockings&&s.outfit===original&&s.palette===colour&&JSON.stringify(readDesigns(s.designs))===JSON.stringify(readDesigns(originalDesigns))&&JSON.stringify(s.footwear)===JSON.stringify(originalPair)
-  takeOff.disabled=isFeet?!pairCode(selected)&&!(s.tights&&side<0):s.outfit==='none'&&!pairCode()&&!s.tights
-  takeOff.textContent=isFeet?'脱下鞋袜':'全部脱下'
-  takeOff.title=isFeet?'只脱下所选范围的鞋袜':'移除全部衣装和鞋袜'
+  el('resetFit').disabled=coatCode()===coatCode(originalCoat)&&(isCoat||!pending&&!solo&&(s.tights||0)===stockings&&s.outfit===original&&s.palette===colour&&JSON.stringify(readDesigns(s.designs))===JSON.stringify(readDesigns(originalDesigns))&&JSON.stringify(s.footwear)===JSON.stringify(originalPair))
+  takeOff.disabled=isCoat?!s.coat:isFeet?!pairCode(selected)&&!(s.tights&&side<0):!s.coat&&s.outfit==='none'&&!pairCode()&&!s.tights
+  takeOff.textContent=isCoat?'脱下外套':isFeet?'脱下鞋袜':'全部脱下'
+  takeOff.title=isCoat?'只收起这一件外套':isFeet?'只脱下所选范围的鞋袜':'移除全部衣装、外套和鞋袜'
   updateEditor(selected)
   const single=editPart==='tights'
   canvas.stockingView=single
@@ -788,18 +849,20 @@ function openWardrobe(back=null){
    host.append(t)
   }
   for(const key of p.slice(4*page,4*page+4)){
-   const [name,pattern,shod]=key.split(':'),look=dressFit(name),pair=pairFromToken(shod)
+   const [base,token]=key.split('@'),coat=coatRecord(token)
+   const [name,pattern,shod]=base.split(':'),look=dressFit(name),pair=pairFromToken(shod)
    const [hue,hosiery]=pattern.split('t')
    const digits=hue[0]==='v'?hue.slice(1):'0000',desc=designCaption(look,digits)
    const j=digits.search(/[1-7]/),layer=garmentRows[j]?.[0]
    const tone=j<0?swatches[hue]:designTone(layer,look[layer],+digits[j])
    const b=document.createElement('button')
-   b.value=key;b.title=fitLabel(name)+' · '+(desc||tone[0])+(hosiery?' · '+tightsLabel(+hosiery):'')+(shod?' · '+pairLabel(pair,true):'')
+   b.value=key;b.title=(coat?coatLabel(coat,true)+' · ':'')+fitLabel(name)+' · '+(desc||tone[0])+(hosiery?' · '+tightsLabel(+hosiery):'')+(shod?' · '+pairLabel(pair,true):'')
    b.setAttribute('aria-label','穿戴 '+b.title)
    b.setAttribute('aria-pressed',key===fitToken())
    const onePiece=look.visibleTop==='tank'&&look.visibleBottom==='tank'
    const bottom=onePiece?'':pieceIcon('bottom',look.visibleBottom)
    b.innerHTML='<span>'+pieceIcon('top',look.visibleTop)+bottom+'</span><small>'+tone[0]+'</small>'
+   if(coat)b.innerHTML='<span class="coatThumbnail">'+coatIcon(coat)+'</span><small>'+coatRack[coat.style].name+'</small>'
    b.style.setProperty('--thread',tone[1])
    // Otherwise two layered looks could have identical thumbnails.
    const layers=document.createElement('div')
@@ -860,10 +923,14 @@ function openWardrobe(back=null){
    fav.hidden=false;el('resetFit').title='还原打开衣橱时的搭配'
   }
   activeTab=active;clearFitting()
-  const footwear=active===feet,saved=active===pins
-  for(const b of [sets,pins,feet,...extras])b.setAttribute('aria-pressed',b===active)
+  const footwear=active===feet,saved=active===pins,jacket=active===coats
+  el('coatOptions').hidden=!jacket
+  closet.toggleAttribute('data-coats',jacket)
+  canvas.coatView=jacket
+  el('resetFit').title=jacket?'还原进入衣橱时的外套':'还原打开衣橱时的搭配'
+  for(const b of [sets,pins,feet,coats,...extras])b.setAttribute('aria-pressed',b===active)
   pairs.hidden=!footwear
-  el('clothesOptions').hidden=footwear;el('footOptions').hidden=!footwear
+  el('clothesOptions').hidden=footwear||jacket;el('footOptions').hidden=!footwear
   el('focusFeet').hidden=!footwear
   if(footwear&&!pose.feet){
    clothesPose={...pose}
@@ -888,7 +955,7 @@ function openWardrobe(back=null){
    macro.sync()
   }
  }
- for(const b of [sets,pins,feet,...extras])viewerAction(b,()=>tab(b))
+ for(const b of [sets,pins,feet,coats,...extras])viewerAction(b,()=>tab(b))
  el('leftPin').onclick=()=>{page--;renderPins()}
  el('rightPin').onclick=()=>{page++;renderPins()}
  fav.onclick=()=>{
@@ -957,6 +1024,7 @@ function openWardrobe(back=null){
   const btn=document.createElement('button')
   btn.value=i;btn.innerHTML='<i aria-hidden="true"></i><span></span>'
   viewerAction(btn,()=>{
+   if(s.coat)underCoat=true
    if(pending)pending.design=i
    else{
     setDesign(dressFit(s.outfit),variantLayer,i)
@@ -1005,14 +1073,17 @@ function openWardrobe(back=null){
  viewerAction(mend,()=>editPart==='tights'?wearTights(0):changeFeet(p=>{delete p.wear[p.sock];delete p.bands}))
  el('resetFit').onclick=()=>{
   if(macro)return macro.reset()
+  s.coat=readCoat(originalCoat)
+  if(activeTab===coats){wardrobeTitle();sync();save();return}
   editPart=null;s.tights=stockings;s.footwear=readPair(originalPair);s.designs={...originalDesigns}
   dress(original,colour);wardrobeTitle();save()
  }
  takeOff.onclick=()=>{
   if(macro)return macro.clear()
+  if(activeTab===coats){s.coat=null;wardrobeTitle();sync();save();return}
   if(side<0||!pose.feet)s.tights=0
   if(pose.feet){editPart=null;changeFeet(p=>{choose(p,'sock','none');choose(p,'shoe','none')})}
-  else{applyPair(barePair());dress('none',0);wardrobeTitle();save()}
+  else{s.coat=null;applyPair(barePair());dress('none',0);wardrobeTitle();save()}
  }
  el('focusFeet').onclick=()=>{dialog.close();viewFootwear(side)}
  const frame=el('dressFrame')
@@ -1041,7 +1112,8 @@ function openWardrobe(back=null){
  }
  setFull(false)
  if(returnToFit)Object.assign(pose,{yaw:back.yaw,pitch:back.pitch,roll:back.roll})
- if(back?.feet===true)tab(feet)
+ if(back?.coats===true)tab(coats)
+ else if(back?.feet===true)tab(feet)
  else{
   solo=back?.edit?.startsWith('inner')
   sync();revealRacks()

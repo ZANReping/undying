@@ -213,7 +213,8 @@ function createControls(T,model,ward){
   const list=hitList
   list.length=barriers.length=bodyHits.length=roomHits.length=0
   model.traverseVisible(o=>{if(o.isMesh&&!o.userData.binding&&!(o.userData.sock&&dragMode)
-   &&(!o.userData.millinery||equipment&&(dragMode||intent==='manual'||s.selected===12&&s.tweezerDrag))
+   &&!(o.userData.coat&&s.grabThroughCoat===true)
+   &&(!(o.userData.millinery||o.userData.coat)||equipment&&(dragMode||intent==='manual'||s.selected===12&&s.tweezerDrag))
    &&!(o.userData.lacquer&&(s.selected!==1||dragMode||intent==='manual')))list.push(o)})
   let h=ray.intersectObjects(list,false,bodyHits)[0]
   if(h?.object.userData.sectionMask){
@@ -259,6 +260,7 @@ function createControls(T,model,ward){
   }
   if(!h)return null
   const pt=h.point
+  if(h.object.userData.coat&&avatar?.coats?.item)return {item:avatar.coats.item,world:pt,distance:h.distance}
   const headpiece=h.object.userData.millinery
   if(headpiece&&avatar?.headwear)return {item:avatar.headwear.get(headpiece),world:pt,distance:h.distance}
   let o=h.object
@@ -378,10 +380,11 @@ function createControls(T,model,ward){
   reticle.firstElementChild.textContent=text
  }
  const propAxis=new T.Vector3()
+ function clothing(item){return item.coat?avatar.coats:avatar.headwear}
  function beginProp(q,x,y){
   const pt=new T.Vector3(q.world.x,-q.world.y,q.world.z)
   const item=q.item.attached?q.item:ward.props.begin(q.item,pt)
-  if(item.attached)avatar.headwear.begin(item,pt)
+  if(item.attached)clothing(item).begin(item,pt)
   carrying={...q,item,x,y,px:x,py:y,bottom:item.z0,lift:0,raise:0,travel:0,pt,
    depth:-q.world.clone().applyMatrix4(camera.matrixWorldInverse).z}
  }
@@ -404,15 +407,15 @@ function createControls(T,model,ward){
    const delta=offset(x-p.x,y-p.y,p.depth),r=cast(x,y)
    if(p.item.attached){
     const travel=Math.hypot(x-p.x,y-p.y)/627
-    const free=avatar.headwear.move(delta,p.raise,p.turn||0,false,travel)
+    const free=clothing(p.item).move(delta,p.raise,p.turn||0,false,travel)
     p.turn=0
     if(!free){
-     const stretch=avatar.headwear.held?.stress||0
-     hoverLabel(x,y,p.item.label+(stretch>.43?' · 摘下 '+Math.round(stretch*100)+'%':' · 移位'),true)
+     const stretch=clothing(p.item).held?.stress||0,coat=p.item.coat
+     hoverLabel(x,y,p.item.label+(stretch>.22?(coat?' · 脱下 ':' · 摘下 ')+Math.round(stretch*100)+'%':coat?' · 拉动衣料':' · 移位'),true)
      return
     }
     p.item=free;p.bottom=free.z0
-    say('已摘下'+free.label+'。可继续移动，也可从衣橱戴回。')
+    say(free.kind==='coat'?'已脱下'+free.label+'。拖动可挪动，在衣橱可穿回。':'已摘下'+free.label+'。可继续移动，也可从衣橱戴回。')
    }
    // Lift first, then traverse the cart. Along the sightline the same
    // material point stays below the pointer as its elevation changes.
@@ -449,7 +452,7 @@ function createControls(T,model,ward){
  }
  function release(coast=false){
   if(carrying){
-   if(carrying.item.attached)avatar.headwear.finish()
+   if(carrying.item.attached)clothing(carrying.item).finish()
    else if(carrying.item.mobile)ward.props.release(coast)
    carrying=null;reticle.style.display='none'
    syncLayout();save()
@@ -465,7 +468,7 @@ function createControls(T,model,ward){
  function cancel(){
   forgetGaze()
   avatar?.workshop?.end(false)
-  if(carrying?.item.attached)avatar.headwear.finish(true)
+  if(carrying?.item.attached)clothing(carrying.item).finish(true)
   active.clear();last=null;gesture='';ignoreClick=true;release();actions.cancel()
  }
  function toggle(on){
@@ -888,7 +891,7 @@ function createControls(T,model,ward){
    else if(q?.station&&dragMode){
     hoverLabel(x,y,q.station==='recycler'?'投入全部保留部位':q.station==='recyclerWear'?'投入服饰':q.station==='recyclerOrgan'?'投入器官':roomKits[q.station].name+' · 单击',true);target.style.cursor='pointer'
    }
-   else if(q?.item)hoverLabel(x,y,q.item.label+(q.item.attached?' · 轻拖移位，拉远摘下':s.selected===12&&!dragMode&&(!s.tweezerDrag||!q.item.mobile)?' · 拖动转镜':' · 拖动'),true)
+   else if(q?.item)hoverLabel(x,y,q.item.label+(q.item.coat?' · 轻拉衣料，拉远脱下':q.item.attached?' · 轻拖移位，拉远摘下':s.selected===12&&!dragMode&&(!s.tweezerDrag||!q.item.mobile)?' · 拖动转镜':' · 拖动'),true)
    else if(q?.attire)hoverLabel(x,y,q.attire.mesh.name+(q.attire.kind==='shoe'?' · 拖动脱下':
     s.selected===7||s.selected===19?' · 请移向袜面内侧':' · 镊子 / 尖嘴钳'),true)
    else if(q&&!dragMode)hoverLabel(x,y,contactLabel(q),false)

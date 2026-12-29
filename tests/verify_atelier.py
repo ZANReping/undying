@@ -10,10 +10,12 @@ scene = Path(sys.argv[sys.argv.index('--') + 1])
 bpy.ops.wm.read_factory_settings(use_empty=True)
 assert bpy.ops.import_scene.gltf(filepath=str(scene.resolve())) == {'FINISHED'}
 pieces = [o for o in bpy.context.scene.objects if o.type == 'MESH']
-assert len(pieces) == len({o.data for o in pieces}) == 37
-assert len({o.parent for o in pieces}) == 7
+assert len(pieces) == len({o.data for o in pieces}) == 40
+assert len({o.parent for o in pieces}) == 8
 plates = [o for o in pieces if 'finger' in o]
 wear = [o for o in pieces if 'slot' in o]
+coats = [o for o in wear if o['slot'] == 'coat']
+assert {o['key'] for o in coats} == {'knit', 'bear', 'shell'}
 assert {p['key'] for p in plates} == set(range(20))
 assert {p['limb'] for p in plates} == {1, 2, 5, 6}
 assert [sum(o['slot'] == cat for o in wear) for cat in ('hat', 'extra', 'eyes')] == [4, 8, 5]
@@ -36,6 +38,12 @@ print('OK 4 newsboy variants with 16 linked materials and embedded palettes')
 for item in pieces:
     mesh = item.data
     assert mesh.polygons and mesh.materials and mesh.color_attributes, item.name
+    if item in coats:
+        assert all(isfinite(x) and 0 < x < 1.05 for x in item.dimensions), item.name
+        assert mesh.uv_layers and len(mesh.polygons) > 12000
+        maps = [n.image for n in mesh.materials[0].node_tree.nodes if n.type == 'TEX_IMAGE']
+        assert len(maps) == 1 and maps[0].packed_file and tuple(maps[0].size) == (256, 256)
+        continue
     assert all(isfinite(x) and 0 < x < .65 for x in item.dimensions), item.name
     if item in plates:
         plate = bmesh.new()
@@ -51,4 +59,4 @@ for item in pieces:
             assert any(m.name == cloth for m in mesh.materials), item.name
         elif item['slot'] == 'eyes':
             assert any(m.name in ('glass', 'shade') for m in mesh.materials), item.name
-print('OK 17 fittings, 20 closed nail meshes, 7 groups, real scale and vertex colours')
+print('OK 3 coats, 17 fittings, 20 closed nail meshes, 8 groups, real scale and vertex colours')

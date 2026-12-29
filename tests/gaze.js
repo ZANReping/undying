@@ -1,8 +1,10 @@
 // node tests/continuity.cjs --gaze
 // Run the actual ward pointer dispatcher. Only the DOM, tool callbacks,
 // and browser capture are stubs, so test touches never mutate a save.
+var roomFrame={span:627,x0:0,x1:627,y0:0,y1:627,width:627,height:627,stretch:1,view:c=>c,
+ contains:(x,y)=>x>=0&&x<=627&&y>=0&&y<=627,fx:x=>x/627,fy:y=>y/627}
 var window={addEventListener(){}},target={style:{},setPointerCapture(){}},point=e=>[e.x,e.y]
-var el=()=>({firstElementChild:{style:{}},classList:{remove(){},contains:()=>false}})
+var el=()=>({firstElementChild:{style:{}},classList:{remove(){},toggle(){},contains:()=>false}})
 var reticle={style:{},classList:{toggle(){}},firstElementChild:{}}
 var actions={handles:{current:null,find:()=>null},hover(){},cancel(){},gripAt:()=>false,leave(){},begin(){},move(){},end(){}}
 viewerAction=()=>{}
@@ -42,9 +44,12 @@ document.addEventListener=()=>{}
  const pointer=(type,id=1,x=314,y=314,device='touch')=>{
   target['onpointer'+type]({type:'pointer'+type,pointerType:device,pointerId:id,x,y,button:0,buttons:1})
  }
+ // Installing the pointer handlers resets the camera to the room.
+ // Set the face close-up afterwards so the iris is actually on screen.
+ install()
  Object.assign(st,{turn:0,tilt:0,roll:0,distance:260})
  st.center.set(314,-72,42)
- install();a.render(t)
+ a.render(t)
  assert(a.controls.hit(314,314))
  const counts={}
  avatar.workshop={begin(){counts.work=1;return true},move(){counts.work++},end(){},hover(){}}

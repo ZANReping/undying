@@ -79,7 +79,7 @@ def download_page(dest, full, rigged=False):
     if rigged:
         files.append((RIGGED, 'src', 'GLB', '可动角色模型', '97 根骨骼，含收掌、伸趾、蜷趾、分趾和踝部落下动作。独立下载。'))
     if full:
-        files.append(('models/Undying-atelier-r30.glb', 'src', 'GLB', '头饰与美甲模型', '17 件头饰和 20 枚甲片。可单独编辑，含云朵帽的四款材质。'))
+        files.append(('models/Undying-atelier-r30.glb', 'src', 'GLB', '衣橱模型', '3 件外套、17 件头饰和 20 枚甲片。可单独编辑，含外套织纹和云朵帽的四款材质。'))
     rows = []
     for name, css, badge, title, detail in files:
         size = (dest / name).stat().st_size / 1_000_000

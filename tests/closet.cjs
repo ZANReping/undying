@@ -4,7 +4,7 @@ const path=require('node:path')
 const assert=require('node:assert/strict')
 const s={}
 const combine=['layers','wardrobe','hosiery','shoe-shapes'].map(id=>fs.readFileSync(path.join(__dirname,'..',id+'.js'),'utf8')).join('\n')
-Function('s','assert','"use strict";const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));\n'+combine+'\n'+`
+Function('s','assert','"use strict";const el=()=>({setAttribute(){}}),save=()=>{},clamp=(x,a,b)=>Math.max(a,Math.min(b,x));\n'+combine+'\n'+`
 {
  const library=[]
  for(const key of Object.keys(outfitFits)){
@@ -119,6 +119,20 @@ Function('s','assert','"use strict";const clamp=(x,a,b)=>Math.max(a,Math.min(b,x
  assert.equal(dressFit(s.outfit).innerBottom,'lemon')
  assert.deepEqual(s.lookbook,[covered+':0'])
  assert.deepEqual(dressFit(covered).layers,dressFit(layerKey('none','none','tank')).layers)
+ const fitted=s.outfit
+ for(const style of coatStyles)for(let tone=0;tone<3;tone++)for(const open of [true,false])for(const hood of [true,false]){
+  s.coat=readCoat({style,tone,open,hood})
+  const copy={...s.coat},key=fitToken()
+  assert(pinValid(key))
+  assert(!pinValid(key+'@0000'))
+  s.coat=null
+  applyPinnedLook(key)
+  assert.deepEqual(s.coat,copy)
+  assert.equal(s.outfit,fitted)
+  assert.equal(fitToken(),key)
+ }
+ assert.equal(readCoat({style:'__proto__'}),null)
+ applyPinnedLook(covered+':0');assert.equal(s.coat,null)
  console.log('OK all 1200 layered IDs, dyes, thumbnails, suit coverage, ownership and mixed old + new pins')
 
 }
