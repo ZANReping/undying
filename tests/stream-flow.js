@@ -49,7 +49,13 @@
   return Math.max(0,...[...groups.values()].map(b=>b.getSize(new V()).length()))
  }
  const jet=tube.geometry.attributes.position,pt=new V()
- const width=j=>pt.fromBufferAttribute(jet,14*j).distanceTo(new V().fromBufferAttribute(jet,14*j+7))
+ // The first axial edge gives the actual ring stride. Measure two
+ // orthogonal diameters to cancel the rippling elliptical cross-section.
+ const stride=tube.geometry.index.getX(1),end=jet.count/stride-1
+ assert(Number.isInteger(end)&&end>=32&&stride>=8&&stride%4===0)
+ const opposite=new V()
+ const diameter=i=>pt.fromBufferAttribute(jet,i).distanceTo(opposite.fromBufferAttribute(jet,i+stride/2))
+ const width=j=>(diameter(j*stride)+diameter(j*stride+stride/4))*.5
  let longest=0,air=0,peak=0
  for(let i=0;i<139;i++){
   bath.pour(op,cfg,t,true);tick()
@@ -62,7 +68,8 @@
   air+=Number(flow.sheet.filaments>0)
   if(i%4)continue
   longest=Math.max(longest,connected())
-  assert(width(26)<.9*width(0)&&width(34)>width(26),'jet should narrow then flare')
+  const source=width(0),neck=width(Math.round(end*.76)),splash=width(end)
+  assert(neck<.9*source&&splash>neck,'jet should narrow then flare: '+[source,neck,splash])
   for(let j=0;j<g.drawRange.count;j+=17){
    const k=F.array[j]
    assert(k<n&&Number.isFinite(pt.fromBufferAttribute(P,k).lengthSq()))

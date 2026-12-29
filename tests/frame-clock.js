@@ -151,5 +151,17 @@
  for(let i=0;i<9;i++)frame(40)
  assert.equal(viewport,high,'quality was not restored after release')
  assert.equal(a.patient.mesh.geometry,g)
+ // The manual switch changes the backing store once. A transient
+ // cadence change never reallocates depth and multisampling buffers.
+ const allocated=[]
+ r.setSize=(w,h,style)=>{assert(w===h&&style===false);allocated.push(w)}
+ s.economy=true
+ for(const dt of [17,33,110,26,15]){
+  frame(dt);assert(viewport<=708)
+ }
+ s.economy=false
+ for(let i=0;i<3;i++)frame(20)
+ assert.deepStrictEqual(allocated,[708,high])
+ assert.equal(viewport,high)
  console.log('Adaptive frame pacing, invalidation, material switches and release OK',high,samples,shadows)
 }
