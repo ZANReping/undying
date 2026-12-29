@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>下装试穿对比 · 不死实验 R29</title>
+<style>
+*{box-sizing:border-box}
+:root{--bg:#10141d;--text:#f5f2eb;--faint:#aab4c4;--gold:#ffcb84;--rule:#323a49;font:15px/1.5 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--text);background:var(--bg)}
+body{margin:0;min-height:100svh;display:grid;place-items:center;background:radial-gradient(ellipse at 20% 8%,#202938 0%,transparent 58%);padding:24px}
+main{width:min(100%,948px)}
+header,.brand,.tag,.options,.tools,button,.bar,footer{display:flex;align-items:center}
+header,footer,.bar{justify-content:space-between}
+header{margin-bottom:20px;padding-bottom:17px;border-bottom:1px solid var(--rule)}
+.brand{font-size:17px;font-weight:750;letter-spacing:.08em;gap:12px}
+.brand svg{color:#e7b67b;width:32px;height:32px}
+.tag{gap:7px;color:var(--faint);letter-spacing:.09em;font-weight:500;font-size:12px}
+.tag:before{content:'';background:#84d3bc;width:6px;height:6px;border-radius:100%}
+.num{font:500 12px ui-monospace,monospace;letter-spacing:.1em;color:var(--gold);border-left:1px solid #495164;padding-left:13px}
+.grid{display:grid;grid-template-columns:minmax(0,596px) minmax(236px,1fr);gap:40px;align-items:center}
+.stage{position:relative;aspect-ratio:1;isolation:isolate;overflow:hidden;box-shadow:0 14px 35px #02040955;--point:50%;border-radius:10px;background:#1b2533;user-select:none;touch-action:pan-y}
+.stage:after{content:'';position:absolute;inset:0;pointer-events:none;border-radius:inherit;box-shadow:inset 0 0 0 1px #d6e7ff30}
+.stage img,.layer{inset:0;position:absolute;width:100%;height:100%;pointer-events:none}
+.layer{clip-path:inset(0 calc(100% - var(--point)) 0 0)}
+.line{position:absolute;inset:0 auto 0 var(--point);transform:translateX(-50%);width:2px;pointer-events:none;background:#fff3dc;box-shadow:0 0 5px #0207137f}
+.knob{width:37px;height:37px;display:grid;place-items:center;border-radius:100%;background:#171e29e8;border:2px solid #fff3dc;color:#fff1d9;position:absolute;top:38%;left:50%;transform:translate(-50%,-50%);box-shadow:0 2px 10px #121b2855}
+.flag{position:absolute;top:13px;letter-spacing:.04em;color:white;font-size:12px;padding:4px 10px;background:#111720e8;border:1px solid #ffffff48;border-radius:5px;pointer-events:none}
+#newFlag{right:13px;color:var(--gold);border-color:#ffcb8490}
+#oldFlag{left:13px}
+input{position:absolute;inset:0 -20px;width:calc(100% + 40px);height:100%;cursor:ew-resize;opacity:0;appearance:none;-webkit-appearance:none;margin:0;touch-action:pan-y}
+input::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:40px;height:100%}
+input::-moz-range-thumb{width:40px;height:100%;border:0}
+.stage:focus-within{outline:2px solid var(--gold);outline-offset:4px}
+button{cursor:pointer;font:inherit;line-height:1.3;border:1px solid transparent;border-radius:7px;color:var(--faint);background:transparent;min-height:43px;justify-content:center;font-weight:580;padding:7px 12px;touch-action:manipulation}
+button:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+button:hover{color:white;background:#ffffff08}
+.tools{padding:4px;gap:3px;border-radius:9px;background:#1d2430}
+.tools button{flex:1;min-height:35px;font-size:14px}
+.tools [aria-pressed=true]{color:#fffaf2;background:#3a4658;box-shadow:0 2px 4px #0003}
+.options{flex-direction:column;gap:9px;margin:20px 0}
+.options button{justify-content:start;gap:16px;text-align:left;width:100%;background:#1c2431;border-color:#303b4b;height:69px;color:#e4e9ef;padding:8px 19px}
+.options button[aria-pressed=true]{background:#332e29;color:var(--gold);border-color:#dbaf78}
+.options button[aria-pressed=true]:after{content:'✓';margin-left:auto}
+.options svg{width:48px;height:46px}
+h1{font-size:29px;font-weight:700;letter-spacing:.042em;line-height:1.3;margin:0 0 10px}
+p{margin:0}
+.hint{color:var(--faint);font-size:14px}
+.detail{border-top:1px solid var(--rule);margin-top:22px;padding-top:17px;color:#c4cedb;font-size:14px;line-height:1.85;min-height:92px}
+.bar{margin-top:13px;gap:6px}
+.bar button{flex:1;min-height:40px;gap:7px;font-size:14px}
+.bar button[aria-pressed=true]{color:var(--gold);background:#2e2b29}
+footer{margin-top:23px;font-size:12px;color:#97a3b7;letter-spacing:.06em}
+@media(max-width:780px){
+ body{padding:15px 15px max(14px,env(safe-area-inset-bottom));place-items:start center}
+ main{max-width:550px}.grid{display:flex;flex-direction:column;align-items:stretch;gap:0}
+ aside{display:contents}.intro{order:-4}.options{order:-3}.tools{order:-2}
+ .brand{font-size:15px;gap:10px}.brand svg{width:25px;height:25px}.tag{font-size:11px}.num{font-size:11px}
+ header{margin-bottom:15px;padding-bottom:13px}.intro{margin-bottom:12px}
+ h1{font-size:22px;margin:0 0 3px}.hint{font-size:13px}
+ .options{flex-direction:row;margin:0 0 9px;gap:6px}
+ .options button{flex:1;padding:5px 2px;gap:2px;font-size:13px;height:75px;justify-content:center;flex-direction:column}
+ .options svg{width:40px;height:35px}.options button[aria-pressed=true]:after{display:none}
+ .tools{margin-bottom:12px}.tools button{min-height:33px}.flag{font-size:11px}
+ .bar{margin-top:7px}.bar button{min-height:38px;font-size:13px}
+ .detail{margin-top:10px;padding-top:11px;font-size:13px;line-height:1.7;min-height:3.3em}
+ footer{margin-top:16px;font-size:11px}
+}
+@media(min-width:781px) and (min-height:541px) and (max-height:830px){
+ body{padding:14px}main{max-width:min(948px,calc(100svh + 150px))}
+ .grid{grid-template-columns:minmax(0,1fr) 302px;gap:28px}
+ header{margin-bottom:10px;padding-bottom:10px}footer{margin-top:9px}
+ .options{margin:14px 0}.options button{height:54px}
+ .detail{margin-top:12px;padding-top:10px;min-height:68px;font-size:13px}
+}
+@media(max-height:540px) and (min-width:551px){
+ body{padding:9px 15px;place-items:center}main{max-width:min(860px,calc(100svh + 306px))}
+ header,footer{display:none}.grid{display:grid;grid-template-columns:clamp(238px,calc(100svh - 67px),min(52%,475px)) minmax(0,1fr);gap:18px}
+ aside{display:block}.intro{margin:0}h1{font-size:21px;margin:0 0 3px}.hint{font-size:12px}
+ .bar{margin-top:5px;gap:3px}.bar button{padding:4px;font-size:12px;white-space:nowrap}
+ .options{flex-direction:row;margin:12px 0 9px;gap:5px}
+ .options button{flex:1;padding:6px 1px;gap:1px;font-size:12px;height:75px;justify-content:center;flex-direction:column}
+ .options svg{width:40px;height:35px}.options button[aria-pressed=true]:after{display:none}
+ .tools{margin:0}.tools button{min-height:33px;font-size:13px}
+ .detail{margin-top:11px;padding-top:11px;font-size:12px;min-height:4.5em;line-height:1.65}
+ .flag{font-size:10px;padding:4px 7px}
+}
+@media(max-width:550px) and (max-height:700px){
+ body{padding-top:9px}header{margin-bottom:9px;padding-bottom:7px}footer,.hint{display:none}
+ .intro{margin-bottom:7px}h1{font-size:18px}
+ .options{margin-bottom:6px}.options button{height:48px;min-height:40px;font-size:12px;flex-direction:row;gap:4px}
+ .options svg{width:28px;height:24px}.tools{padding:2px;margin-bottom:8px}.tools button{min-height:31px;font-size:13px}
+ .bar{margin-top:3px;gap:3px}.bar button{min-height:31px;padding:4px;white-space:nowrap}
+ .detail{margin-top:6px;padding-top:8px;font-size:12px}
+}
+</style>
+</head>
+<body>
+<main>
+<header><div class="brand"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M14 4 7 4 2 15 9 26 15 26 29 6M18 27h6l6-10-6-10h-6L4 27" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg>不死实验<span class="num">R29</span></div><div class="tag">实机画面</div></header>
+<div class="grid">
+<section aria-label="同角度画面对比">
+<div class="stage" id="stage">
+ <img id="after" alt="修复后"><div class="layer"><img id="before" alt="修复前"></div>
+ <span id="oldFlag" class="flag">修复前</span><span id="newFlag" class="flag">修复后</span>
+ <div class="line" id="line"><div class="knob"><svg width="22" height="16" viewBox="0 0 22 16" fill="none" aria-hidden="true"><path d="M7 3 2 8l5 5M15 3l5 5-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div>
+ <input type="range" aria-label="画面对比分界线" value="50" min="0" max="100" id="split">
+</div>
+<div class="bar" role="group" aria-label="对比方式">
+<button type="button" data-value="100">只看修复前</button>
+<button type="button" data-value="50">左右对比</button>
+<button type="button" data-value="0">只看修复后</button>
+</div>
+</section>
+<aside>
+<div class="intro"><h1>下装试穿对比</h1><p class="hint">左右拖动分界线，查看同一姿势下的变化。</p></div>
+<div class="options" role="group" aria-label="下装款式"><button type="button" data-look="classic">
+<svg viewBox="0 0 60 48" fill="none" stroke-linejoin="round" aria-hidden="true">
+<path fill="#454462" stroke="#9896ae" stroke-width="1.2" d="M9 6Q30 9 51 6L56 40Q45 44 32 42L30 29L28 42Q15 44 4 40Z"/>
+<path stroke="#9896ae" d="M8 11Q30 14 52 11M30 13V29M18 12Q15 18 8 19M42 12Q45 18 52 19"/>
+<path stroke="#cfc4a4" stroke-width="2" d="M5 37Q15 40 28 39M55 37Q45 40 32 39"/>
+<path d="M9 8Q30 11 51 8" stroke="#2b2e48" stroke-width="3"/><rect x="26" y="7.2" width="8" height="4.6" rx=".8" stroke="#efd190"/></svg><span>日常裤</span></button>
+<button type="button" data-look="denim">
+<svg viewBox="0 0 60 48" fill="none" stroke-linejoin="round" aria-hidden="true">
+<path fill="#587da3" stroke="#98b9da" stroke-width="1.2" d="M9 6Q30 9 51 6L56 40Q45 44 32 42L30 29L28 42Q15 44 4 40Z"/>
+<path stroke="#98b9da" d="M8 11Q30 14 52 11M30 13V29M18 12Q15 18 8 19M42 12Q45 18 52 19"/>
+<path stroke="#80a3c1" stroke-width="2" d="M5 37Q15 40 28 39M55 37Q45 40 32 39"/>
+<path d="M5 37Q15 40 28 39M55 37Q45 40 32 39" stroke="#7399bd" stroke-width="5"/><path d="M5 35Q15 38 28 37M55 35Q45 38 32 37" stroke="#a8bcd1" stroke-dasharray="2 1.6"/><circle cx="30" cy="9.7" r="1.65" fill="#f5c98a"/></svg><span>牛仔短裤</span></button>
+<button type="button" data-look="gym">
+<svg viewBox="0 0 60 48" fill="none" stroke-linejoin="round" aria-hidden="true">
+<path fill="#ab3044" stroke="#ea7686" stroke-width="1.2" d="M9 6Q30 9 51 6L56 40Q45 44 32 42L30 29L28 42Q15 44 4 40Z"/>
+<path stroke="#ea7686" d="M8 11Q30 14 52 11M30 13V29M18 12Q15 18 8 19M42 12Q45 18 52 19"/>
+<path stroke="#f6ebdc" stroke-width="2" d="M5 37Q15 40 28 39M55 37Q45 40 32 39"/>
+<path d="M5 34Q15 37 28 36M55 34Q45 37 32 36M27 9L34 10L31 12L34 14M30 10L27 14" stroke="#eee5d9" stroke-width="1.4"/></svg><span>运动短裤</span></button></div>
+<div class="tools" role="group" aria-label="姿势">
+<button type="button" data-pose="0">平躺</button><button type="button" data-pose="1">抬腿</button>
+</div>
+<p class="detail" aria-live="polite" id="note"></p>
+</aside>
+</div>
+<footer><span>相同机位与光照</span><span>3 款下装 · 2 种姿势</span></footer>
+</main>
+<script>
+const frames=__SHOTS__;
+const captions={
+ classic:['日常裤的门襟改成弧形，缝线在裤腿分开前收住。','抬腿时，日常裤前片保留折叠余量，后片分散拉力。留意抬起那侧的裤口和中缝。'],
+ denim:['牛仔短裤内侧的翻边过渡更宽，外侧仍保留原来的明线和折痕。','抬腿时，翻边内侧的厚度分布在多排网格上，减少折角。'],
+ gym:['运动短裤的中缝逐渐收淡，保留下摆的双道滚边。','运动短裤的左右裤腿分别跟随膝盖，内侧布料可以弯曲，后片的拉伸更均匀。']
+};
+const get=id=>document.getElementById(id);
+const all=key=>document.querySelectorAll('[data-'+key+']');
+let look='classic',pose=0;
+function select(key,test){for(const b of all(key))b.setAttribute('aria-pressed',test(b.dataset[key])?'true':'false')}
+function show(){
+ const pair=frames[look+pose];
+ get('before').src=pair[0];get('after').src=pair[1];
+ select('look',v=>v===look);select('pose',v=>Number(v)===pose);
+ get('note').textContent=captions[look][pose];
+}
+function move(p){
+ get('stage').style.setProperty('--point',p+'%');
+ get('oldFlag').hidden=p<24;get('newFlag').hidden=p>76;
+ get('line').hidden=p===0||p===100;
+ get('split').value=p;
+ get('split').setAttribute('aria-valuetext','左侧修复前 '+p+'%，右侧修复后 '+(100-p)+'%');
+ select('value',v=>v==='50'?p>0&&p<100:Number(v)===p);
+}
+for(const b of all('look'))b.onclick=()=>{look=b.dataset.look;show()};
+for(const b of all('pose'))b.onclick=()=>{pose=Number(b.dataset.pose);show()};
+for(const b of all('value'))b.onclick=()=>move(Number(b.dataset.value));
+get('split').oninput=ev=>move(ev.target.valueAsNumber);
+show();move(50);
+</script>
+</body></html>

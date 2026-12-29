@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>不死实验 · R29 动作对照</title>
+<style>
+:root{--ink:#f5edf0;--muted:#b5acbc;--line:#ffffff20;--mint:#95ebdc;--gold:#ffda99;--base:#171720}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 23% 5%,#332d3e,transparent 68%),#13141c;color:var(--ink);font:15px/1.6 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+button,a,input{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+button,a{cursor:pointer;text-decoration:none;transition:background .16s,color .16s,border-color .16s}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--mint);outline-offset:3px}
+button{padding:0;background:none;border:0}
+body,button{-webkit-font-smoothing:antialiased}
+a:hover,button:hover{color:white}
+main{max-width:1120px;width:93%;margin:auto;padding:24px 0 22px}
+header,.identity,.row,nav,.readout,footer,.buttons{display:flex;align-items:center}
+header,footer,.row,.readout{justify-content:space-between;gap:12px}
+header{margin:0 auto 23px}
+.identity{gap:13px;line-height:1.1;font-size:17px;font-weight:680}
+.identity svg{width:32px;color:#eb958d}
+.identity small{font:600 11px/1.6 ui-monospace,monospace;letter-spacing:.13em;color:#c9bbcf;display:block}
+.version{border-left:1px solid var(--line);margin-left:5px;padding-left:17px;font-size:14px;color:#cfbfcb;font-weight:500}
+#enter{background:var(--gold);border-radius:6px;color:#291f21;padding:9px 17px;font-weight:670;align-self:center;white-space:nowrap}
+#enter:hover{background:#ffe9c5}
+nav{margin:0 0 16px;border-bottom:1px solid var(--line);gap:30px}
+nav button{padding:9px 0 15px;color:#c5bccb;border-bottom:3px solid transparent;letter-spacing:.035em;font-size:15px}
+nav button[aria-pressed=true]{color:var(--gold);border-color:currentColor}
+article{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(305px,1fr);gap:clamp(21px,4vw,58px);align-items:center}
+figure{margin:0;background:#211e29;position:relative;isolation:isolate;border-radius:13px;overflow:hidden;display:grid;place-items:center;height:clamp(428px,calc(100dvh - 215px),710px);box-shadow:0 12px 28px #0d0b143b;border:1px solid var(--line);touch-action:pan-y pinch-zoom;user-select:none}
+figure.bone{background:radial-gradient(ellipse at 50% 29%,#7d6c77,#403646 75%)}
+#shot,#sequence{position:absolute;object-fit:contain;width:100%;height:100%;inset:0;pointer-events:none}
+#sequence{height:auto;aspect-ratio:4/3;margin:auto;max-height:100%;max-width:100%;width:auto}
+figure.wear{background:#121722}
+figure.shoe{background:#edeeea}
+.badge,#switch{position:absolute;top:15px;z-index:2;border-radius:6px;padding:7px 13px;background:#151420dc;border:1px solid #ffffff30;line-height:1.5;text-shadow:0 1px 2px #0006}
+.badge{left:15px;font-size:13px;letter-spacing:.04em;color:#f6f2f1}
+#switch{right:15px;font-weight:600;font-size:14px;display:flex;align-items:center;gap:7px}
+#switch::before{content:'';width:9px;height:9px;border:2px solid #ada4b0;border-radius:50%}
+#switch[aria-pressed=true]{color:var(--mint);border-color:var(--mint)}
+#switch[aria-pressed=true]::before{background:var(--mint);border-color:var(--mint)}
+aside{min-width:0;padding:4px 0 8px}
+#category{font-size:12px;letter-spacing:.13em;color:var(--mint);font-weight:650}
+#number,#step{font:14px/1.6 ui-monospace,monospace;color:var(--muted);font-variant-numeric:tabular-nums}
+#label{margin:4px 0 10px;font-size:clamp(23px,2.65vw,34px);font-weight:650;letter-spacing:.055em;line-height:1.45}
+#note{margin:0;color:#cec5d2;line-height:1.85;min-height:5.55em;text-wrap:pretty}
+#caption{min-height:114px}
+#picks{display:flex;flex-wrap:wrap;gap:9px;margin:21px 0}
+#picks button,.buttons button,#auto{min-height:41px;line-height:1.35;padding:9px 15px;background:#292834;border:1px solid #494554;color:#e2d9e3;border-radius:6px}
+#picks button[aria-pressed=true]{border-color:var(--gold);color:var(--gold);background:#3a302b}
+#picks button:hover,.buttons button:hover,#auto:hover{background:#383541;border-color:#b6a6b8}
+.buttons{gap:10px;padding-top:17px;border-top:1px solid var(--line)}
+.buttons button{flex:1}
+.readout{font-size:14px;color:#f6e2b4}
+input{accent-color:var(--gold);width:100%;margin:4px 0;height:32px;cursor:pointer}
+#legend{display:flex;align-items:center;gap:19px;margin:8px 0 16px;font-size:13px;color:var(--muted)}
+#legend span::before{content:'';display:inline-block;border-radius:50%;width:9px;height:9px;margin-right:6px;background:var(--mint)}
+#legend span+span::before{background:var(--gold)}
+#timeline{padding:12px 0}
+#auto{padding:6px 13px;min-height:34px;color:var(--mint)}
+footer{font-size:13px;color:var(--muted);padding:18px 0 0}
+footer a{color:var(--gold);white-space:nowrap}
+@media(max-width:735px){
+ main{width:92%;padding:14px 0}header{margin-bottom:9px}nav{gap:0;justify-content:space-between;margin-bottom:12px}
+ nav button{font-size:14px;padding-bottom:9px}.identity{gap:7px}.identity small{font-size:10px}.identity svg{width:28px}
+ .version{display:none}#enter{font-size:14px;padding:8px 11px}
+ article{grid-template-columns:100%;gap:14px;align-items:start}
+ figure{height:clamp(248px,46dvh,510px);border-radius:9px}
+ figure.shoe{height:calc(69vw + 68px);max-height:460px}
+ figure.wear{height:min(92vw,51dvh)}
+ .badge,#switch{top:9px;font-size:12px;padding:6px 9px}.badge{left:9px}#switch{right:9px}
+ #label{margin:4px 0;font-size:23px}#note{font-size:14px;line-height:1.65;min-height:3.3em}
+ #caption{min-height:0}aside{padding:0}#legend{margin:7px 0 9px}
+ #picks{gap:7px;margin:12px 0}#picks button,.buttons button{font-size:14px;padding:8px 12px;min-height:39px}
+ .buttons{padding-top:12px}footer{font-size:12px;padding-top:14px}
+ #timeline{padding:9px 0 0}
+}
+@media(max-height:500px) and (orientation:landscape){
+ main{padding:10px 0}header{margin-bottom:5px}nav{margin-bottom:9px}
+ nav button{padding:3px 0 6px}article{grid-template-columns:minmax(0,1.25fr) minmax(265px,1fr);gap:18px}
+ figure,figure.shoe,figure.wear{height:max(263px,71dvh)}
+ #label{font-size:20px;margin:3px 0}#note{font-size:13px;min-height:0;line-height:1.45}
+ #caption{min-height:0}#picks{gap:6px;margin:10px 0}#picks button,.buttons button{font-size:13px;padding:6px 10px;min-height:31px}
+ #legend{margin:6px 0}.buttons{padding-top:8px}
+}
+</style>
+</head>
+<body>
+<main>
+ <header>
+  <div class="identity">
+   <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M14 4 7 4 2 15 9 26 15 26 29 6M18 27h6l6-10-6-10h-6L4 27" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg>
+   <div>不死实验<small>UNDYING / R29</small></div><div class="version">动作与衣橱对照</div>
+  </div>
+  <a id="enter" href="index.html">游戏内试用 ↗</a>
+ </header>
+ <nav id="tabs" aria-label="切换组别"></nav>
+ <article>
+  <figure id="display" class="bone" aria-label="游戏画面">
+   <img id="shot" alt="">
+   <canvas id="sequence" hidden width="680" height="510" role="img"></canvas>
+   <div class="badge" id="badge"></div>
+   <button id="switch" aria-pressed="true">骨架</button>
+  </figure>
+  <aside>
+   <div class="row"><span id="category"></span><span id="number"></span></div>
+   <div id="caption" aria-live="polite"><h1 id="label"></h1><p id="note"></p></div>
+   <div id="legend"><span>掌骨</span><span>指节</span></div>
+   <div id="timeline" hidden>
+    <div class="readout"><button id="auto">播放</button><span id="contact"></span><span id="step"></span></div>
+    <input type="range" id="phase" aria-label="拖动查看脱鞋过程" min="0" max="11" step="1" value="0">
+   </div>
+   <div id="picks" role="group" aria-label="选择画面"></div>
+   <div class="buttons"><button id="prev">← 上一张</button><button id="next">下一张 →</button></div>
+  </aside>
+ </article>
+ <footer><div id="hint"></div><a href="changes-r29.html">实机指南 ↗</a></footer>
+</main>
+<script>
+'use strict'
+const $=id=>document.getElementById(id)
+const hands=[
+ ['分指','右手 · 手背','从腕部看向指尖','青色连线经过掌骨，金色连线经过指节。看手指分开时，小指一侧的掌骨如何带动指根。','hand&pose=spread','assets/r29/study/open-plain.webp','assets/r29/hand.webp'],
+ ['放松','左手 · 掌心','松开时的自然弧度','指节随掌面朝向受重力影响。切换到拢掌，比较同一侧的指尖和指根。','hand&side=left&pose=rest&palm=1&orbit=-.42','assets/r29/study/relax-plain.webp','assets/r29/study/relax-bones.webp'],
+ ['拢掌','左手 · 掌心','掌心随指根收拢','小指和无名指一侧的掌骨转动较多，食指和中指一侧相对稳定。拇指再向掌心转动。','hand&side=left&pose=cup&palm=1&orbit=-.42','assets/r29/study/grip-plain.webp','assets/r29/study/grip-bones.webp'],
+ ['指腹','右手 · 斜侧','拇指与食指靠近','拇指从根部转向食指，两指接近时按指腹轮廓检查间距。关闭骨架，查看指尖的接触位置。','hand&pose=oppose&palm=1&orbit=.89','assets/r29/study/pinch-plain.webp','assets/r29/study/pinch-bones.webp'],
+ ['对掌','右手 · 拇指侧','从拇指侧看对掌','与上一张是相同的动作。拇指掌骨从腕侧转过，其他三根手指仍能分别弯曲。','hand&pose=oppose&palm=1&orbit=-1.1','assets/r29/study/angle-plain.webp','assets/r29/study/angle-bones.webp']
+]
+const feet=[
+ ['分趾','右脚 · 足背','五根跖骨分别承重','从脚踝沿青色连线看向前掌。第一跖骨连接拇趾，另外四根跖骨各自带动一根脚趾。','foot&pose=spread','assets/r29/study/forefoot-plain.webp','assets/r29/foot.webp'],
+ ['自然','右脚 · 足弓','足弓与前掌','从内侧看足跟、中足和趾根的高度。与伸展、蜷曲两张对照，可以看到足弓也在移动。','arch&pose=rest','assets/r29/study/sag-plain.webp','assets/r29/study/sag-bones.webp'],
+ ['伸展','右脚 · 足弓','伸趾时足弓的变化','脚趾向足背方向伸展时，足底张力会传到各自的跖骨。注意拇趾和其余四趾的角度差。','arch&pose=extend','assets/r29/study/arch-plain.webp','assets/r29/study/arch-bones.webp'],
+ ['蜷曲','右脚 · 足弓','足趾向下弯曲','趾根先弯曲，其余趾节分担后续的角度。试用时可以转到侧面，拖动末节。','arch&pose=curl','assets/r29/study/archcurl-plain.webp','assets/r29/study/archcurl-bones.webp'],
+ ['足底分趾','左脚 · 足底','内外侧弧度','拇趾侧和小趾侧沿不同弧线展开，前掌承重面向外侧逐渐收窄。','sole&side=left&pose=spread','assets/r29/study/toeswide-plain.webp','assets/r29/study/toeswide-bones.webp'],
+ ['足底蜷曲','左脚 · 足底','趾节在足底的投影','拇趾有两个趾节，其他每根脚趾有三个。和足底分趾对比，观察末端回收的距离。','sole&side=left&pose=curl','assets/r29/study/toes-plain.webp','assets/r29/study/toes-bones.webp']
+]
+const shoe=(short,name,text,key,tone,path,first,last=11)=>[short,'脱鞋 · 侧面',name,text,
+ 'shoes&shoe='+key+'&shoeTone='+tone+'&sock=none',path,first,last]
+const shoes=[
+ shoe('凉鞋','橄榄绿凉鞋','拖动时先看脚跟离开鞋底，再看脚背和前掌依次经过鞋带。','sandals',2,'assets/r29/study/sandals_2.webp',2),
+ shoe('长靴','雪绒白长靴','靴筒从小腿向下滑。和低帮鞋对比，观察鞋口经过脚跟时的偏转。','boots',2,'assets/r29/study/boots_2.webp',2),
+ shoe('人字拖','夹趾人字拖','后跟敞开，足部移动后较早脱离。注意前掌离开夹趾带的时刻。','slippers',0,'assets/r29/study/slippers_0.webp',1,8),
+ shoe('高跟鞋','红绒踝带高跟鞋','脚先从后跟位置抬起，再滑过鞋口。观察前掌受限时脚趾和鞋底的角度。','heels',1,'assets/r29/study/heels_1.webp',3),
+ shoe('玛丽珍','奶油双带玛丽珍鞋','鞋口和横带分别与脚背接触，继续拖动可以让脚尖离开鞋口。','maryjanes',1,'assets/r29/study/maryjanes_1.webp',3),
+ shoe('乐福鞋','酒红乐福鞋','低帮鞋的包裹集中在脚背。松开后鞋子仍受重力和场景碰撞影响。','loafers',0,'assets/r29/study/loafers_0.webp',3),
+ shoe('运动鞋','冰川蓝运动鞋','厚鞋面和后跟包裹脚掌。在游戏中反向拖回，可试鞋子还没完全脱下时的阻力变化。','sneakers',1,'assets/r29/study/sneakers_1.webp',4)
+]
+const outfit=(short,pose,name,text,part,cut)=>[short,pose,name,text,
+ 'wardrobe&dress='+(['classic.classic','gym.gym'].includes(part)?part.split('.')[0]:part+'.none.none')+'&edit=outerTop&cut='+cut+'00','']
+const clothing=[
+ outfit('荷叶边','抬臂','杏粉衫与格纹裙','肩部抬起时，袖子沿肘部堆起。对照门襟、蝴蝶结和褶裙腰口的层次。','ribbon.indigo','33'),
+ outfit('海军领','屈肘','舰桥款与牛仔短裤','衣领、袖口和前襟分别建模。切换款式可以同时改变剪裁、配件与布料。','storm.denim','32'),
+ outfit('马甲领','正面','马甲领与短褶裙','观察上衣压在裙腰上的位置。衣橱中能把上衣和下装分开换，已购买的单品包含四款。','classic.indigo','31'),
+ outfit('长衫','正面','云白长衫','衣摆沿髋部向外展开，内层裙褶与外层衬衫各自保持轮廓。','tunic.indigo','00'),
+ outfit('口袋 T','斜侧','口袋 T 与牛仔短裤','从斜侧看袖口和上衣下摆的厚度。和长衫对照，衣摆长度和松量也会变化。','tee.denim','13'),
+ outfit('衬衫','正面','日常尖领衬衫','查看门襟、翻领、袖口与裤腰的交界。衣橱中的同款单品也可以换成口袋衫或细条纹款。','classic.classic','00'),
+ outfit('运动衫','正面','号码运动衫','对比上衣的袖口和下摆。进入游戏后可以抬高手臂，查看布料受力后的变化。','gym.gym','00')
+]
+;['assets/r29/study/ribbon.indigo.jpg','assets/r29/study/storm.denim.jpg','assets/r29/study/classic.indigo.jpg','assets/r29/study/tunic.indigo.jpg','assets/r29/study/tee.denim.jpg','assets/r29/study/classic.classic.jpg','assets/r29/study/gym.gym.jpg'].forEach((src,i)=>clothing[i][5]=src)
+const groups=[['手部',hands,'手部关节'],['足部',feet,'足踝关节'],['脱鞋过程',shoes,'鞋面接触'],['衣物款式',clothing,'衣橱试穿']]
+let group=0,index=0,bones=true,timer=null,film=null
+const count=n=>String(n).padStart(2,'0')
+function choices(row,labels,selected,choose){
+ row.replaceChildren()
+ labels.forEach((label,i)=>{
+  const b=document.createElement('button')
+  b.textContent=label
+  b.setAttribute('aria-pressed',selected===i)
+  b.onclick=()=>choose(i)
+  row.append(b)
+ })
+}
+function selected(){
+ return groups[group][1][index]
+}
+function stop(){
+ if(timer!==null)clearInterval(timer)
+ timer=null
+ $('auto').textContent='播放'
+}
+function frame(){
+ const n=Number($('phase').value),row=selected()
+ $('step').textContent=count(n+1)+' / 12'
+ $('contact').textContent=n<row[6]?'足部带动鞋子':n<row[7]?'鞋口滑过足部':'完全脱离'
+ $('phase').setAttribute('aria-valuetext',$('contact').textContent+'，第 '+(n+1)+' 幅')
+ const c=$('sequence'),g=c.getContext('2d')
+ g.clearRect(0,0,c.width,c.height)
+ c.setAttribute('aria-label',row[2]+'，'+$('contact').textContent)
+ if(!film||!film.naturalWidth)return
+ const w=film.naturalWidth/4,h=film.naturalHeight/3
+ g.drawImage(film,w*(n%4),h*Math.floor(n/4),w,h,0,0,c.width,c.height)
+}
+function play(){
+ if(timer!==null){stop();return}
+ if($('phase').value==='11')$('phase').value=0
+ frame()
+ $('auto').textContent='暂停'
+ timer=setInterval(()=>{
+  $('phase').stepUp()
+  frame()
+  if($('phase').value==='11')stop()
+ },240)
+}
+function setImage(){
+ const row=selected()
+ const layer=group<2&&bones
+ $('shot').alt=row[2]+(layer?'，骨架叠加':'')
+ $('switch').setAttribute('aria-pressed',layer)
+ $('enter').href='index.html?trial=29&focus='+row[4]+(layer?'&joints=1':'')
+ if(group!==2)$('shot').src=row[layer?6:5]
+}
+function display(g,n){
+ stop()
+ const [name,groupItems,category]=groups[g]
+ index=(n+groupItems.length)%groupItems.length
+ group=g
+ const row=selected(),moving=g===2,joints=g<2
+ const old=document.activeElement
+ const nav=old?.parentNode===$('tabs'),pick=old?.parentNode===$('picks')
+ choices($('tabs'),groups.map(d=>d[0]),g,i=>display(i,0))
+ choices($('picks'),groupItems.map(d=>d[0]),index,i=>display(g,i))
+ if(nav||pick)(nav?$('tabs').children[g]:$('picks').children[index]).focus({preventScroll:true})
+ $('category').textContent=category
+ $('badge').textContent=row[1]
+ $('number').textContent=count(index+1)+' / '+count(groupItems.length)
+ $('label').textContent=row[2]
+ $('note').textContent=row[3]
+ $('hint').textContent=joints?'游戏实拍。点骨架切换图层，左右滑动或按方向键换图。':moving?'每双鞋记录一次物理拖动，按动作阶段选取 12 幅。':'游戏内的搭配与动作。每件衣物可切换四种款式。'
+ $('display').className=joints?'bone':moving?'shoe':'wear'
+ $('switch').hidden=$('legend').hidden=!joints
+ $('legend').firstElementChild.textContent=g?'足弓与跖骨':'掌骨'
+ $('legend').lastElementChild.textContent=g?'趾节':'指节'
+ $('shot').hidden=moving
+ $('timeline').hidden=$('sequence').hidden=!moving
+ setImage()
+ film=null
+ if(moving){
+  $('phase').value=0
+  const sheet=film=new Image()
+  sheet.onload=()=>{if(film===sheet)frame()}
+  sheet.src=row[5]
+  frame()
+ }
+ const slug=['hand','foot','shoe','wear'][g]+'-'+(index+1)
+ try{history.replaceState(null,'','#'+slug)}catch{}
+}
+$('switch').onclick=()=>{bones=!bones;setImage()}
+$('prev').onclick=()=>display(group,index-1)
+$('next').onclick=()=>display(group,index+1)
+$('phase').oninput=()=>{stop();frame()}
+$('auto').onclick=play
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()})
+document.addEventListener('keydown',e=>{
+ if(e.target.tagName==='INPUT'||e.altKey||e.metaKey||e.ctrlKey)return
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+  e.preventDefault()
+  display(group,index+(e.key==='ArrowRight'?1:-1))
+ }else if(e.key.toLowerCase()==='b'&&group<2)$('switch').click()
+})
+let touch
+$('display').onpointerdown=e=>{
+ if(!e.isPrimary||e.target.closest('button')){touch=null;return}
+ touch=[e.pointerId,e.clientX,e.clientY]
+ $('display').setPointerCapture(e.pointerId)
+}
+$('display').onpointercancel=()=>{touch=null}
+$('display').onpointerup=e=>{
+ if(touch?.[0]!==e.pointerId)return
+ const x=e.clientX-touch[1],y=e.clientY-touch[2]
+ touch=null
+ if(Math.abs(x)>39&&Math.abs(x)>Math.abs(y)*1.4)display(group,index+(x<0?1:-1))
+}
+const [topic,item]=location.hash.slice(1).split('-')
+const first=Math.max(0,['hand','foot','shoe','wear'].indexOf(topic))
+display(first,Math.max(0,(Number(item)||1)-1))
+</script>
+</body>
+</html>

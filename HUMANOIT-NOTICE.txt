@@ -1,0 +1,76 @@
+Design references for UNDYING R12 through R29
+Humanoit by Avetis Zakharyan and Humanoit contributors
+https://github.com/azakhary/humanoit/tree/31ebd492d41543327421d4ff33850549b15a675b
+
+Our foot mesh, skinning, simulation and material work were implemented for
+the supplied 123.glb model. Humanoit was consulted for design ideas about
+articulated toe chains, toe cross-sections, passive motion and sampling
+the sole. The R13 sectional approximation also refers to limb landmarks,
+the relative positions of paired long bones and the way volumes follow
+a posed skeleton. All rendering and simulation code for these additions is
+original. No Humanoit model, textures or motion data are included here.
+R15 also consulted the following modules at the commit above for ideas on
+torso surface construction, local pressure, gravitational displacement,
+fabric relief and the layering of the globe, lids and corneal surface.
+The new shapes and material coordinates are fitted to the supplied scan.
+
+  src/epic/torso.js, sculpt.js, breasts.js, breast-physics.js
+  src/clothing/night/checkShirt.js
+  src/portrait/creator-eyes.js, lid-surface.js, sclera.js, iris.js, cornea.js
+
+R16 also consulted the following modules at the same revision for the
+lumbar and iliac contours, shape changes near the hip and shoulder,
+the relation between the lip aperture and the jaw, and dental arches.
+These proportions, the seam constraints and the crown geometry were
+constructed for the existing character and its local coordinate frame.
+
+  src/epic/torso.js, sculpt.js, glutes.js, contour.js
+  src/posing/shoulders.js
+  src/portrait/oral-aperture.js, dentition.js
+  src/head/lip-shape.js, teeth.js, jaw.js, cheek-volume.js
+  src/lips/seam.js
+
+R25 refers to src/epic/torso.js, sculpt.js, glutes.js, breasts.js,
+breast-physics.js, soft-body.js and contour.js at the same revision for
+pelvic and chest-wall landmarks, constrained tissue motion, gravity and
+contact. The layered anatomical illustration, section maps and cervical
+skin weighting were developed here for this model.
+
+R29 also refers to the Humanoit hand tree and landmarks, thumb opposition,
+the load-dependent midfoot columns, and gravity-driven finger and toe
+chains. The hand and foot frames, skin weights, collision samples,
+constraints and interaction code are original to this project. No
+Humanoit mesh, animation or runtime dependency is required. References
+consulted on the public default branch, identified by Git blob IDs:
+
+  src/character/body-tree.js       8fca4cbe1cc12a976ea2520621c142af47cf4960
+  src/extremities/hand-landmarks.js 39be9f49570a2b4ccdab56015c2e0d02d30a3e83
+  src/extremities/angles.js       56519cdbb689f6e0a039ea9b67cf40e947beab81
+  src/extremities/foot-rig.js     1dc3125068323ad6a142b4ad49d5945c8966a370
+  src/extremities/relax.js        29204f13f65e7351bd6a4de438cf6cbefad7b2bc
+  src/dynamics/arch-load.js       812cbbacca4903aa6ad1c88a423679563a5682be
+  src/dynamics/palm.js            b8751c9e6a90e029be52552bdf9ca786eb8b88c8
+
+The following license applies to the referenced Humanoit source.
+
+MIT License
+
+Copyright (c) 2026 Avetis Zakharyan and Humanoit contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

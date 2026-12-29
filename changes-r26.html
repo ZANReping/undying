@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>不死实验 · R26 试用</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--bg:#121319;--paper:#20212b;--line:#3d404d;--gold:#ffcc83;--green:#89e0c6;--sub:#bcbecb}
+body{background:radial-gradient(ellipse at 26% 30%,#242635,transparent 68%),var(--bg);margin:0;color:#f3f2f5;font:15px/1.6 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+main,header,footer{width:min(1092px,92%);margin-inline:auto}
+h1,h2,h3,p,figure{margin:0}
+a{color:inherit;text-decoration:none}
+button{font:inherit;cursor:pointer;color:inherit}
+a:focus-visible,button:focus-visible{outline:2px solid var(--green);outline-offset:4px}
+header{display:flex;align-items:center;gap:14px;height:82px;border-bottom:1px solid var(--line)}
+header svg{width:39px;color:#ec796f}
+h1{font-size:23px;font-family:"Noto Serif CJK SC",serif;letter-spacing:.05em}
+header small{color:#c7c8d7;padding-left:14px;border-left:1px solid #545664;font-weight:600;letter-spacing:.06em}
+header a{margin-left:auto;display:flex;align-items:center;min-height:44px;color:var(--gold);gap:9px;font-weight:650}
+header a:hover{text-decoration:underline;text-underline-offset:4px}
+header a:after,.go:after{content:"↗";font:1.15em system-ui}
+.intro{margin:24px 0 14px;display:flex;align-items:center;gap:14px}
+h2{font-size:19px;letter-spacing:.07em}
+.intro span{margin-left:auto;color:var(--green);font-size:13px;font-weight:550}
+.intro span:before{content:"";display:inline-block;height:7px;width:7px;border-radius:50%;margin-right:9px;background:var(--green);box-shadow:0 0 12px #78dfc467}
+.stage{display:grid;grid-template-columns:1.07fr 1fr;background:var(--paper);border:1px solid #494b5c;border-radius:13px;overflow:hidden;box-shadow:0 18px 56px #04040b3d}
+figure{margin:0;position:relative;display:grid;place-items:center;min-height:381px;overflow:hidden;isolation:isolate;background:radial-gradient(ellipse at center,#41435440,#15161e 92%),linear-gradient(#5259723b 1px,transparent 1px),linear-gradient(90deg,#5259723b 1px,transparent 1px);background-size:100% 100%,29px 29px,29px 29px}
+figure:before,figure:after{content:"";position:absolute;z-index:-1;aspect-ratio:1;height:88%;border:1px solid #8388a832;border-radius:50%}
+figure:after{height:72%;border-style:dashed}
+figure img{position:absolute;display:block;inset:0;margin:auto;width:93%;height:111%;object-fit:contain}
+figure img[hidden]{display:none}
+figure img:first-of-type{height:105%}
+figcaption,figure output{position:absolute;font:12px ui-monospace,monospace;letter-spacing:.08em;color:#adb1c4;z-index:1;padding:.5em 1em}
+figcaption{left:7px;top:10px}
+figure output{right:7px;bottom:10px}
+aside{border-left:1px solid var(--line);display:flex;flex-direction:column;justify-content:center;padding:34px clamp(26px,3.4vw,44px);gap:20px;background:linear-gradient(110deg,#272934,#20212b)}
+#models{display:grid;gap:7px;grid-template-columns:repeat(6,1fr)}
+#models button{border:1px solid #525463;border-radius:5px;min-height:39px;text-align:center;padding:0;color:#d4d6e1;background:#31333f;font-size:14px}
+#models button:hover{background:#444556}
+#models [aria-pressed=true]{background:#4a392b;border-color:#ecb868;color:var(--gold);font-weight:650}
+#name{font-size:clamp(25px,3vw,35px);font-weight:720;letter-spacing:.03em;margin-bottom:3px}
+#note{min-height:3.4em;line-height:1.75;color:var(--sub);text-wrap:pretty}
+.links{display:flex;gap:10px;align-items:stretch}
+.go{background:#343644;border:1px solid #686b7d;display:flex;align-items:center;justify-content:center;gap:10px;padding:10px 14px;min-height:44px;border-radius:6px;font-weight:650;flex:1}
+.primary{background:linear-gradient(#ffda99,#f1b35d);color:#352415;border:1px solid #ffce88;box-shadow:inset 0 -2px #b97a38}
+.go:hover{filter:brightness(1.12)}
+.tip{color:#acafbf;font-size:13px}
+.tools{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--line);display:grid;grid-template-columns:1fr 1fr;gap:1px;margin-bottom:23px}
+.tools article{display:flex;gap:16px;align-items:center;padding:18px 22px;background:var(--paper)}
+.tools article:hover{background:#262833}
+.tools article>div{flex:1}
+.tools h3{font-size:16px}
+.tools p{font-size:14px;line-height:1.65;color:var(--sub);margin:3px 0 7px}
+.tools a{display:inline-flex;min-height:32px;align-items:center;gap:6px;margin-right:13px;color:var(--gold);font-size:14px}
+.tools a:after{content:"›";font:21px monospace;line-height:1}
+.tools a:hover{color:#fff1d9;text-decoration:underline}
+.icon{flex:none;width:66px;height:66px;display:block;background:url("assets/instruments.webp") 0 0/400% 300% no-repeat;filter:drop-shadow(0 3px 4px #090a10)}
+.icon.fire{background-position:33.333% 50%}
+.icon.clamp{background:url("assets/tweezers.webp") center/contain no-repeat}
+.icon.level{background:none;color:#84dec4}
+hr{margin:0;height:1px;border:0;background:var(--line);flex:1}
+footer{border-top:1px solid var(--line);font-size:13px;color:var(--sub);padding:20px 0 36px}
+kbd{display:inline-block;min-width:1.7em;line-height:1.4;text-align:center;border:1px solid #626471;border-bottom-width:2px;border-radius:4px;color:#eeeef3;background:#383b46}
+@media (max-width:875px){
+ .stage{grid-template-columns:.86fr 1.2fr}aside{padding:22px;gap:16px}
+ .go{padding:9px;font-size:14px}figure{min-height:345px}
+ .tools article{gap:12px;padding:16px}.icon{width:50px;height:50px}
+}
+@media(max-width:730px){
+ .stage,.tools{grid-template-columns:1fr}
+ header{gap:9px;height:65px}header small{padding-left:9px}header svg{width:28px}
+ h1{font-size:19px}h2{font-size:17px}
+ header a,.intro span,header small{font-size:12px}
+ .intro{margin:17px 0 10px;gap:9px}
+ figure{min-height:0;height:clamp(205px,61vw,320px)}
+ figcaption,figure output{font-size:10px;padding:0 4px}
+ aside{border:0;border-top:1px solid var(--line);padding:15px;gap:12px}
+ #models{gap:5px}#models button{font-size:13px;min-height:37px}
+ #name{font-size:22px}#note{min-height:0;font-size:14px}
+ .tip{font-size:12px}.links{gap:8px}.go{padding:7px 3px;gap:6px}
+ .tools article{align-items:flex-start;padding:16px 13px 8px;gap:11px}
+ .tools a{min-height:40px}.tools p{margin-bottom:2px}.icon{width:43px;height:43px}
+}
+@media(max-width:370px){header a:after{display:none}header{gap:6px}h1{font-size:17px}header small{padding-left:6px}.tools .icon{width:34px;height:34px}}
+</style>
+</head>
+<body>
+<header>
+ <svg viewBox="0 0 52 44" fill="currentColor" aria-hidden="true"><path d="M1 23 14 2H32L25 11H19L11 23 19 35H25L19 43H14ZM34 2H39L51 22 38 43H22L29 34H33L41 22 34 11 30 15H38L18 40 24 25H15Z" fill-rule="evenodd"/></svg>
+ <h1>不死实验</h1><small>R26 试用</small>
+ <a href="index.html">进入正式游戏</a>
+</header>
+<main>
+ <div class="intro"><h2>结构与近景</h2><hr><span>试用不读写存档</span></div>
+ <section class="stage" aria-label="模型与试用入口">
+  <figure>
+   <img src="assets/review26/wall.webp" alt="胸壁模型斜剖与各层结构">
+   <img src="assets/review26/skull.webp" alt="打开颅盖后的颅腔示意" hidden>
+   <img src="assets/review26/brain.webp" alt="左右半球、脑干和小脑" hidden>
+   <img src="assets/review26/orbit.webp" alt="双侧眼眶与视神经" hidden>
+   <img src="assets/review26/optic.webp" alt="眼球纵向剖面" hidden>
+   <img src="assets/review26/jaw.webp" alt="上下牙弓与下颌" hidden>
+   <figcaption>WARD 07</figcaption>
+   <output id="counter">01 / 06</output>
+  </figure>
+  <aside>
+   <div id="models" role="group" aria-label="切换结构预览">
+    <button aria-pressed="true">胸壁</button><button>颅腔</button><button>脑部</button><button>眼眶</button><button>眼球</button><button>口腔</button>
+   </div>
+   <div aria-live="polite">
+    <h3 id="name">胸壁分层</h3>
+    <p id="note">皮下脂肪、腺体、筋膜和胸大肌共用同一组模型。近景中的切口会随深度和拉开的幅度显示不同层次。</p>
+   </div>
+   <div class="links">
+    <a class="go primary" id="play" href="index.html?trial=26&amp;focus=chest&amp;dress=sailor">试用胸壁近景</a>
+    <a class="go" id="view" href="index.html?trial=26&amp;focus=wall">查看分层模型</a>
+   </div>
+   <p class="tip">进入查看器后，拖动可旋转模型，双指或滚轮可缩放。可单独隐藏各层，或调节层间距。</p>
+  </aside>
+ </section>
+ <div class="intro"><h2>操作试用</h2><hr><span>全工具已解锁</span></div>
+ <section class="tools" aria-label="工具和升级">
+  <article>
+   <i class="icon" aria-hidden="true"></i>
+   <div><h3>手术刀 · 先选起点</h3>
+    <p>轻点放置准星，用手机滑块或电脑滚轮调深度。按住准星划线，或点「定点下刀」。切到「拖动」可调整切口开度。</p>
+    <a href="index.html?trial=26&amp;focus=leg">试调深度</a>
+    <a href="index.html?trial=26&amp;focus=chest">换体操服对照</a>
+   </div>
+  </article>
+  <article>
+   <svg class="icon level" viewBox="0 0 64 64" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true">
+    <path d="M11 17h42m-42 15h42M11 47h42" stroke="#567e78"/>
+    <path d="M11 17h28M11 32h12M11 47h22"/><g fill="#233434"><circle cx="41" cy="17" r="5"/><circle cx="21" cy="32" r="5"/><circle cx="35" cy="47" r="5"/></g>
+   </svg>
+   <div><h3>商店 · 强化与调级</h3>
+    <p>痛觉与理智上限各 200，生命力上限 300。致命伤耐受性共三级。试用商店提供 25,000 枚临时金币，已购等级随时可调。</p>
+    <a href="index.html?trial=26&amp;focus=training">打开试用商店</a>
+   </div>
+  </article>
+  <article>
+   <i class="icon clamp" aria-hidden="true"></i>
+   <div><h3>镊子 · 拉伸与回弹</h3>
+    <p>夹住领巾或发束，拖动后松开，观察牵拉范围与回弹。保持夹点时，另一根手指可以转动视角。</p>
+    <a href="index.html?trial=26&amp;focus=cloth&amp;dress=sailor&amp;tool=12">试夹衣料</a>
+    <a href="index.html?trial=26&amp;focus=hair&amp;tool=12">试夹发束</a>
+   </div>
+  </article>
+  <article>
+   <i class="icon fire" aria-hidden="true"></i>
+   <div><h3>喷火器 · 实时计电</h3>
+    <p>按住喷火器时按接触时间计电，手术刀按划动距离计电。松开确认，取消操作会退回本次暂记的电量。</p>
+    <a href="index.html?trial=26&amp;focus=fire">试用喷火器</a>
+   </div>
+  </article>
+ </section>
+</main>
+<footer>工具箱右侧可收起或展开工具栏，电脑也可按 <kbd>H</kbd>。按 <kbd>B</kbd> 查看胸腹结构，按 <kbd>N</kbd> 查看头部结构。游戏含虚构的受伤表现，可在设置里关闭血腥细节。模型仅作游戏示意。</footer>
+<script>
+const get=id=>document.getElementById(id)
+const studies=[
+ ['wall','chest&dress=sailor','试用胸壁近景',get('name').textContent,get('note').textContent],
+ ['skull','cranium','试用头顶近景','颅盖与颅底','切换颅盖的可见性，查看内部轮廓。近景中已选好电锯，可以观察分离后的颅盖怎样移动和旋转。'],
+ ['brain','cranium','查看头顶近景','脑部结构','调大层间距，观察左右半球之间的大脑镰。单独显示脑干和小脑，可从侧面看它们之间的位置关系。'],
+ ['orbit','eyes','查看眼部近景','眼眶与眼外肌','隐藏眶壁或眼球，查看眼外肌和视神经。近景里左右两侧独立响应，眼睑闭合时会遮挡眼球。'],
+ ['optic','globe','查看眼球外观','眼球剖面','眼球层次从角膜和虹膜一直延伸到视网膜与视神经。不同工具会留下不同的痕迹，旋转眼球时痕迹会随之移动。'],
+ ['jaw','bite','查看表情','口腔与牙弓','分开显示上牙弓、下牙弓、舌与腭和下颌。转到侧面，查看上下排牙齿的间距，以及咬合时的相对位置。']
+]
+const tabs=Array.from(get('models').children)
+const shots=document.querySelectorAll('figure img')
+function choose(i){
+ const [focus,scene,action,title,note]=studies[i]
+ tabs.forEach((b,k)=>{b.setAttribute('aria-pressed',k===i);shots[k].hidden=k!==i})
+ get('name').textContent=title
+ get('note').textContent=note
+ get('play').textContent=action
+ get('counter').textContent='0'+(i+1)+' / 06'
+ const base='index.html?trial=26&focus='
+ get('view').href=base+focus
+ get('play').href=base+scene
+}
+tabs.forEach((b,i)=>{
+ b.onclick=()=>choose(i)
+ b.onkeydown=e=>{
+  const delta={ArrowRight:1,ArrowLeft:-1}[e.key]
+  if(!delta)return
+  e.preventDefault()
+  const j=(i+delta+tabs.length)%tabs.length
+  tabs[j].focus();choose(j)
+ }
+})
+choose(0)
+</script>
+</body>
+</html>

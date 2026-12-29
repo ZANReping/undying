@@ -1,0 +1,165 @@
+// Export the game's actual crown meshes and nail plates in metres.
+// One selectable glTF mesh per piece, one primitive per surface finish.
+'use strict'
+const path=require('node:path'),fs=require('node:fs'),assert=require('node:assert/strict')
+const THREE=require('../three.min.js'),V=THREE.Vector3
+const src=require('./glb/rig-source.cjs')
+const out=path.resolve(process.argv[2]||'dist/Undying-atelier-r30.glb')
+const doc={asset:{version:'2.0',generator:'Undying R30 · Atelier'},scene:0,
+ scenes:[{name:'头饰与美甲',nodes:[]}],nodes:[],meshes:[],materials:[],accessors:[],buffers:[],bufferViews:[],
+ extras:{units:'metres',pose:'Static, separated by item',source:'millinery.js, craft.js, lacquer.js'}}
+const {add,blob,finish}=require('./glb/binary.cjs')(doc)
+const metre=.002899628132581711,clamp=(n,a=0,b=100)=>Math.min(b,Math.max(a,n))
+function group(name,x,y){
+ doc.scenes[0].nodes.push(doc.nodes.length)
+ const obj={name,children:[],translation:[x,y,0]}
+ doc.nodes.push(obj)
+ return obj
+}
+const materials=new Map()
+function material(name,opacity,texture=null){
+ const key=texture===null?name:name+' · '+doc.images[texture].name
+ if(!materials.has(key)){
+  const roughness={cotton:.94,cloth:.84,twill:.89,leather:.48,satin:.47,metal:.24,pearl:.19,enamel:.28,shade:.18,glass:.08,polish:.21}
+  const pbrMetallicRoughness={metallicFactor:name==='metal'?.78:0,roughnessFactor:roughness[name]??.68,
+   baseColorFactor:[1,1,1,opacity]}
+  if(texture!==null)pbrMetallicRoughness.baseColorTexture={index:texture}
+  materials.set(key,doc.materials.length)
+  doc.materials.push({name:key,pbrMetallicRoughness,alphaMode:opacity<1?'BLEND':'OPAQUE',doubleSided:true})
+ }
+ return materials.get(key)
+}
+// Store the nine colours as texels on a single row. Material variants
+// only replace this row. The editable crown and seam vertices are shared.
+function swatches(styles){
+ const {deflateSync,crc32}=require('node:zlib')
+ const extension='KHR_materials_variants'
+ const order=[1,2,3,7,4,5,6,8,9] // band's inner edge blends into the lining
+ const width=16
+ function chunk(type,bytes){
+  const out=Buffer.alloc(12+bytes.length)
+  out.writeUInt32BE(bytes.length,0);out.write(type,4);bytes.copy(out,8)
+  out.writeUInt32BE(crc32(out.subarray(4,-4)),8+bytes.length)
+  return out
+ }
+ doc.extensionsUsed=[extension]
+ doc.extensions={[extension]:{variants:styles.map(([name])=>({name}))}}
+ doc.samplers=[{magFilter:9729,minFilter:9729,wrapS:33071,wrapT:33071}]
+ doc.images=styles.map(palette=>{
+  const header=Buffer.alloc(13),row=Buffer.alloc(1+width*3)
+  header.writeUInt32BE(width,0);header.writeUInt32BE(1,4)
+  header[8]=8;header[9]=2
+  order.forEach((key,i)=>row.writeUIntBE(palette[key],1+i*3,3))
+  const png=Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),chunk('IHDR',header),
+   chunk('IDAT',deflateSync(row)),chunk('IEND',Buffer.alloc(0))])
+  return {name:palette[0],bufferView:blob(png),mimeType:'image/png'}
+ })
+ doc.textures=styles.map((_,source)=>({sampler:0,source}))
+ const tint=new THREE.Color()
+ return (rgb,indices,name,alpha)=>{
+  const uv=new Float32Array(2*rgb.length/3)
+  for(let i=0;i<rgb.length/3;i++){
+   const k=order.indexOf(styles[0].indexOf(tint.fromArray(rgb,i*3).getHex()))
+   assert(k>=0)
+   uv[i*2]=(k+.5)/width;uv[i*2+1]=.5
+  }
+  // A face spanning non-adjacent texels would interpolate unrelated colours.
+  for(let i=0;i<indices.length;i+=3){
+   const a=uv[2*indices[i]],b=uv[2*indices[i+1]],c=uv[2*indices[i+2]]
+   assert((Math.max(a,b,c)-Math.min(a,b,c))*width<=1)
+  }
+  rgb.fill(1)
+  const mappings=styles.map((_,i)=>({material:material(name,alpha,i),variants:[i]}))
+  return {uv,material:mappings[0].material,extensions:{[extension]:{mappings}}}
+ }
+}
+function primitive(geo,origin,local,name,alpha=1,piece=-1,finishes=null){
+ const nail=piece>=0,reflect=local.determinant()<0
+ const {position,normal,trim,color}=geo.attributes
+ const n=position.count/(nail?5:1),nix=geo.index.count/(nail?5:1)
+ const base=nail?n*piece:0,offset=nail?nix*piece:0
+ const P=new Float32Array(3*n),N=new Float32Array(3*n),C=new Float32Array(3*n)
+ const I=n>65535?new Uint32Array(nix):new Uint16Array(nix)
+ const v=new V(),rose=new THREE.Color(0xe7aaa5),shell=new THREE.Color(0xffede4)
+ for(let i=0;i<n;i++){
+  const j=base+i
+  v.fromBufferAttribute(position,j).sub(origin).applyMatrix3(local).multiplyScalar(metre).toArray(P,3*i)
+  v.fromBufferAttribute(normal,j).applyMatrix3(local)
+  if(v.lengthSq()<1e-10)v.set(0,0,1)
+  v.normalize().toArray(N,3*i)
+  if(nail){
+   const u=trim.getX(j),t=trim.getY(j),edge=clamp((t-.8-.06*u*u)*35,0,1)
+   rose.clone().lerp(shell,edge).toArray(C,3*i)
+  }else{
+   for(let c=0;c<3;c++)C[3*i+c]=clamp(color.array[3*j+c],0,1)
+  }
+ }
+ for(let i=0;i<nix;i+=3)for(let c=0;c<3;c++){
+  const k=geo.index.array[offset+i+(reflect&&c?3-c:c)]-base
+  assert(k>=0&&k<n)
+  I[i+c]=k
+ }
+ const look=finishes?.(C,I,name,alpha)
+ const attributes={POSITION:add(P,'VEC3',34962,true),NORMAL:add(N,'VEC3',34962),COLOR_0:add(C,'VEC3',34962)}
+ if(look)attributes.TEXCOORD_0=add(look.uv,'VEC2',34962)
+ return {attributes,indices:add(I,'SCALAR',34963),material:look?.material??material(name,alpha),
+  extensions:look?.extensions}
+}
+function place(parent,name,x,y,primitives,extras){
+ assert(primitives.length)
+ parent.children.push(doc.nodes.length)
+ doc.nodes.push({name,mesh:doc.meshes.length,translation:[x,y,0],extras})
+ doc.meshes.push({name,primitives})
+}
+function atelier(avatar,items,catalog,styles){
+ const finishes=swatches(styles)
+ const rows={hat:group('帽子',0,.49),eyes:group('眼镜',0,.22),extra:group('饰品',0,.01)}
+ const mirror=new THREE.Matrix3().set(1,0,0,0,-1,0,0,0,1)
+ for(const id of items){
+  const [title,price,slot]=catalog[id],{root}=avatar.headwear.get(id)
+  const bbox=new THREE.Box3().setFromObject(root),origin=bbox.getCenter(new V())
+  const list=[]
+  root.traverse(o=>{
+   if(o.isMesh)list.push(primitive(o.geometry,origin,mirror,o.material.name,o.material.opacity,-1,id==='cloud'?finishes:null))
+  })
+  const row=rows[slot],j=row.children.length
+  const x=slot==='extra'?(j<2?-.69+.39*j:.016+.132*(j-2)):slot==='hat'?(j-1.5)*.385:(j-2)*.36
+  place(row,title,x,0,list,{key:id,slot,price})
+ }
+ for(const [i,b] of avatar.patient.nails.batches.entries()){
+  const parent=group(['右手','左手','右脚','左脚'][i],(i-1.5)*.204,-.21)
+  assert(b.mesh.visible)
+  for(const r of b.records){
+   const z=r.normal.clone().normalize(),x=new V().crossVectors(r.axis,z).normalize(),y=new V().crossVectors(z,x)
+   const frame=new THREE.Matrix3().set(x.x,x.y,x.z,y.x,y.y,y.z,z.x,z.y,z.z)
+   assert(Math.abs(frame.determinant()-1)<1e-6)
+   const shape=primitive(b.mesh.geometry,r.center,frame,'polish',1,r.f)
+   place(parent,r.label,.031*(r.f-2),0,[shape],{key:r.key,limb:b.id,finger:r.f})
+  }
+ }
+}
+// Use the regular startup path so the exported plates are taken from
+// the fitted avatar after skinning, including left / right orientation.
+const context=new Proxy({canvas:{width:500,height:500}},{get:(o,k)=>o[k]||(()=>({addColorStop(){},data:[]}))})
+const document={getElementById:()=>({getContext:()=>context}),createElement:()=>({getContext:()=>context})}
+const Path2D=class{},el=()=>({}),cut=()=>null,dialog={},damage={},markRevision=0
+const s={health:100,mind:100,pain:0,outfit:'sailor',marks:[],motion:true}
+THREE.TextureLoader.prototype.load=()=>new THREE.Texture()
+THREE.WebGLRenderer=class{
+ constructor(){this.capabilities={};this.shadowMap={};this.domElement={}}
+ getContext(){return {getExtension(){return null}}}
+ setSize(){}setClearColor(){}setScissorTest(){}setScissor(){}setViewport(){}
+ render(scene){scene.updateMatrixWorld(true)}
+}
+eval(src+'\n'+`
+ rebuildRig()
+ const ward=createAvatar()
+ s.footwear=barePair()
+ ward.render(601)
+ atelier(ward,headItems,headCatalog,bakerStyles)
+`)
+assert.equal(doc.meshes.length,37)
+const glb=finish()
+fs.mkdirSync(path.dirname(out),{recursive:true})
+fs.writeFileSync(out,glb)
+console.log(out,doc.meshes.length,'items',glb.length,'bytes')

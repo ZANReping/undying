@@ -1,0 +1,80 @@
+// node tests/continuity.cjs --discard
+{
+ const archive=new Map(),props=a.ward.props,size=props.list.length,r=a.remnants
+ wardArchive.ok=()=>true
+ wardArchive.get=async k=>structuredClone(archive.get(k))
+ wardArchive.put=async(k,v)=>archive.set(k,structuredClone(v))
+ wardArchive.forget=async keys=>{for(const k of keys)archive.delete(k)}
+ Object.assign(s,{outfit:'gym',training:{retain:{active:1}},fragments:[],motion:true,pain:0,detail:true,loose:{},footwear:barePair()})
+ const tick=(n=4)=>{for(let i=0;i<n;i++)simulate();a.render(1130)}
+ const apply=marks=>{s.marks=marks;markRevision++;rebuildRig();tick()}
+ const at=(id,y)=>({id,p:id,i:7,cut:true,...cutSite(id,y)})
+ tick(18)
+ assert(!r.discard(props.list[0]))
+ assert(!r.discard(null))
+ const site={id:1,digit:true,f:2,line:8,key:'digit1-2',label:'digit'}
+ assert(addLocalCut(site))
+ apply([])
+ const f=localCuts()[0],object=r.fragments.get(f.uid)?.p
+ assert(object&&!f.gone,'fragment not separated')
+ assert(r.discard(object))
+ assert(!r.discard(object))
+ assert(f.gone&&!f.pose&&rig[1].limits[2]===8)
+ assert.equal(props.list.length,size)
+ s.fragments=JSON.parse(JSON.stringify(s.fragments))
+ s.outfit='classic';apply([])
+ assert.equal(r.fragments.size,0)
+ assert.equal(r.capture(),0)
+ assert.equal(localCuts().length,0)
+ assert.equal(props.list.length,size)
+ assert(!rig[1].limits)
+ console.log('OK removed fragment does not return on load, retargeting or regrowth')
+ s.loose={heart:{point:[446,248,12],rotation:[0,0,0,1],gone:true}}
+ apply([at(1,180),{p:3,cut:true,i:7,...trunkSite({region:3,y:185})}])
+ rig[1].parts.at(-1).gone=true
+ trunk.parts.at(-1).gone=true
+ assert.equal(r.capture(),0,'gone parts regenerated as props')
+ assert.equal(r.items.size,0)
+ assert.equal(props.list.length,size)
+ s.loose={};apply([])
+ console.log('OK skipped destroyed trunk, limb and loose organ')
+ apply([at(1,156),at(2,177),at(5,340)])
+ assert.equal(r.capture(),3)
+ tick()
+ apply([])
+ const [first,second,third]=r.items.values()
+ assert(first.pigment)
+ assert.equal(r.finishes.size,1)
+ const tip=first.articulation.bodies.at(-1)
+ props.begin(first,tip.pos)
+ assert.equal(props.held,tip)
+ assert(r.discard(tip))
+ assert(!props.held&&!props.items.has(tip.key))
+ assert(!r.items.has(first.key)&&!archive.has(first.key))
+ const [row]=s.remnants
+ assert.equal(s.remnants.length,2)
+ assert(row.shared&&archive.has(row.shared))
+ assert.equal(r.finishes.size,1)
+ assert.equal(r.finishes.values().next().value.uses,2)
+ const rows=JSON.stringify(s.remnants)
+ props.remove(second);props.remove(third)
+ assert.equal(r.finishes.size,0)
+ assert.equal(props.list.length,size)
+ s.remnants=JSON.parse(rows)
+ const loaded=makeRemnants(THREE,a.model,a.patient,a.loose,props)
+ loaded.ready.then(async()=>{
+  assert(!loaded.warning)
+  assert.equal(loaded.items.size,2)
+  assert.equal(loaded.finishes.values().next().value.uses,2)
+  assert(loaded.discard(loaded.items.get(second.key)))
+  assert(archive.has(row.shared))
+  assert.equal(loaded.finishes.values().next().value.uses,1)
+  assert(loaded.discard(loaded.items.get(third.key)))
+  await loaded.flush()
+  assert.equal(loaded.finishes.size,0)
+  assert.equal(archive.size,0)
+  assert.equal(s.remnants.length,0)
+  assert.equal(props.list.length,size)
+  console.log('OK child grip removal, archived pigment ownership transfer, load and final disposal')
+ })
+}

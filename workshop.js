@@ -1,0 +1,352 @@
+// Extra tools use the original camera hit test, including occlusion,
+// live section charts and the scene's +Y-down coordinate transform.
+const benchTool=i=>i>=13&&i<=18||i===24
+const workDefaults={
+ 24:{layer:'all',size:15},
+ 13:{strength:56,color:'#e89155'},14:{strength:78},
+ 15:{color:'#348ad1',size:12,opacity:80},16:{color:'#282447',size:1.8,opacity:95},
+ 17:{color:'#38b3ce',size:11,opacity:58,viscosity:37,wash:false},
+ 18:{length:56,diameter:7,pitch:22,yaw:40,depth:54,color:'#508c86'}
+}
+function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
+ const panel=el('workbench'),guide=el('brushGuide'),ink=patient.ink
+ const points=makeTouchPoints(T,model,patient,loose,ward)
+ const bonds=typeof makeBonds==='function'?makeBonds(T,model,patient,loose,ward.props,points):null
+ const bath=typeof makeSolutions==='function'?makeSolutions(T,model,patient,loose,controls,points):null
+ const probes=typeof makeProbes==='function'?makeProbes(T,model,patient,ward.props,controls,points):null
+ const eraser=makeEraser(T,ink,bonds,controls)
+ const V=T.Vector3
+ let i=-1,a=null,active=null,effect=null,picking=false,closed=false,flowOnly=null
+ function choice(key){
+  const rows=s.workshop??={}
+  const row=rows[key]??={}
+  for(const [k,x] of Object.entries(workDefaults[key]||{})){
+   if(typeof row[k]!==typeof x||k==='color'&&!/^#[a-f0-9]{6}$/i.test(row[k]))row[k]=x
+  }
+  return row
+ }
+ function hint(t){
+  const msg=el('workHint')
+  if(msg)msg.textContent=t
+  say(t)
+ }
+ const lidTools=el('lidTape')
+ function releaseLid(){
+  patient.face.lidPreview=null
+  lidTools.hidden=true
+ }
+ function offerLid(record){
+  if(!bonds||!record||neckJoint.body.gone)return
+  patient.face.lidPreview=record
+  lidTools.hidden=false
+  say('点「贴透明胶」固定'+(record.side?'左':'右')+(record.upper?'上':'下')+'眼睑，或松开。')
+ }
+ viewerAction(el('lidStick'),()=>{
+  const msg=bonds?.fixLid()
+  releaseLid()
+  if(msg){hint(msg);save()}
+ })
+ viewerAction(el('lidFree'),()=>{releaseLid();say('已松开眼睑。')})
+ function show(id){
+  if(id!==12&&id!==14)releaseLid()
+  if(id!==i)bonds?.cancel()
+  i=id;picking=false;effect=null;guide.hidden=true
+  panel.hidden=!benchTool(i)
+  if(panel.hidden){panel.replaceChildren();return}
+  a=choice(i)
+  if(i===24)eraser.set(a)
+  if(i===18&&probes?.selected)probes.choose(probes.selected,a)
+  const color=!!a.color,stroke=i>=15&&i<=17,paint=i===15||i===16,fluid=i===17
+  let html='<div class="workRow"><button id="workFold" aria-controls="workOptions" title="收展工具调节"></button>'
+  html+='<b>'+tools[i][0]+'</b>'
+  if(color)html+='<label class="colorWell" title="自定义颜色"><input id="workColor" type="color" aria-label="自定义颜色" value="'+a.color+'"></label>'
+  if(stroke)html+='<button id="workPick" aria-pressed="false" title="从场景取色">吸色</button>'
+  if(i!==18)html+='<button id="workUndo" aria-label="撤销上一次'+tools[i][0]+'操作">撤销</button>'
+  html+='</div><div id="workOptions">'
+  function slider(key,label,lo,hi,step=1,unit=''){
+   a[key]=clamp(a[key],lo,hi)
+   html+='<label class="workSlide">'+label+'<input type="range" data-setting="'+key+'" aria-label="'+label+
+    '" min="'+lo+'" max="'+hi+'" step="'+step+'" value="'+a[key]+'"><output>'+a[key]+unit+'</output></label>'
+  }
+  if(color){
+   html+='<div class="toneRow" role="group" aria-label="快速选色">'
+   for(const tone of ['#282643','#b64e58','#ff8b45','#f6ce6f','#4ca991','#378dd8','#896bc6','#fff9eb']){
+    html+='<button data-tone="'+tone+'" style="--tone:'+tone+'" aria-label="颜色 '+tone+'"></button>'
+   }
+   html+='</div>'
+  }
+  if(i===24){
+   slider('size','直径',2,48)
+   html+='<div class="eraseLayers" role="group" aria-label="擦除对象">'
+   for(const [id,name] of Object.entries(eraser.layers))
+    html+='<button data-layer="'+id+'" aria-pressed="'+(a.layer===id)+'">'+name+'</button>'
+   html+='</div><button id="workClear">清除全场 · '+eraser.layers[a.layer]+'</button>'
+  }
+  if(i<15)slider('strength',i===13?'拉力':'粘力',10,100,1,'%')
+  if(stroke){
+   slider('size',fluid?'流量':'笔宽',i===16?.7:1,i===16?6:36,i===16?.1:1)
+   slider('opacity','不透明',1,100,1,'%')
+   if(fluid){
+    slider('viscosity','浓稠',0,100,1,'%')
+    html+='<div class="workModes"><button id="workPour">倾倒</button><button id="workWash">冲洗</button></div>'
+   }
+  }else if(i===18){
+   slider('length','长度',12,138);slider('diameter','直径',1.6,19,.2)
+   slider('yaw','方向',-180,180,1,'°');slider('pitch','仰角',-90,90,1,'°')
+   slider('depth','深度',0,100,1,'%')
+   html+='<div class="workModes"><button id="workNew">新建</button><button id="workLock">固定</button><button id="workRemove">移除</button></div>'
+  }
+  html+='<small id="workHint" role="status"></small></div>'
+  panel.innerHTML=html;panel.dataset.active=i
+  panel.querySelectorAll('[data-setting]').forEach(input=>{
+   const k=input.dataset.setting,unit=input.nextElementSibling.textContent.replace(/[0-9.\-]/g,'')
+   input.oninput=()=>{
+    a[k]=+input.value;input.nextElementSibling.value=a[k]+unit
+    if(i===18)probes?.adjust(a,k)
+    if(i<15)bonds?.adjust(i,a)
+   }
+   input.onchange=save
+  })
+  function fold(){
+   el('workFold').setAttribute('aria-expanded',!closed)
+   el('workFold').textContent=closed?'＋':'−'
+   el('workOptions').hidden=closed
+  }
+  el('workFold').onclick=()=>{closed=!closed;fold()}
+  fold()
+  if(color){
+   el('workColor').oninput=e=>colorTo(e.target.value)
+   panel.querySelectorAll('[data-tone]').forEach(b=>b.onclick=()=>colorTo(b.dataset.tone))
+  }
+  if(stroke){
+   el('workPick').onclick=()=>{picking=!picking;el('workPick').setAttribute('aria-pressed',picking)
+    hint(picking?'点选场景中的颜色。':tools[i][2])}
+  }
+  if(fluid){
+   const wash=value=>{
+    a.wash=value;el('workPour').setAttribute('aria-pressed',!value)
+    el('workWash').setAttribute('aria-pressed',value)
+    el('workHint').textContent=value?'冲洗颜料和积液，保留刺青。':'按住倾倒，流过的表面不染色。'
+   }
+   el('workWash').onclick=()=>{wash(true);save()}
+   el('workPour').onclick=()=>{wash(false);save()}
+   wash(a.wash)
+  }else el('workHint').textContent=i===16?'按住书写。笔压和速度改变线宽。':tools[i][2]
+  if(i===24){
+   const clear=el('workClear')
+   const buttons=panel.querySelectorAll('[data-layer]')
+   for(const b of buttons)b.onclick=()=>{
+    a.layer=b.dataset.layer;eraser.set(a)
+    for(const other of buttons)other.setAttribute('aria-pressed',b===other)
+    clear.textContent='清除全场 · '+eraser.layers[a.layer]
+    hint(a.layer==='items'?'点选或划过固定物，保留刺青和颜料。':a.layer==='tattoo'?'只擦刺青，保留表面的颜料。':
+     a.layer==='brush'?'只擦颜料，保留下层的刺青。':tools[24][2])
+    save()
+   }
+   clear.onclick=()=>{
+    const msg=eraser.clear()
+    if(msg)hint(msg)
+    if(eraser.armed){
+     clear.textContent='再次点击确认'
+     const stamp=eraser.armed
+     setTimeout(()=>{
+      if(i===24&&clear.isConnected&&eraser.armed===stamp)clear.textContent='清除全场 · '+eraser.layers[a.layer]
+     },4600)
+    }else clear.textContent='清除全场 · '+eraser.layers[a.layer]
+   }
+   el('workUndo').onclick=()=>{
+    hint(eraser.undo()?'已恢复上一次擦除的内容。':'尚无可撤销的擦除。')
+    clear.textContent='清除全场 · '+eraser.layers[a.layer]
+   }
+  }else if(i===18){
+   el('workNew').onclick=()=>{probes?.choose(null);syncRod();hint('点选场景放置新的橡胶棒。')}
+   el('workLock').onclick=()=>{probes?.toggle();syncRod();save()}
+   el('workRemove').onclick=()=>{probes?.remove();syncRod();save()}
+   syncRod()
+  }else el('workUndo').onclick=()=>{
+   // A free pour has no paint stroke. Clearing it must not undo an
+   // earlier wash, or an unrelated channel fill.
+   const ok=i===17&&flowOnly===s.inks|| (stroke?ink.undo(i):bonds?.undo(i))
+   if(i===17){flowOnly=null;bath?.undo()}
+   hint(ok?'已撤销上一笔操作。':'尚无可撤销的操作。')
+   save()
+  }
+ }
+ function colorTo(c){
+  a.color=c;el('workColor').value=c
+  if(i===18)probes?.adjust(a,'color')
+  if(i===13)bonds?.adjust(i,a)
+  if(i===17&&a.wash)el('workPour').click()
+  save()
+ }
+ function syncRod(){
+  if(i!==18||!probes)return
+  panel.querySelector('[data-setting="depth"]').parentElement.hidden=!probes.selected?.socket
+  el('workLock').textContent=probes.selected?.fixed?'释放':'固定'
+  el('workLock').disabled=el('workRemove').disabled=!probes.selected
+  for(const field of panel.querySelectorAll('[data-setting]')){
+   const name=field.dataset.setting
+   field.value=a[name];field.nextElementSibling.value=a[name]+(['pitch','yaw'].includes(name)?'°':name==='depth'?'%':'')
+  }
+  el('workColor').value=a.color
+ }
+ function sample(x,y,q){
+  const gl=renderer.getContext(),col=new Uint8Array(4),viewport=renderer.getViewport(new T.Vector4())
+  const pixel=(n,w)=>clamp(Math.floor(n*w/627),0,w-1)
+  gl.readPixels(viewport.x+pixel(x,viewport.z),viewport.y+pixel(627-y,viewport.w),1,1,gl.RGBA,gl.UNSIGNED_BYTE,col)
+  const inked=ink.read(q)
+  const val=inked[3]===255?inked:col
+  const color='#'+[0,1,2].map(k=>val[k].toString(16).padStart(2,'0')).join('')
+  colorTo(color);picking=false;el('workPick').setAttribute('aria-pressed','false')
+  hint('已取色 '+color.toUpperCase())
+ }
+ function guideAt(x,y,q){
+  if(!q?.world||!a||i<15||i>17&&i!==24||picking){guide.hidden=true;return}
+  const cam=controls.camera
+  const depth=cam.position.distanceTo(q.world)
+  const width=clamp(a.size*50/(Math.tan(cam.fov*Math.PI/360)*depth),.72,52)
+  Object.assign(guide.style,{left:x/6.27+'%',top:y/6.27+'%',width:width+'%',color:i===24?q.erasable?'#ffe08b':'#7de8dd':a.color})
+  guide.hidden=false
+ }
+ function hover(x,y,q){
+  guideAt(x,y,q)
+  effect=!picking&&(q?.anchor&&i>=15&&i<17||i===24&&q?.world&&(q.erasable||q.anchor))?{q,i,phase:'hover',progress:0}:null
+ }
+ function dab(x,y,q,e,link){
+  const now=performance.now()
+  const speed=Math.hypot(x-active.x,y-active.y)/Math.max(8,now-active.time)
+  active.x=x;active.y=y;active.time=now
+  if(!q?.anchor&&!(i===17&&q)){
+   effect=null;active.last=null;guide.hidden=true
+   if(i===17)bath?.pause()
+   active.sound?.stop();active.sound=null
+   return
+  }
+  const pressure=e.pointerType==='pen'?clamp(e.pressure,.08,1):.66
+  const r=a.size*.5*(i===16?(.49+.78*pressure)*clamp(1.06-.19*speed,.54,1):1)
+  active.q=q;active.radius=r
+  effect=active
+  if(i===17){
+   if(bath)bath.pour(active,a,now,link)
+   else if(a.wash)ink.strokeAt(q,r,link&&!!active.last)
+  }else if(ink.strokeAt(q,r,!!active.last&&link)){
+   if(i===16&&!q.hair&&!q.fabric&&!isolatedSite(q.p,q.y,q.c,q.cap)){
+    active.length+=active.last?Math.min(36,active.last.world.distanceTo(q.world)):1
+    if(!active.skin)active.skin=q
+   }
+  }
+  if(i===16||i===17){
+   if(!active.sound&&s.sound)active.sound=continuousSound(i,q)
+   active.sound?.drive(i===16?pressure:.65,q)
+  }else if(i===15&&(!active.last||speed>.012))sfx(15)
+  active.last=q
+  guideAt(x,y,q)
+ }
+ function begin(x,y,q,e={}){
+  if(i!==s.selected)show(s.selected)
+  if(picking){sample(x,y,q);return true}
+  if(i===18){
+   if(q?.item?.kind==='rod'){probes?.choose(q.item,a);syncRod();return false}
+   const p=probes?.place(x,y,q,a)
+   if(p){sfx(18);syncRod();save();hint(p.socket?p.socket.label+' · 可调深度和方向。':'已定位。拖动移动，点释放启用重力。')}
+   return !!p
+  }
+  if(!q)return false
+  if(i<=14&&!(q.anchor||q.item||q.loose))return false
+  if(i>14&&!q.anchor&&!(i===24&&q.erasable)&&!(i===17&&bath?.accept(q)))return false
+  const time=performance.now()
+  active={i,q,x,y,time,start:time,phase:'press',progress:0,length:0,startX:x,startY:y}
+  if(i===24){
+   eraser.start();eraser.dab(q);sfx(24)
+   el('workClear').textContent='清除全场 · '+eraser.layers[a.layer]
+   effect=active;guideAt(x,y,q)
+  }else if(i>=15){
+   if(i===17)hint(a.wash?'正在冲洗表面。':'正在倾倒溶液。')
+   active.ink=ink.begin(i,a)
+   dab(x,y,q,e,false)
+  }
+  return true
+ }
+ function move(x,y,q,e={}){
+  if(!active)return
+  if(i===24){
+   if(q?.anchor||q?.erasable)sfx(24)
+   eraser.stroke(active.x,active.y,x,y,q)
+   active.q=q;active.x=x;active.y=y;effect=q?.world&&(q.anchor||q.erasable)?active:null
+   guideAt(x,y,q)
+   return
+  }
+  if(i<15){
+   const d=Math.hypot(x-active.startX,y-active.startY)
+   if(active.look||d>12){
+    active.look=true;controls.orbit(x-active.x,y-active.y)
+    active.x=x;active.y=y
+   }
+   return
+  }
+  if(q&&i===17&&!q.anchor&&!bath?.accept(q))q=null
+  dab(x,y,q,e,true)
+ }
+ function end(ok,x,y){
+  effect=null;guide.hidden=true
+  const op=active
+  if(!op)return
+  active=null
+  op.sound?.stop(ok)
+  if(i===24){
+   if(ok&&Number.isFinite(x+y)&&Math.hypot(x-op.x,y-op.y)>1.5)eraser.stroke(op.x,op.y,x,y,controls.hit(x,y,true))
+   const msg=eraser.finish(ok)
+   if(msg)hint(msg)
+   return
+  }
+  if(i<=14){
+   if(ok&&!op.look){hint(bonds?.put(i,op.q,a)||tools[i][2]);save()}
+   return
+  }
+  if(i===17){
+   bath?.end(ok,op)
+   if(ok&&op.ink){
+    const dest=op.channel?.label
+    hint((dest?dest+' · ':'')+(a.wash?'冲洗完成，刺青会保留。':'已停止倾倒。'))
+   }
+  }
+  const recorded=ink.end(ok)
+  if(i===17&&ok&&op.pourTip)flowOnly=recorded?null:s.inks
+  if(!recorded){if(ok&&i===17&&op.ink?.pools?.length)save();return}
+  if(i===16&&op.skin&&!isDown()){
+   const pain=clamp(Math.ceil(op.length/28),1,8)
+   s.pain=clamp(s.pain+pain,0,vitalCap('pain'))
+   sfx(i,op.skin,{hurt:.12+pain*.02})
+   hitAt=performance.now();heal=false;flashPoint=[op.skin.x,op.skin.y];braceJaw(.18,op.skin.x>=314?1:-1)
+   if(!isolatedSite(op.skin.p,op.skin.y,op.skin.c,op.skin.cap))startLegReflex(.18)
+   hud()
+  }
+  log(tools[i][0],i===17&&a.wash?'冲洗':a.color.toUpperCase())
+  save()
+ }
+ function tick(t,inside){
+  if(i!==s.selected)show(s.selected)
+  if(patient.face.lidPreview&&(dragMode||inside||neckJoint.body.gone))releaseLid()
+  const hidden=!patient.face.lidPreview||controls.mode||dialog.open
+  if(lidTools.hidden!==!!hidden)lidTools.hidden=!!hidden
+  if(dragMode||controls.mode||inside||dialog.open){guide.hidden=true;effect=null}
+  patient.face.inlet=0
+  if(i===17&&active?.last)bath?.pour(active,a,performance.now(),true)
+  probes?.hydrate()
+ }
+ function follow(t,inside){
+  probes?.follow()
+  bath?.update(t,inside)
+ }
+ function cancel(){
+  end(false);bonds?.cancel()
+  if(picking){picking=false;el('workPick').setAttribute('aria-pressed','false')}
+ }
+ function center(){
+  const p=313.5
+  if(begin(p,p,controls.hit(p,p,true)))end(true,p,p)
+ }
+ show(s.selected)
+ return {begin,move,end,cancel,hover,tick,follow,center,show,choice,syncRod,offerLid,releaseLid,eraser,bonds,bath,probes,points,
+  get effect(){return effect},get active(){return active}}
+}

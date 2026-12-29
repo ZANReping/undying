@@ -1,0 +1,1958 @@
+// One pattern, independently graded pieces. Shape, garment coordinates and bind
+// planes change only on dressing. The simulation updates the posed cloth.
+// Carry the clavicle and the axilla on different arcs as an arm rises.
+// A single bulge about the shoulder pivot leaves a notch at the acromion
+// and piles the inner sleeve against the ribs. Work in the elevation
+// plane so a forward lift cannot push the chest out to the side.
+function liftShoulderCap(r,d){
+ const x=-r.s*r.cp,y=r.c*r.cp,z=r.sp
+ const forward=footSoft(.57,.95,z)*footSoft(.49,-.22,y)*footSoft(-.43,.07,x*d)
+ const effort=footSoft(.34,-.55,y)*footSoft(.08,.72,x*d)
+ if(effort+forward<.0001)return null
+ const span=Math.hypot(x,z),dx=x/span,dz=z/span,steep=clamp(-y/span,0,1.12)
+ return (px,py,pz)=>{
+  const X=px-r.x,Z=pz-r.z
+  const along=dx*X+dz*Z,across=dz*X-dx*Z
+  const v=py-r.y+Math.max(0,along)*steep
+  const side=footSoft(-20,16,v)
+  const a=(along-4.1)/8.6,b=(along-11)/14.5,c=(along-16.6)/17.3
+  const cap=5.02*Math.exp(-a*a)+2.08*Math.exp(-b*b)
+  const axilla=6.48*Math.exp(-c*c)
+  let dy=lerp(cap,axilla,side)
+  // The outer crest spans two separately weighted rows of the pattern.
+  // Blend their upper tangents toward one common arc. Cap the correction
+  // so the underside and the ends of the deltoid retain their volume.
+  if(py<r.y-6&&Math.abs(along-3)<14&&Math.abs(across)<13){
+   const reach=footSoft(14,4,Math.abs(along-3))*footSoft(13,4,Math.abs(across))
+   const crest=16.8+2.1*steep+(.12+.55*steep)*along
+   dy+=1.52*reach*footSoft(-6,-11,py-r.y)*Math.tanh((py-r.y+crest-dy)/1.8)
+  }
+  // Under forward flexion the sleeve climbs towards the scapula.
+  // Support its upper surface between the two caps in the local
+  // elevation plane. The correction vanishes at the cuff and chest.
+  const bridge=footSoft(1,17,along)*footSoft(33,21,along)*
+   footSoft(-11,-1,across)*footSoft(24,12,across)*footSoft(16,-5,py-r.y)
+  return effort*dy*(1-.21*footSoft(9,21,Math.abs(across)))+
+   forward*(1-effort)*bridge*10.9*Math.tanh(Math.max(0,py-r.y+14)/8.2)
+ }
+}
+// Weight measured on the unposed surface. The two charts share a
+// saddle at the axilla, then diverge into the humerus and rib cage.
+// Transfer the missing weight along the arm only. A rigid transform
+// of the whole body must not change this partition.
+function shoulderShare(w,y,arm){
+ const high=footSoft(142,116,y),cap=footSoft(33,49,w)
+ const rim=high+(1-high)*cap
+ return arm?lerp(rim,1,clamp((y-133)/31,0,1)):rim*footSoft(152,133,y)
+}
+
+// The skin across an armhole is a continuous surface. Humeral rotation
+// about a stationary ball joint alone folds the inner courses over at
+// large elevation. Open a swept shoulder section in the rib frame, then
+// join the sleeve tangentially to the moving upper-arm cross-section.
+function makeArmSweep(pattern,bind,p){
+ const {arms,collar,sides,frontN,backN,shoulderN:cap,bridgeN}=pattern.armholes
+ const ringN=cap+bridgeN,last=32
+ const blend=new Float32Array(4*last)
+ for(let i=0;i<last;i++){
+  const u=i/last,v=1-u
+  blend.set([u*u*(3-2*u),u*v*v,-u*u*v,footSoft(last,last-6,i)],i*4)
+ }
+ const fit=[null]
+ for(let id=1;id<=2;id++){
+  const {theta,bands}=arms[id]
+  const shell=collar.map(row=>Array.from({length:cap+1},(_,i)=>
+   3*row[((id===2?frontN:frontN+cap+backN)+i)%row.length]))
+  const rib=sides.map(row=>Array.from({length:bridgeN+1},(_,i)=>
+   3*row[((id===2?frontN:frontN+bridgeN+backN)+i)%row.length]))
+  const arc=theta.map(a=>[side(id)*Math.sin(a),Math.cos(a)])
+  const start=id===2?frontN:frontN+cap+backN
+  const fair=[]
+  for(const q of [-1,1]){
+   const rows=[]
+   for(let i=1;i<collar.length+sides.length;i++){
+    const lower=i>=collar.length,row=lower?sides[i-collar.length]:collar[i]
+    const col=lower?(id===2?frontN:frontN+bridgeN+backN):start
+    const at=j=>3*row[(col+(q===1?(lower?bridgeN:cap):0)+q*j+row.length)%row.length]
+    const size=(q===1)===(id===1)?20:13
+    const work=[]
+    for(let j=1;j<size;j++)work.push(at(j),footSoft(size,0,j))
+    rows.push([at(0),new Float32Array(work)])
+   }
+   fair.push(...rows)
+  }
+  // Fair the two meridians where the shoulder section meets the
+  // chest. Match tangents in both directions, also at the shared join.
+  const mix=[]
+  for(let i=0;i<collar.length+sides.length;i++){
+   const lower=i>=collar.length,row=lower?sides[i-collar.length]:collar[i]
+   const col=lower?(id===2?frontN:frontN+bridgeN+backN):start
+   const at=j=>3*row[(col+j+row.length)%row.length]
+   const ease=footSoft(0,2.5,i)*footSoft(17,6,i-collar.length)
+   if(!ease)continue
+   for(const q of [-1,1]){
+    const mid=q===1?(lower?bridgeN:cap):0
+    const wide=(q===1)===(id===1)?17:11,n=lower?6:11
+    for(let j=-n+1;j<wide;j++)mix.push(at(mid+q*j),at(mid+q*j-1),at(mid+q*j+1),ease*footSoft(1,.41,j>0?j/wide:-j/n))
+   }
+  }
+  fit.push({shell,rib,arc,bands,fair,change:new Float32Array(3*fair.length),mix:Float32Array.from(mix),tmp:new Float32Array(mix.length)})
+ }
+ function sweep(id,r,tc,ts){
+  const d=side(id),{shell,rib,arc,bands,fair,change}=fit[id]
+  const tx=-r.s*r.cp,ty=r.c*r.cp,tz=r.sp
+  const dx=d*(tc*tx+ts*ty),dy=tc*ty-ts*tx
+  // Continue through vertical. Fade in the medial sector before the
+  // branch wraps and before projection onto the trunk plane collapses.
+  const theta=Math.atan2(dx,dy)
+  const yaw=theta<-1.57?theta+Math.PI*2:theta
+  const strength=footSoft(.38,1.23,yaw)*footSoft(.22,.82,r.cp)*footSoft(4.28,3.43,yaw)
+  if(!strength||rig[id].cuts.some(m=>m.y<178))return 0
+  // In this local frame +X always points laterally, even when prone.
+  const m=1-strength,high=footSoft(1.14,3.03,yaw)
+  const a=.526+yaw*.431,ca=Math.cos(a),sa=Math.sin(a)
+  const x=-1.76-1.35*high+2.1*tz*tz,y=-2.4-3.99*high,z=1.4+tz*3.74
+  const nx=d*tc,ny=d*ts
+  const ex=nx*ca+ts*sa,ey=ny*ca-tc*sa
+  const span=10.72+1.32*high
+  const ox=r.x+nx*x-ts*y,oy=r.y+ny*x+tc*y,oz=r.z+z
+  for(let u=0;u<fair.length;u++){
+   const k=fair[u][0]
+   change[u*3]=p[k];change[u*3+1]=p[k+1];change[u*3+2]=p[k+2]
+  }
+  for(let j=0;j<ringN;j++){
+   const lateral=d*arc[j][0],face=arc[j][1],reach=span*lateral
+   const b=3*bands[last][j]
+   const X=ox+ex*reach,Y=oy+ey*reach,Z=oz+face*14.55
+   const along=Math.hypot(p[b]-X,p[b+1]-Y,p[b+2]-Z)
+   const angle=a+(.7-.66*high)*footSoft(-.13,-1,lateral)+high*.26*footSoft(.26,1,lateral)
+   const c=Math.cos(angle),s=Math.sin(angle),curve=along*.97
+   const ux=(nx*s-ts*c)*curve,uy=(ny*s+tc*c)*curve,uz=.28*tz*curve
+   const vx=tx*curve,vy=ty*curve,vz=tz*curve
+   // Follow the measured distal ring, including torsion and pressure.
+   for(let i=0;i<last;i++){
+    const w=blend[i*4],h=blend[i*4+1],l=blend[i*4+2]
+    const out=3*bands[i][j],amount=strength*blend[i*4+3]
+    p[out]+=amount*(lerp(X,p[b],w)+ux*h+vx*l-p[out])
+    p[out+1]+=amount*(lerp(Y,p[b+1],w)+uy*h+vy*l-p[out+1])
+    p[out+2]+=amount*(lerp(Z,p[b+2],w)+uz*h+vz*l-p[out+2])
+   }
+   // Collar to superior arch, then the short return into the rib cage.
+   if(j<=cap){
+    const l=shell[0][j],h=shell.length
+    for(let i=1;i<h;i++){
+     const n=shell[i][j],t=(bind[n+1]-112.4)/20.6
+     const u=t*(1+.45*(1-t)),bump=4*u*(1-u)
+     p[n]=m*p[n]+strength*(lerp(p[l],X,u)+bump*(nx*1.1-ts*1.14))
+     p[n+1]=m*p[n+1]+strength*(lerp(p[l+1],Y,u)+bump*(ny*1.1+tc*1.14))
+     p[n+2]=m*p[n+2]+strength*(lerp(p[l+2],Z,u)+bump*(2.65*face-.44*lateral))
+    }
+   }
+   if(!j||j>=cap){
+    const col=j===0?0:ringN-j,h=rib.length-1,l=rib[h][col]
+    for(let i=1;i<h;i++){
+     const n=rib[i][col],t=i/h,q=t*(1-t),bowl=q*(1-t)
+     const amount=strength*footSoft(h,h-5,i)
+     const deflect=7.3+1.83*high
+     p[n]+=amount*(lerp(X,p[l],t)-bowl*deflect*nx-p[n])
+     p[n+1]+=amount*(lerp(Y,p[l+1],t)-bowl*deflect*ny-p[n+1])
+     p[n+2]+=amount*(lerp(Z,p[l+2],t)+q*1.5*face-p[n+2])
+    }
+   }
+  }
+  for(let i=0;i<fair.length;i++){
+   const k=fair[i][0],rows=fair[i][1]
+   const x=p[k]-change[3*i],y=p[k+1]-change[3*i+1],z=p[k+2]-change[3*i+2]
+   for(let j=0;j<rows.length;j+=2){
+    const b=rows[j],w=rows[j+1]
+    p[b]+=w*x;p[b+1]+=w*y;p[b+2]+=w*z
+   }
+  }
+  const {mix,tmp}=fit[id]
+  for(let pass=0;pass<7;pass++){
+   for(let i=0;i<mix.length;i+=4){
+    const k=mix[i],a=mix[i+1],b=mix[i+2],weight=.42*strength*mix[i+3]
+    for(let u=0;u<3;u++)tmp[i+u]=p[k+u]+weight*(p[a+u]+p[b+u]-2*p[k+u])
+   }
+   for(let i=0;i<mix.length;i+=4){
+    const k=mix[i];p[k]=tmp[i];p[k+1]=tmp[i+1];p[k+2]=tmp[i+2]
+   }
+  }
+  return strength
+ }
+ // Linear blends of two nearly opposite skin frames can have a zero
+ // determinant. Fit the actual arm sections in material coordinates.
+ // Transport the swing and the remaining roll separately. Only replace
+ // collapsed sections; retain pressure and muscle relief as residuals.
+ const V=THREE.Vector3,Q=THREE.Quaternion
+ const tmp=new V(),x=new V(),y=new V(),z=new V(),swing=new Q(),q=new Q()
+ const table=Array.from({length:37},()=>({c:new V(),u:new V(),v:new V(),t:new V()}))
+ for(let id=1;id<=2;id++){
+  const arm=fit[id],arc=arm.arc
+  // Uneven sampling at the saddle needs a least-squares basis.
+  const gram=new THREE.Matrix3().set(0,0,0,0,0,0,0,0,0),g=gram.elements
+  for(const [a,b] of arc){
+   g[0]++;g[1]+=a;g[2]+=b;g[3]+=a;g[4]+=a*a;g[5]+=a*b;g[6]+=b;g[7]+=b*a;g[8]+=b*b
+  }
+  gram.invert()
+  arm.basis=arc.map(([a,b])=>new V(1,a,b).applyMatrix3(gram))
+ }
+ function measure(arm,i){
+  const {c,u,v,t}=table[i],ring=arm.bands[i]
+  c.setScalar(0);u.setScalar(0);v.setScalar(0)
+  for(let j=0;j<ringN;j++){
+   const a=arm.basis[j]
+   tmp.fromArray(p,ring[j]*3)
+   c.addScaledVector(tmp,a.x);u.addScaledVector(tmp,a.y);v.addScaledVector(tmp,a.z)
+  }
+  t.crossVectors(v,u)
+  const area=t.length()
+  if(area>.001)t.multiplyScalar(1/area)
+  return area
+ }
+ function preserve(id,pattern){
+  if(pattern.blouse||trunk.cuts.some(m=>m.y<166)||rig[id].cuts.some(m=>m.y<178))return
+  const arm=fit[id],start=table[0],end=table[36]
+  let load=0
+  for(let i=0;i<=36;i+=3){
+   const area=measure(arm,i)
+   const min=lerp(123,82,i/36)
+   load=Math.max(load,footSoft(1.01,.8,area/min))
+  }
+  if(load<.001){arm.roll=null;return}
+  for(let i=1;i<36;i++)if(i%3)measure(arm,i)
+  // Rigid parts at the two ends provide the tangent frames. A swing
+  // about the intervening axis does not accumulate any axial spin.
+  if(start.t.lengthSq()<.5||end.t.lengthSq()<.5)return
+  swing.setFromUnitVectors(start.t,end.t)
+  x.copy(start.u).normalize().applyQuaternion(swing)
+  let twist=Math.atan2(tmp.crossVectors(x,end.u).dot(end.t),x.dot(end.u))
+  if(Math.abs(arm.roll)>2.43&&Math.abs(twist)>2.56&&twist*arm.roll<0)twist+=Math.sign(arm.roll)*2*Math.PI
+  arm.roll=clamp(twist,-4.32,4.32)
+  for(let i=1;i<36;i++){
+   const w=i/36,t=w*w*(3-2*w)
+   const amount=load*footSoft(0,7,i)*footSoft(36,28,i)
+   const {c,u,v}=table[i]
+   const ca=Math.cos(t*arm.roll),sa=Math.sin(t*arm.roll)
+   q.identity().slerp(swing,t)
+   x.copy(start.u).normalize().applyQuaternion(q)
+   y.copy(start.t).applyQuaternion(q)
+   z.crossVectors(x,y)
+   // Preserve the graded taper and the elliptic section rather than
+   // multiplying the shrunken vertices by an unbounded scale factor.
+   const width=lerp(clamp(start.u.length(),10.1,12.2),clamp(end.u.length(),8.8,10.6),t)
+   const depth=lerp(clamp(start.v.length(),12.1,14.6),clamp(end.v.length(),9.9,12.1),t)
+   const ring=arm.bands[i]
+   for(let j=0;j<ringN;j++){
+    const k=3*ring[j],a=arm.arc[j][0],b=arm.arc[j][1]
+    const ax=width*a*ca+depth*b*sa,az=depth*b*ca-width*a*sa
+    const residual=1-.35*amount
+    p[k]+=amount*(ax*x.x+az*z.x-a*u.x-b*v.x)+(c.x+a*u.x+b*v.x-p[k])*(1-residual)
+    p[k+1]+=amount*(ax*x.y+az*z.y-a*u.y-b*v.y)+(c.y+a*u.y+b*v.y-p[k+1])*(1-residual)
+    p[k+2]+=amount*(ax*x.z+az*z.z-a*u.z-b*v.z)+(c.z+a*u.z+b*v.z-p[k+2])*(1-residual)
+   }
+  }
+ }
+ const unfold=(frames,tc,ts,outfit,raised)=>{
+  if(outfit.blouse||trunk.cuts.some(q=>q.y<166))return
+  for(let id=1;id<=2;id++)raised[id]=Math.max(raised[id],sweep(id,frames[id][128],tc,ts))
+ }
+ unfold.preserve=preserve
+ return unfold
+
+}
+
+
+function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
+ const {rows,base,end,index}=pattern,section=geo.attributes.section.array
+ const {PI,sin,cos,abs,exp,sqrt}=Math
+ const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)}
+ const bell=x=>exp(-x*x)
+ const relief=pool.take(Float32Array,rows.length*3)
+ const weights=new Float32Array(rows.length),driver=pool.take(Uint8Array,rows.length)
+ const transport=pool.take(Float32Array,rows.length),rootRoll=new Float64Array(7)
+ const girdle=pool.take(Float32Array,rows.length),fan=pool.take(Float32Array,rows.length)
+ const deltoid=[null,[],[]],axilla=[null,[],[]]
+ // The support row, transition to the shoulder, pressure weights and
+ // distance from the torso axis depend on the pattern, not the pose.
+ const blend=pool.take(Float64Array,rows.length*8),partId=pool.take(Uint8Array,rows.length)
+ // The section offset, pressure coefficient and two blend weights
+ // depend only on the selected pattern. Rebuild on dressing, not on drag.
+ let clothAxes
+ 
+ for(let j=0;j<rows.length;j++){
+  const {x,y,z,id}=rows[j],i=base+j,k=i*3
+  rest[k]=x;rest[k+1]=y;rest[k+2]=z
+  const w=abs(x),arm=y<175
+  const idHint=arm?(x<0?1:2):(x<0?5:6)
+  // A continuous shoulder field crosses the shared saddle. The medial
+  // sleeve can stretch down the arm while the chest falls back towards
+  // the sternum. Never switch abruptly between two competing weights.
+  let weight
+  if(arm){
+   const share=shoulderShare(w,y,id!==3)
+   girdle[j]=share*smooth(18,49,w)*smooth(106,119,y)*smooth(153,124,y)
+   fan[j]=share*smooth(34,54,w)*smooth(111,124,y)*smooth(154,132,y)*smooth(-18,6,z)
+   if(w>15&&y>108&&y<169){
+    // Wrap the cap in the plane of elevation. The clavicle has
+    // less travel than the outside of the arm. Taper out before
+    // reaching the original scan at the lower end of the sleeve.
+    const shell=share*smooth(15,36,w)*smooth(108,115,y)*smooth(169,134,y)
+    const clavicle=(1-.43*smooth(35,16,w))*(1-.34*smooth(125,114,y)*smooth(39,28,w))
+    const arc=11.65*Math.tanh((y-126.6)/8.75)-.16-4*smooth(126,140,y)*smooth(40,56,w)
+    deltoid[idHint].push(k,x-43.3*side(idHint),z+3,shell*clavicle*arc,share*smooth(21,34,w)*smooth(109,119,y)*smooth(169,154,y))
+   }
+   if(y>132&&y<169&&w>5){
+    const sleeve=id<3
+    const scale=smooth(132,138,y)*smooth(169,156,y)*(sleeve?1:smooth(46,36,w)*smooth(5,16,w))
+    if(scale>0)axilla[idHint].push(k,sleeve?1:-1,scale,.33*smooth(133,138,y))
+   }
+   const head=smooth(18.7,51.5,w)*smooth(105,145,y+.38*(w-43))
+   const inside=smooth(51,35,w)
+   const spread=smooth(133,167.5,y)
+   const insert=lerp(spread,clamp((y-133)/34,0,1),.64*inside*smooth(133,136,y))
+   weight=id===3?share*head*smooth(160,133,y):lerp(share*head,1,insert)
+  }else{
+   // The saddle uses shorter courses near the medial thigh. Measure
+   // its flexion by distance from the arch, not by course count.
+   girdle[j]=smooth(239,282,y)*smooth(31,0,w)
+   const span=clamp((y-280.04)/34.96,0,1)
+   const centre=id===3?0:lerp(span,smooth(280.04,315,y),.31)
+   weight=lerp(centre,smooth(235,305,y),smooth(0,31,w))
+  }
+  driver[j]=id===3?(weight>.0001?idHint:0):id
+  weights[j]=weight
+  transport[j]=arm?.68*smooth(169,135,y):0
+  bind[k+1]=y
+  section[4*i]=id;section[4*i+1]=0;section[4*i+2]=z;section[4*i+3]=-1
+ }
+ for(const i of [1,2]){
+  deltoid[i]=Float32Array.from(deltoid[i])
+  axilla[i]=Float32Array.from(axilla[i])
+ }
+ const join=makeTailorSeams(pattern,bind,rest,p,N,region,pool)
+ const raised=new Float64Array(3)
+ const tissueMotion=bodyTissue.mount(rest,bind,region,base,end)
+ // The top, V-shaped waistband and leg openings are measured on the
+ // same continuous torso and thigh rows. Their shader uses these same
+ // seam curves in raw coordinates, including on the back.
+ // Evaluate each half once in rest space, before joining the waistband.
+ // The four base blocks and one reusable variation buffer serve every
+ // combination. No vertices from a live pose enter this cache.
+ const grades=[]
+ function grade(style,top,garment){
+  const flag=top?1:2
+  const tank=garment==='tank'
+  const jean=garment==='denim',safety=garment==='biker'
+  const key=jean?5:safety?6:top&&(style===1||style===2||tank)?0:style
+  const slot=grades[key]??={data:new Float64Array(3*rows.length),ready:0}
+  if(!key&&slot.garment!==garment){slot.ready=0;slot.garment=garment}
+  if(slot.ready&flag)return slot.data
+  const gym=style===2,light=style>=3,blank=style===4
+  const cutPoint={}
+  for(let j=0;j<rows.length;j++){
+   const v=rows[j],{x,y,z,id,shift}=v,i=j+base
+   if((y<218.5)!==top)continue
+   const d=x<0?-1:1,w=abs(x)
+   const a=Math.atan2(.69*x,z),sa=sin(a),ca=cos(a),front=smooth(-1,14,z)
+   let X=x,Y=y+(v.rise||0),Z=z
+   // Lay the volume over the rib cage, measured across the sternum
+   // and along each oblique chest wall. The upper pole has a longer
+   // slope to the clavicle; the shorter lower return meets the band.
+   // The sides carry a little more of the weight when lying supine.
+   if(id===3&&y<241){
+    const q=w-18.35-.064*(y-150)
+    const h=y-152.25-.069*q
+    const u=q/(q<0?14.65:16.1),v=h/(h<0?20.35:11.75)
+    const d2=1-u*u-v*v
+    // A smooth roll-off at the footprint avoids a sphere seam or a
+    // discontinuity of the normal at the support panel.
+    const bowl=sqrt(.5*(d2+sqrt(d2*d2+.086)))
+    const side=smooth(.8,10.8,w)*smooth(36.2,29.5,w)
+    const fall=front*smooth(112,135,y)*smooth(170,161.3,y)
+    const settled=fall*side*bowl
+    const cradle=y-164.55+.0205*(w-16.3)**2
+    const shelf=front*side*bell(cradle/2.02)
+    const bridge=front*bell(w/6.6)*bell((y-149.4)/14.1)
+    const sling=front*bell((w-26.3+.14*(y-142))/7.35)*bell((y-141.5)/12.68)
+    const ribbon=front*smooth(1,7,w)*smooth(34,23,w)
+    const clavicle=y-125.37+.232*w+.0049*(w-15.7)**2
+    const muscle=(.73*bell(clavicle/1.51)-.42*bell((clavicle+2.74)/2.58))*ribbon
+    relief[3*j]=settled
+    // A common chest-wall footprint under every layer of cloth.
+    // The oblique upper attachment continues into the axillary fold.
+    const axillary=front*bell((w-26.4+.23*(y-146))/6.1)*bell((y-143.5)/13.6)
+    const slope=side*front*bell((y-154)/11.8)*bell((w-21.5)/11.9)
+    const pressure=tank?9.3:blank?10.35:light?11.16:gym?8.88:8.97
+    Z+=1.14*slope+.73*axillary-.24*bridge
+    X+=d*(.51*axillary+.43*slope)
+    Z+=settled*pressure+.78*sling-shelf*(light?.71:.29)
+    Z+=tank?2.61*bridge:blank?.64*bridge:light?-bridge*1.6:bridge*(gym?3.89:4.33)
+    Z+=muscle*(light?1:.46)-.64*front*bell(w/3.56)*bell((y-124)/3.51)
+    X+=d*smooth(1,23,w)*(settled*(light?2.63:1.79)+.58*sling)
+    // Model one continuous abdominal surface across the former shirt
+    // join. Obliques and lower costal margins fade before the side seam.
+    const wall=smooth(163,182,y)*smooth(241,222,y)*front
+    const central=wall*bell(x/20.44)
+    const rib=y-176.26-.49*w+.0042*w*w
+    const flank=w-19.7-.0067*(y-191)**2
+    const iliac=y-229.6+.57*w
+    // The superior fold projects slightly, the lower wall slopes
+    // back to a shallow central knot. No separate cap or colour patch.
+    const bottom=y-205.28+.072*x
+    const across=x+.085*sin(bottom*1.71)-.028
+    const pit=(across/(.97+.11*Math.tanh(bottom*1.72)))**2+(bottom/1.74)**2
+    relief[3*j+1]=central
+    relief[3*j+2]=wall*smooth(11,29,w)
+    const belly=1.74*bell((y-210)/16.84)*bell(x/20.5)
+    const line=.63*bell((w-8.58)/6.53)-.33*bell(x/2.68)
+    const flats=.64*bell(rib/4.62)*smooth(30,16,w)-.34*bell((rib-4.76)/3.25)
+    const sides=.37*bell((flank-4.79)/5.7)-.48*bell(flank/3.71)-.43*bell(iliac/2.72)*smooth(10,26,w)
+    const hood=bell((bottom+1.17-.33*across*across)/.46)*bell(across/1.22)
+    const floor=bell((bottom-.59)/.52)*bell((across-.12)/.54)
+    const channel=bell((across+.105)/.51)*bell((bottom+.17)/1.23)
+    const edge=.395*exp(-pit*.34)-1.69*exp(-pit)+.358*hood+.475*floor-.628*channel
+      -.175*bell((bottom+.65-.29*across*across)/.32)*bell(across/1.15)
+    const ease=tank?lerp(.43,1,smooth(197,218,y)):light?1:gym?.31:.23
+    Z+=wall*ease*(belly+line*bell((y-190.9)/22.2)+flats+sides+edge*(light&&!tank?1:0))
+    X-=d*.48*smooth(19,31,w)*bell((y-191)/12.74)
+   }
+   if(id===3&&top&&!blank){
+    if(light){
+     const edge=panelEdges(x,y,z,id,'underwear')
+     const hem=underBand(w,front)-y
+     const trim=.43*bell((edge-.7)/.72)+.19*bell((edge-1.85)/.61)
+     const strap=w-20.6-.038*(y-120.)
+     const dart=w-21.5-.35*(y-136)+.014*(y-141)**2
+     const bow=bell(x/2.81)*bell((y-145.27)/2.48)
+     const tape=.58*bell((hem-3.79)/1.07)+.21*bell((hem-1.46)/.83)
+     const frame=Math.max(abs(strap)-1.74,abs(y-119.1)-1.12)
+     const band=bell((dart-.25)/.83)*smooth(134,147,y)
+     const pressure=.21*bell((hem+1.2)/1.53)*smooth(14,31,w)
+     const wire=y-164.55+.0205*(w-16.3)**2
+     const support=.32*bell((wire-.74)/1.01)*smooth(1,6,w)*smooth(30,26,w)
+     const depth=smooth(-1.21,.95,edge)*(.87+.052*cos(a*15)+tape+front*(.31*band+.75*bow+.54*bell(frame/.77)+support))+trim-pressure
+     X+=depth*sa;Z+=depth*ca
+    }else{
+     cutPoint.x=X;cutPoint.y=Y;cutPoint.z=Z
+     cutwork.jacket(garment,v,cutPoint)
+     X=cutPoint.x;Y=cutPoint.y;Z=cutPoint.z
+    }
+   }else if(id<3){
+    const center=43.3+(y-128)*7.2/65,u=x*d-center
+    const dz=z+3+(y-128)*14/65
+    if(!light){
+     cutPoint.x=X;cutPoint.y=Y;cutPoint.z=Z
+     cutwork.sleeve(garment,v,u,dz,cutPoint)
+     X=cutPoint.x;Y=cutPoint.y;Z=cutPoint.z
+    }
+    section[i*4+1]=u;section[i*4+2]=dz
+   }else if(blank){
+    // The undecorated figure uses the same uninterrupted base surface.
+    // No garment ease, fasteners, raised edging or fabric contact.
+    if(id>3){
+     section[4*i+1]=shift;section[4*i+2]=z+3+11*(y-278)/114
+    }
+   }else if(light){
+    // One cut and one thickness field for the waistband, the saddle
+    // and both moving leg openings, including their shared vertices.
+    const edge=panelEdges(x,y,z,id,'underwear')
+    const band=y-229.8-5.16*bell(w/19)*front+2.44*smooth(31,49,w)
+    const welt=.52*bell((band-3.48)/1.45)+.38*bell((edge-.84)/1.16)
+    const dart=w-24+(y-237)*(.42-.0024*(y-237))
+    const panel=.27*bell(dart/1.14)*front*smooth(1.8,5,band)
+    const wrap=smooth(247,279,y)*smooth(25,5,w)
+    const depth=(.84+.86*welt+panel+.068*cos(18*a)*(1-wrap))*smooth(-1.26,1.05,edge)
+      -.16*bell((edge+1.04)/1.46)
+    const radial=depth*(1-wrap*bell((z+2.4)/17.5))
+    X+=radial*sa*smooth(0,7,w)
+    Z+=radial*lerp(ca,Math.tanh((z+2.4)/12.7),wrap)+.54*front*bell(w/7.55)*bell((y-271.86)/6.21)
+    if(id>3){
+     section[4*i+1]=shift;section[4*i+2]=z+3+11*(y-278)/114
+    }
+   }else if(id===3){
+    const belt=smooth(217.5,220,y)*smooth(233,230,y)
+    const trim=bell((y-219.4)/1.04)+bell((y-231.1)/1.02)
+    const waist=safety?smooth(217.5,221,y)*smooth(231,228.5,y)*1.26+.49*bell((y-229.7)/1.26):
+     belt*1.36+trim*1.02
+    const fold=(sin(16*a-2.8)*.39+sin(26*a+2.57)*.23)*(safety?.28:1)
+    const pocket=.47*bell((y-219.2-w*.43)/2.12)*smooth(12,30,w)*front
+    const gather=y-244.7+.53*(w-17)-.008*(w-17)**2+1.54*d
+    const bias=bell(gather/2.33)-.64*bell((gather-3.08)/2.22)
+    const pocketRidge=bell((y-221.8-.49*w)/1.54)*smooth(13,26,w)
+    let depth=1.87+waist*(safety?.52:1)+.92*fold*smooth(225,244,y)
+    if(jean){
+     // The front and rear pockets follow the stitch charts in denimPanel.
+     // Ease their thickness out before the shared leg and waistband rows.
+     const entry=y-230.9-.87*(w-19)+.012*(w-19)**2
+     const facing=smooth(17,22,w)*smooth(45,39,w)*smooth(230,235,y)
+     const mouth=.67*bell((entry-1.38)/1.36)-.39*bell((entry+.62)/1.08)
+     const px=w-22.2-.117*(y-251),py=y-254+.157*(w-22.2)
+     const border=Math.max(abs(px)-11.9,-py-13,py+.43*abs(px)-14)
+     const patch=.54*smooth(1.4,-1.12,border)+.27*bell((border+.62)/1.42)
+     const seat=smooth(-3,-16,z)
+     depth+=front*(facing*mouth+.61*smooth(8,24,w)*bias)
+       +seat*(patch+.28*bell((y-239.48+.214*w)/1.61))*smooth(278,268,y)
+    }else if(!safety)depth+=pocket+front*smooth(8,24,w)*(.76*bias+(gym?.06:1.1)*pocketRidge)
+    X+=depth*sa;Z+=depth*ca
+    if(gym){
+     const rib=(safety?.075:.36)*sin(a*43)*belt+(safety?.09:.34)*bell((y-225.18)/.87)
+     Z+=ca*rib;X+=sa*rib
+    }else{
+     const buckle=Math.max(w-5.8,abs(y-224.46)-3.27)
+     const loop=smooth(2.27,1.24,abs(w-25.1))*bell((y-224.7)/5.85)
+     Z+=front*(1.24*bell(buckle/.98)+.86*bell((w-17.72)/1.44)*bell((y-224.5)/1.43)+1.68*loop)
+    }
+   }else{
+    const center=26-(y-278)*4/114,u=x*d-center
+    const dz=z+3+11*(y-278)/114,theta=Math.atan2(u,dz)
+    const cutoff=jean||safety?shortsLine(jean,w,z):gym?306.74-2.25*shift:311.37
+    const cuff=bell((y-cutoff+3.1)/2.7)
+    const hem=bell((y-cutoff+.8)/1.04)
+    const blend=v.anchor,s=sin(theta)
+    // Spread the folded binding over several rows. On the inside of a
+    // raised knee a one-row drop can turn the facing back into the leg.
+    const facing=smooth(27,14,w)
+    // Denim has an extra layer in the turned hem. Blend its thickness
+    // across the neighbouring courses on the compressed inner thigh.
+    const extra=jean?.95*smooth(35,16,w):0
+    const taper=smooth(cutoff+1.18+.87*facing+extra,cutoff-1.14-1.64*facing-extra,y)
+    const ripples=.39*cos(9*theta+y*.054)+.19*cos(16*theta-2.17)+.16*sin(5*theta-y*.214)
+    const arc=y-cutoff+12.3+.32*u+.71*cos(u*.24)+.82*d
+    const slack=bell(arc/3.32)-.62*bell((arc-4.19)/2.49)
+    const soft=Math.max(facing*smooth(12,1,cutoff-y),smooth(30,19,w)*smooth(301,290,y))
+    // A folded woven cuff holds its shape. Elastic knit has a flatter
+    // return with little gathering, even on the outside of the thigh.
+    const release=lerp(.4,1,smooth(2,17,w))*(1-.76*soft)
+    const yarn=safety?.21:jean?.77:1
+    // Thin only the turned denim on the inside of a flexed leg.
+    const facingEase=(cuff*.59+hem*(.81-.49*soft))*(jean?1-.43*soft:1)
+    const ease=((gym?2.13:2.31)+facingEase+(ripples*1.08+.92*slack)*release*yarn)*taper
+    const vX=lerp(sa,d*s,blend)*smooth(.04,12,w)
+    X+=vX*ease;Z+=lerp(ca*smooth(0,12,Math.hypot(.69*x,z)),cos(theta),blend)*ease
+    section[4*i+1]=shift;section[4*i+2]=dz
+   }
+   // Follow the roll of the shared gusset. At the bottom its normal
+   // points along Y; projecting fabric radially in XZ there would send
+   // neighbouring courses to opposite sides of the same body row.
+   if(!blank&&y>256&&y<296&&w<15){
+    const gusset=smooth(256,275,y)*smooth(296,281,y)*smooth(15,2,w)
+    const nz=Math.tanh((z+2.4)/13),ny=1-nz*nz
+    const cloth=light?.84*smooth(-1.26,1.05,panelEdges(x,y,z,id,'underwear')):gym?2.07:2.18
+    const shell=gusset*cloth*gussetScale(nz)
+    X=lerp(X,x,gusset)
+    Y+=shell*ny
+    Z=lerp(Z,z,gusset)+shell*nz
+   }
+   // At the armhole there is no room to add the full ease of both
+   // the bodice and the sleeve. Taper their facing layers together.
+   if(!light&&y<174){
+    const release=smooth(133,141,y)
+    const inner=smooth(122,133,y)*smooth(171,159,y)*smooth(18,32,w)*smooth(48,39,w)
+    const meet=inner*smooth(20,10,abs(z+2.25+.11*(y-133)))
+    X=lerp(X,x+d*(id===3?-.1:.6*release),meet)
+    Z=lerp(Z,z,meet*.89)
+   }
+   // The scan narrows quickly towards the neck. Project trim along
+   // the front instead of pulling the shoulder sideways at a sharp UV
+   // angle. Fade the rise on the top where a row spans the full slope.
+   if(id===3&&y<127){
+    const s=smooth(112,123,y),t=smooth(111.8,119.6,y)
+    X=lerp(x,X,light?.025+.32*s:s)
+    Z=lerp(z,Z,t)
+   }
+   // Landmark sections in the rest pose. Separate the lumbar arch,
+   // iliac crest, upper pelvis and posterior projection so a change in
+   // depth never scales the thigh or pinches the waistband.
+   if(y>150&&y<313&&id>=3){
+    const flank=smooth(6,32,w)
+    const back=smooth(-1,-17,z),frontHip=smooth(3,19,z)
+    const lumbar=bell((y-193.1)/20.6)
+    const iliac=bell((y-221.7+.11*w)/11.8)
+    const flare=bell((y-255.7)/13.8)
+    const waist=-.69*lumbar+.48*bell((y-208.7)/8.3)
+    const outer=.84*iliac-.55*bell((y-238.4)/11.5)+.74*flare
+    const sidewall=smooth(150,166,y)*smooth(305,292,y)
+    X+=d*flank*sidewall*(waist+outer)*(.53+.47*smooth(20,35,w))
+    const sacrum=bell(x/8.8)*bell((y-237.8)/16.7)
+    const crown=bell((w-20.3)/16.7)*bell((y-260.6+.091*w)/21.86)
+    const transition=bell((y-273.61-.22*w)/6.5)*bell((w-21.3)/14.7)
+    const centre=bell(x/6.36)*bell((y-261)/17.7)
+    const crease=bell((y-248.4+.46*w)/5.6)*bell((w-27.)/11.8)
+    const rim=bell((w-23.36-.18*(y-215.))/6.81)
+    // The lower abdominal wall rolls towards the oblique leg opening.
+    // Carry it over the pelvis/leg chart boundary in material space.
+    const lower=bell((y-243.6)/16.9)*bell(x/20.5)
+    const socket=bell((y-279.75+.65*w-.0042*(w-12)**2)/5.31)*bell((w-26.8)/13.54)
+    // Sweep the envelope into the proximal hamstrings. The saddle
+    // spans both leg charts and has its own independent arch height.
+    const apron=smooth(256,274,y)*smooth(305,282,y)
+    const inner=smooth(18,2,w)*apron
+    const adductor=bell((w-14.8)/9.46)*bell((y-286.25+.38*w)/12.5)
+    const lift=inner*bell((z+2.4)/16.7)
+    Y-=2.18*lift
+    X+=d*(.81*back*crown+.59*outer*flank*sidewall-.43*adductor*smooth(0,11,w))
+    Z+=.82*frontHip*adductor-.73*inner*Math.tanh((z+2.4)/14)
+    const shape=3.33*lumbar+1.02*sacrum-9.76*crown+1.73*transition+2.13*centre
+    Z+=sidewall*(back*shape+frontHip*(.84*iliac*rim-.59*crease-.51*lumbar+.98*lower-.54*socket))
+   }
+   if(!top&&!light&&!safety){
+    cutPoint.x=X;cutPoint.y=Y;cutPoint.z=Z
+    cutwork.shorts(garment,v,cutPoint)
+    X=cutPoint.x;Y=cutPoint.y;Z=cutPoint.z
+   }
+   slot.data[3*j]=X;slot.data[3*j+1]=Y;slot.data[3*j+2]=Z
+  }
+  slot.ready|=flag
+  return slot.data
+ }
+ function cut(fit){
+  cachedLegs=false
+  lastStyle=null;panelsFor=null
+  clothAxes??=pool.take(Float64Array,rows.length*6)
+  // Where native cloth replaces one half, the other half may meet
+  // unadorned skin, not the unseen part of a second fitted garment.
+  const upper=grade(fit.up||4,true,fit.visibleTop),lower=grade(fit.down||4,false,fit.visibleBottom)
+  const top=garmentCodes[fit.visibleTop]>4
+  const bottom=garmentCodes[fit.visibleBottom]>4
+  const out={x:0,y:0,z:0}
+  const up=cutNumber(fit,true),down=cutNumber(fit,false)
+  for(let j=0;j<rows.length;j++){
+   const {x,y,z,id}=rows[j],k=(base+j)*3
+   const shape=y<218.5?upper:lower
+   let X=shape[3*j],Y=shape[3*j+1],Z=shape[3*j+2]
+   if(bottom&&y>=183&&id>=3){
+    out.x=X;out.y=Y;out.z=Z
+    bottomGrade(fit,rows[j],X,Y,Z,out)
+    X=out.x;Y=out.y;Z=out.z
+   }
+   // The lined panel bridges the two openings. Remove the inherited
+   // inward pull of the body block only inside the visible lining.
+   if(fit.outerBottom==='none'&&fit.lining!=='none'&&id>=3&&
+      y>256&&y<296&&abs(x)<18){
+    const edge=panelEdges(x,y,z,id,fit.key,rows[j].shift)
+    const lining=smooth(-9,3.2,edge)*smooth(256,274,y)*smooth(296,282,y)*smooth(18,2,abs(x))
+    // The centre course is lower than its neighbours even in the
+    // pattern. Ease just that seam into the two adjacent courses.
+    Y+=(.88+.4*bell(x/1.54))*lining*bell((z+2.4)/16.7)
+    Z+=.37*lining*Math.tanh((z+2.4)/14)
+   }
+   // Carry the shared cloth course past the top of the notch. Ease
+   // the adjoining rows over a wider span so the turn stays welded
+   // during a stride, without adding a rigid quad between the legs.
+   if((fit.visibleBottom==='petal'||fit.visibleBottom==='lemon')&&id>=3&&
+      y>250&&y<317&&abs(x)<14){
+    const course=smooth(250,272,y)*smooth(317,279,y)*smooth(14,2.5,abs(x))
+    Y+=7.1*course*bell((z+2.4)/15)
+    X*=1-.73*course*smooth(8,2.4,abs(x))*bell((z+2.4)/13)
+   }
+   if(top&&(id<3||id===3&&y<282)){
+    out.x=X;out.y=Y;out.z=Z
+    blouseGrade(fit,rows[j],X,Y,Z,out)
+    X=out.x;Y=out.y;Z=out.z
+   }
+   if(fit.outerTop==='tunic'&&y>=198&&id===3&&y<258){
+    // Carry the shirt tail across the waistband. The lower block may
+    // change underneath it without imprinting its fly on the front.
+    const edge=255.8-.0038*x*x-2.3*smooth(-3,12,z)*bell(x/2.83)-y
+    const amount=smooth(-1.11,1.68,edge)*smooth(198,218,y)
+    if(amount){
+     out.x=x;out.y=y;out.z=z
+     cutwork.jacket('tunic',rows[j],out)
+     X=lerp(X,out.x,amount);Y=lerp(Y,out.y,amount);Z=lerp(Z,out.z,amount)
+    }
+   }
+   if(up||down){
+    const upper=y<218.5||fit.outerTop==='tunic'&&y<249
+    out.x=X;out.y=Y;out.z=Z
+    changeCut(out,rows[j],fit,upper,upper?up:down)
+    X=out.x;Y=out.y;Z=out.z
+   }
+   // Match the high waist of the original pleated skirt, including
+   // its anterior offset. Let the fitted side share the scan's rotation
+   // at the seam and ease back into the usual torso frame.
+   const join=fit.hybrid&&id===3?smooth(165,188,y)*smooth(221,198,y):0
+   if(join){
+    const phi=Math.atan2((x*.62),z-.52)
+    const radius=32.34+.18*(y-193.55)
+    const lip=.44*bell((y-(fit.blouse?198:189))/1.07)
+    X=lerp(X,.78+(radius+lip)*sin(phi),join)
+    Z=lerp(Z,7.09+(20.83+.11*(y-193.55)+lip)*cos(phi),join)
+   }
+   // Arm root and leg root offsets in the bind frame. Undo the original
+   // rest orientation only once; do not scale limb thickness on flexion.
+   bind[k]=314+X;bind[k+2]=Z
+   const t=8*j,radial=bind[k]-314
+   partId[j]=id
+   blend[t]=y;blend[t+1]=smooth(232,112,y);blend[t+2]=smooth(224,192,y)
+   blend[t+3]=lerp(smooth(249,214,y),smooth(228,110,y),join);blend[t+4]=clamp(abs(radial)/31,0,1)
+   blend[t+5]=Math.sign(radial)
+   blend[t+6]=clamp((y-109)/116,0,1)*samples
+   blend[t+7]=y-Math.floor(y)
+   if(id===3){local[k]=X;local[k+1]=Y;local[k+2]=Z}
+   else{
+    const arm=id<3
+    const axis=arm?43.3+(y-128)*7.2/65:26-(y-278)*4/114
+    local[k]=X-side(id)*axis;local[k+1]=Y-y
+    local[k+2]=Z+(arm?3+14*(y-128)/65:3+11*(y-278)/114)
+   }
+   if(garment){
+    garment.shape[3*j]=bind[k];garment.shape[3*j+1]=local[k+1];garment.shape[3*j+2]=bind[k+2]
+   }
+   const hint=driver[j],off=6*j,z0=bind[k+2]
+   // The rear panel follows the pelvis. Fade that influence across
+   // the flanks before the outer edge starts following the femur.
+   const posterior=y>217&&z0<0?smooth(217,249,y)*smooth(-1,-17,z0)*
+    smooth(311,263,y)*smooth(47,28,abs(rows[j].x)):0
+   clothAxes[off+4]=girdle[j]*(1-.43*posterior)
+   if(hint){
+    const arm=hint<3,delta=y-(arm?128:278)
+    const sx=arm?43.3+delta*7.2/65:26-delta*4/114
+    const sz=arm?-3-delta*14/65:-3-delta*11/114
+    const u=id===3?radial-side(hint)*sx:local[k]
+    clothAxes[off]=u;clothAxes[off+1]=id===3?0:local[k+1]
+    clothAxes[off+2]=id===3?z0-sz:local[k+2]
+    clothAxes[off+3]=Math.sign(u)*Math.min(1,abs(u)/(arm?11:24))
+    clothAxes[off+5]=weights[j]*(1-.57*posterior)
+   }
+  }
+  geo.attributes.bindPoint.needsUpdate=true
+  geo.attributes.section.needsUpdate=true
+ }
+ function azimuth(y){return -1.7+Math.max(0,117-y)*.69}
+ // Share a little of the two hip rotations across the central panel.
+ // Use a single affine field on both sides of the inseam. This lets the
+ // centre move under asymmetric loading without welding the legs together.
+ const bridge=pool.take(Float64Array,9)
+ function pelvicFrame(frames){
+  bridge.fill(0)
+  const A=frames[5][278],B=frames[6][278]
+  const v=A.c*A.cp,u=B.c*B.cp
+  const diff=smooth(.37,1.14,abs(u-v))*smooth(.37,-.67,Math.min(u,v))
+  for(let id=5;id<=6;id++){
+   const r=frames[id][278],offset=-26*side(id)
+   const x=-r.s*r.cp,y=r.c*r.cp,z=r.sp
+   const turn=clamp((.998-y)*4,0,1)*(.37+.293*diff)
+   if(!turn)continue
+   // Transport the shared panel by the same shortest rotation as
+   // the femur. Rotating the centre by the projected yaw alone drags
+   // the inseam sideways when a raised thigh approaches vertical.
+   const q=turn/Math.max(.001,1+y)
+   bridge[0]-=q*x*x*offset;bridge[1]+=turn*x;bridge[2]-=q*x*z
+   bridge[3]-=turn*x*offset;bridge[4]+=turn*(y-1);bridge[5]-=turn*z
+   bridge[6]-=q*x*z*offset;bridge[7]+=turn*z;bridge[8]-=q*z*z
+  }
+ }
+ // Keeping an arm raised while changing the outfit must not make
+ // that pose the pattern's new rest length. Construct a neutral frame
+ // at the two roots, with no contact pressure or remembered twist.
+ const fits=new Map(),panels=[]
+ let neutral,lastStyle,reference
+ function form(){
+  if(neutral)return neutral
+  neutral=[]
+  for(const id of [1,2,5,6]){
+   const arm=id<3,d=side(id),start=arm?128:278,span=arm?65:114
+   const dx=d*(arm?7.39:-3.29),dy=arm?63.45:113.75,dz=arm?-14:-7.64
+   const yaw=Math.atan2(-dx,dy),pitch=Math.atan2(dz,Math.hypot(dx,dy))
+   const c=cos(yaw),s=sin(yaw),cp=cos(pitch),sp=sin(pitch)
+   const table=neutral[id]=[]
+   for(let y=arm?94:207;y<=(arm?180:328);y++){
+    const t=(y-start)/span
+    table[y]={x:314+(arm?43.3:26)*d+t*dx,y:start+t*dy,z:-3+t*dz,
+     c,s,cp,sp,ct:1,st:0,squeeze:0,left:0,right:0,
+     sag:arm?0:-.12*sin(Math.PI*clamp(t,0,1))}
+   }
+  }
+  return neutral
+ }
+ function fitted(style,id,variant){
+  // The same block can have distinct graded silhouettes: gym/biker,
+  // classic/denim, and a shirt-tail overlapping the top of the shorts.
+  // Reusing the first garment's rim would make the next fit order-dependent.
+  const key=id+':'+variant
+  // Only the lowest torso interval belongs to the legs. Exclude
+  // disconnected rows when building the lattice, even those with zero
+  // output weight: their mass would still pull on neighbouring cells.
+  const start=id<3?104:Math.max(213,trunk.cuts.at(-1)?.y??0)
+  const cached=fits.get(key)
+  if(cached?.start===start)return cached.panel
+  // Only the compact graph and rim coordinates survive a style switch.
+  if(lastStyle!==style){
+   reference??=new Float32Array(3*end)
+   if(style==='sailor'){
+    for(let i=0;i<base;i++){
+     if(region[i]!==3)continue
+     const k=i*3,y=bind[k+1]
+     reference[k]=314+.964*rest[k];reference[k+1]=y
+     reference[k+2]=.94*rest[k+2]+3+2*smooth(228,110,y)
+    }
+   }else skin(form(),1,0,0,reference)
+   lastStyle=style
+  }
+  const panel=makeFixedFit(id,style,rest,reference,region,base,end,weights,start,pool,panels)
+  fits.set(key,{start,panel})
+  return panel
+ }
+ function steady(frames,style,armOnly){
+  const fit=dressFit(style)
+  for(const id of [1,2,5,6]){
+   const arm=id<3
+   if(armOnly!=null&&arm!==armOnly)continue
+   const piece=arm?fit.top:fit.bottom
+   if(piece==='none'||!arm&&fit.skirt||rig[id].cuts.some(m=>m.y<(arm?178:326)))continue
+   const r=frames[id][arm?128:278]
+   const angle=r.yaw+side(id)*(arm?.116:-.029)
+   const tilt=r.pitch+(arm?.216:.067)
+   const effort=smooth(.0015,.047,1-cos(angle)*cos(tilt)+.48*(1-r.ct))
+   if(effort>.001){
+    const variant=arm?fit.visibleTop:fit.outerTop==='tunic'?'tunic.'+fit.visibleBottom:fit.visibleBottom
+    fitted(piece,id,variant+'.'+cutNumber(fit,arm))?.apply(p,effort)
+   }
+  }
+ }
+ function armCarrier(id,y){return id<3||id===3&&y<175}
+ // From the iliac crests down the graded pattern has zero breath,
+ // lateral padding and torso-turn weights. Reuse just that stage of
+ // skinning, before seam relaxation, tissue response and compression.
+ // Keep the same invalidation as the rendered legs, including changes
+ // to the pattern, the carrier and each independent joint frame.
+ const lower=[]
+ for(let j=0;j<rows.length;){
+  if(rows[j].y<249){j++;continue}
+  const first=j++
+  while(j<rows.length&&rows[j].y>=249)j++
+  const live=p.subarray(3*(base+first),3*(base+j))
+  lower.push({first,end:j,live,saved:new Float32Array(live.length)})
+ }
+ // The last regular thigh courses start at 294. Borrow eight more
+ // courses above that ring to spread tension into the curved panel.
+ const cuffs=[]
+ for(const id of [5,6]){
+  const start=rows.findIndex(r=>r.id===id&&r.y===294)
+  let end=start
+  while(rows[end].y===294)end++
+  const n=end-start,from=start-8*n
+  while(rows[end]?.id===id)end++
+  const last=(end-from)/n-1
+  cuffs.push({id,start,from,n,last,z:new Float32Array(end-from),slip:new Float32Array(2*(end-from))})
+ }
+ // Flatten a folded binding without crushing its material area.
+ // v runs down one column of the pattern, w across its neighbours.
+ // |w x v| before and after contact gives the lost strip area. Slide
+ // the cloth perpendicular to w in the support plane, leaving the
+ // contact height unchanged. Read all neighbours before writing back.
+ function pressCuff({from,n,last,z,slip},sport){
+  const origin=3*(base+from),step=3*n
+  for(let i=0;i<n;i++){
+   const edge=sport?306.74-2.25*rows[from+i].shift:311.37
+   const rim=last+edge-rows[from+last*n].y
+   const lo=Math.ceil(rim-6),hi=Math.ceil(rim+.6)
+   let x=0,y=0
+   for(let j=lo,h=i+n*j;j<hi;j++,h+=n){
+    const a=origin+3*h,b=a+step
+    const old=z[h+n]-z[h],vz=p[b+2]-p[a+2]
+    if(abs(vz-old)>.00001){
+     const l=i?h-1:h+n-1,r=i<n-1?h+1:h-n+1
+     const u=origin+3*l,v=origin+3*r
+     const vx=p[b]-p[a],vy=p[b+1]-p[a+1]
+     const wx=p[v]-p[u]+p[v+step]-p[u+step],wy=p[v+1]-p[u+1]+p[v+step+1]-p[u+step+1]
+     const wz=p[v+2]-p[u+2]+p[v+step+2]-p[u+step+2],ow=z[r]-z[l]+z[r+n]-z[l+n]
+     const face=wx*vy-wy*vx
+     const before=sqrt((wx*old-ow*vx)**2+(wy*old-ow*vy)**2+face*face)
+     const after=sqrt((wx*vz-wz*vx)**2+(wy*vz-wz*vy)**2+face*face)
+     // Fade at an edge-on fold so a sign change cannot flip the seam.
+     const f=clamp((before-after)/Math.max(.01,wx*wx+wy*wy+wz*wz),0,2)*clamp(face,-1,1)
+     x-=wy*f;y+=wx*f
+    }
+    slip[2*h]=x;slip[2*h+1]=y
+   }
+   // Keep the join to the scan fixed. The open end has more give
+   // than the seat, where adjacent rows are also under hip tension.
+   for(let j=1,h=i+n;j<last;j++,h+=n){
+    const f=.39*smooth(0,lo,j)+.61*Math.max(0,(j-hi)/(last-hi))
+    const dx=j<=lo?0:j>=hi?x:slip[2*(h-n)],dy=j<=lo?0:j>=hi?y:slip[2*(h-n)+1]
+    slip[2*(h-n)]=dx-f*x;slip[2*(h-n)+1]=dy-f*y
+   }
+  }
+  for(let h=0,k=origin+step;h<2*n*(last-1);h+=2,k+=3){
+   p[k]+=slip[h];p[k+1]+=slip[h+1]
+  }
+ }
+ // A thick turned hem shortens abruptly inside a hip bend. Share the
+ // change in tangent along each warp strand, never across the thigh.
+ // Its end points and the welded saddle stay fixed. Sample the original
+ // positions on every frame, so resting for longer adds no extra creep.
+ const kernels=[null]
+ for(let width=1;width<=11;width++){
+  const c=new Float32Array(width+1)
+  let sum=0
+  for(let i=0;i<=width;i++){
+   c[i]=exp(-2.3*(i/width)**2)
+   sum+=c[i]*(i?2:1)
+  }
+  for(let i=0;i<=width;i++)c[i]/=sum
+  kernels.push(c)
+ }
+ const warp=new Float32Array(12)
+ const paths=cuffs.map(({id,n,start:row,from,last})=>{
+  const span=last-(row-from)/n,step=3*n,start=3*(base+row)
+  const spans=new Float32Array(span*2*step),weights=new Float32Array(2*span*n)
+  for(let i=0,k=start-span*step;i<weights.length;i++,k+=3){
+   weights[i]=smooth(263,279,rest[k+1])*smooth(4,14,abs(rest[k]))
+  }
+  return {id,n,span,step,start,spans,weights}
+ })
+ function softenHem(frames,pattern){
+  const style=pattern.visibleBottom,denim=style==='denim'
+  if(!denim&&style!=='biker'&&style!=='classic'&&style!=='gym')return
+  for(const {id,n,span,step,start,spans,weights} of paths){
+   if(rig[id].cuts.some(m=>m.y<=324))continue
+   const r=frames[id][278]
+   // Leave the small creases visible when the garment is unloaded.
+   const axis=r.c*r.cp,strength=(style==='classic'||denim)?1:smooth(.989,.756,axis)
+   if(strength<.0001)continue
+   const wide=denim||style==='gym'
+   const amount=wide?smooth(.93,.3,axis):0
+   const radius=amount?11:4
+   for(let j=1-span;j<span;j++){
+    const width=Math.min(radius,span-abs(j))
+    let c=kernels[width]
+    if(amount<1&&width>4){
+     const k=kernels[4]
+     for(let a=0;a<=width;a++)warp[a]=lerp(a<=4?k[a]:0,c[a],amount)
+     c=warp
+    }
+    for(let i=0,k=start+j*step,h=(j+span)*step;i<step;i++,h++,k++){
+     let v=p[k]*c[0]
+     for(let a=1,t=step;a<=width;a++,t+=step)v+=c[a]*(p[k-t]+p[k+t])
+     spans[h]=v
+    }
+   }
+   for(let i=n,k=start-(span-1)*step;i<weights.length;i++,k+=3){
+    // The narrow elastic on running shorts holds the edge length.
+    const band=style==='gym'?lerp(.025,1,smooth(303,291,rest[k+1])):1
+    const u=weights[i]*strength*band,h=i*3
+    p[k]+=(spans[h]-p[k])*u
+    p[k+1]+=(spans[h+1]-p[k+1])*u
+    p[k+2]+=(spans[h+2]-p[k+2])*u
+   }
+  }
+ }
+ // A deep fold shortens the inside of the hip. Project only the
+ // compressed courses onto the tangent bisecting pelvis and femur.
+ // Preserving the other two coordinates keeps both the original
+ // cross section and the visible fold, including in a turned carrier.
+ const crease=[,,,,,[],[]]
+ for(let j=0;j<partId.length;j++){
+  const {x,y,id}=rows[j]
+  if(y>242&&y<316&&(id===3||id>=5)&&abs(x)>1.5)crease[x<0?5:6].push(3*(base+j))
+ }
+ function seatFold(frames,id,garment){
+  const a=frames[id][278],axis=a.c*a.cp
+  if(axis>.45)return
+  const sine=sqrt((1-axis)*.5),cosine=sqrt((1+axis)*.5)
+  const n=Math.max(.000001,2*cosine*sine)
+  const ex=-a.s*a.cp/n,ez=a.sp/n
+  const ux=ex*sine,uy=cosine,uz=ez*sine
+  const weight=smooth(.45,.1,axis),sideX=26*side(id)
+  const cut=rig[id].mark?.y||1000
+  const last=trunk.cuts.at(-1)?.y||0
+  const thick=garment==='gym'||garment==='denim'||garment==='classic'
+  const inner=thick?-1:4,outer=thick?16:18
+  for(const k of crease[id]){
+   const y=bind[k+1],h=y-278
+   if(y>cut-1||y<last+1)continue
+   const x=bind[k]-314,w=(x-sideX)*ex+(bind[k+2]+3)*ez
+   if(w<=inner)continue
+   const amount=weight*smooth(inner,outer,w)*smooth(0,7.6,abs(x))*smooth(37,7,abs(h))*
+    smooth(1,12,cut-y)*smooth(1,12,y-last)
+   // Preserve a fraction of each course even at maximum flexion.
+   const slope=.381
+   const q=(p[k]-a.x)*ux+(p[k+1]-a.y)*uy+(p[k+2]-a.z)*uz
+   const shift=(h*slope-2*sine-q)*amount
+   p[k]+=shift*ux;p[k+1]+=shift*uy;p[k+2]+=shift*uz
+  }
+ }
+ // A chord between two rigid transforms loses the anterior surface
+ // in flexion. Transport a rounded course along the bisector instead.
+ // Keep the longitudinal spacing from seatFold and give fitted hems
+ // more freedom to follow their own inextensible panels.
+ const arcFold=[,,,,,[],[]]
+ for(let j=0;j<partId.length;j++){
+  const {x,y,id}=rows[j]
+  if(y>196&&y<362&&(id===3||id>=5))arcFold[x<0?5:6].push(3*(base+j))
+ }
+ for(let i=0;i<base;i++){
+  const y=bind[3*i+1],id=region[i]
+  if(y>303&&y<362&&(id===5||id===6))arcFold[id].push(3*i)
+ }
+ function arcHip(frames,id,garment){
+  const a=frames[id][278],axis=clamp(a.c*a.cp,-1,1)
+  if(axis>.92||a.sp<.05)return
+  const n=Math.max(.000001,sqrt(1-axis*axis)),ex=-a.s*a.cp/n,ez=a.sp/n
+  const st=sqrt(.5*(1-axis)),ct=sqrt(.5*(1+axis))
+  const weight=smooth(.92,.23,axis)*smooth(.26,.87,ez)*smooth(-.92,-.57,axis),d=side(id)
+  if(!weight)return
+  const width=41+Math.max(0,st/ct-.65)*11
+  const stiff=garment==='denim'||garment==='classic'||garment==='gym'
+  const fabric=stiff?.128*smooth(.63,.91,ez):garment==='biker'?.34:.59
+  const cut=rig[id].mark?.y||1000
+  const last=trunk.cuts.at(-1)?.y||0
+  const other=frames[11-id][278]
+  const common=smooth(.35,.07,abs(a.sp-other.sp)+abs(a.c*a.cp-other.c*other.cp)+abs(a.s*a.cp-other.s*other.cp))
+  for(const k of arcFold[id]){
+   if(k<3*base)continue
+   const y=bind[k+1],h=(region[k/3]===3?0:y)+local[k+1]-278
+   if(y>cut-1||y<last+1)continue
+   const x=bind[k]-314
+   const u=weight*lerp(smooth(2,21,abs(x)),1,common)*smooth(41,14,abs(h))*
+    smooth(1,12,cut-y)*smooth(1,12,y-last)
+   if(u<=0)continue
+   const along=h>6?h:h< -6?0:(h+6)*(h+6)/24
+   const dx=x-d*(26-4/114*along),dz=bind[k+2]+3+11/114*along
+   const w=ex*dx+ez*dz
+   const span=35+.38*w,dist=abs(h)
+   const broad=dist>span?dist:.5*(span+h*h/span)
+   const u0=clamp(h/width,-1,1)
+   const cross=w*ct+st*broad
+   const alongArc=h*ct-w*st*u0
+   const Y=alongArc*ct-cross*st,W=alongArc*st+cross*ct
+   const q=ct*(p[k+1]-a.y)+st*((p[k]-a.x)*ex+(p[k+2]-a.z)*ez)
+   const shift=(q-alongArc)*.89
+   const amount=u*fabric*(1-clothBend(garment))*(garment==='gym'?smooth(.33,-.27,axis):1)
+   p[k]+=(a.x+dx+ex*(W-w+st*shift)-p[k])*amount
+   p[k+1]+=(a.y+Y+ct*shift-p[k+1])*amount
+   p[k+2]+=(a.z+dz+ez*(W-w+st*shift)-p[k+2])*amount
+  }
+ }
+ function clothBend(garment){
+  return garment==='denim'||garment==='classic'?0.3:garment==='gym'?0.54:garment==='biker'?0.49:1
+ }
+ // In deep flexion a rigid rotation reverses the order of the inner
+ // courses. Work in the bisecting plane of the femur and the pelvis.
+ // Give the compressed arc a positive derivative and broaden its radius
+ // as the two surfaces touch, preserving freedom to slide sideways.
+ function fanHip(frames,id,garment){
+  const a=frames[id][278],axis=clamp(a.c*a.cp,-1,1)
+  if(axis>.62||a.sp<.06)return
+  const n=Math.max(.000001,sqrt(1-axis*axis)),ex=-a.s*a.cp/n,ez=a.sp/n
+  const st=sqrt(.5*(1-axis)),ct=sqrt(.5*(1+axis)),d=side(id)
+  const weight=clothBend(garment)*(garment==='gym'?smooth(.27,-.3,axis):smooth(.62,-.16,axis))*smooth(.32,.93,ez)
+  if(!weight)return
+  const cut=rig[id].mark?.y||1000,last=trunk.cuts.at(-1)?.y||0,other=frames[11-id][278]
+  const common=smooth(.54,.04,abs(a.sp-other.sp)+abs(a.c*a.cp-other.c*other.cp)+abs(a.s*a.cp-other.s*other.cp))
+  const deep=smooth(.22,-.67,axis)
+  for(const k of arcFold[id]){
+   const y=bind[k+1],h=k<3*base?y-278:(region[k/3]===3?0:y)+local[k+1]-278
+   if(y>cut-1||y<last+1)continue
+   const x=bind[k]-314,dist=abs(h)
+   const along=h>6?h:h< -6?0:(h+6)*(h+6)/24
+   const dx=x-d*(26-4/114*along),dz=bind[k+2]+(k<3*base?0:3+11/114*along)
+   const w=ex*dx+ez*dz
+   if(w<=-2)continue
+   const u=weight*lerp(smooth(3,28,abs(x)),1,common)*smooth(-2,16,w)*smooth(80,41,dist)*
+     smooth(1,16,cut-y)*smooth(1,16,y-last)
+   if(u<=0)continue
+   const sy=p[k+1]-a.y,sz=(p[k]-a.x)*ex+(p[k+2]-a.z)*ez
+   const q=ct*sy+st*sz,r=ct*sz-st*sy
+   const reach=Math.min(41,(17+w*.21)*st/Math.max(.23,ct))
+   const width=sqrt(25*25+1.28*reach*reach)
+   const slope=ct*(h-reach*Math.tanh(h/width))
+   const span=33+14*deep+.18*w
+   const radial=w*ct+st*(dist<span?.5*(span+h*h/span):dist)
+   const dq=(slope-q)*u,dr=(radial-r)*u*.48
+   const z=dr*ct+dq*st
+   p[k]+=z*ex;p[k+1]+=ct*dq-st*dr;p[k+2]+=z*ez
+  }
+ }
+ // Redistribute excess shear on the shared inner rows. A deep fold can
+ // drive their incident edges almost parallel while the two thighs have
+ // different inclinations. Work on the original welded triangles only.
+ let hipStencil
+ function spreadHip(frames){
+  const gain=id=>smooth(dressFit(s.outfit).visibleBottom==='gym'?.16:.38,-.49,frames[id][278].c*frames[id][278].cp)*smooth(.23,.64,frames[id][278].sp)
+  const l=gain(5),r=gain(6)
+  if(!l&&!r)return
+  if(!hipStencil){
+   const near=new Map()
+   for(let i=0;i<index.length;i+=3)for(let o=0;o<3;o++){
+    const k=3*index[i+o]
+    if(k<3*base)continue
+    const {x,y}=rows[k/3-base]
+    if(y<231||y>316||abs(x)>67||abs(x)>12&&rows[k/3-base].z<-19)continue
+    if(!near.has(k))near.set(k,new Set())
+    near.get(k).add(3*index[i+(o+1)%3]).add(3*index[i+(o+2)%3])
+   }
+   const links=[],lookup=[],gain=[]
+   for(const [k,h] of near){
+    const {x,y}=rows[k/3-base]
+    const w=smooth(231,248,y)*smooth(317,306,y)*smooth(67,54,abs(x))*Math.max(smooth(-19,-7,rows[k/3-base].z),smooth(12,3,abs(x)))
+    lookup.push(k,links.length,h.size);links.push(...h)
+    gain.push(w, smooth(-7,7,x))
+   }
+   hipStencil={indices:Int32Array.from(lookup),links:Int32Array.from(links),gain:Float32Array.from(gain),buf:new Float32Array(lookup.length)}
+  }
+  const {indices,links,gain:weights,buf}=hipStencil
+  const cut=trunk.cuts.at(-1)?.y||0,till5=rig[5].mark?.y||500,till6=rig[6].mark?.y||500
+  for(let pass=0;pass<4;pass++){
+   for(let i=0,j=0;i<indices.length;i+=3,j+=2){
+    const k=indices[i],n=indices[i+2],f=weights[j+1],y=bind[k+1]
+    const end=f>.5?till6:till5
+    const u=.76*weights[j]*lerp(l,r,f)*smooth(2,9,y-cut)*smooth(3,10,end-y)
+    if(!u){buf[i]=buf[i+1]=buf[i+2]=0;continue}
+    let x=0,b=0,z=0
+    for(let a=indices[i+1],t=a+n;a<t;a++){
+     const m=links[a]
+     x+=p[m];b+=p[m+1];z+=p[m+2]
+    }
+    buf[i]=(x/n-p[k])*u;buf[i+1]=(b/n-p[k+1])*u;buf[i+2]=(z/n-p[k+2])*u
+   }
+   for(let i=0;i<indices.length;i+=3){
+    const k=indices[i]
+    p[k]+=buf[i];p[k+1]+=buf[i+1];p[k+2]+=buf[i+2]
+   }
+  }
+ }
+ const unfold=makeArmSweep(pattern,bind,p)
+ let cachedLegs=false
+ function pose(frames,tc,ts,breath,legRest){
+  const parked=!trunk.cuts.length&&!trunk.upper.x&&!trunk.upper.y&&!trunk.upper.z&&!turned(trunk.upper)
+  const reuse=parked&&legRest&&cachedLegs
+  skin(frames,tc,ts,breath,p,reuse)
+  if(parked&&!reuse)for(const pair of lower)pair.saved.set(pair.live)
+  cachedLegs=parked
+  join.relax(reuse)
+  raised.fill(0)
+  for(let id=1;id<=2;id++){
+   const r=frames[id][128],lift=smooth(.46,-.28,r.c*r.cp)
+   if(!lift||rig[id].cuts.some(m=>m.y<178))continue
+   const span=Math.max(.001,Math.hypot(r.s*r.cp,r.sp))
+   const x=-r.s*r.cp/span,z=r.sp/span,strip=deltoid[id],cap=liftShoulderCap(r,side(id))
+   if(cap&&!dressFit(s.outfit).blouse&&!trunk.cuts.some(c=>c.y<166)){
+    raised[id]=footSoft(.34,-.40,r.c*r.cp)*footSoft(.09,.68,-r.s*r.cp*side(id))
+   }
+   for(let j=0;j<strip.length;j+=5){
+    const k=strip[j],a=x*strip[j+1]+z*strip[j+2]
+    const move=strip[j+3]*lift*lerp(.24,1,smooth(-8,7,a))
+    p[k]+=x*move;p[k+2]+=z*move
+    if(cap)p[k+1]-=strip[j+4]*cap(p[k],p[k+1],p[k+2])
+   }
+  }
+  const pattern=dressFit(s.outfit)
+  seatFold(frames,5,pattern.visibleBottom);seatFold(frames,6,pattern.visibleBottom)
+
+  arcHip(frames,5,pattern.visibleBottom);arcHip(frames,6,pattern.visibleBottom)
+  fanHip(frames,5,pattern.visibleBottom);fanHip(frames,6,pattern.visibleBottom)
+  steady(frames,s.outfit,false)
+  spreadHip(frames)
+  // Both sides of the axilla meet on a curved contact surface. As
+  // the shoulder comes forward, press the inner arm and the ribs in
+  // opposite directions along its normal. Only touch the short strip
+  // that can be loaded. The two charts still share their top edge.
+  for(let id=1;id<=2;id++){
+   const r=frames[id][128],d=side(id)
+   const pressure=shoulderReach(r.sp,r.s*r.cp*d,r.c*r.cp)
+   if(pressure<.0001||rig[id].cuts.some(m=>m.y<178))continue
+   const strip=axilla[id]
+   for(let j=0;j<strip.length;j+=4){
+    const k=strip[j],dir=strip[j+1],w=pressure*strip[j+2]
+    const z=p[k+2]-trunk.upper.z-2,slope=.21+.017*z
+    const separation=abs(p[k]-314-trunk.upper.x)-34.5+z*(.21+.0085*z)
+    const gap=strip[j+3]-dir*separation
+    if(gap< -17)continue
+    // The arm can slide over the ribs. The ribs themselves have
+    // only a thin compliant layer, not the depth of the upper arm.
+    const compression=2.1*Math.log1p(exp(gap/2.1))/(1+slope*slope)
+    const shift=dir*w*(dir>0?compression:1.12*Math.tanh(compression/1.12))
+    p[k]+=d*shift;p[k+2]+=slope*shift
+   }
+  }
+  if(trunk.cuts.length&&trunk.cuts[0].y<175){
+   for(let j=0,k=3*base;j<partId.length;j++,k+=3){
+    if(partId[j]!==3||bind[k+1]>=175)continue
+    const d=trunkPart(bind[k+1])
+    if(!d)continue
+    p[k]+=d.x-trunk.upper.x;p[k+1]+=d.y-trunk.upper.y;p[k+2]+=d.z-trunk.upper.z
+   }
+  }
+  unfold(frames,tc,ts,pattern,raised)
+  softenHem(frames,pattern)
+  tissueMotion(p,false,pattern)
+  for(let id=1;id<=2;id++)if(raised[id])join.round(id,raised[id],false)
+  for(let id=1;id<=2;id++)unfold.preserve(id,pattern)
+  steady(frames,s.outfit,true)
+  const sport=pattern.visibleBottom==='gym',binding=sport||pattern.visibleBottom==='classic'
+  if(binding)for(const q of cuffs){
+   for(let i=0,k=3*(base+q.from)+2;i<q.z.length;i++,k+=3)q.z[i]=p[k]
+  }
+  // Only the exposed contact layer flattens. The pattern and rest fit
+  // always keep their full, unloaded sagittal radius.
+  for(let j=0,k=3*base;j<partId.length;j++,k+=3){
+   const z=p[k+2]
+   if(z>=-24)continue
+   const id=partId[j],y=bind[k+1]
+   const host=id===3?bodyShift(y):rig[id].mark&&y>=rig[id].mark.y?null:limbBase(id)
+   if(localMount(host)||seatMaterial(id,y))continue
+   if(z> -91&&overEdge(p[k],p[k+1])<0){
+    p[k+2]=id<3?armCushion(p[k],p[k+1],z):-24-4.55*Math.tanh((-24-z)/4.55)
+   }
+   else if(z<wardFloorZ+3)p[k+2]=floorContactZ(z)
+  }
+  join.thigh(frames)
+  normals()
+  join.shade()
+  for(let id=1;id<=2;id++)if(raised[id])join.round(id,raised[id],true)
+ }
+ // The same rows drive many thousands of vertices. Transfer only the
+ // courses that touch a moving bone. Keep cut charts in the general
+ // solver, where adjacent vertices may have different owners.
+ function fittedBlock(){
+  const stride=400,table=pool.take(Float64Array,7*stride*13)
+  const lo=new Int32Array(7).fill(stride),hi=new Int32Array(7)
+  const pivots=pool.take(Float64Array,28),pads=pool.take(Float32Array,2*(samples+1))
+  const shape=pool.take(Float32Array,rows.length*3)
+  for(let i=0;i<rows.length;i++){
+   const id=driver[i],y=Math.floor(rows[i].y)
+   if(!id)continue
+   if(y<0||y+1>=stride)return null
+   lo[id]=Math.min(lo[id],y);hi[id]=Math.max(hi[id],y+1)
+  }
+  function dress(frames,tc,ts,breath,reuse){
+   if(trunk.cuts.length)return false
+   for(const id of ids){
+    if(rig[id].mark||growing[id])return false
+    const links=frames[id],pivot=links[joints[id][0]]
+    pivots[4*id]=pivot.x;pivots[4*id+1]=pivot.y;pivots[4*id+2]=pivot.z
+    pivots[4*id+3]=rootRoll[id]
+    for(let h=lo[id],k=13*(id*stride+h);h<=hi[id];h++){
+     const r=links[h]
+     if(!r)return false
+     table[k++]=r.x;table[k++]=r.y;table[k++]=r.z
+     table[k++]=r.c;table[k++]=r.s;table[k++]=r.cp;table[k++]=r.sp
+     table[k++]=r.ct;table[k++]=r.st;table[k++]=r.left;table[k++]=r.right
+     table[k++]=r.squeeze;table[k++]=r.sag
+    }
+   }
+   pads.set(trunkPadding.left.d);pads.set(trunkPadding.right.d,samples+1)
+   if(reuse)for(const pair of lower)pair.live.set(pair.saved)
+   const d=trunk.upper
+   pool.ops.dress(p.byteOffset+12*base,rows.length,blend.byteOffset,clothAxes.byteOffset,shape.byteOffset,
+    partId.byteOffset,driver.byteOffset,relief.byteOffset,girdle.byteOffset,fan.byteOffset,transport.byteOffset,
+    bridge.byteOffset,table.byteOffset,stride,pivots.byteOffset,pads.byteOffset,samples,tc,ts,breath,
+    +!!(d.x||d.y||d.z),d.x,d.y,d.z,+reuse)
+   return true
+  }
+  return {shape,dress}
+ }
+ const garment=pool.ops&&fittedBlock()
+ function skin(frames,tc,ts,breath,out,reuse=false){
+  const grading=out!==p
+  pelvicFrame(frames)
+  // The thigh already has a parallel-transported frame from mountRoll.
+  // A second root rotation here would wind up the fabric at vertical.
+  for(const id of [1,2]){
+   const r=frames[id][128]
+   rootRoll[id]=Math.atan2(r.s*r.sp,r.c+r.cp)
+  }
+  if(!grading&&pool.ops&&garment&&garment.dress(frames,tc,ts,breath,reuse))return
+  const left=trunkPadding.left.d,right=trunkPadding.right.d
+  const moving=!grading&&(trunk.cuts.length||trunk.upper.x||trunk.upper.y||trunk.upper.z)
+  const fit=clothAxes
+  // A material course shares its interpolation point and transported
+  // basis. At a cut, choose the owning chain individually as before.
+  let band=-1,limb=0,st=0,ct=1,overhead=0,cx=0,cy=0,cz=0
+  let next=reuse?lower[0]:null,block=0,skip=next?.first??-1
+  for(let j=0,k=3*base,r0=0,off=0;j<partId.length;j++,r0+=8,k+=3,off+=6){
+   if(j===skip){
+    next.live.set(next.saved)
+    j=next.end-1;r0=8*j;k=3*(base+j);off=6*j
+    next=lower[++block];skip=next?.first??-1
+    continue
+   }
+   const id=partId[j],y=blend[r0]
+   const x=bind[k]-314,z=bind[k+2],a=blend[r0+1]
+   const b=blend[r0+2],sign=blend[r0+5],t=blend[r0+3]
+   const d=sign<0?left:right,u=blend[r0+6],l=u|0
+   const force=grading?0:lerp(d[l],d[l<samples?l+1:l],u-l)*blend[r0+4]
+   const w=x*(1+.005*breath*a)+sign*force*b
+   let X=314+w+(tc*w-ts*(y-230)-w)*t,Y=(id===3?local[k+1]:id>=5?y+local[k+1]:y)+(ts*w+(tc-1)*(y-230))*t
+   let Z=z*(1+.021*breath*a)+breath*.95*a
+   if(id===3){
+    const u=relief[j*3],v=relief[j*3+1],flank=relief[j*3+2]
+    // Local pressure and torso roll move each side independently. At
+    // the midline the support goes to zero, keeping the seam welded.
+    const drift=clamp(ts*5.7+sign*force*.22,-1.45,1.45)
+    X+=u*(drift+.21*sign*breath)+sign*flank*.178*breath
+    Z+=breath*(u*.18+v*.47)-u*Math.abs(drift)*.34
+   }
+   if(y>237&&girdle[j]>0){
+    const f=fit[off+4],h=y-278,d=z+3
+    X+=f*(bridge[0]+bridge[1]*h+bridge[2]*d)
+    Y+=f*(bridge[3]+bridge[4]*h+bridge[5]*d)
+    Z+=f*(bridge[6]+bridge[7]*h+bridge[8]*d)
+   }
+   if(moving){
+    const part=armCarrier(id,y)?trunk.upper:bodyShift(bind[k+1])
+    if(part){X+=part.x;Y+=part.y;Z+=part.z}
+   }
+   const hint=driver[j]
+   if(hint){
+    const mark=!grading&&rig[hint].mark,free=id!==3&&mark&&bind[k+1]>=mark.y
+    const h=y|0,table=frames[free?segmentAt(hint,bind[k+1]).row:hint],r=table[h]
+    if(hint!==limb||y!==band||mark){
+     limb=hint;band=y
+     const q=blend[r0+7],v=table[h+1]
+     cx=lerp(r.x,v.x,q);cy=lerp(r.y,v.y,q);cz=lerp(r.z,v.z,q)
+     st=r.st;ct=r.ct
+     const turn=rootRoll[hint]*transport[j]
+     if(!free&&abs(turn)>.00001){
+      const a=turn*(mark?smooth(mark.y,mark.y-11,y):1)
+      const c=cos(a),s=sin(a)
+      st=r.st*c+r.ct*s;ct=r.ct*c-r.st*s
+     }
+     overhead=hint<3&&!free?smooth(.58,-.57,r.c*r.cp)*(mark?smooth(mark.y,mark.y-13,y):1):0
+    }
+    const u=fit[off],dy=fit[off+1],depth=fit[off+2]
+    const push=(u<0?r.left:r.right)*fit[off+3],pad=u<0?-push:push
+    const lx=(u+push)*(1+r.squeeze*.38)
+    const lz=depth*(1-r.squeeze-.023*pad)+r.sag
+    const dx=lx*ct-lz*st,dz=lx*st+lz*ct
+    const tx=cx+r.c*dx+r.s*(r.sp*dz-r.cp*dy)
+    const ty=cy+r.s*dx-r.c*(r.sp*dz-r.cp*dy)
+    const tz=cz+r.cp*dz+r.sp*dy
+    const drive=fit[off+5]
+    let f=mark&&id!==3?Math.max(drive,smooth(mark.y-9,mark.y,y)):drive
+    // The clavicle and scapula elevate with the arm. Keep the top of
+    // the deltoid riding over the joint instead of folding onto itself.
+    const lift=overhead*girdle[j]
+    if(lift>0)f-=f*(1-f)*.75*lift*clamp(.71+z*.045,0,1)
+    if(f>=.99999){X=tx;Y=ty;Z=tz}
+    else{
+     // Rotate around the root at approximately constant radius. Linear
+     // skinning alone collapses the shoulder under lateral abduction.
+     const origin=frames[hint][rig[hint].main.nodes[0].by]
+     const ox=origin.x,oy=origin.y,oz=origin.z
+     const ux=X-ox,uy=Y-oy,uz=Z-oz
+     const vx=tx-ox,vy=ty-oy,vz=tz-oz
+     const ax=lerp(ux,vx,f),ay=lerp(uy,vy,f),az=lerp(uz,vz,f)
+     const size=lerp(ux*ux+uy*uy+uz*uz,vx*vx+vy*vy+vz*vz,f)
+     const scale=1+.76*clamp(sqrt(size/Math.max(.01,ax*ax+ay*ay+az*az))-1,0,.49)
+     X=ox+ax*scale;Y=oy+ay*scale;Z=oz+az*scale
+    }
+    if(lift>0){
+     X+=sign*3.64*fan[j]*overhead;Y-=lift*4.58
+     Z+=lift*(z+2.2)*.048
+    }
+   }
+
+   out[k]=X;out[k+1]=Y;out[k+2]=Z
+  }
+ }
+ // Recompute actual normals in posed space. Never cross the two halves
+ // of an active cut, even when one half is tumbling several bones away.
+ // Each regular cell is stored as (a,b,c), (c,b,d). Group complete
+ // interior cells once. Singles and joins with the original scan keep
+ // their triangle-wise path, as do panels spanning an open shoulder.
+ function quadRuns(index){
+  const cells=[]
+  for(let i=0;i<index.length;){
+   const a=index[i],b=index[i+1],c=index[i+2],d=index[i+5]
+   if(a>=base&&b>=base&&c>=base&&d>=base&&c===index[i+3]&&b===index[i+4]){
+    const h=cells.length-1
+    if(cells[h]===i)cells[h]=i+6
+    else cells.push(i,i+6)
+    i+=6
+   }else i+=3
+  }
+  return cells
+ }
+ const wholePanels={faces:index,cells:quadRuns(index)}
+ function quadNormals(index,lo,hi){
+  const round=Math.fround
+  for(let i=lo;i<hi;i+=6){
+   const a=3*index[i],b=3*index[i+1],c=3*index[i+2],d=3*index[i+5]
+   const bx=p[b],by=p[b+1],bz=p[b+2],cx=p[c],cy=p[c+1],cz=p[c+2]
+   const x=bx-p[a],y=by-p[a+1],z=bz-p[a+2]
+   const u=cx-p[a],v=cy-p[a+1],w=cz-p[a+2]
+   const tx=y*w-z*v,ty=z*u-x*w,tz=x*v-y*u
+   const h=bx-cx,j=by-cy,k=bz-cz,l=p[d]-cx,m=p[d+1]-cy,n=p[d+2]-cz
+   const sx=j*n-k*m,sy=k*l-h*n,sz=h*m-j*l
+   N[a]+=tx;N[a+1]+=ty;N[a+2]+=tz
+   // Keep the same Float32 rounding between the two face additions.
+   N[b]=round(N[b]+tx)+sx;N[b+1]=round(N[b+1]+ty)+sy;N[b+2]=round(N[b+2]+tz)+sz
+   N[c]=round(N[c]+tx)+sx;N[c+1]=round(N[c+1]+ty)+sy;N[c+2]=round(N[c+2]+tz)+sz
+   N[d]+=sx;N[d+1]+=sy;N[d+2]+=sz
+  }
+ }
+ // A change to an arm cut only changes which triangles can contribute
+ // to the normal. Keep that decision until topology or pattern changes.
+ let panelsFor=null,trimmed
+ function normalFaces(){
+  const a=rig[1],b=rig[2]
+  if(panelsFor&&panelsFor.a===a&&panelsFor.b===b)return panelsFor
+  trimmed??=new Uint32Array(index.length)
+  let j=0
+  for(let i=0;i<index.length;i+=3){
+   const x=index[i]*3,y=index[i+1]*3,z=index[i+2]*3,h=bind[x]<314?1:2
+   const low=Math.min(bind[x+1],bind[y+1],bind[z+1]),high=Math.max(bind[x+1],bind[y+1],bind[z+1])
+   if(low<186&&segmentAt(h,low)!==segmentAt(h,high))continue
+   trimmed[j++]=index[i];trimmed[j++]=index[i+1];trimmed[j++]=index[i+2]
+  }
+  const faces=trimmed.subarray(0,j)
+  panelsFor={a,b,faces,cells:quadRuns(faces)}
+  return panelsFor
+ }
+ function normals(){
+  const first=base*3
+  N.fill(0,first,3*end)
+  const m1=rig[1].mark?.y??999,m2=rig[2].mark?.y??999
+  const clipped=m1<186||m2<186
+  const {faces,cells}=clipped?normalFaces():wholePanels
+  let run=0,next=cells[0]
+  for(let i=0;i<faces.length;i+=3){
+   if(i===next){
+    const stop=cells[run+1]
+    quadNormals(faces,i,stop)
+    i=stop-3;run+=2;next=cells[run]
+    continue
+   }
+   const a=faces[i]*3,b=faces[i+1]*3,c=faces[i+2]*3
+   const x=p[b]-p[a],y=p[b+1]-p[a+1],z=p[b+2]-p[a+2]
+   const u=p[c]-p[a],v=p[c+1]-p[a+1],w=p[c+2]-p[a+2]
+   const tx=y*w-z*v,ty=z*u-x*w,tz=x*v-y*u
+   if(a>=first){N[a]+=tx;N[a+1]+=ty;N[a+2]+=tz}
+   if(b>=first){N[b]+=tx;N[b+1]+=ty;N[b+2]+=tz}
+   if(c>=first){N[c]+=tx;N[c+1]+=ty;N[c+2]+=tz}
+  }
+  for(let k=first;k<3*end;k+=3){
+   const x=N[k],y=N[k+1],z=N[k+2],len=sqrt(x*x+y*y+z*z)
+   if(len<1e-6){N[k]=0;N[k+1]=0;N[k+2]=1}
+   else{N[k]=x/len;N[k+1]=y/len;N[k+2]=z/len}
+  }
+ }
+ function releaseCuffs(fit){
+  const sport=fit.visibleBottom==='gym'
+  if(!sport&&fit.visibleBottom!=='classic')return
+  for(const q of cuffs)if(!rig[q.id].cuts.some(m=>m.y>277&&m.y<323))pressCuff(q,sport)
+ }
+ return {cut,pose,steady,weights,driver,tissueMotion,releaseCuffs}
+}
+// Fair a few rows on either side of the five zippers. All UV duplicates
+// are constrained as one vertex. The normal stencil also crosses the seam,
+// avoiding independent hard highlights on the upper arm or thigh.
+function makeTailorSeams(pattern,bind,rest,p,N,region,pool){
+ const {base,end,rim,index,keep}=pattern
+ const groups=[],weld=new Map(),lookup=new Int32Array(end).fill(-1)
+ const weight=(x,h,w)=>clamp(1-Math.abs(x-h)/w,0,1)
+ for(let i=0;i<end;i++){
+  const k=3*i,id=region[i],x=rest[k],y=rest[k+1],z=rest[k+2],by=bind[k+1]
+  let alpha=0
+  if(i<base&&id===0&&y>92.9&&Math.abs(x)<20&&z<10&&z>-23)alpha=weight(y,97.9,5.2)
+  if(i>=base&&id===3&&y<112.2)alpha=weight(y,104.97,7.25)
+  if(id===1||id===2)alpha=weight(by,170.5,10.1)
+  if(id===5||id===6)alpha=weight(by,318.6,11.3)
+  if(i>=base&&y>119&&y<148)alpha=Math.max(alpha,.94*weight(y,133,14.5))
+  if(i>=base&&y>252&&y<287)alpha=Math.max(alpha,.58*weight(y,268.8,15))
+  if(!alpha)continue
+  const key=i>=base?i:id+'/'+x+'/'+y+'/'+z
+  if(!weld.has(key)){
+   weld.set(key,groups.length);groups.push({k,all:[],near:new Set(),alpha,id,by})
+  }
+  const h=weld.get(key);lookup[i]=h;groups[h].all.push(k)
+ }
+ const tri=[]
+ for(const F of [keep,index])for(let j=0;j<F.length;j+=3){
+  const a=F[j],b=F[j+1],c=F[j+2]
+  if(lookup[a]<0&&lookup[b]<0&&lookup[c]<0)continue
+  tri.push(a*3,b*3,c*3)
+  for(let h=0;h<3;h++){
+   const i=lookup[F[j+h]]
+   if(i<0)continue
+   groups[i].near.add(F[j+(h+1)%3]*3);groups[i].near.add(F[j+(h+2)%3]*3)
+  }
+ }
+ // Three smooth passes and a small reverse pass use exactly the same
+ // neighbourhood. Keep the adjacency, copy lists and weights packed.
+ // Thigh and hip seams have no neighbours on the mobile upper panel.
+ // Arrange them after shoulder and collar rows, within each chart. The
+ // index remap changes neither the winding nor the summation order.
+ const rank=g=>(g.k>=3*base?2:0)+(g.by>=220?1:0)
+ groups.sort((a,b)=>rank(a)-rank(b))
+ const count=groups.length,faces=new Int32Array(tri)
+ let upperScan=0,original=0,upperFit=0
+ let independent=true
+ for(let i=0;i<count;i++){
+  const g=groups[i],section=rank(g)
+  if(section===0)upperScan++
+  if(section<2)original++
+  if(section<3)upperFit++
+  for(const k of g.all)lookup[k/3]=i
+  if(section&1){
+   if(rest[g.k+1]<249)independent=false
+   for(const k of g.near)if(rest[k+1]<249)independent=false
+  }
+ }
+ const lo=pool.take(Uint32Array,count+1),copy=pool.take(Uint32Array,count+1),coeff=new Float64Array(count)
+ const enabled=pool.take(Uint8Array,count),id=new Uint8Array(count),row=new Float64Array(count)
+ const neighbors=[],seams=[]
+ for(let i=0;i<count;i++){
+  const g=groups[i]
+  neighbors.push(...g.near);seams.push(...g.all)
+  lo[i+1]=neighbors.length;copy[i+1]=seams.length
+  coeff[i]=g.alpha;id[i]=g.id;row[i]=g.by
+ }
+ const from=pool.take(Uint32Array,neighbors),to=pool.take(Uint32Array,seams)
+ const destination=new Int32Array(faces.length)
+ for(let i=0;i<faces.length;i++)destination[i]=lookup[faces[i]/3]*3
+ // An intact join is a small fixed stencil. After the first pass every
+ // welded copy is identical. Keep intermediate positions densely packed
+ // and scatter to the full mesh only once. A cut retains the original
+ // indexing, including each disabled neighbour on its own side.
+ const perimeter=[],edgeMap=new Map(),inside=pool.take(Uint32Array,from.length)
+ for(let i=0;i<from.length;i++){
+  const k=from[i],index=lookup[k/3]
+  if(index>=0)inside[i]=3*index
+  else{
+   if(!edgeMap.has(k)){edgeMap.set(k,3*(count+perimeter.length));perimeter.push(k)}
+   inside[i]=edgeMap.get(k)
+  }
+ }
+ const edge=new Uint32Array(perimeter)
+ const scratch=pool.take(Float32Array,3*(count+edge.length)),interim=pool.take(Float32Array,scratch.length)
+ const coeffs=[pool.take(Float64Array,2*count),pool.take(Float64Array,2*count)]
+ for(let j=0;j<2;j++)for(let i=0;i<count;i++){
+  const n=lo[i+1]-lo[i],f=n>0?coeff[i]*(j?-.2:.653):0
+  coeffs[j][2*i]=1-f;coeffs[j][2*i+1]=f/Math.max(1,n)
+ }
+ // A reused lower panel has exactly the same inputs: the saved lower
+ // skin and both scanned legs restored from their completed stencils.
+ // Keep the output in scratch until a leg, cut or style invalidates it.
+ let intact=false
+ function relax(parked){
+  const fit=dressFit(s.outfit)
+  const whole=!fit.hybrid&&!neckJoint.mark&&!rig[1].mark&&!rig[2].mark&&!rig[5].mark&&!rig[6].mark
+  const reuse=parked&&whole&&intact&&independent
+  const limit=reuse?upperFit:count,jump=reuse?upperScan:-1
+  if(whole){
+   if(!intact)enabled.fill(1)
+   for(let j=0,v=count*3;j<edge.length;j++,v+=3){
+    const k=edge[j]
+    scratch[v]=interim[v]=p[k];scratch[v+1]=interim[v+1]=p[k+1];scratch[v+2]=interim[v+2]=p[k+2]
+   }
+  }
+  else for(let i=0;i<count;i++){
+   const n=id[i],mark=rig[n]?.mark
+   if(fit.hybrid&&(n===3?row[i]<193.55:n<=2)===fit.blouse){enabled[i]=0;continue}
+   enabled[i]=!(neckJoint.mark&&n===0)&&(!mark||rig[n].cuts.every(m=>Math.abs(m.y-row[i])>13))
+  }
+  intact=whole
+  if(pool.ops){
+   pool.ops.fairSeams(p.byteOffset,count,limit,jump,original,+whole,enabled.byteOffset,
+    copy.byteOffset,to.byteOffset,lo.byteOffset,from.byteOffset,inside.byteOffset,
+    coeffs[0].byteOffset,coeffs[1].byteOffset,scratch.byteOffset,interim.byteOffset)
+   return
+  }
+  for(let pass=0;pass<4;pass++){
+   const dense=whole&&pass!==0,weights=coeffs[+(pass===3)]
+   const src=dense?(pass&1?interim:scratch):p,dest=whole&&!(pass&1)?interim:scratch
+   const index=dense?inside:from
+   for(let i=0,v=0;i<limit;i++,v+=3){
+    if(i===jump){
+     i=original;v=i*3
+     if(i>=limit)break
+    }
+    if(!enabled[i])continue
+    const k=dense?v:to[copy[i]],a=lo[i],b=lo[i+1]
+    let x=0,y=0,z=0
+    for(let j=a;j<b;j++){
+     const h=index[j];x+=src[h];y+=src[h+1];z+=src[h+2]
+    }
+    const t=weights[2*i],s=weights[2*i+1]
+    dest[v]=src[k]*t+x*s
+    dest[v+1]=src[k+1]*t+y*s
+    dest[v+2]=src[k+2]*t+z*s
+   }
+   if(whole&&pass!==3)continue
+   for(let i=0;i<count;i++){
+    if(!enabled[i])continue
+    for(let j=copy[i];j<copy[i+1];j++){
+     const k=to[j]
+     p[k]=scratch[i*3];p[k+1]=scratch[i*3+1];p[k+2]=scratch[i*3+2]
+    }
+   }
+  }
+ }
+ // A fitted vertex has one index and normals() already covered every
+ // incident face. Only the scan border needs the welded normal stencil.
+ // Retain the full stencil when a shoulder section clips a triangle.
+ const boundary=[],rimNormals=new Float32Array(3*original)
+ for(let j=0;j<faces.length;j+=3){
+  if(faces[j]<base*3||faces[j+1]<base*3||faces[j+2]<base*3)boundary.push(j)
+ }
+ const strip=Uint32Array.from(boundary)
+ function shade(){
+  const clip=(rig[1].mark?.y??999)<186||(rig[2].mark?.y??999)<186
+  const limit=clip?count:original,length=clip?faces.length/3:strip.length
+  const shadeBuffer=clip?scratch:rimNormals
+  shadeBuffer.fill(0,0,3*limit)
+  for(let j=0;j<length;j++){
+   const i=clip?j*3:strip[j]
+   const a=faces[i],b=faces[i+1],c=faces[i+2]
+   const x=p[b]-p[a],y=p[b+1]-p[a+1],z=p[b+2]-p[a+2]
+   const u=p[c]-p[a],v=p[c+1]-p[a+1],w=p[c+2]-p[a+2]
+   const dx=y*w-z*v,dy=z*u-x*w,dz=x*v-y*u
+   for(let j=0;j<3;j++){
+    const l=destination[i+j]
+    if(l<0||l>=3*limit)continue
+    shadeBuffer[l]+=dx;shadeBuffer[l+1]+=dy;shadeBuffer[l+2]+=dz
+   }
+  }
+  for(let i=0;i<limit;i++){
+   if(!enabled[i])continue
+   const x=shadeBuffer[i*3],y=shadeBuffer[i*3+1],z=shadeBuffer[i*3+2]
+   const len=Math.sqrt(x*x+y*y+z*z)
+   if(len<1e-7)continue
+   const t=clamp(coeff[i]*1.8,0,1)
+   for(let j=copy[i];j<copy[i+1];j++){
+    const k=to[j]
+    N[k]=lerp(N[k],x/len,t);N[k+1]=lerp(N[k+1],y/len,t);N[k+2]=lerp(N[k+2],z/len,t)
+   }
+  }
+ }
+ // The medial deltoid runs into two short, densely sampled rows at
+ // the front of the axilla. Their tangent changes after clavicle lift
+ // and tissue contact. Follow the connected surface on that side only.
+ const caps=[null,[],[]]
+ for(let i=original;i<upperFit;i++){
+  const k=groups[i].k,x=rest[k],y=rest[k+1],z=rest[k+2],u=Math.abs(x)
+  if(y<=111||y>=148||u<=24||u>=54||z<=-2)continue
+  const w=footSoft(24,33,u)*footSoft(54,43,u)*footSoft(111,118,y)*footSoft(148,137,y)*footSoft(-2,6,z)
+  if(w>.001&&lo[i+1]>lo[i])caps[x<0?1:2].push(i,k,w)
+ }
+ caps[1]=new Float64Array(caps[1]);caps[2]=new Float64Array(caps[2])
+ const capWork=new Float32Array(Math.max(caps[1].length,caps[2].length))
+ function round(side,lift,shading){
+  const list=caps[side],field=shading?N:p,passes=shading?4:10
+  for(let pass=0;pass<passes;pass++){
+   for(let j=0;j<list.length;j+=3){
+    const i=list[j],k=list[j+1],start=lo[i],last=lo[i+1]
+    let x=0,y=0,z=0
+    for(let h=start;h<last;h++){
+     const m=from[h]
+     x+=field[m];y+=field[m+1];z+=field[m+2]
+    }
+    const gain=.72*lift*list[j+2],w=gain/(last-start),a=1-gain
+    x=x*w+field[k]*a;y=y*w+field[k+1]*a;z=z*w+field[k+2]*a
+    const f=shading?1/Math.max(.001,Math.sqrt(x*x+y*y+z*z)):1
+    capWork[j]=x*f;capWork[j+1]=y*f;capWork[j+2]=z*f
+   }
+   for(let j=0;j<list.length;j+=3){
+    const k=list[j+1]
+    field[k]=capWork[j];field[k+1]=capWork[j+1];field[k+2]=capWork[j+2]
+   }
+  }
+ }
+ // The final bent leg meets the fitted panel across a mixed row of
+ // original and replacement vertices. Reuse its welded neighbourhood
+ // after transport. Both sides share the adjustment and normals.
+ const thighRows=[]
+ for(let i=0;i<count;i++)if(id[i]>=5&&row[i]>306&&lo[i+1]>lo[i])thighRows.push(i)
+ const legEdge=Uint32Array.from(thighRows),work=new Float32Array(legEdge.length*3)
+ function thigh(frames){
+  const ease=i=>{
+   const f=frames[i][278]
+   return rig[i].cuts.some(m=>m.y<342)?0:footSoft(.07,-.48,f.c*f.cp)*footSoft(.27,.74,f.sp)
+  }
+  const left=ease(5),right=ease(6)
+  if(!left&&!right)return
+  for(let pass=0;pass<2;pass++){
+   for(let j=0,h=0;j<legEdge.length;j++,h+=3){
+    const i=legEdge[j],k=to[copy[i]],f=0.63*coeff[i]*(id[i]===5?left:right)
+    let x=0,y=0,z=0
+    const a=lo[i],b=lo[i+1]
+    for(let v=a;v<b;v++){
+     const m=from[v]
+     x+=p[m];y+=p[m+1];z+=p[m+2]
+    }
+    work[h]=(x/(b-a)-p[k])*f
+    work[h+1]=(y/(b-a)-p[k+1])*f
+    work[h+2]=(z/(b-a)-p[k+2])*f
+   }
+   for(let j=0,h=0;j<legEdge.length;j++,h+=3){
+    const i=legEdge[j]
+    for(let m=copy[i];m<copy[i+1];m++){
+     const k=to[m]
+     p[k]+=work[h];p[k+1]+=work[h+1];p[k+2]+=work[h+2]
+    }
+   }
+  }
+ }
+ return {relax,shade,round,thigh}
+}
+
+// The auxiliary fit follows material coordinates. Each sample averages
+// a small neighbourhood on the same piece of fabric. Distances through
+// a seam are measured on the graded pattern, never on a deformed pose.
+function makeFixedFit(id,style,rest,bind,region,base,end,weights,firstRow,pool,panels){
+ const full=style==='sailor',arm=id<3,d=id===1||id===5?-1:1
+ const {abs,min,floor,sqrt}=Math
+ const smooth=footSoft,grid=full?6.75:arm?6.25:7.5
+ const keys=new Map(),connection=[],mass=[],index=[],coeff=[],influence=[],off=[0],verts=[]
+ const centroid=[]
+ const light=style==='underwear'
+ for(let i=full?0:base;i<(full?base:end);i++){
+  const k=i*3,x=rest[k],y=rest[k+1],z=rest[k+2],w=d*x,part=region[i]
+  if(full&&part!==3||!full&&part!==id&&part!==3||w< -3.2)continue
+  if(y<firstRow||(arm?(y>175||w<9):y>323.9))continue
+  const edge=panelEdges(x,y,z,part,style)
+  if(edge< -9&&(light||full||part!==id||edge< -14))continue
+  const h=arm?smooth(13,28,w)*smooth(169,148,y)*smooth(106,111,y):smooth(219,250,y)*smooth(319,304,y)*lerp(smooth(280.04,302,y),1,smooth(0,14,w))
+  // At deep flexion the inside of the thigh shortens. Fade the fixed
+  // trouser panel into the flexible gusset rather than pushing a full
+  // rest-length strip through the crease.
+  const give=!arm&&!light&&!full?1-.49*smooth(32,15,w)*smooth(260,278,y)*smooth(302,290,y):1
+  const lock=give*h*smooth(-9,1,edge)*(arm&&part===3&&!light&&!full?1-.48*smooth(136,147,y)*smooth(164,153,y)*smooth(22,35,w):1)
+  const q=full?0:weights[i-base]
+  const shift=arm?12.74*q:9.3*q
+  // Separate the underarm from the flank and the two inside hems.
+  // Adjacent points in space may be on different material panels.
+  const u=(w+shift)/grid,v=y/grid,t=z/grid
+  const a=floor(u),b=floor(v),c=floor(t),f=u-a,g=v-b,hz=t-c
+  const start=index.length
+  for(let j=0;j<8;j++){
+   const alpha=(j&1?f:1-f)*(j&2?g:1-g)*(j&4?hz:1-hz)
+   if(alpha<.004)continue
+   const key=(a+(j&1))*65536+(b+((j&2)>>1))*256+c+(j>>2)
+   let node=keys.get(key)
+   if(node===undefined){
+    node=keys.size;keys.set(key,node);mass.push(0);centroid.push(0,0,0)
+    connection.push(new Set())
+   }
+   const m=3*node
+   mass[node]+=alpha
+   centroid[m]+=alpha*bind[k];centroid[m+1]+=alpha*bind[k+1];centroid[m+2]+=alpha*bind[k+2]
+   for(let h=start;h<index.length;h++)connection[index[h]/3].add(node)
+   index.push(m);coeff.push(alpha)
+  }
+  verts.push(k);off.push(index.length);influence.push(lock)
+ }
+ const nodes=keys.size
+ if(!nodes)return
+ const from=Int32Array.from(verts),offset=Int32Array.from(off)
+ const map=(nodes*3<65536?Uint16Array:Int32Array).from(index),weight=Float32Array.from(coeff),power=Float32Array.from(influence)
+ const inv=Float32Array.from(mass,m=>1/m),flat=[]
+ for(let i=0;i<centroid.length;i++)centroid[i]/=mass[(i/3)|0]
+ for(let i=0;i<nodes;i++)for(const j of connection[i]){
+  const a=i*3,b=j*3,x=centroid[a]-centroid[b],y=centroid[a+1]-centroid[b+1],z=centroid[a+2]-centroid[b+2]
+  const r=sqrt(x*x+y*y+z*z)
+  if(r<.49||r>grid*2.17)continue
+  const factor=clamp(.56*min(mass[i],mass[j]),.12,.9)
+  const ratio=clamp(mass[i]/(mass[i]+mass[j]),.23,.77)
+  flat.push(a,b,r,factor*(1-ratio),factor*ratio)
+ }
+ const E=Float32Array.from(flat),A=new Float32Array(nodes*3),P=new Float32Array(A.length)
+ const rim=arm?(style==='gym'?159.5:154.6):(style==='gym'?306.74:311.37)
+ const mask=new Float32Array(from.length),ends=[],basePose=new Float64Array(12),now=new Float64Array(12)
+ const strip=new Float32Array(from.length*3)
+ if(!light&&!full){
+  for(let i=0;i<from.length;i++){
+   const k=from[i]
+   if(region[k/3]!==id)continue
+   const h=rest[k+1]-rim
+   // Spread inner-sleeve strain over a longer bias-cut section.
+   const a=arm?lerp(smooth(-10,-2,h),smooth(style==='classic'?-16:-21,-2,h),smooth(54,37,abs(rest[k])))*smooth(13.2,.27,h):0
+   const t=smooth(284.8,303.25,rest[k+1])
+   const f=smooth(0,23,abs(rest[k]))
+   mask[i]=arm?a:lerp(t,smooth(-24,-6,h),f)*smooth(min(13.64,323.35-rim),-.02,h)
+   if(!arm){
+    const width=abs(rest[k])
+    // A lifted thigh compresses the front of the shorts while the back
+    // stretches. Give the back a longer run into the hem and retain ease
+    // on the folded side. Blend in rest space so the fit follows a roll.
+    const edge=smooth(min(13.64,323.35-rim),-.02,h)
+    const rear=smooth(10,-12,rest[k+2])
+    const rise=smooth(278,rim-2,rest[k+1])
+    const back=lerp(rise*edge,mask[i],smooth(13,35,width))
+    const front=mask[i]*lerp(.1,1,Math.max(smooth(4,21,width),smooth(289,307,rest[k+1])))*
+     lerp(smooth(-21,-5,h),1,smooth(19,33,width))
+    // End the hold on the final fitted course, before the scan takes
+    // over. Otherwise the exposed strip at the join doubles back.
+    mask[i]=lerp(front,back,rear)*smooth(316,Math.max(310,rim),rest[k+1])
+   }
+   if(Math.abs(h+2.3)<3.74)ends.push(k)
+  }
+ }
+ const border=Int32Array.from(ends)
+ const rimRows=[],affected=[]
+ for(let i=0;i<from.length;i++){
+  if(mask[i])rimRows.push(i)
+  if(power[i]||mask[i])affected.push(i)
+ }
+ const trim=Uint32Array.from(rimRows),target=Uint32Array.from(affected)
+ // Use the rim's rest cross-section to recover two perpendicular
+ // directions on the posed cuff. Normalise both before transporting
+ // the trim. Length changes in a bone cannot enlarge the opening.
+ const offsets=new Float32Array(border.length*2)
+ for(let i=0;i<border.length;i++){
+  offsets[2*i]=bind[border[i]]-314
+  offsets[2*i+1]=bind[border[i]+2]
+ }
+ function resolve(p,M){
+  let cx=0,cy=0,cz=0
+  for(let i=0;i<border.length;i++){
+   const k=border[i]
+   cx+=p[k];cy+=p[k+1];cz+=p[k+2]
+  }
+  const w=1/border.length
+  cx*=w;cy*=w;cz*=w
+  let a=0,b=0,c=0,u=0,v=0,r=0
+  for(let i=0;i<border.length;i++){
+   const k=border[i],x=p[k]-cx,y=p[k+1]-cy,z=p[k+2]-cz
+   const s=offsets[2*i],t=offsets[2*i+1]
+   a+=s*x;b+=s*y;c+=s*z
+   u+=t*x;v+=t*y;r+=t*z
+  }
+  const h=1/Math.max(1e-5,Math.sqrt(a*a+b*b+c*c))
+  a*=h;b*=h;c*=h
+  const dot=a*u+b*v+c*r
+  u-=dot*a;v-=dot*b;r-=dot*c
+  const l=1/Math.max(1e-5,Math.sqrt(u*u+v*v+r*r))
+  u*=l;v*=l;r*=l
+  M[0]=cx;M[1]=cy;M[2]=cz
+  M[3]=a;M[4]=b;M[5]=c
+  M[6]=v*c-r*b;M[7]=r*a-u*c;M[8]=u*b-v*a
+  M[9]=u;M[10]=v;M[11]=r
+ }
+ if(border.length){
+  resolve(bind,basePose)
+  for(let i=0;i<from.length;i++){
+   if(!mask[i])continue
+   const k=from[i],M=basePose
+   const x=bind[k]-M[0],y=bind[k+1]-M[1],z=bind[k+2]-M[2]
+   for(let j=0;j<3;j++)strip[3*i+j]=x*M[3+3*j]+y*M[4+3*j]+z*M[5+3*j]
+  }
+ }
+ function keepBorder(p,amount){
+  if(!border.length)return
+  const M=now
+  resolve(p,M)
+  for(let m=0;m<trim.length;m++){
+   const i=trim[m],k=from[i],u=strip[3*i],v=strip[3*i+1],w=strip[3*i+2]
+   const f=mask[i]*amount
+   for(let j=0;j<3;j++)p[k+j]+=f*(M[j]+u*M[3+j]+v*M[6+j]+w*M[9+j]-p[k+j])
+  }
+ }
+ // All samples still drive the material lattice. Only vertices with
+ // nonzero panel or rim weights receive the constrained displacement.
+ const input=new Float32Array(from.length*3),delta=new Float32Array(target.length*3)
+ const compression=arm?(light?.96:.2):.05,scale=full?.65:light?.96:arm?.19:.65
+ // Each side has one live lattice. Refill its slot only on a pattern
+ // change. Visiting the whole wardrobe cannot exhaust the kernel heap.
+ const bindings=[from,offset,map,weight,power,inv,A,P,E],views=[],at=[]
+ let slot
+ if(pool.ops&&map instanceof Uint16Array){
+  let bytes=0
+  for(const v of bindings){at.push(bytes);bytes=(bytes+v.byteLength+7)&~7}
+  const capacity=768*1024
+  if(bytes<=capacity){
+   slot=panels[id]??={memory:pool.take(Uint8Array,capacity),owner:null}
+   for(let i=0;i<bindings.length;i++){
+    const v=bindings[i]
+    at[i]+=slot.memory.byteOffset
+    views.push(new v.constructor(slot.memory.buffer,at[i],v.length))
+   }
+  }
+ }
+ let last=-1,shared=false
+ // A parked elbow or knee can keep its panel correction. Carry the
+ // difference, not final coordinates, so breathing still passes through.
+ function apply(p,ease){
+  if(ease<=.0005)return
+  // A translation of the carrier cancels in every lattice constraint.
+  // Compare relative motion, and share at most one neighbouring frame
+  // for a gently moving panel. Refit immediately on release or rotation.
+  const hauling=holdsBody(grab)&&s.far!==false&&!trunk.cuts.length
+  if(abs(last-ease)<.005){
+   let changed=false
+   const first=from[0],dx=p[first]-input[0],dy=p[first+1]-input[1],dz=p[first+2]-input[2]
+   const tolerance=hauling&&!shared?1.35:.066
+   for(let i=0,j=0;i<from.length;i++,j+=3){
+    const k=from[i]
+    if(abs(p[k]-input[j]-dx)>tolerance||abs(p[k+1]-input[j+1]-dy)>tolerance||abs(p[k+2]-input[j+2]-dz)>tolerance){
+     changed=true;break
+    }
+   }
+   if(!changed){
+    shared=hauling
+    for(let i=0,j=0;i<target.length;i++,j+=3){
+     const k=from[target[i]]
+     p[k]+=delta[j];p[k+1]+=delta[j+1];p[k+2]+=delta[j+2]
+    }
+    return
+   }
+  }
+  last=ease;shared=false
+  for(let i=0,j=0;i<from.length;i++,j+=3){
+   const k=from[i]
+   input[j]=p[k];input[j+1]=p[k+1];input[j+2]=p[k+2]
+  }
+  keepBorder(p,ease*(arm?.62:.44))
+  if(pool.ops&&slot&&p.buffer===pool.ops.memory.buffer){
+   if(slot.owner!==from){
+    for(let i=0;i<bindings.length;i++)views[i].set(bindings[i])
+    slot.owner=from
+   }
+   pool.ops.panelFit(p.byteOffset,at[0],from.length,at[1],at[2],at[3],at[4],at[5],nodes,
+    at[6],at[7],at[8],E.length,compression,ease,scale)
+  }else solve(p,ease)
+  keepBorder(p,ease*.964)
+  for(let i=0,j=0;i<target.length;i++,j+=3){
+   const n=target[i],k=from[n],u=3*n
+   delta[j]=p[k]-input[u];delta[j+1]=p[k+1]-input[u+1];delta[j+2]=p[k+2]-input[u+2]
+  }
+ }
+ function solve(p,ease){
+  A.fill(0)
+  for(let i=0;i<from.length;i++){
+   const k=from[i],x=p[k]-314,y=p[k+1]-207,z=p[k+2]
+   const hi=offset[i+1]
+   for(let j=offset[i];j<hi;j++){
+    const q=map[j],f=weight[j]
+    A[q]+=x*f;A[q+1]+=y*f;A[q+2]+=z*f
+   }
+  }
+  for(let i=0,k=0;i<nodes;i++,k+=3){
+   const v=inv[i]
+   P[k]=A[k]*=v;P[k+1]=A[k+1]*=v;P[k+2]=A[k+2]*=v
+  }
+  for(let pass=0;pass<4;pass++){
+   const dir=pass&1?-5:5
+   for(let k=dir>0?0:E.length-5;k>=0&&k<E.length;k+=dir){
+    const i=E[k]|0,j=E[k+1]|0
+    const x=P[j]-P[i],y=P[j+1]-P[i+1],z=P[j+2]-P[i+2]
+    const t=1-E[k+2]/sqrt(.0001+x*x+y*y+z*z)
+    // The inside of a flexed hip must be able to compress. Pushing
+    // those short edges back to full length folds the surface over
+    // itself. The extension constraint still keeps the hem in place.
+    const s=t<0?t*compression:t
+    const a=s*E[k+3],b=s*E[k+4]
+    P[i]+=a*x;P[i+1]+=a*y;P[i+2]+=a*z
+    P[j]-=b*x;P[j+1]-=b*y;P[j+2]-=b*z
+   }
+  }
+  for(let i=0;i<P.length;i++)P[i]-=A[i]
+  for(let i=0;i<from.length;i++){
+   if(!power[i])continue
+   let x=0,y=0,z=0
+   const hi=offset[i+1]
+   for(let j=offset[i];j<hi;j++){
+    const q=map[j],f=weight[j]
+    x+=P[q]*f;y+=P[q+1]*f;z+=P[q+2]*f
+   }
+   const k=from[i],v=power[i]*ease*scale
+   p[k]+=x*v;p[k+1]+=y*v;p[k+2]+=z*v
+  }
+ }
+ return {apply}
+}

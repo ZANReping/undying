@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>不死实验 · R28 病房试用室</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}
+:root{--gold:#ffca78;--mint:#8ce1cc;--text:#f2f1ed;--line:#434650;--muted:#b2b7c7;--back:#161820;--panel:#20232d;--mono:ui-monospace,Consolas,monospace}
+body{color:var(--text);font:16px/1.6 system-ui,"Microsoft YaHei",sans-serif;margin:0;background:radial-gradient(ellipse at 12% 15%,#25303b,transparent 58%),var(--back)}
+a,button{color:inherit;text-decoration:none;-webkit-tap-highlight-color:transparent}
+button{font:inherit;cursor:pointer;border:0;background:none}
+a:focus-visible,button:focus-visible{outline:3px solid var(--mint);outline-offset:3px}
+header,main,footer{margin:auto;width:min(1152px,93vw)}
+header,footer,.row,.stageTop,.seq,.switcher,.brand,.quick a{display:flex;align-items:center;justify-content:space-between}
+header{height:82px;border-bottom:1px solid var(--line)}
+.brand{gap:10px;font-size:22px;letter-spacing:.07em;font-weight:820}
+.brand svg{width:33px}
+.brand code{font:700 13px var(--mono);padding:5px 9px;border-radius:4px;background:#34363f;color:var(--gold);letter-spacing:.04em}
+header a{display:inline-flex;gap:10px;color:#e0e2e8;align-items:center;font-size:15px}
+header a:hover,.quick a:hover{color:var(--gold)}
+.top{margin:35px 0 22px;display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1,h2,p{margin:0}h1{font-size:clamp(25px,3.1vw,39px);letter-spacing:.025em;line-height:1.32}
+.notice{font-size:14px;color:var(--muted);display:flex;align-items:center;gap:10px}
+.notice span{color:var(--mint);font-weight:680;display:inline-flex;align-items:center;gap:8px}
+.notice span:before{content:"";width:7px;height:7px;background:currentColor;box-shadow:0 0 9px #6ae8cf96;border-radius:50%}
+.gallery{display:grid;grid-template-columns:1fr 1.02fr;background:#21242e;border:1px solid #50525c;border-radius:12px;overflow:hidden;box-shadow:0 16px 48px #0003}
+.stage{display:grid;position:relative;place-items:center;background:linear-gradient(#bac6ff08 1px,transparent 1px),linear-gradient(90deg,#bac6ff08 1px,transparent 1px),radial-gradient(ellipse,#424451,#191d29);background-size:28px 28px,28px 28px,100% 100%;min-height:100%;touch-action:pan-y pinch-zoom}
+.stage:before{content:"";padding-top:100%;display:block}
+#scene{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;user-select:none;pointer-events:none}
+#scene.model{object-fit:contain;padding:33px 0}
+.stageTop{position:absolute;inset:16px 17px auto;pointer-events:none;font:600 13px var(--mono);letter-spacing:.06em}
+.stageTop>*{background:#161925d9;color:#e8eaf0;border:1px solid #d6eaff3b;padding:6px 10px;border-radius:5px}
+.stageTop span{color:var(--mint);font:650 13px system-ui}
+.seq{position:absolute;right:17px;bottom:16px;gap:8px}
+.seq button{height:39px;width:44px;border:1px solid #d6eaff65;border-radius:6px;background:#141825d9;font:22px var(--mono);line-height:1}
+.seq button:hover{background:#303948}
+.content{border-left:1px solid var(--line);padding:clamp(22px,2.8vw,40px);display:flex;flex-direction:column}
+.categories{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line)}
+.categories button{font-weight:650;font-size:15px;padding:4px 0 13px;color:var(--muted);border-bottom:2px solid transparent}
+.categories button[aria-pressed=true]{border-bottom-color:var(--gold);color:var(--gold)}
+.categories button:hover{color:white}
+.switcher{justify-content:flex-start;gap:8px;flex-wrap:wrap;margin:19px 0 26px}
+.switcher button{padding:6px 11px;font-size:14px;line-height:1.45;border-radius:5px;border:1px solid #545863;background:#292e39;color:#d3d5df}
+.switcher button:hover{border-color:#b5bbc8}
+.switcher [aria-pressed=true]{color:#aff5e0;border-color:#6cc4ad;background:#253d3d}
+#tag{font:610 12px var(--mono);letter-spacing:.15em;color:var(--mint)}
+h2{font-size:clamp(24px,2.5vw,32px);line-height:1.35;margin:6px 0 12px}
+#copy{color:#cfd1da;line-height:1.83}
+#note{color:#d9dce4;font-size:14px;margin:18px 0 25px;padding:10px 15px;border-left:2px solid #7b8192;background:#161a2373}
+.actions{margin-top:auto;gap:17px}
+.go{display:flex;flex:1;align-items:center;justify-content:space-between;gap:10px;font-weight:790;background:linear-gradient(175deg,#ffda98,#f0a951);border-radius:6px;color:#33230f;padding:12px 20px;box-shadow:inset 0 -2px #a66322}
+.go:hover{filter:brightness(1.08)}
+.go span{font:21px var(--mono)}
+kbd{font:640 12px var(--mono);border:1px solid #646778;border-bottom-width:2px;padding:4px 7px;border-radius:4px;color:#e3e5ee}
+#keys{font-size:13px;color:var(--muted);white-space:nowrap}
+.quick{display:grid;grid-template-columns:repeat(4,1fr);gap:13px;margin:19px 0 27px}
+.quick a{position:relative;flex-direction:column;align-items:flex-start;border:1px solid #3c414e;border-radius:8px;background:#20232c;padding:16px 18px}
+.quick a:hover{border-color:#a3845e}
+.quick b{font-size:17px}
+.quick small{color:var(--muted);font-size:13px;margin-top:3px}
+.quick a:after{content:"↗";color:var(--gold);position:absolute;right:16px;top:15px}
+footer{padding:20px 0 32px;border-top:1px solid var(--line);color:var(--muted);font-size:13px;gap:10px;flex-wrap:wrap}
+footer b{font:600 12px var(--mono);letter-spacing:.11em}
+@media(max-width:935px){
+ .content{padding:21px}.categories{gap:7px}.categories button{font-size:14px}
+ .switcher{margin:14px 0 19px;gap:6px}.switcher button{padding:6px 8px;font-size:13px}
+ #copy{font-size:15px}#note{margin:14px 0 20px;padding:8px 12px}.actions{gap:12px}
+ .quick a{padding:13px}.quick small{font-size:12px}.quick a:after{right:11px;top:11px}
+}
+@media(max-width:740px){
+ header,main,footer{width:min(94vw,552px)}
+ header{height:60px}.brand{font-size:19px;gap:6px}.brand svg{width:28px}.brand code{font-size:12px;padding:4px 6px}header a{font-size:13px;gap:4px}
+ .top{margin:17px 2px 13px;gap:6px}.notice{font-size:12px;gap:8px}
+ .gallery{grid-template-columns:100%;border-radius:9px}
+ .stage{min-height:0;aspect-ratio:1.19;overflow:hidden}.stage:before{padding-top:0}
+ .stageTop{inset:10px 11px auto;font-size:12px}.stageTop>*{padding:4px 7px}.stageTop span{font-size:12px}
+ .seq{bottom:9px;right:10px;gap:5px}.seq button{height:36px;width:40px;font-size:19px}
+ #scene.model{padding:12px 0}
+ .content{padding:16px 16px 18px;border:0;border-top:1px solid var(--line)}
+ #tag,#keys{display:none}.categories button{padding:0 0 9px}.switcher{gap:7px;margin:13px 0}
+ .switcher button{padding:6px 9px}h2{margin:0 0 7px;font-size:23px}#copy{font-size:14px;line-height:1.65}
+ #note{font-size:13px;line-height:1.6;margin:11px 0 16px}.go{padding:11px 16px;font-size:15px}
+ .quick{grid-template-columns:repeat(2,1fr);gap:9px;margin:13px 0 19px}
+ .quick b{font-size:15px}.quick a{padding:12px}.quick small{margin:1px 0 0}footer{font-size:12px}
+}
+@media(max-width:365px){
+ .brand{font-size:17px}.content{padding:13px}.switcher button{font-size:12px;padding:5px}
+ .categories button{font-size:13px}.quick small{font-size:11px}.quick a{padding:10px}
+}
+</style>
+</head>
+<body>
+<header>
+ <div class="brand">
+ <svg viewBox="0 0 36 36" aria-hidden="true" fill="none" stroke="#ee8275" stroke-width="4.3"><path d="M12 30 4 18 13 5h10l-8 12h8L12 30"/><path d="m24 6 8 12-9 13h-6"/></svg>
+ 不死实验 <code>R28</code>
+ </div>
+ <a href="index.html" id="resume">进入正式游戏 <span>↗</span></a>
+</header>
+<main>
+ <div class="top"><h1>病房试用室</h1><p class="notice"><span>独立试用</span>全部工具已解锁，不读写正式存档。</p></div>
+ <section class="gallery" aria-label="实机操作指南">
+  <div class="stage">
+   <img id="scene" alt="">
+   <div class="stageTop"><span>实机画面</span><output id="count"></output></div>
+   <div class="seq"><button id="prev" aria-label="上一张">←</button><button id="next" aria-label="下一张">→</button></div>
+  </div>
+  <div class="content">
+   <nav class="categories" aria-label="试用类别"></nav>
+   <div class="switcher" role="group" aria-label="选择场景"></div>
+   <article aria-live="polite" aria-atomic="true"><div id="tag"></div><h2 id="title"></h2><p id="copy"></p><p id="note"></p></article>
+   <div class="row actions"><a id="try" class="go"><strong></strong><span aria-hidden="true">→</span></a><span id="keys"></span></div>
+  </div>
+ </section>
+ <nav class="quick" aria-label="其他试用入口">
+  <a href="index.html?trial=28&amp;focus=organs"><b>器官面板</b><small>查看分层和器官状态</small></a>
+  <a href="index.html?trial=28&amp;focus=training"><b>强化与调级</b><small>用试用金币购买断离保留</small></a>
+  <a href="index.html?trial=28&amp;focus=brainplay"><b>独立操作两侧脑部</b><small>预先开启五级耐受</small></a>
+  <a href="index.html?trial=28&amp;focus=room"><b>病房全景</b><small>查看病床和四周的空地</small></a>
+ </nav>
+ <noscript>请启用 JavaScript 后查看实机指南。</noscript>
+</main>
+<footer><span>含虚构损伤表现。器官模型为游戏示意。需使用支持 WebGL 的浏览器。</span><b>UNDYING　 /　 WARD 07</b></footer>
+<script>
+const groups=['病房','牵引','涂绘','穿戴','器官','复原']
+const captions=['WARD','CONTACT','COLOR','FABRIC','ANATOMY','RECOVERY']
+const scenes=[
+ [0,'药品车','assets/r28/supply.webp','supply','逐件拿起台上的物品','从瓶身、纱布、托盘或器械镊上开始拖动。抓住车框会移动整辆车，车上的物品会跟着移动。','输液瓶、病历夹和记录笔也能单独拿起。点「设备归位」可整理病房。','拖动','药品车'],
+ [0,'瓶中液体','assets/r28/vial.webp','supply','倾斜瓶身，观察液面','抓住药瓶，滚轮向上或张开双指抬高。转动瓶身，观察液面滞后、摆动，最后回到水平。','松手后瓶子会落在下方物体上。再把支撑物移开，瓶子会继续落下。','W S','药瓶'],
+ [0,'软枕','assets/r28/pillow.webp','pillow','看看头下的软枕','拖动头部，观察枕面如何凹陷、起褶和回弹。斜看时，发梢下方的阴影也会跟着移动。','从空白处拖动即可转动视角。按住 Shift 再拖动可以平移。','V','枕头近景'],
+ [1,'橡皮筋','assets/r28/band.webp','band','让两个位置互相靠近','依次点两根手指或脚趾。橡皮筋会沿手指外侧绕行，拉力会改变两端的间距和弯曲程度。','可以分别调节颜色和拉力。点「撤销」解开最近的一条。','Y','橡皮筋'],
+ [1,'双面胶','assets/r28/tape.webp','tape','等下一次接触再粘合','点一下要贴胶的位置，切到「拖动」，让另一处表面接触贴片。继续拖动，观察两端的拉伸。','如果贴胶时两处已经相碰，先分开再靠近。可调节粘力，也可撤销。','U','双面胶'],
+ [1,'橡胶棒','assets/r28/rod.webp','probe','调整朝向与支撑点','点一下放置橡胶棒，调节长度、直径、方向与仰角。选择可进入的开口后，可在实际范围内调节深度。','点「释放」开启重力和碰撞。要同时使用多根，点「新建」再放置。','L','橡胶棒'],
+ [2,'笔刷','assets/r28/ink.webp','color','取色，然后在表面作画','选择色块、打开调色器或点「吸色」后从画面取色。调整不透明度和笔宽，按住拖动绘制。','图案会随所画的表面运动。点「撤销」回退最近一次同类操作。','I','笔刷'],
+ [2,'刺青笔','assets/r28/inkpen.webp','color&tool=16','用细线写字或勾边','调小笔宽，放大画面后书写。移动速度和手写笔压力都会影响线宽。在相连的皮肤上落笔会增加痛觉。','笔刷能盖住刺青。用溶液冲洗后，下面的线条会再次显露。','O','刺青笔'],
+ [2,'溶液瓶','assets/r28/liquid.webp','color&tool=17','改变流量和浓稠度','按住倾倒，液体会沿表面低处流动，也能进入口腔、空眼眶和已打开的腔体。可以调色、改变浓稠度和不透明度。','选择「冲洗」再扫过笔刷图案，保留底层刺青。','P','溶液瓶'],
+ [3,'半脱与穿回','assets/r28/cuff.webp','socks&sock=long','袜口可以停在半途','用镊子夹住袜口，沿腿向脚尖拉。中途松手，袜子会停在当前位置。重新夹住后反向拉可穿回。','短距离横拉可揪起一小片面料。若穿了鞋，请先用「拖动」脱鞋。','T','长袜'],
+ [3,'纤维与破损','assets/r28/fray.webp','socks&sock=black&tool=1','观察织纹与断线','靠近袜面查看细密纱线。用尖嘴钳夹紧后拖动，进度满时松开，破口附近会出现卷边和散线。','衣橱的「换新袜」只修复当前选中的一侧或双脚。','2','袜面'],
+ [4,'咽喉','assets/r28/airway.webp','airway','分辨气管与食管','点「侧剖」，从侧面观察咽腔、会厌和喉部。沿两条通道向下，可以看到前方的软骨环与后方的食管。','点名称可隐藏单层，再点恢复。拖动旋转，滚轮或双指开合缩放。','N','咽喉结构'],
+ [4,'口腔','assets/r28/jaw.webp','jaw','观察牙弓、舌和腭','显示上下牙弓、舌、腭弓与唾液腺。调节层间距，或切换「侧剖」查看通向咽腔的路径。','在结构面板里转动或分层不会改变游戏状态。','N','口腔结构'],
+ [4,'眼球','assets/r28/optic.webp','optic','查看眼球的内部层次','单独显示角膜、虹膜、晶状体或视网膜。拖动层间距查看各层之间的位置。','按 B 进入器官面板，左右眼的状态可以分别查看。','B','眼球结构'],
+ [4,'脑部','assets/r28/brain.webp','brain','分别查看左右半球','通过图层按钮隐藏其中一侧，观察脑膜、脑干和小脑。回到病房后，左右脑也能单独移出和接回。','下方的「独立操作两侧脑部」入口会预先开启五级致命伤耐受。','N','脑部结构'],
+ [5,'断离保留','assets/r28/needle.webp','retain','复原后保留场内物件','此入口已启用断离保留。使用再生针或病床复原时，原先分离的肢体和器官会留在场内，复原以头部为核心。','保留物可拖动、旋转和碰撞。正式游戏中可在设置里清理，试用结束后不保存。','拖动','断离保留'],
+ [5,'致命伤耐受','assets/r28/ward.webp','training','随时重新判定耐受','购买后可以反复调节已购等级。改动时会立即检查仍相连的部位和当前状态。普通消耗依然有效。','颈部断离后，身体上的操作不再引起头部受击反应。第 4 级和第 5 级分别对应心脏和大脑。','商店','强化与调级']
+]
+const get=id=>document.getElementById(id)
+let at=0
+const bar=document.querySelector('.categories'),menu=document.querySelector('.switcher')
+const number=n=>String(n).padStart(2,'0')
+function option(target,label,position,group=false){
+ const b=document.createElement('button')
+ b.textContent=label;b.dataset.scene=position
+ b.onclick=()=>show(position,!group)
+ target.append(b)
+}
+groups.forEach((label,k)=>option(bar,label,scenes.findIndex(c=>c[0]===k),true))
+function show(n,keep=false){
+ const old=scenes[at][0]
+ at=(n+scenes.length)%scenes.length
+ const [k,name,image,route,title,copy,note,key,entry]=scenes[at]
+ for(const [i,b] of Array.from(bar.children).entries())b.setAttribute('aria-pressed',i===k)
+ if(!keep||old!==k){
+  menu.replaceChildren()
+  scenes.forEach(([g,label],i)=>{if(g===k)option(menu,label,i)})
+ }
+ for(const b of menu.children)b.setAttribute('aria-pressed',Number(b.dataset.scene)===at)
+ const img=get('scene')
+ img.classList.toggle('model',k===4||at===15)
+ img.alt=name+' · 游戏实机画面';img.src=image
+ get('title').textContent=title;get('copy').textContent=copy;get('note').textContent=note
+ get('tag').textContent='07　/　'+captions[k]
+ get('count').textContent=number(at+1)+' / '+number(scenes.length)
+ get('try').href='index.html?trial=28&focus='+route
+ get('try').firstElementChild.textContent='试用'+entry
+ get('keys').replaceChildren()
+ for(const s of key.split(' ')){const el=document.createElement('kbd');el.textContent=s;get('keys').append(el,' ')}
+}
+get('prev').onclick=()=>show(at-1)
+get('next').onclick=()=>show(at+1)
+document.addEventListener('keydown',e=>{
+ if(e.altKey||e.ctrlKey||e.metaKey)return
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();show(at+(e.key==='ArrowLeft'?-1:1))}
+})
+let point
+const stage=document.querySelector('.stage')
+stage.onpointerdown=e=>{if(!e.target.closest('button'))point=[e.clientX,e.clientY]}
+stage.onpointercancel=()=>point=null
+stage.onpointerup=e=>{
+ if(point&&Math.abs(e.clientX-point[0])>42&&Math.abs(e.clientY-point[1])<42)show(at+(e.clientX<point[0]?1:-1))
+ point=null
+}
+show(0)
+</script>
+</body></html>

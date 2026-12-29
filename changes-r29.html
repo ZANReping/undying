@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>不死实验 · R29 衣橱与病房</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}
+:root{--gold:#ffca78;--mint:#8ce1cc;--text:#f2f1ed;--line:#434650;--muted:#b2b7c7;--back:#161820;--panel:#20232d;--mono:ui-monospace,Consolas,monospace}
+body{color:var(--text);font:16px/1.6 system-ui,"Microsoft YaHei",sans-serif;margin:0;background:radial-gradient(ellipse at 12% 15%,#25303b,transparent 58%),var(--back)}
+a,button{color:inherit;text-decoration:none;-webkit-tap-highlight-color:transparent}
+button{font:inherit;cursor:pointer;border:0;background:none}
+a:focus-visible,button:focus-visible{outline:3px solid var(--mint);outline-offset:3px}
+header,main,footer{margin:auto;width:min(1152px,93vw)}
+header,footer,.row,.stageTop,.seq,.switcher,.brand,.quick a{display:flex;align-items:center;justify-content:space-between}
+header{height:82px;border-bottom:1px solid var(--line)}
+.brand{gap:10px;font-size:22px;letter-spacing:.07em;font-weight:820}
+.brand svg{width:33px}
+.brand code{font:700 13px var(--mono);padding:5px 9px;border-radius:4px;background:#34363f;color:var(--gold);letter-spacing:.04em}
+header a{display:inline-flex;gap:10px;color:#e0e2e8;align-items:center;font-size:15px}
+header a:hover,.quick a:hover{color:var(--gold)}
+.top{margin:35px 0 22px;display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1,h2,p{margin:0}h1{font-size:clamp(25px,3.1vw,39px);letter-spacing:.025em;line-height:1.32}
+.notice{font-size:14px;color:var(--muted);display:flex;align-items:center;gap:10px}
+.notice span{white-space:nowrap;color:var(--mint);font-weight:680;display:inline-flex;align-items:center;gap:8px}
+.notice span:before{content:"";width:7px;height:7px;background:currentColor;box-shadow:0 0 9px #6ae8cf96;border-radius:50%}
+.gallery{display:grid;grid-template-columns:1fr 1.02fr;background:#21242e;border:1px solid #50525c;border-radius:12px;overflow:hidden;box-shadow:0 16px 48px #0003}
+.stage{display:grid;position:relative;place-items:center;background:linear-gradient(#bac6ff08 1px,transparent 1px),linear-gradient(90deg,#bac6ff08 1px,transparent 1px),radial-gradient(ellipse,#424451,#191d29);background-size:28px 28px,28px 28px,100% 100%;min-height:100%;touch-action:pan-y pinch-zoom}
+.stage:before{content:"";padding-top:100%;display:block}
+#scene{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;user-select:none;pointer-events:none}
+#scene.model{object-fit:contain;padding:33px 0}
+#scene.motion{object-fit:contain;padding-bottom:62px}
+#scene.catalog{object-fit:contain;inset:0;height:100%;padding:48px 6px 54px}
+.stageTop{position:absolute;inset:16px 17px auto;pointer-events:none;font:600 13px var(--mono);letter-spacing:.06em}
+.stageTop>*{background:#161925d9;color:#e8eaf0;border:1px solid #d6eaff3b;padding:6px 10px;border-radius:5px}
+.stageTop span{color:var(--mint);font:650 13px system-ui}
+#scrub{position:absolute;left:16px;bottom:16px;right:122px;height:39px;align-items:center;gap:9px;background:#131923ee;border:1px solid #bbcafe61;border-radius:7px;display:flex;padding:0 11px;box-shadow:0 2px 9px #080e1d30}
+#scrub[hidden]{display:none}
+#scrub input{accent-color:var(--mint);height:100%;min-width:0;flex:1;cursor:ew-resize;margin:0;touch-action:none}
+#scrub output{color:var(--mint);font-size:13px;white-space:nowrap}
+.seq{position:absolute;right:17px;bottom:16px;gap:8px}
+.seq button{height:39px;width:44px;border:1px solid #d6eaff65;border-radius:6px;background:#141825d9;font:22px var(--mono);line-height:1}
+.seq button:hover{background:#303948}
+.content{border-left:1px solid var(--line);padding:clamp(22px,2.8vw,40px);display:flex;flex-direction:column}
+.categories{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line)}
+.categories button{font-weight:650;font-size:15px;padding:4px 0 13px;color:var(--muted);border-bottom:2px solid transparent}
+.categories button[aria-pressed=true]{border-bottom-color:var(--gold);color:var(--gold)}
+.categories button:hover{color:white}
+.switcher{justify-content:flex-start;gap:8px;flex-wrap:wrap;margin:19px 0 26px}
+.switcher button{padding:6px 11px;font-size:14px;line-height:1.45;border-radius:5px;border:1px solid #545863;background:#292e39;color:#d3d5df}
+.switcher button:hover{border-color:#b5bbc8}
+.switcher [aria-pressed=true]{color:#aff5e0;border-color:#6cc4ad;background:#253d3d}
+#tag{font:610 12px var(--mono);letter-spacing:.15em;color:var(--mint)}
+h2{text-wrap:balance;font-size:clamp(24px,2.5vw,32px);line-height:1.35;margin:6px 0 12px}
+#copy{color:#cfd1da;line-height:1.83}
+#note{color:#d9dce4;font-size:14px;margin:18px 0 25px;padding:10px 15px;border-left:2px solid #7b8192;background:#161a2373}
+.actions{margin-top:auto;gap:17px}
+.go{display:flex;flex:1;align-items:center;justify-content:space-between;gap:10px;font-weight:790;background:linear-gradient(175deg,#ffda98,#f0a951);border-radius:6px;color:#33230f;padding:12px 20px;box-shadow:inset 0 -2px #a66322}
+.go:hover{filter:brightness(1.08)}
+.go span{font:21px var(--mono)}
+kbd{font:640 12px var(--mono);border:1px solid #646778;border-bottom-width:2px;padding:4px 7px;border-radius:4px;color:#e3e5ee}
+#keys{font-size:13px;color:var(--muted);white-space:nowrap}
+.quick{display:grid;grid-template-columns:repeat(4,1fr);gap:13px;margin:19px 0 27px}
+.quick a{position:relative;flex-direction:column;align-items:flex-start;border:1px solid #3c414e;border-radius:8px;background:#20232c;padding:16px 18px}
+.quick a:hover{border-color:#a3845e}
+.quick b{font-size:17px}
+.quick small{color:var(--muted);font-size:13px;margin-top:3px}
+.quick a:after{content:"↗";color:var(--gold);position:absolute;right:16px;top:15px}
+footer{padding:20px 0 32px;border-top:1px solid var(--line);color:var(--muted);font-size:13px;gap:10px;flex-wrap:wrap}
+footer b{font:600 12px var(--mono);letter-spacing:.11em}
+@media(max-width:935px){
+ .content{padding:21px}.categories{gap:7px}.categories button{font-size:14px}
+ .switcher{margin:14px 0 19px;gap:6px}.switcher button{padding:6px 8px;font-size:13px}
+ #copy{font-size:15px}#note{margin:14px 0 20px;padding:8px 12px}.actions{gap:12px}
+ .quick a{padding:13px}.quick small{font-size:12px}.quick a:after{right:11px;top:11px}
+}
+@media(max-width:740px){
+ header,main,footer{width:min(94vw,552px)}
+ header{height:60px}.brand{font-size:19px;gap:6px}.brand svg{width:28px}.brand code{font-size:12px;padding:4px 6px}header a{font-size:13px;gap:4px}
+ .top{margin:17px 2px 13px;gap:6px}.notice{font-size:12px;gap:8px}
+ .gallery{grid-template-columns:100%;border-radius:9px}
+ .stage{min-height:0;aspect-ratio:1.19;overflow:hidden}.stage:before{padding-top:0}
+ .stageTop{inset:10px 11px auto;font-size:12px}.stageTop>*{padding:4px 7px}.stageTop span{font-size:12px}
+ #scrub{bottom:9px;left:10px;right:102px;height:36px;padding:0 7px;gap:5px}#scrub output{font-size:12px}
+ .seq{bottom:9px;right:10px;gap:5px}.seq button{height:36px;width:40px;font-size:19px}
+ #scene.model{padding:12px 0}
+ #scene.motion{padding-bottom:49px}
+ #scene.catalog{padding:38px 0 45px}
+ .content{padding:16px 16px 18px;border:0;border-top:1px solid var(--line)}
+ #tag,#keys{display:none}.categories button{padding:0 0 9px}.switcher{gap:7px;margin:13px 0}
+ .switcher button{padding:6px 9px}h2{margin:0 0 7px;font-size:23px}#copy{font-size:14px;line-height:1.65}
+ #note{font-size:13px;line-height:1.6;margin:11px 0 16px}.go{padding:11px 16px;font-size:15px}
+ .quick{grid-template-columns:repeat(2,1fr);gap:9px;margin:13px 0 19px}
+ .quick b{font-size:15px}.quick a{padding:12px}.quick small{margin:1px 0 0}footer{font-size:12px}
+}
+@media(max-width:365px){
+ .brand{font-size:17px}.content{padding:13px}.switcher button{font-size:12px;padding:5px}
+ .categories button{font-size:13px}.quick small{font-size:11px}.quick a{padding:10px}
+}
+.stage.closet{
+ background:
+ linear-gradient(#d4d9ff09 1px,transparent 1px) center/44px 44px,
+ linear-gradient(90deg,#d4d9ff09 1px,transparent 1px) center/44px 44px,
+ radial-gradient(ellipse at 49% 34%,#7d6871,#514451 54%,#292837 93%);
+}
+#scene.garment{object-fit:contain;height:96%;object-position:center top;filter:drop-shadow(0 13px 10px #170f1940)}
+.stage{touch-action:pan-y}
+#scene.model{filter:drop-shadow(0 18px 13px #06081359)}
+.stageTop{z-index:1}
+.categories button{min-width:2.2em}
+@media(max-width:740px){
+ #scene.garment{height:99%}
+ .switcher{row-gap:5px}
+ .switcher button{font-size:13px;padding:6px 8px}
+ .stageTop{font-size:11px}
+}
+@media(max-width:365px){.switcher button{font-size:12px;padding:5px 7px}}
+</style>
+</head>
+<body>
+<header>
+ <div class="brand">
+ <svg viewBox="0 0 36 36" aria-hidden="true" fill="none" stroke="#ee8275" stroke-width="4.3"><path d="M12 30 4 18 13 5h10l-8 12h8L12 30"/><path d="m24 6 8 12-9 13h-6"/></svg>
+ 不死实验 <code>R29</code>
+ </div>
+ <a href="index.html" id="resume">进入正式游戏 <span>↗</span></a>
+</header>
+<main>
+ <div class="top"><h1>衣橱与病房</h1><p class="notice"><span>独立试用</span>全部工具已解锁，不影响正式存档。</p></div>
+ <section class="gallery" aria-label="实机操作指南">
+  <div class="stage">
+   <img id="scene" alt="">
+   <div class="stageTop"><span id="kind">实机画面</span><output id="count"></output></div>
+   <label id="scrub" hidden><input type="range" id="motion" min="0" max="8" value="4" step="1" aria-label="拖动查看脱鞋过程"><output id="step" for="motion"></output></label>
+   <div class="seq"><button id="prev" aria-label="上一张">←</button><button id="next" aria-label="下一张">→</button></div>
+  </div>
+  <div class="content">
+   <nav class="categories" aria-label="试用类别"></nav>
+   <div class="switcher" role="group" aria-label="选择场景"></div>
+   <article aria-live="polite" aria-atomic="true"><div id="tag"></div><h2 id="title"></h2><p id="copy"></p><p id="note"></p></article>
+   <div class="row actions"><a id="try" class="go"><strong></strong><span aria-hidden="true">→</span></a><span id="keys"></span></div>
+  </div>
+ </section>
+ <nav class="quick" aria-label="其他试用入口">
+  <a href="index.html?trial=29&amp;focus=footwear"><b>自由搭配</b><small>七类鞋与六类袜子</small></a>
+  <a href="index.html?trial=29&amp;focus=instruments&amp;tool=24"><b>工具图鉴</b><small>转动模型或暂停演示</small></a>
+  <a href="index.html?trial=29&amp;focus=clinic"><b>病房升级</b><small>用试用金币添置设备</small></a>
+  <a href="index.html?trial=29&amp;focus=training"><b>强化与调级</b><small>开启断离保留和耐受</small></a>
+ </nav>
+ <noscript>请启用 JavaScript 后查看实机指南。</noscript>
+</main>
+<footer><span>含虚构损伤表现。器官模型为游戏示意。需使用支持 WebGL 的浏览器。</span><b>UNDYING　 /　 WARD 07</b></footer>
+<script>
+const groups=['鞋袜','工具','互动','病房','角色','衣物']
+const captions=['WARDROBE','TOOLS','MATERIALS','WARD','MODEL','OUTFITS']
+const cards=["frill","slouch","long","silk","net","sport","boots","mix","slide","knit","erase","rope","clip","stitch","blade","lash","saw","scalpel","forceps","band","tape","liquid","station","bin","shadow","heal","hair","ward","cranial","turn","hand","foot","tunic","storm","ribbon","tee","inner"]
+const sequence={
+ slide:{start:4,frames:[
+  ["穿好","assets/r29/slide0.webp"],
+  ["提鞋跟","assets/r29/slide1.webp"],
+  ["离跟","assets/r29/slide2.webp"],
+  ["转动","assets/r29/slide3.webp"],
+  ["滑移","assets/r29/slide4.webp"],
+  ["前掌","assets/r29/slide5.webp"],
+  ["离趾","assets/r29/slide6.webp"],
+  ["松开","assets/r29/slide7.webp"],
+  ["脱下","assets/r29/slide8.webp"],
+ ]},
+ knit:{start:1,frames:[
+  ["落地","assets/r29/knit0.webp"],
+  ["提起","assets/r29/knit1.webp"],
+  ["展开","assets/r29/knit2.webp"],
+ ]},
+ rope:{start:0,frames:[
+  ["系好","assets/r29/touch-tied.webp"],
+  ["牵拉","assets/r29/touch-pulled.webp"],
+ ]},
+ turn:{start:4,frames:[
+  ["仰卧","assets/r29/turn0.webp"],
+  ["24°","assets/r29/turn1.webp"],
+  ["47°","assets/r29/turn2.webp"],
+  ["69°","assets/r29/turn3.webp"],
+  ["侧卧","assets/r29/turn4.webp"],
+  ["115°","assets/r29/turn5.webp"],
+  ["136°","assets/r29/turn6.webp"],
+  ["158°","assets/r29/turn7.webp"],
+  ["俯卧","assets/r29/turn8.webp"],
+ ]},
+}
+const scenes=[
+ [0,"花边短袜","assets/r29/frill.webp","footwear&shoe=sneakers&shoeTone=2&sock=short&sockTone=2&edit=sock","先选短袜，再挑袜口和花纹","试穿樱粉花边和蜜桃粉运动鞋。点「短袜」下方的色卡，可以换成撞色罗纹、运动条纹或贴脚的薄荷船袜。","拖动预览旋转，滚轮或双指缩放。喜欢这套时，点右上方的「收藏」。","C","短袜"],
+ [0,"泡泡袜","assets/r29/slouch.webp","footwear&shoe=loafers&shoeTone=2&sock=slouch&edit=sock","自由调整袜长、堆叠层数和位置","雪白麻花、海雾渐染、莓果条纹和炭灰罗纹各有不同的针脚。转到侧面可以看到层叠的袜筒和收拢的袜口。","点「近景操作」回到病房。用镊子沿小腿拉动袜口，穿鞋时也可拉至鞋口。","C T","泡泡袜"],
+ [0,"长袜","assets/r29/long.webp","footwear&shoe=loafers&shoeTone=1&sock=long&sockTone=1&sockTop=391&pressure=65&edit=sock","把袜口调到合适的位置","先在条纹、菱格、藤叶、雪花中选一种。拖动「袜长」改变高度，再用「勒肉度」调节袜口对腿部的压痕。","先点「右脚」或「左脚」再调整，可让两边有不同的长度。","C","长袜"],
+ [0,"丝袜","assets/r29/silk.webp","footwear&shoe=sandals&sock=black&sockTop=394&denier=32&pair=contrast&edit=sock","比较不同密度的织物","右脚穿 32D 黑丝，左脚穿 76D 白丝。点「丝袜」可以切换白丝、黑丝、肉丝和渔网。两边各自保留长度、厚度和勒肉度。","厚度从 8D 到 120D。黑丝、白丝和肉丝还有四款蕾丝和素面可选。","C","丝袜"],
+ [0,"渔网","assets/r29/net.webp","footwear&shoe=loafers&shoeTone=3&sock=fishnet&sockTop=406&denier=51&edit=sock","调节网眼和线径","拉动「厚度」，看交叉织线的粗细和菱形网眼的间距变化。袜口、脚跟和脚尖都做了加密。","放大局部可以看清网眼。调节袜长时，网眼会沿腿部延伸。","C","渔网"],
+ [0,"运动鞋","assets/r29/sport.webp","footwear&shoe=sneakers&shoeTone=3&sock=short&sockTone=1&edit=shoe","换一组鞋面和鞋底","七类鞋各有四款。先比较运动鞋的配色，再转向外侧，查看鞋面分片、鞋带、护趾和透气孔。","点左侧「组合」可以回到四套快捷搭配。","C","运动鞋"],
+ [0,"长靴","assets/r29/boots.webp","footwear&shoe=boots&shoeTone=3&sock=slouch&sockTone=1&edit=shoe","转到侧面看靴筒","暮紫、栗棕、雪绒白和石榴红的靴面有各自的缝线与配件。换成泡泡袜时，靴筒会压住里面的褶皱。","在病房用「拖动」将靴子向外拉。松手后鞋子可以落地、碰撞和再次拿起。","C","长靴"],
+ [0,"左右混搭","assets/r29/mix.webp","footwear&shoe=sandals&shoeTone=3&sock=short&sockTone=2&pair=mix&edit=shoe","分别搭配左右脚","下方的「范围」决定接下来的改动应用在哪只脚。用不同的凉鞋和短袜试搭，也可以只脱掉一侧。","搭配簿记录每只脚的款式与滑块数值。独立试用中的收藏只在本次有效。","C","左右混搭"],
+ [0,"脱鞋",null,"shoes&shoe=sneakers&shoeTone=3&sock=short&sockTone=1","从鞋跟一直滑到脚尖","拖动画面下方的滑块，逐帧看鞋跟脱出、鞋身转动和鞋尖松开的过程。进入试用后，抓住鞋子沿着脚掌向外拉。","松手时鞋子会保留惯性，落地后可以重新抓起。","拖动","脱鞋"],
+ [0,"袜子展开",null,"knit","把袜子从地上提起来","拖住袜口，用双指张开或滚轮上滚提起袜子。将它横着拖过地面再松手，观察袜筒和脚跟如何展开。","拖动滑块，比较提起前、悬挂中和落地后的形状。","拖动","袜子展开"],
+ [1,"橡皮擦","assets/r29/erase.webp","erase","只擦掉想移除的一层","花瓣和叶片是颜料，花茎和星号是刺青。切到对应类别，轻点或划过图案。点「撤销」可还原上一次擦除。","「固定物」能移除橡皮筋、双面胶、夹子、绳索和缝线。全场清除需要再点一次确认。","Z","橡皮擦"],
+ [1,"绳索",null,"rope","系好绳索，再拉动绳端","用绳索点选一个位置，切到「拖动」，抓住金色的绳端拉动。绳圈沿表面贴合，绷紧后会压出两道凹痕，带动绑住的部位。","点绳结解开后，观察压痕慢慢回弹。用橡皮擦移除绳子不会新增勒痕。","J","绳索"],
+ [1,"夹子","assets/r29/clip.webp","clip","放置和取下多个夹子","点击表面添加夹子，夹口会提起附近的一小片表面。转动视角，看看夹子的朝向和固定点。","再次点中夹子取下。想一起清掉时，使用橡皮擦的固定物模式。","X","夹子"],
+ [1,"针线","assets/r29/stitch.webp","stitch","跨过切口缝一针","用针线点选同一处切口的两侧边缘，也可以从一侧划到另一侧。沿切口重复操作，可留下多道缝线。","可先用砍刀做出切口。尖嘴钳能够拆线，橡皮擦可移除缝线。","K","针线"],
+ [1,"砍刀","assets/r29/blade.webp","blade","点按或划动决定方向","短按挥刀一次，也可以划动指定方向。小部位与大关节采用不同的判定，腕部和踝部会分别记录进度。","同一手腕或脚腕累计三次。砍刀不能一次分离整条手臂或腿。","F","砍刀"],
+ [1,"皮鞭","assets/r29/lash.webp","lash","试试鞭梢的回弹","点一下挥鞭，或者划出希望鞭梢落下的方向。松手后能看到鞭身的回摆和留在表面的痕迹。","打开工具图鉴可旋转模型、暂停演示或回正。","G","皮鞭"],
+ [1,"电锯","assets/r29/saw.webp","shoulder","观察刀刃与切割方向","肩根增加了独立的判定。侧面也有新的切割位置。断面会跟随边缘的拉伸，小段可以单独移动。","再次点按可以停止。试用结束后，正式进度不变。","8","电锯"],
+ [1,"手术刀","assets/r29/scalpel.webp","leg","看清深度，再沿轨迹移动","点选起点，观察刀尖和深度刻度。手机用滑块调深度，鼠标用滚轮。按「下刀」进入跟随状态，再拖出轨迹。","也可以按住刀尖直接划动。单击仍可做短划。","1","手术刀"],
+ [1,"镊子","assets/r29/forceps.webp","tweezers","轻拉眼睑或唇缘","将镊尖对准唇缘或眼睑，按住向外拉。另一根手指可以同时旋转镜头，观察侧面的变化。","松开后观察回弹。换到手或脚还可以单独调整一根手指或脚趾。","T","镊子"],
+ [2,"橡皮筋","assets/r29/band.webp","band","连接两个固定点","依次点选两处适合套住的位置。拉开它们时，橡皮筋会拉长变细，碰到相邻表面时会弯折绕开。指段分离后仍会跟随原来的固定点。","用橡皮擦点皮筋本身，即可单独解除。","Y","橡皮筋"],
+ [2,"双面胶","assets/r29/tape.webp","tape","让下一次接触粘住","先点表面贴一片近乎透明的胶。切到「拖动」，把药瓶或另一处表面靠上去。拖动一端，另一端会紧跟着移动。","斜看高光能辨认胶面。橡皮擦的固定物模式可以只去掉胶片。","U","双面胶"],
+ [2,"溶液瓶","assets/r29/liquid.webp","color&tool=17","观察水流沿表面转向","选颜色、浓稠度与不透明度，按住倾倒。移动手臂或调整姿态后，水流会贴着低处汇合，从边缘流下。","液体自身的颜色不会染到皮肤上。可冲掉颜料，刺青需用橡皮擦。","P","溶液瓶"],
+ [3,"监护车","assets/r29/station.webp","station","在拖动模式下按监护车按钮","绿键触发快速康复，清醒时也能使用。橙色闪电键会放电，角色仍在病床上时生命力会归零。","试用已安装两项设备。正式游戏可到商店的病房升级页分别购买。","拖动","监护车"],
+ [3,"废料桶","assets/r29/bin.webp","recycler","取回或清除物件","抓住桶身可以移动废料桶。物件放入后会逐渐分解，桶内液体随之变色、变浑浊。分解完毕前可以拿出。","点池沿可分别投入场上脱下的鞋袜和保留部位。12 秒内可分批取回。","拖动","废料桶"],
+ [3,"软阴影","assets/r29/shadow.webp","pillow","让接触阴影跟随姿态","轻拖头部，观察枕面的受压、发梢的接触阴影。抬高前臂，阴影会随距离和轮廓变化。","靠近枕边观察，或转到斜侧方看悬空与接触的区别。","拖动","床面阴影"],
+ [3,"离体保留","assets/r29/heal.webp","retain","复原后保留原有物件","本次试用已开启断离保留。复原时原本离体的部分会留在场内，关节仍可弯曲，伤口会随表面移动。抓起后可用屏幕上的翻面键。","原有的颜料和刺青留在离体部分上，再生处会恢复原来的肤色。","=","复原"],
+ [4,"发束","assets/r29/hair.webp","locks","转动头部，观察发梢回落","保留原来短发的轮廓，在表面加入分束发丝。轻拖头部再松手，发梢会受到惯性和重力影响。","靠近枕面时，贴近枕头的一侧会压低。","拖动","发束"],
+ [4,"支撑","assets/r29/ward.webp","drag","抬起手腕，再放回身上","抬臂查看肩部过渡，交叠两只手查看接触。髋部搭在床沿时，悬空的腰背会弯曲下垂。","扭转双指改变角度，开合调高度。抓住可翻面的物体后，可点左右翻或上下翻，也可按空格或 Shift 加空格。","Q E","支撑"],
+ [4,"脑腔","assets/r29/cranial.webp","brain","单独查看各组结构","用图层开关与层间距查看左右半球、小脑和脑干。回到病房后，已露出的脑腔结构也能分别拖动。","器官面板展示游戏模型的结构示意，不能作为医学资料。","B","器官面板"],
+ [4,"翻身",null,"turnover&dress=gym","从仰卧转到俯卧","按住腰部，再用另一指点「左右翻」。在电脑上，抓住腰部后按空格键。观察肩膀、腰背和膝盖怎样随支撑点调整。","拖动滑块逐帧查看同一次翻身。按住 Shift 再按空格可以上下翻。","空格","翻身"],
+ [4,"手部","assets/r29/hand.webp","hand&joints=1&pose=spread","从分指到拢掌","点「掌心」，再选「拢掌」或「对掌」。观察小指一侧的掌骨如何收拢，拇指如何转到掌心一侧。","拖动金色圆点弯曲指节，拖动指根的青色圆点带动掌骨。拖动空白处转视角，双指缩放。","3D","手部关节"],
+ [4,"足部","assets/r29/foot.webp","foot&joints=1&pose=spread","转到足底，查看前掌受力","切换「伸展」「蜷曲」和「分趾」，把视角转到侧面，观察五根跖骨和足弓的联动。","拖动前掌青色圆点或金色趾节，受力位置以橙色显示。电脑上按住圆点，再用滚轮前后调整。","3D","足部关节"],
+ [5,"云白长衫","assets/r29/tunic.webp","wardrobe&dress=tunic.indigo.blush.petal&edit=outerTop","让长衫搭在褶裙外面","在外衣的上身一栏左右滑动，选中云白长衫。旋转试衣镜，查看长衫下摆的开口和露出的靛蓝裙褶。","正式游戏中先试穿再决定是否购买。已买过的单品可以反复搭配。","C","长衫搭配"],
+ [5,"暮灰水手衫","assets/r29/storm.webp","wardrobe&dress=storm.indigo.tank.none&edit=outerBottom","为水手衫挑一件下装","在外衣的下身一栏切换靛蓝褶裙和翻边牛仔裤。转到侧面，比较裙褶的轮廓和裤脚的翻边。","切换外衣时，内搭会保留。","C","水手衫搭配"],
+ [5,"杏粉衬衫","assets/r29/ribbon.webp","wardrobe&dress=ribbon.denim.blush.petal&edit=outerTop","用杏粉衬衫搭配牛仔裤","长袖收在腕部，前襟的纽扣一直排到腰带上方。转动试衣镜，查看袖口、腰线和布料的接缝。","衣橱里的款式卡片可以左右滑动。先选上装，再换下装。","C","衬衫搭配"],
+ [5,"蓝边白 T","assets/r29/tee.webp","wardrobe&dress=tee.denim.sun.biker&edit=outerBottom","试穿短袖和翻边牛仔裤","把试衣镜转向侧面，查看蓝色领边和袖口。左右滑动外衣的下身一栏，换一条褶裙再比较。","点下方的试用按钮可以直接进入这套搭配的衣橱。","C","短袖搭配"],
+ [5,"内搭","assets/r29/inner.webp","wardrobe&dress=ribbon.denim.blush.petal&edit=innerTop","把内搭和外衣分开选","上装有深海连体衣（460 金币）、樱粉蕾丝（380）和柠黄三角（320）。下装有双线骑行裤（260）和粉结短裤（240）。","深海连体衣同时覆盖上下身。选中下身一栏可以单独更换下装。","C","分层衣橱"]
+]
+const get=id=>document.getElementById(id)
+let at=0
+const bar=document.querySelector('.categories'),menu=document.querySelector('.switcher')
+function previewMotion(){
+ const slider=get('motion')
+ const [pose,frame]=sequence[cards[at]].frames[slider.value]
+ get('step').textContent=pose
+ slider.setAttribute('aria-valuetext',pose)
+ get('scene').src=frame
+ get('scene').alt=scenes[at][1]+' · '+pose
+}
+get('motion').addEventListener('input',previewMotion)
+const number=n=>String(n).padStart(2,'0')
+function option(target,label,position,group=false){
+ const b=document.createElement('button')
+ b.textContent=label;b.dataset.scene=position
+ b.onclick=()=>show(position,!group)
+ target.append(b)
+}
+groups.forEach((label,k)=>option(bar,label,scenes.findIndex(c=>c[0]===k),true))
+function show(n,keep=false){
+ const old=scenes[at][0]
+ at=(n+scenes.length)%scenes.length
+ const [k,name,image,route,title,copy,note,key,entry]=scenes[at]
+ for(const [i,b] of Array.from(bar.children).entries())b.setAttribute('aria-pressed',i===k)
+ if(!keep||old!==k){
+  menu.replaceChildren()
+  scenes.forEach(([g,label],i)=>{if(g===k)option(menu,label,i)})
+ }
+ for(const b of menu.children)b.setAttribute('aria-pressed',Number(b.dataset.scene)===at)
+ const img=get('scene')
+ img.classList.toggle('model',['saw','scalpel','forceps','stitch','blade','lash','heal','cranial','hand','foot'].includes(cards[at]))
+ const motion=sequence[cards[at]],catalog=cards[at]==='inner'
+ const garment=(k===0||k===5)&&!motion&&!catalog
+ img.classList.toggle('garment',garment)
+ img.classList.toggle('motion',!!motion)
+ img.classList.toggle('catalog',catalog)
+ img.parentElement.classList.toggle('closet',garment)
+ get('kind').textContent=catalog?'款式与价格':motion?'实机分解':'实机画面'
+ get('scrub').hidden=!motion
+ if(motion){
+  const slider=get('motion')
+  slider.max=motion.frames.length-1
+  slider.value=motion.start
+  slider.setAttribute('aria-label','拖动查看'+name+'过程')
+  previewMotion()
+ }else{
+  img.alt=name+(catalog?' · 衣橱款式与价格':' · 游戏实机画面')
+  img.src=image
+ }
+ get('title').textContent=title;get('copy').textContent=copy;get('note').textContent=note
+ get('tag').textContent='07　/　'+captions[k]
+ get('count').textContent=number(at+1)+' / '+number(scenes.length)
+ get('try').href='index.html?trial=29&focus='+route
+ get('try').firstElementChild.textContent='试用'+entry
+ get('keys').replaceChildren()
+ for(const s of key.split(' ')){const el=document.createElement('kbd');el.textContent=s;get('keys').append(el,' ')}
+}
+get('prev').onclick=()=>show(at-1)
+get('next').onclick=()=>show(at+1)
+document.addEventListener('keydown',e=>{
+ if(e.altKey||e.ctrlKey||e.metaKey||e.target===get('motion'))return
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();show(at+(e.key==='ArrowLeft'?-1:1))}
+})
+let point
+const stage=document.querySelector('.stage')
+stage.onpointerdown=e=>{point=e.target.closest('button,label')?null:[e.clientX,e.clientY]}
+stage.onpointercancel=()=>point=null
+stage.onpointerup=e=>{
+ if(point&&Math.abs(e.clientX-point[0])>42&&Math.abs(e.clientY-point[1])<42)show(at+(e.clientX<point[0]?1:-1))
+ point=null
+}
+show(Math.max(0,cards.indexOf(location.hash.slice(1))))
+</script>
+</body></html>

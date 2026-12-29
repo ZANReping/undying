@@ -1,0 +1,205 @@
+// Polar slices of the actual torso, with a separate radius for each
+// facing. The chart lives before carrier rotation and bending, so camera
+// motion and a rigid flip do not force a new fit. No cap, organ, raised
+// arm or wound triangle is allowed to enlarge the envelope.
+function makeTorsoEnvelope(T,geo,sections,surface){
+ const start=105,end=254,cols=72,dy=1.5,bands=1+Math.floor((end-start)/dy)
+ const cos=new Float64Array(cols),sin=new Float64Array(cols),phase=cols/(2*Math.PI)
+ for(let j=0;j<cols;j++){cos[j]=Math.cos(j/phase);sin[j]=Math.sin(j/phase)}
+ const table=new Float32Array(cols*bands),smooth=new Float32Array(table.length),inner=new Float32Array(bands)
+ let version=-1,stamp=0,tri,rows,points
+ const {position,bindPoint,section}=geo.attributes,P=position.array,B=bindPoint.array,C=section.array
+ const region=sections.regionAt,q={}
+ function topology(){
+  const F=surface.triangles,faces=[],idx=[],slots=new Int32Array(region.length).fill(-1)
+  for(let j=0;j<F.length;j+=3){
+   const u=F[j],v=F[j+1],w=F[j+2]
+   if(region[u]!==3||region[v]!==3||region[w]!==3||C[4*u+3]>.5||C[4*v+3]>.5||C[4*w+3]>.5)continue
+   if(B[3*u+1]<90||B[3*u+1]>271)continue
+   if(slots[u]<0){slots[u]=idx.length*3;idx.push(3*u)}
+   if(slots[v]<0){slots[v]=idx.length*3;idx.push(3*v)}
+   if(slots[w]<0){slots[w]=idx.length*3;idx.push(3*w)}
+   faces.push(slots[u],slots[v],slots[w])
+  }
+  tri=Int32Array.from(faces);rows=Int32Array.from(idx)
+  points=new Float32Array(3*rows.length)
+  version=surface.version
+ }
+ // Intersect each horizontal segment with all the rays it spans. Keep
+ // the outside fold of two-ply fabric and the enclosing skin at seams.
+ function edge(row,x,z,u,v){
+  let a=Math.atan2(z,x)*phase,b=Math.atan2(v,u)*phase
+  if(b-a>cols*.5)b-=cols
+  else if(a-b>cols*.5)b+=cols
+  const lo=Math.ceil(Math.min(a,b)),hi=Math.floor(Math.max(a,b))
+  const dx=u-x,dz=v-z,cross=x*v-z*u
+  for(let i=lo;i<=hi;i++){
+   const j=(i+cols)%cols
+   const r=cross/(dz*cos[j]-dx*sin[j])
+   if(r>table[row+j]&&r<77)table[row+j]=r
+  }
+ }
+ function rebuild(){
+  if(version!==surface.version)topology()
+  const p=points
+  for(let j=0;j<rows.length;j++){
+   const k=rows[j],n=j*3,d=bodyShift(B[k+1])
+   if(articulated(d)){
+    undoBody(q,d,P[k],P[k+1],P[k+2])
+    p[n]=q.x-314;p[n+1]=q.y;p[n+2]=q.z
+   }else{
+    p[n]=P[k]-314-d.x;p[n+1]=P[k+1]-d.y;p[n+2]=P[k+2]-d.z
+   }
+  }
+  table.fill(0)
+  for(let i=0;i<tri.length;i+=3){
+   let a=tri[i],b=tri[i+1],c=tri[i+2],swap
+   if(p[a+1]>p[b+1]){swap=a;a=b;b=swap}
+   if(p[b+1]>p[c+1]){swap=b;b=c;c=swap}
+   if(p[a+1]>p[b+1]){swap=a;a=b;b=swap}
+   const low=p[a+1],high=p[c+1]
+   if(high-low<1e-5||high<start||low>end)continue
+   let k=Math.max(0,Math.ceil((low-start)/dy))
+   for(;k<bands;k++){
+    const y=start+k*dy
+    if(y>=high)break
+    const h=(y-low)/(high-low),l=p[b+1]>y?a:b,r=l===a?b:c
+    const t=(y-p[l+1])/(p[r+1]-p[l+1])
+    edge(k*cols,lerp(p[a],p[c],h),lerp(p[a+2],p[c+2],h),lerp(p[l],p[r],t),lerp(p[l+2],p[r+2],t))
+   }
+  }
+  // Fill a missed sample inside a zipper or a cut before smoothing.
+  // For a real opening the last intact ring on either side is the bound.
+  for(let j=0;j<cols;j++){
+   let first=-1
+   for(let i=0;i<bands;i++){
+    const r=table[i*cols+j]
+    if(r<3)continue
+    const l=first<0?r:table[first*cols+j]
+    for(let k=first+1;k<i;k++)table[k*cols+j]=lerp(l,r,(k-first)/(i-first))
+    first=i
+   }
+   for(let i=first+1;i<bands;i++)table[i*cols+j]=first<0?11:table[first*cols+j]
+  }
+  inner.fill(Infinity)
+  for(let i=0;i<bands;i++)for(let j=0;j<cols;j++){
+   const k=i*cols+j
+   const a=table[k+(j? -1:cols-1)],b=table[k+(j===cols-1?1-cols:1)]
+   const c=table[i?k-cols:k],d=table[i<bands-1?k+cols:k]
+   // An inward fold at a waistband can be narrower than the grid.
+   // Limit interpolation across it to the local fitting clearance.
+   smooth[k]=Math.min(table[k],.52*table[k]+.12*(a+b+c+d),Math.min(a,b,c,d)+.54)
+   inner[i]=Math.min(inner[i],smooth[k])
+  }
+  // Bilinear interpolation cannot undershoot either ring's minimum.
+  for(let i=0;i<bands-1;i++)inner[i]=Math.min(inner[i],inner[i+1])
+  stamp++
+ }
+ function radius(x,y,z,source=smooth){
+  const t=clamp((y-start)/dy,0,bands-1.000001),k=t|0,v=t-k
+  const a=Math.atan2(z,x)*phase,b=a<0?a+cols:a,i=Math.min(cols-1,b|0),u=b-i,j=k*cols+i,h=i===cols-1?j+1-cols:j+1
+  return lerp(lerp(source[j],source[h],u),lerp(source[j+cols],source[h+cols],u),v)
+ }
+ // Decimate the comparison only. Every triangle participates in a
+ // rebuild. Comparing in the unbent frame avoids repeated skin scans
+ // when a whole section moves or turns without changing its shape.
+ function refresh(strong=false){
+  if(!strong&&version===surface.version&&stamp){
+   let changed=false
+   for(let j=0;j<rows.length;j+=13){
+    const k=rows[j],p=j*3,d=bodyShift(B[k+1])
+    if(articulated(d))undoBody(q,d,P[k],P[k+1],P[k+2])
+    else{q.x=P[k]-d.x;q.y=P[k+1]-d.y;q.z=P[k+2]-d.z}
+    if(Math.abs(q.x-314-points[p])>.33||Math.abs(q.y-points[p+1])>.33||Math.abs(q.z-points[p+2])>.33){
+     changed=true;break
+    }
+   }
+   if(!changed)return
+  }
+  rebuild()
+ }
+ // Do not edit the atlas or the geometry of a piece after extraction.
+ // The working copy shares indices, UVs and tissue coordinates. This
+ // keeps marks and ray hits addressed by the original triangle.
+ const cache=new WeakMap(),matrix=new T.Matrix4(),inverse=new T.Matrix4(),center=new T.Vector3()
+ function release(mesh){
+  unbendInterior(mesh)
+  const block=cache.get(mesh)
+  if(block&&mesh.geometry===block.live)mesh.geometry=block.base
+ }
+ function discard(mesh){
+  release(mesh)
+  const b=cache.get(mesh)
+  if(b?.live)b.live.dispose()
+  cache.delete(mesh)
+ }
+ function fit(mesh,d,x,y,z,gap=1.46){
+  if(!stamp)return
+  const g=mesh.geometry,A=g.attributes.position
+  let block=cache.get(mesh)
+  if(!block||block.base!==g){
+   if(block?.live)block.live.dispose()
+   block={base:g,live:null,signature:new Float64Array(16),version:-1}
+   cache.set(mesh,block)
+  }
+  const m=matrix.compose(center.set(x-314,y,z),mesh.quaternion,mesh.scale).elements
+  const lo=d.frame.lo<=101?-Infinity:d.frame.lo+.26,hi=d.frame.hi===286?Infinity:d.frame.hi-.26
+  if(block.version===stamp&&block.lo===lo&&block.hi===hi&&block.source===A.version){
+   const s=block.signature
+   let delta=0
+   for(let j=0;j<15;j++)delta+=Math.abs(s[j]-m[j])*(j<12?70:1)
+   if(delta<.00001||!block.changed&&delta<Math.min(.48,block.spare*.27)){
+    if(block.changed)mesh.geometry=block.live
+    return
+   }
+  }
+  block.version=stamp;block.source=A.version;block.lo=lo;block.hi=hi
+  block.signature.set(m)
+  const p=A.array,R=inverse.copy(matrix).invert().elements
+  let dst,spare=1000
+  for(let i=0;i<p.length;i+=3){
+   const a=p[i],b=p[i+1],c=p[i+2]
+   const u=m[0]*a+m[4]*b+m[8]*c+m[12],v=m[1]*a+m[5]*b+m[9]*c+m[13]
+   const w=m[2]*a+m[6]*b+m[10]*c+m[14],h=clamp(v,lo,hi)
+   const r=Math.sqrt(u*u+w*w)
+   // Deep vertices need no polar lookup. Keep the same reserve used by
+   // the matrix cache, and always evaluate the stops at cut boundaries.
+   if(h===v&&h>=start&&h<=end&&r+gap+3.35<inner[(h-start)/dy|0]){
+    spare=Math.min(spare,2,v-lo,hi-v)
+    continue
+   }
+   const limit=h<start||h>end?Infinity:Math.max(2,radius(u,h,w)-gap)
+   const slack=Math.min(limit-r-1.35,v-lo,hi-v)
+   if(slack<spare)spare=slack
+   if(slack>=0)continue
+   if(!dst){
+    if(!block.live){
+     const out=block.live=new T.BufferGeometry()
+     out.setIndex(g.index)
+     for(const name in g.attributes){
+      const a=g.attributes[name]
+      out.setAttribute(name,name==='position'||name==='normal'?a.clone().setUsage(T.DynamicDrawUsage):a)
+     }
+     out.boundingBox=new T.Box3()
+     out.boundingSphere=new T.Sphere()
+    }
+    dst=block.live.attributes.position.array
+    dst.set(p)
+   }
+   // A smooth radial stop preserves the relative order of close layers
+   // instead of flattening the whole contact patch onto the skin.
+   const f=r>limit-1.35?(limit-1.35/(1+(r-limit+1.35)/1.35))/Math.max(1e-6,r):1
+   const dx=u*f,dz=w*f
+   dst[i]=R[0]*dx+R[4]*h+R[8]*dz+R[12]
+   dst[i+1]=R[1]*dx+R[5]*h+R[9]*dz+R[13]
+   dst[i+2]=R[2]*dx+R[6]*h+R[10]*dz+R[14]
+  }
+  block.changed=!!dst;block.spare=spare
+  if(!dst)return
+  mesh.geometry=block.live
+  // Refit the changed mesh and its conservative picking bounds in one
+  // traversal. Static source buffers remain shared with the study view.
+  finishVisceralSkin(block.live)
+ }
+ return {radius,refresh,fit,discard,release,get version(){return stamp}}
+}

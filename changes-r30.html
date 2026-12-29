@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover">
+<meta name="theme-color" content="#10151e">
+<title>不死实验 R30 · 实机指南</title>
+<style>
+:root{color-scheme:dark;--fg:#f4f1e9;--soft:#b2bdcf;--gold:#f5ce8b;--frost:#9cdbce;--line:#ffffff20;--panel:#1b222f;--tint:#acdaa5;font:15px/1.7 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+*{box-sizing:border-box}
+body,h1,h2,h3,p,figure{margin:0}
+body{color:var(--fg);background:radial-gradient(closest-side at 14% 0%,#243340,transparent) no-repeat center top / 130% 1240px,#10151e}
+main,footer,header{margin:auto;max-width:1112px;padding-inline:clamp(16px,4vw,52px)}
+header,nav,.line,.brand,.desc,.tags,footer{display:flex;align-items:center;gap:12px}
+header,footer,.line{justify-content:space-between}
+header{height:82px}.brand{font-size:17px;font-weight:bold;letter-spacing:.06em}
+.brand svg{color:#f09a82;width:28px}.brand small{font:600 12px ui-monospace,monospace;color:var(--gold);letter-spacing:.08em;padding:1px 5px;border:1px solid #efc88c63;border-radius:4px}
+button,a{cursor:pointer;color:inherit;font:inherit;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+a{text-decoration:none}nav a,.tap{padding:9px 15px;border-radius:7px;font-size:14px;font-weight:630}
+nav a{border:1px solid #ffffff38}nav a:hover{background:#ffffff12}
+a:focus-visible,button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+p{color:var(--soft)}.lead{margin-bottom:20px;padding:13px 0 26px;border-top:1px solid var(--line);font-size:14px}
+.line{flex-wrap:wrap}.kicker{color:var(--gold);font:600 12px/1.4 ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase}
+h1,h2,h3{font-weight:650;letter-spacing:.04em;line-height:1.32}
+h1{font-size:clamp(32px,4vw,48px);margin:10px 0 8px}h2{font-size:25px;margin:6px 0 8px}
+h3{font-size:19px}.intro{padding:6px 0 18px}.intro p{max-width:46em}
+.room,.tile,.tool{border-radius:16px;overflow:hidden;background:var(--panel);border:1px solid var(--line);box-shadow:0 12px 32px #03071329}
+.room{display:grid;grid-template-columns:1.09fr 1fr;align-items:stretch;background:linear-gradient(135deg,#222d3a,#19202d)}
+.room figure{position:relative;overflow:hidden;isolation:isolate;min-width:0;min-height:100%;aspect-ratio:1}
+figure img{display:block;object-fit:contain;width:100%;height:100%}
+.room figure img{position:absolute;inset:0;object-fit:cover}
+.badge{position:absolute;left:18px;top:18px;border-radius:6px;background:#111924eb;padding:5px 11px;border:1px solid #ffffff2e;font-size:12px;color:var(--fg);letter-spacing:.1em}
+.badge:before{display:inline-block;content:'';width:7px;height:7px;background:var(--tint);margin-right:7px;border-radius:50%}
+.details{align-self:center;min-width:0;padding:clamp(20px,3vw,36px)}
+.choose{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:clamp(5px,.72vw,9px);margin:18px 0 21px}
+button{padding:0;border:1px solid var(--line);border-radius:7px;background:#101722;overflow:hidden;color:var(--soft);font-size:13px;min-height:43px}
+button img{display:block;width:100%;aspect-ratio:1.15;object-fit:cover;opacity:.74}
+button span{display:block;padding:4px 0}
+button[aria-pressed=true],button:hover{color:var(--tint);border-color:var(--tint);background:#28353e}
+button[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--tint)}
+button:hover img,button[aria-pressed=true] img{opacity:1}
+.price{font-size:14px;color:var(--gold);font-weight:bold;font-variant-numeric:tabular-nums}
+#note{min-height:5.1em;margin-top:7px}
+.tap{display:inline-flex;align-items:center;justify-content:center;gap:16px;background:var(--gold);color:#241c11;min-height:43px;white-space:nowrap}
+.tap::after{content:"";width:6px;height:6px;border:solid currentColor;border-width:1.8px 1.8px 0 0;transform:rotate(45deg)}
+.tap:hover{filter:brightness(1.09)}.sub{font-size:13px;color:var(--soft);text-decoration:underline;text-underline-offset:4px}
+.tags{justify-content:space-between;flex-wrap:wrap;margin-top:15px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.tile{display:flex;flex-direction:column;--tint:#efd1a3}
+.tile .text{padding:20px 25px 23px;display:flex;flex-direction:column;flex-grow:1}
+.tile figure{height:clamp(195px,27vw,305px);background:radial-gradient(65% 100% at 50% 80%,#747984,#323444),#313745;position:relative}
+.tile:nth-child(2) figure{background:radial-gradient(62% 110% at 52% 77%,#77485f,#2f2739)}
+.tile figure img{object-position:bottom center}
+.tile .choose{margin:0 0 18px}.tile .choose:last-child{margin-bottom:0}.tile p{flex-grow:1}
+#places,#head .choose{grid-template-columns:repeat(6,minmax(0,1fr))}
+#nails .choose{grid-template-columns:repeat(3,minmax(0,1fr))}
+.block{padding:43px 0 17px}
+.tile .tap,.tool .tap{align-self:flex-start;margin-top:20px}
+.tool{padding:26px 25px;display:flex;flex-direction:column;align-items:flex-start;background:linear-gradient(105deg,#202e3b,#1a222f)}
+.tool svg{width:42px;height:42px;stroke:var(--frost);stroke-width:1.5;fill:none;stroke-linecap:round;stroke-linejoin:round;margin-bottom:15px}
+.tool p{margin-top:8px;flex:1}.tool .tap{background:transparent;border:1px solid #9cdbce6b;color:var(--frost)}
+.tool a:hover{background:#b9d6e015}footer{margin:39px auto 20px;font-size:13px;color:var(--soft);padding-bottom:env(safe-area-inset-bottom)}
+footer a{color:var(--gold);white-space:nowrap}strong{color:#f7ead2}
+@media(max-width:880px) and (min-width:741px){.room{grid-template-columns:1fr 1fr}.room figure{aspect-ratio:auto}.choose{margin:14px 0}#note{font-size:14px}.details{padding:18px}}
+@media(max-width:740px){header{height:67px}.lead{font-size:13px;margin-bottom:6px;padding-bottom:12px}.brand{font-size:16px;gap:7px}nav a{padding:7px 11px}.room,.grid{grid-template-columns:1fr}.room figure{min-height:0;aspect-ratio:1.24}.room figure img{object-position:center 46%}main,header,footer{max-width:536px}.grid{gap:16px}.details,.tile .text,.tool{padding:17px}.block{padding:30px 0 15px}.intro{padding-bottom:15px}.choose{margin:12px 0 15px;gap:6px}.kicker{font-size:11px}#note{min-height:0}.badge{left:12px;top:12px}h2{font-size:22px}.tile figure{height:232px}.tags{gap:8px}.tap{padding:8px 12px;gap:10px}footer{margin-top:25px}}
+@media(max-width:420px){.room figure{aspect-ratio:1.08}.details .kicker{display:none}.tile .choose{gap:4px}.tile .choose button{font-size:12px}.details,.tile .text{padding:15px 13px}.grid{gap:13px}.tile figure{height:207px}button span{padding:4px 0;font-size:12px}button img{aspect-ratio:1}body{font-size:14px}.tap{font-size:13px}}
+#cloud{margin-top:20px;scroll-margin-top:18px;padding:clamp(14px,2vw,24px);background:linear-gradient(112deg,#2a282b,#1b222f)}
+#cloud h2{margin:0}
+#cloud p{margin:10px 0 16px}
+#capMode{display:flex;gap:6px;--tint:var(--gold)}
+#capMode button{min-width:83px;padding:0 10px;min-height:39px}
+#caps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(8px,1.15vw,14px)}
+#caps a{border-radius:10px;overflow:hidden;border:1px solid #faebd333;background:#171c24}
+#caps a:hover{border-color:var(--gold)}
+#caps img{display:block;width:100%;aspect-ratio:1.2;object-fit:contain;object-position:50% 100%;background:radial-gradient(ellipse at 48% 30%,#d0b28f,#977b5d 93%)}
+#caps[data-ear=true] img{background:radial-gradient(ellipse at 48% 62%,#897b85,#494755 90%)}
+#caps b{display:flex;align-items:center;justify-content:space-between;gap:3px;font-size:15px;padding:11px 13px}
+#caps small{font-size:13px;font-weight:500;color:var(--gold)}
+@media(max-width:740px){#cloud{margin-top:15px}#caps{grid-template-columns:1fr 1fr}#caps b{font-size:14px;padding:9px}#caps small{font-size:12px}#capMode button{min-width:69px;padding:0 6px}}
+@media(max-width:395px){#cloud .line{gap:5px}#cloud h2{font-size:20px}#caps b{padding:8px;font-size:13px}}
+</style>
+</head>
+<body>
+<header>
+ <a class="brand" href="index.html" aria-label="不死实验 R30 正式游戏"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M14 4 7 4 2 15 9 26 15 26 29 6M18 27h6l6-10-6-10h-6L4 27" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg>不死实验 <small>R30</small></a>
+ <nav><a href="index.html">进入正式游戏</a></nav>
+</header>
+<main>
+ <p class="lead">实机指南　/　以下试用均不读写正式存档，临时金币只在当前页面有效。</p>
+ <section class="intro"><div class="kicker">01　/　场景升级</div>
+ <h1>换个场景</h1><p>从「商店」进入「场景」。白盒和病房免费，其他地点购买一次即可随时返回。各处会记住小物件的位置。</p></section>
+ <section class="room" aria-label="场景选择">
+ <figure><img id="scene" alt="森林野餐地" src="assets/r30/forest.webp"><span class="badge" id="tone">晴日 · 树影</span></figure>
+ <div class="details">
+ <div class="kicker">实机画面　/　按地点切换</div>
+ <div id="places" class="choose" role="group" aria-label="地点"></div>
+ <div aria-live="polite"><div class="line"><h2 id="spot">森林</h2><span class="price" id="cost">1,580 金币</span></div><p id="note"></p></div>
+ <div class="tags"><a class="tap" id="visit" href="index.html?trial=30&amp;focus=forest">试游森林</a><a class="sub" href="index.html?trial=30&amp;focus=scenes">打开场景商店</a></div>
+ </div>
+ </section>
+ <div class="block kicker">02　/　衣橱</div>
+ <section class="grid" aria-label="试穿">
+  <article class="tile" id="head">
+   <figure><img alt="贝雷帽、圆框眼镜与两枚发卡" src="assets/r30/head.webp"><span class="badge">17 件头饰</span></figure>
+   <div class="text">
+    <div role="group" aria-label="头饰搭配" class="choose"></div>
+    <h2>头饰叠戴</h2><p>帽子和眼镜各选一件，眼镜栏还有黑布和白棉两款蒙眼布。耳机收在帽内，可与猫耳、发卡叠戴。选中发卡后，在预览里拖动，或用滑块微调位置和角度。回到场景后，用<strong>拖动</strong>挪动头饰，拉远就能摘下。</p>
+    <a class="tap" href="index.html?trial=30&amp;focus=headwear">试戴头饰</a>
+   </div>
+  </article>
+  <article class="tile" id="nails">
+   <figure><img alt="猫眼指甲油" src="assets/r30/nails.webp"><span class="badge">7 种效果 · 4 种甲型</span></figure>
+   <div class="text">
+    <div role="group" aria-label="美甲搭配" class="choose"></div>
+    <h2>美甲特写</h2><p>在<strong>美甲</strong>页分别调整手脚，也可只改一侧。挑一种甲型，选好颜色和长度，拖动预览查看弧度与光泽。用尖嘴钳夹住露出的甲片向外拉，提前松开可以取消，拔除会造成伤害。</p>
+    <a class="tap" href="index.html?trial=30&amp;focus=nails">设计美甲</a>
+   </div>
+  </article>
+ </section>
+ <section id="cloud" class="tile" aria-labelledby="cloudTitle">
+  <div class="line"><h2 id="cloudTitle">云朵帽</h2><div id="capMode" role="group" aria-label="云朵帽展示方式"></div></div>
+  <p>八片软呢帽冠配弧形短檐，皮质帽带两侧有金属扣。<strong>660 金币</strong>解锁全部配色。已买过云朵帽的玩家可以直接换色。</p>
+  <div id="caps"></div>
+ </section>
+ <div class="block kicker">03　/　动作与操作</div>
+ <section class="grid" aria-label="动作试用">
+  <article class="tool">
+   <svg viewBox="0 0 42 42" aria-hidden="true"><path d="M37 5 11 26l-6 8 8-5 20-17-16 19-7 7 10-5L39 7Z"/><path d="m7 9 8 8M7 16V9h7"/></svg>
+   <h3>镊子与拖动</h3><p>默认只调整夹住的细节。勾选镊子旁的<strong>拖动</strong>，轻拉仍能弯曲单个指节，再往外拉就能带动整只手。保持夹取，用另一指转动视角。</p>
+   <a class="tap" href="index.html?trial=30&amp;focus=digits">试用镊子</a>
+  </article>
+  <article class="tool">
+   <svg viewBox="0 0 42 42" aria-hidden="true"><circle cx="8" cy="32" r="4"/><circle cx="21" cy="10" r="4"/><circle cx="35" cy="32" r="4"/><path d="m10 28 9-14m4 0 10 14M3 23A18 18 0 0 1 11 7M4 8l7-1-1 7M16 32h2m4 0h2"/></svg>
+   <h3>屈髋与翻转</h3><p>在<strong>拖动</strong>模式下抓住膝盖，双指张开或向上滚动鼠标滚轮，慢慢抬高。让大腿经过竖直方向，从侧面观察腿根与腰部的衔接。</p>
+   <a class="tap" href="index.html?trial=30&amp;focus=thighs">试试抬腿</a>
+  </article>
+ </section>
+</main>
+<footer><span>不死实验　/　R30 实机指南</span><a href="index.html">返回正式游戏 ↗</a></footer>
+<script>
+'use strict'
+const $=selector=>document.querySelector(selector)
+const spots=[
+ ['forest','森林','晴日 · 树影','1,580 金币','阳光穿过林冠，落叶飘过帐篷和野餐桌。试着拿走野餐篮旁的杯子，或把松果从树桩上推下去。','#acdaa5','assets/r30/forest.webp'],
+ ['dining','餐厅','暮色 · 烛光','1,380 金币','两张圆桌各摆了两套餐具。抓起高脚杯，轻轻放到另一只盘子旁，或拿起刀叉，观察它们落桌时的碰撞。','#f1c97c','assets/r30/dining.webp'],
+ ['bedroom','卧室','暖阳 · 薄纱窗','1,080 金币','窗边挂着薄纱，床边摆着书和小熊。梳妆台上两只香水瓶都可以拿起来，也可以重新摆放闹钟和茶杯。','#edb3c7','assets/r30/bedroom.webp'],
+ ['cellar','密室','潮湿 · 钨丝灯','980 金币','铁栅后透进冷光，检修台上方的旧灯忽明忽暗。压低视角看看墙上的锈管和地面的积水，也可以拿起扳手和提灯。','#ecae79','assets/r30/cellar.webp'],
+ ['whitebox','白盒','柔光 · 自由布光','免费','点「布光」试试暖侧光或冷逆光，拖动滑块改变光线的方向和色温。想留一块空地，可以到「商店 → 病房升级」收起病床和设备。','#c2e3f4','assets/r30/whitebox.webp'],
+ ['ward','病房','原病房 · 冷白灯','免费','回到熟悉的病房。各处共用你在病房升级里选好的设备。每个场景都有自己的物件摆放记录。','#9cdbce','assets/r30/ward.webp']
+]
+function choices(parent,list,draw,thumb=false){
+ const set=i=>{
+  for(const [j,t] of Array.from(parent.children).entries())t.setAttribute('aria-pressed',i===j)
+  draw(list[i])
+ }
+ for(const [i,look] of list.entries()){
+  const b=document.createElement('button')
+  if(thumb){const image=new Image();image.src=look.at(-1);image.alt='';b.append(image)}
+  const label=document.createElement('span')
+  label.textContent=look[1];b.append(label)
+  b.onclick=()=>set(i)
+  b.onkeydown=e=>{
+   const k=({ArrowLeft:-1,ArrowRight:1})[e.key]
+   if(!k)return
+   e.preventDefault()
+   const j=(i+k+list.length)%list.length
+   set(j);parent.children[j].focus()
+  }
+  parent.append(b)
+ }
+ set(0)
+}
+choices($('#places'),spots,([id,name,tone,price,note,color,image])=>{
+ const pic=$('#scene')
+ pic.src=image;pic.alt=name+'实机全景'
+ $('.room').style.setProperty('--tint',color)
+ $('#spot').textContent=name;$('#cost').textContent=price;$('#note').textContent=note
+ $('#tone').textContent=tone;$('#visit').textContent='试游'+name
+ $('#visit').href='index.html?trial=30&focus='+id
+},true)
+function looks(tab,samples){
+ const pic=$(tab+' figure img')
+ choices($(tab+' .choose'),samples,([path,title,alt,piece])=>{
+  pic.src=path;pic.alt=alt
+  if(piece){
+   const a=$(tab+' a.tap')
+   a.textContent='试戴'+title
+   a.href='index.html?trial=30&piece='+piece+'&focus=headwear'
+  }
+ })
+}
+looks('#head',[
+ ['assets/r30/head.webp','贝雷帽','酒红贝雷帽、圆框眼镜、山茶花和缎带结','beret'],
+ ['assets/r30/cat.webp','猫耳','猫耳和四枚发卡','ears'],
+ ['assets/r30/headphones.webp','耳机','头戴式耳机、圆框眼镜与发卡','headphones'],
+ ['assets/r30/naval.webp','海军帽','海军帽和墨镜','naval'],
+ ['assets/r30/soft.webp','针织帽','针织帽和黑框眼镜','beanie'],
+ ['assets/r30/cloud.webp','云朵帽','奶油白云朵帽，八片帽冠和皮质短檐','cloud']
+])
+const caps=[
+ ['奶油白','assets/r30/cap-0.webp','assets/r30/pair-0.webp'],
+ ['驼棕','assets/r30/cap-1.webp','assets/r30/pair-1.webp'],
+ ['咖啡','assets/r30/cap-2.webp','assets/r30/pair-2.webp'],
+ ['曜黑','assets/r30/cap-3.webp','assets/r30/pair-3.webp']
+]
+choices($('#capMode'),[[false,'看帽型'],[true,'叠戴耳机']],([pair])=>{
+ const grid=$('#caps')
+ grid.dataset.ear=pair
+ grid.replaceChildren(...caps.map(([title,photo,look],i)=>{
+  const a=document.createElement('a'),b=document.createElement('b'),img=new Image(),cta=document.createElement('small')
+  a.href='index.html?trial=30&focus=headwear&piece=cloud&tone='+i+'&wear='+(pair?'headphones':'solo')
+  img.alt=title+'云朵帽'+(pair?'搭配耳机':'侧前方')
+  img.src=pair?look:photo
+  cta.textContent='试戴 ↗'
+  b.append(title,cta)
+  a.append(img,b)
+  return a
+ }))
+})
+looks('#nails',[
+ ['assets/r30/nails.webp','猫眼','玫红色猫眼指甲油'],
+ ['assets/r30/french.webp','法式','圆润短甲和法式白边'],
+ ['assets/r30/stars.webp','星砂','紫罗兰色星砂指甲油']
+])
+</script>
+</body>
+</html>

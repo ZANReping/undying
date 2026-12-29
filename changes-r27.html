@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#13141a">
+<title>不死实验 · R27 试用室</title>
+<style>
+:root{color-scheme:dark;--bg:#13141a;--line:#393a45;--paper:#e9e7ed;--muted:#aaa9b7;--gold:#ffcc81;--green:#8adac5;font:16px/1.6 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse 90% 55% at 45% 9%,#27253155,transparent),var(--bg);color:var(--paper)}
+a{color:inherit;text-decoration:none}button{cursor:pointer;font:inherit;color:inherit}
+a,button{transition:color .16s,border-color .16s,background-color .16s}
+a:focus-visible,button:focus-visible{outline:3px solid var(--green);outline-offset:4px}
+h1,h2,h3,p{margin:0}h1,h2,h3{line-height:1.27}
+header,main,footer{width:min(1040px,92%);margin:auto}
+header,footer,.brand,.section,.tools,.action,.spaceTitle,.switches,.rackTop{display:flex;align-items:center}
+header{height:84px;border-bottom:1px solid var(--line);justify-content:space-between}
+.brand{gap:12px;font-weight:800;font-size:21px;letter-spacing:1.3px}
+.brand svg{width:33px;height:33px}
+.brand small,.unit,.number,.tier{font:600 12px/1.3 ui-monospace,monospace;letter-spacing:1.25px}
+.brand small{border:1px solid #625241;border-radius:4px;padding:3px 6px;color:var(--gold)}
+header a{font-size:14px;font-weight:600;color:#dddce4}
+header a span{display:inline-block;margin-left:7px;color:var(--gold)}
+.safety{font-size:14px;margin:20px 0;color:#b6b6c1}
+.safety strong{color:var(--green);margin-right:12px;font-weight:550}
+.safety strong:before{display:inline-block;content:"";width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 9px #74d6c655;margin:0 9px 2px 1px}
+.rack{display:grid;grid-template-columns:minmax(0,46fr) minmax(0,54fr);border:1px solid #46454e;border-radius:18px;background:#1f2028;overflow:hidden}
+.stage{position:relative;isolation:isolate;min-height:518px;overflow:hidden;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 38%,var(--tone,#937775),#56464f 45%,#292632 93%)}
+.stage:before,.stage:after{content:"";inset:0;position:absolute;pointer-events:none}
+.stage:before{z-index:-1;background:linear-gradient(90deg,#fdd4bd0a 1px,transparent 1px),linear-gradient(#fdd4bd0a 1px,transparent 1px);background-size:32px 32px;mask-image:linear-gradient(0deg,#000,transparent 87%)}
+.stage:after{box-shadow:inset 0 -76px 62px -51px #1a1623}
+#render{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:contain;object-position:center top;filter:drop-shadow(8px 15px 19px #0e0c1944)}
+.rackTop{position:absolute;inset:20px 20px auto;justify-content:space-between;color:#e9dcd5}
+.rackTop .number{color:white;font-size:14px}.number i{font-style:normal;color:#d2bbbd}
+.switches{position:absolute;z-index:1;bottom:21px;left:24px;right:24px;justify-content:space-between}
+.switches div{display:flex;gap:8px}
+.switches button{border:1px solid #e8d8cf68;background:#201d2799;width:40px;height:38px;line-height:1;border-radius:9px;font-size:20px}
+.switches button:hover{background:#16151d;color:var(--gold)}
+#caption{font-size:15px;letter-spacing:.7px;font-weight:600}
+.controls{padding:clamp(26px,4vw,48px);align-self:center}
+.unit,.tier{color:var(--gold)}
+h1{font-size:clamp(32px,3.5vw,45px);letter-spacing:.02em;margin:9px 0 12px}
+.controls p,.body p,.space p,.training p{color:var(--muted);font-size:15px}
+.options{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:24px 0 20px}
+.choice{display:flex;align-items:center;gap:9px;position:relative;text-align:left;padding:8px 10px;min-height:80px;border-radius:10px;border:1px solid #43434f;background:#292b35}
+.choice img{display:block;width:52px;height:59px;object-fit:cover;object-position:50% 90%;border-radius:5px;background:radial-gradient(ellipse at center,#827178,#47414f)}
+.choice strong{display:block;font-weight:630;font-size:16px}
+.choice small{display:block;font-size:12px;color:#bcbac6;line-height:1.6}
+.choice[aria-pressed=true]{border-color:var(--gold);background:#41322a;color:var(--gold);box-shadow:inset 0 0 0 1px #ffcc812d}
+.choice[aria-pressed=true] small{color:#f0ceac}
+.choice[aria-pressed=true]:after{content:"✓";position:absolute;right:9px;top:5px;font-size:12px}
+.choice:hover,.tools a:hover{border-color:var(--gold)}
+.action{justify-content:space-between;font-weight:650;color:#251c19;min-height:52px;border-radius:9px;padding:0 19px;background:linear-gradient(108deg,#ffdc9f,#edab5d)}
+.action:hover{filter:brightness(1.055)}
+#wear,.link{display:inline-block;font-size:14px;line-height:1.6;color:var(--gold);border-bottom:1px solid #947450}
+#wear{margin-top:16px}
+.link:hover,#wear:hover,header a:hover{color:white}
+.section{gap:16px;margin:38px 0 20px}
+.section h2{font-size:23px;font-weight:680}
+.section:after{content:"";height:1px;background:var(--line);flex:1}
+.tools{gap:14px;align-items:stretch}
+.tools a{display:flex;flex:1;align-items:center;gap:15px;min-width:0;background:#202129;border:1px solid #393b46;border-radius:13px;padding:20px 16px}
+.tools img{width:53px;height:53px;object-fit:contain;flex-shrink:0}
+.crop{flex:none;width:53px;aspect-ratio:1;overflow:hidden}
+.tools .pliers{width:400%;height:300%;max-width:none;transform:translateX(-25%)}
+@media(max-width:945px){.crop{width:36px}}
+@media(max-width:740px){.crop{width:44px}}
+.tools h3{font-size:17px;margin-bottom:5px;font-weight:640}
+.tools p{font-size:13px}
+.tools b{color:var(--gold);font-size:17px;font-weight:500;align-self:flex-start}
+.extra{display:grid;grid-template-columns:1.06fr 1fr;gap:16px}
+.space,.training{border-radius:14px;border:1px solid #3a3b48;background:#1e2029;overflow:hidden}
+.space{display:grid;grid-template-columns:minmax(0,43fr) minmax(0,57fr);align-items:center}
+.space a:first-child{display:block;align-self:stretch;background:#19222b}
+.space img{display:block;width:100%;height:100%;object-fit:contain}
+.space div,.training{padding:clamp(19px,2.2vw,29px)}
+.extra h3{font-size:21px;margin:8px 0 11px}.extra p{font-size:14px;margin:0 0 16px}
+.space .tier{color:var(--green)}
+.training{display:flex;flex-direction:column;justify-content:center}
+.training nav{display:flex;gap:22px;flex-wrap:wrap}
+footer{justify-content:space-between;gap:24px;padding:31px 0 42px;font-size:13px;color:#9796a5}
+footer a{white-space:nowrap;color:#dad9e1}
+@media(max-width:945px){
+ .controls{padding:27px 22px}.choice img{width:38px;height:53px}.choice{gap:7px;padding:8px}.stage{min-height:465px}
+ .tools{gap:10px}.tools a{gap:9px;padding:17px 14px}.tools img{width:36px;height:36px}
+ .space{grid-template-columns:minmax(0,38fr) minmax(0,62fr)}
+}
+@media(max-width:740px){
+ header,main,footer{width:min(530px,92%)}header{height:65px}.brand{font-size:18px;gap:8px}.brand svg{width:27px}.brand small{font-size:10px}
+ header a{font-size:13px}.safety{font-size:12px;margin:15px 0}.safety strong{margin-right:9px}
+ .rack{display:flex;flex-direction:column;border-radius:13px}
+ .stage{min-height:0;height:clamp(260px,41svh,385px)}.rackTop{inset:14px 15px auto}
+ .switches{left:16px;right:16px;bottom:14px}.switches button{width:38px;height:37px}
+ .unit,.number,.tier{font-size:11px}
+ .controls{padding:18px}.controls>.unit{display:none}h1{margin:2px 0 6px;font-size:27px}.controls p{font-size:13px}
+ .options{gap:8px;margin:14px 0}.choice{min-height:64px;padding:6px 7px}.choice img{width:39px;height:49px}.choice strong{font-size:15px}.choice small{font-size:11px}
+ .action{min-height:45px;font-size:15px}#wear{margin-top:13px;font-size:13px}
+ .section{margin:26px 0 13px}.section h2{font-size:20px}
+ .tools{display:grid;gap:9px}.tools a{gap:14px;padding:15px 17px}.tools img{width:44px;height:44px}.tools h3{font-size:16px;margin-bottom:2px}
+ .tools b{align-self:center;margin-left:auto}.extra{grid-template-columns:1fr;gap:10px}
+ .space{grid-template-columns:37fr 63fr}.space div,.training{padding:18px}
+ .extra h3{font-size:18px}.extra p{font-size:13px}.training nav{gap:15px}
+ footer{font-size:12px;align-items:flex-start;gap:15px}
+}
+@media(max-width:376px){
+ .choice img{display:none}.choice{padding:8px 10px}.choice:after{right:5px}
+ header a span{margin-left:2px}.controls{padding:14px}
+}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header>
+ <div class="brand">
+  <svg viewBox="0 0 36 36" aria-hidden="true" fill="none" stroke="#e1786f" stroke-width="4.3"><path d="M12 30 4 18 13 5h10l-8 12h8L12 30"/><path d="m24 6 8 12-9 13h-6"/></svg>
+  不死实验 <small>R27</small>
+ </div>
+ <a href="index.html">进入正式游戏 <span>↗</span></a>
+</header>
+<main>
+ <p class="safety"><strong>独立试用</strong>全部工具已解锁，操作不会写入正式存档。</p>
+ <section class="rack" aria-label="鞋袜试穿">
+  <div class="stage">
+   <img id="render" src="assets/r27/loafers.webp" alt="乐福鞋搭配深蓝长袜">
+   <div class="rackTop"><span class="unit">衣橱 / 实机预览</span><span class="number"><span id="number">01</span><i> / 04</i></span></div>
+   <div class="switches"><span id="caption" aria-live="polite">乐福鞋 · 长袜</span><div><button id="prev" aria-label="上一组">←</button><button id="next" aria-label="下一组">→</button></div></div>
+  </div>
+  <div class="controls">
+   <div class="unit">01 / 衣橱</div>
+   <h1>鞋袜试穿</h1>
+   <p>选一组搭配，进衣橱旋转查看。左右脚可以分开换装，也可以把整套搭配收藏起来。</p>
+   <div class="options" role="group" aria-label="四组搭配">
+    <button class="choice" data-pair="loafers.long" aria-pressed="true"><img src="assets/r27/loafers.webp" alt=""><span><strong>学院</strong><small>乐福鞋 · 长袜</small></span></button>
+    <button class="choice" data-pair="sneakers.short" aria-pressed="false"><img src="assets/r27/sneakers.webp" alt=""><span><strong>轻跑</strong><small>运动鞋 · 短袜</small></span></button>
+    <button class="choice" data-pair="boots.black" aria-pressed="false"><img src="assets/r27/boots.webp" alt=""><span><strong>夜行</strong><small>长靴 · 黑丝</small></span></button>
+    <button class="choice" data-pair="sandals.white" aria-pressed="false"><img src="assets/r27/sandals.webp" alt=""><span><strong>晴日</strong><small>凉鞋 · 白丝</small></span></button>
+   </div>
+   <a class="action" id="play" href="index.html?trial=27&amp;focus=footwear"><span>打开 3D 衣橱</span><span>→</span></a>
+   <a id="wear" href="index.html?trial=27&amp;focus=shoes">穿着这套进入病房 ↗</a>
+  </div>
+ </section>
+ <div class="section"><span class="unit">02</span><h2>近景操作</h2></div>
+ <div class="tools">
+  <a id="remove" href="index.html?trial=27&amp;focus=shoes"><img src="assets/r27/loafers.webp" alt=""><div class="body"><h3>拖动脱鞋</h3><p>抓住任一只鞋向外拉，满格松手。袜子会留在脚上。</p></div><b>↗</b></a>
+  <a id="pull" href="index.html?trial=27&amp;focus=socks"><img src="assets/tweezers.webp" alt=""><div class="body"><h3>镊子拉袜</h3><p>轻拉起褶，松手回弹。夹住袜口向脚尖拖，可脱下单只袜子。</p></div><b>↗</b></a>
+  <a id="rip" href="index.html?trial=27&amp;focus=socks&amp;tool=1"><span class="crop"><img class="pliers" src="assets/instruments.webp" alt=""></span><div class="body"><h3>钳子撕扯</h3><p>按住夹紧后拖动，满格松手。衣橱中的「换新袜」可修复破口。</p></div><b>↗</b></a>
+ </div>
+ <div class="section"><span class="unit">03</span><h2>病房与强化</h2></div>
+ <div class="extra">
+  <section class="space">
+   <a href="index.html?trial=27&amp;focus=room" aria-label="打开病房全景"><img src="assets/r27/ward.webp" alt="可移动推车与四处编号空地"></a>
+   <div><span class="tier">M / 全景</span><h3>四面都有空地</h3><p>把药品车或病历车推到标记区。点「设备归位」复位，按 R 回到床边。</p><a class="link" href="index.html?trial=27&amp;focus=room">查看全景 ↗</a></div>
+  </section>
+  <section class="training">
+   <span class="tier">LV. 04 + 05</span><h3>心脏与大脑耐受</h3>
+   <p>第 4 级覆盖心脏缺失，第 5 级再加入大脑缺失。常规消耗仍生效。大脑移出后目光失焦，再生后恢复。</p>
+   <nav><a class="link" href="index.html?trial=27&amp;focus=training">试用商店 ↗</a><a class="link" href="index.html?trial=27&amp;focus=brainplay">体验第 5 级 ↗</a></nav>
+  </section>
+ </div>
+</main>
+<footer><span>含虚构的受伤表现。可在设置中关闭血腥细节，或返回正式游戏。</span><a href="index.html?trial=27&amp;focus=cloth&amp;tool=12">试试衣料夹取 ↗</a></footer>
+<script>
+const byId=id=>document.getElementById(id)
+const choices=Array.from(document.querySelectorAll('.choice'))
+let current=0
+function show(index){
+ current=(index+choices.length)%choices.length
+ const b=choices[current],name=b.querySelector('small').textContent
+ const [shoe,sock]=b.dataset.pair.split('.')
+ const link='index.html?trial=27&focus=',pair='&shoe='+shoe+'&sock='+sock
+ for(const choice of choices)choice.setAttribute('aria-pressed',choice===b?'true':'false')
+ byId('number').textContent='0'+(current+1)
+ byId('render').src=b.querySelector('img').src
+ byId('caption').textContent=byId('render').alt=name
+ byId('render').parentElement.style.setProperty('--tone',['#a1877f','#80899b','#a18a98','#a59279'][current])
+ byId('play').href=link+'footwear'+pair
+ byId('wear').href=byId('remove').href=link+'shoes'+pair
+ byId('pull').href=link+'socks&sock='+sock
+ byId('rip').href=link+'socks&tool=1&sock='+sock
+ byId('remove').querySelector('img').src=byId('render').src
+}
+choices.forEach((b,i)=>b.onclick=()=>show(i))
+byId('prev').onclick=()=>show(current-1)
+byId('next').onclick=()=>show(current+1)
+show(0)
+</script>
+</body>
+</html>
