@@ -1378,6 +1378,8 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
   return cells
  }
  const wholePanels={faces:index,cells:quadRuns(index)}
+ const faceBatch=pool.ops&&pool.transfer
+ let packedFaces=null,blocks
  function quadNormals(index,lo,hi){
   const round=Math.fround
   for(let i=lo;i<hi;i+=6){
@@ -1415,10 +1417,24 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
  }
  function normals(){
   const first=base*3
-  N.fill(0,first,3*end)
   const m1=rig[1].mark?.y??999,m2=rig[2].mark?.y??999
   const clipped=m1<186||m2<186
   const {faces,cells}=clipped?normalFaces():wholePanels
+  if(pool.ops&&p.buffer===pool.ops.memory.buffer&&N.buffer===p.buffer){
+   if(packedFaces!==faces){
+    blocks=[]
+    for(let i=0;i<faces.length;i+=faceBatch.length)blocks.push(faces.subarray(i,i+faceBatch.length))
+    packedFaces=faces
+   }
+   N.fill(0,first,3*end)
+   for(const block of blocks){
+    faceBatch.set(block)
+    pool.ops.panelNormals(p.byteOffset,N.byteOffset,faceBatch.byteOffset,block.length,first)
+   }
+   pool.ops.normalizePanels(N.byteOffset,first,3*end)
+   return
+  }
+  N.fill(0,first,3*end)
   let run=0,next=cells[0]
   for(let i=0;i<faces.length;i+=3){
    if(i===next){

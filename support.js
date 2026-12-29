@@ -2,7 +2,7 @@
 // the upper surface directly, including the valleys alongside the tie.
 // A height field is rebuilt from the active triangles when clothes change.
 // The flexible hem uses the same projection as the visible skirt.
-function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepare,rows,deform,face,headOffset,footwear,hair,pool,nativeRows,interior){
+function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepare,rows,deform,face,headOffset,footwear,hair,pool,nativeRows,interior,oral,sway){
  const {region,tris,patches}=scan
  const X=194,Y=96,W=241,H=277,empty=-48
  const depth=pool.take(Float32Array,W*H),pos=pool.take(Float32Array,3*scan.n)
@@ -365,7 +365,7 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
  // Bound its capacity rather than retaining a new map on every turn.
  // Project large charts in triangle-aligned chunks. Keep the same two
  // depth maps across chunks so front/back extrema and ties are identical.
- const facets=pool.ops&&pool.take(Uint32Array,3*32768)
+ const facets=pool.ops&&pool.transfer
  const front=pool.ops&&pool.take(Float32Array,460*460)
  const backMap=pool.ops&&pool.take(Float32Array,460*460)
  let tick=0,frontChart=null,peaksChart=null
@@ -799,12 +799,43 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
  // lock of hair. Keep the surface in skull-local translation so moving
  // a head does not require another raster pass in every solver iteration.
  let skull
+ // Sparse expression edits and a dense hair field share the same local
+ // transform. The two raster maps can stage its input immediately before
+ // raster() refills them. No extra storage on the fixed Wasm heap.
+ function skullProjection(verts){
+  const count=verts.length,flow=hair?.offset,ops=pool.ops
+  if(!ops||!flow||flow.buffer!==ops.memory.buffer||!sway||!oral||
+     9*count>front.length+backMap.length||front.byteOffset+front.byteLength!==backMap.byteOffset)return null
+  const table=new Float32Array(9*count),changes=[]
+  const input=new Float32Array(front.buffer,front.byteOffset,table.length)
+  for(let i=0,j=0;i<count;i++,j+=9){
+   const id=verts[i],k=id*3
+   table[j]=k;table[j+1]=rest[k];table[j+2]=rest[k+1];table[j+3]=rest[k+2]
+   table[j+4]=sway[id];table[j+5]=oral[id]
+   table[j+6]=face.pull[2*id];table[j+7]=face.pull[2*id+1];table[j+8]=face.relief[id]
+   if(face.motion[id])changes.push(j)
+  }
+  let eyes=face.eyeRevision,mouth=face.mouthRevision
+  return (a,b,d,e,h,k,u,st,v,lag)=>{
+   if(eyes!==face.eyeRevision||mouth!==face.mouthRevision){
+    for(let i=0;i<changes.length;i++){
+     const j=changes[i],id=table[j]/3
+     table[j+6]=face.pull[2*id];table[j+7]=face.pull[2*id+1];table[j+8]=face.relief[id]
+    }
+    eyes=face.eyeRevision;mouth=face.mouthRevision
+   }
+   frontChart=peaksChart=null
+   input.set(table)
+   ops.projectHead(pos.byteOffset,input.byteOffset,count,flow.byteOffset,flow.length,
+    a,b,d,e,h,k,u,st,v,lag,face.jaw||0)
+  }
+ }
  function headSurface(f,probe=null){
   if(!skull){
    const {tri,verts}=charts[1]
    // Half-unit spacing resolves the edges of bangs next to the eyes.
    const scale=2,w=120*scale+1
-   skull={tri,verts,scale,area:pool.ops&&pool.take(Float64Array,4),x:-60*scale,y:-60*scale,W:w,H:w,grid:new Float32Array(w*w)}
+   skull={tri,verts,scale,project:skullProjection(verts),area:pool.ops&&pool.take(Float64Array,4),x:-60*scale,y:-60*scale,W:w,H:w,grid:new Float32Array(w*w)}
   }
   const l=skull,open=face.open,[left,right]=face.eyes
   if((probe||!l.clip)&&(l.time===tick||l.fibres===hair?.revision&&Math.abs(l.turn-f.turn)+Math.abs(l.tilt-f.tilt)+Math.abs(l.roll-f.roll)+
@@ -812,8 +843,12 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
      .035*(Math.abs(l.left-left)+Math.abs(l.right-right))<.004))return l
   // Limit the first chart to the nearby arm. A prop, scalar probe
   // or an escaping batch always promotes it to a full chart.
+  // When two hands or another probe span the head, a narrow first
+  // chart often has to be replaced within the same solve. Remember
+  // that promotion briefly. A single arm returns to the cheaper clip.
+  if(!probe&&l.clip&&l.time===tick)l.wholeThrough=tick+8
   l.clip=null
-  if(probe&&l.area){
+  if(probe&&l.area&&!(tick<=l.wholeThrough)){
    const box=l.clip=l.area
    box[0]=probe.x0-f.x-9;box[1]=probe.x1-f.x+9
    box[2]=probe.y0-f.y-9;box[3]=probe.y1-f.y+9
@@ -826,7 +861,8 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
   const a=c*cr-s*st*sr,b=-s*ct,d=c*sr+s*st*cr
   const e=s*cr+c*st*sr,h=c*ct,k=s*sr-c*st*cr
   const u=-ct*sr,v=ct*cr
-  for(let i=0;i<l.verts.length;i++){
+  if(pool.ops&&l.project)l.project(a,b,d,e,h,k,u,st,v,lag)
+  else for(let i=0;i<l.verts.length;i++){
    const id=l.verts[i],j=id*3
    headOffset(point,id,rest[j],rest[j+1],rest[j+2],lag)
    const {x,y,z}=point
@@ -968,10 +1004,12 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
     const m=points[i]
     list[k++]=m.ordinal;list[k++]=m.k
    }
-   source.packed=true
+   // Only upload the candidates that survived the broad phase. A sparse
+   // palm can use a tenth of the backing list for many consecutive passes.
+   source.packed=count*2===list.length?list:list.subarray(0,count*2)
   }
   const offset=build?5+count:5
-  selection.set(list,offset)
+  selection.set(source.packed,offset)
   const matrix=pack(table,lo,hi,build?null:cache?.rows)
   const chart=projection||plane||surface,d=trunk.upper
   // A projected torso can receive both hands on all solver passes.

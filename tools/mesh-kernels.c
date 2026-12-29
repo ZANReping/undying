@@ -466,6 +466,24 @@ void panelFit(float *p,const u32 *from,int count,const u32 *offset,
 __attribute__((import_module("math"),import_name("tanh")))
 extern double hostTanh(double);
 
+// Contact charts rotate around the origin. This is the headOffset
+// transform with a single Float32 store per final coordinate.
+EXPORTED(projectHead)
+void projectHead(float *p,const float *t,int count,const float *flow,u32 flowLength,
+ double a,double b,double d,double e,double h,double k,double u,double st,double v,double lag,double open){
+ for(int j=0;j<count;j++,t+=9){
+  u32 i=(u32)t[0];
+  double x0=t[1],swing=t[4]*lag,jaw=t[5]*open;
+  double x=(x0+t[6])*.956-swing*16;
+  double y=(t[2]-52.+t[7])*.955+swing*x0*.16+jaw*1.88;
+  double z=((double)t[3]+t[8])*.935-jaw*.86;
+  if(i+2<flowLength){x+=flow[i];y+=flow[i+1];z+=flow[i+2];}
+  p[i]=a*x+b*y+d*z;
+  p[i+1]=e*x+h*y+k*z;
+  p[i+2]=u*x+st*y+v*z;
+ }
+}
+
 // The packed shell contains the latest eye, mouth and hat edits. Write
 // directly into the shared live positions; never touch the neck blend.
 EXPORTED(poseHead)
@@ -1126,5 +1144,96 @@ void carryCurve(float *p,float *n,const u32 *runs,int count,const double *b,
    p[k]=x;p[k+1]=y;p[k+2]=h<floor+3.&&!(flags&2)?floorPad(h,floor):h;
    n[k]=xx*A+xy*B+xz*C;n[k+1]=yx*A+yy*B+yz*C;n[k+2]=normalZ;
   }
+ }
+}
+
+// Compress the rendered seat against load-bearing surfaces. The sheet
+// sampler is shared with heels and fingers. Call it only inside the bed
+// and close enough to touch even the highest point of the quilt.
+__attribute__((import_module("surface"),import_name("sheet")))
+extern double sheetZ(double,double);
+static inline double contactRoom(double depth,double edge,double back){
+ double room=lo(.85*edge,back);
+ if(room>=1.16*depth)return depth;
+ if(room<=.84*depth)return room;
+ double d=1.16*depth-room;
+ return depth-d*d/(.64*depth);
+}
+typedef struct {
+ double x0,x1,y0,y1,z0,z1,cx,cy,hx,hy,xx,xy,yx,yy;
+} Shelf;
+EXPORTED(seat)
+void seat(float *p,float *n,const u32 *rows,const float *material,int count,
+          int skirt,int bed,double sheet,double floor,double high,const Shelf *table,int decks,
+          int loaded,double sx,double sy,double *out){
+ double low=__builtin_inf(),peak=0,side=0;
+ int points=0;
+ for(int j=0;j<count;j++){
+  u32 i=rows[j];
+  double z=p[i+2];
+  if(loaded&&z<low&&material[j]<313&&material[j]>236){
+   double x=p[i]-sx,y=p[i+1]-sy;
+   if(x*x+y*y<43*43)low=z;
+  }
+  if(z>=high)continue;
+  double x=p[i],y=p[i+1],level=floor,yield=.018;
+  if(bed&&z>sheet-38&&z<sheet+2){
+   double edge=lo(102-__builtin_fabs(x-314),296-__builtin_fabs(y-303));
+   if(edge>0){
+    double top=sheetZ(x,y);
+    if(z<top){
+     double depth=top-z,back=z-sheet+38;
+     double rise=skirt?contactRoom(depth,edge,.45*back):depth*soft(0,lo(16,depth+.08),lo(edge,back));
+     level=z+rise;yield=.64;
+    }
+   }
+  }
+  for(int h=0;h<decks;h++){
+   const Shelf *v=table+h;
+   if(v->z1<=level||z<=v->z0||z>=v->z1||x<v->x0||x>v->x1||y<v->y0||y>v->y1)continue;
+   double u=x-v->cx,w=y-v->cy;
+   double edge=lo(v->hx-__builtin_fabs(u*v->xx+w*v->xy),v->hy-__builtin_fabs(u*v->yx+w*v->yy));
+   if(edge<=0)continue;
+   double top=z+contactRoom(v->z1-z,edge,.9*(z-v->z0));
+   if(top>level){level=top;yield=.068;}
+  }
+  double depth=level-z;
+  if(depth<=0)continue;
+  double indent=depth-yield*hostTanh(depth/yield);
+  double nx=n[i],ny=n[i+1],nz=n[i+2];
+  double slide=1.85*hostTanh(indent*.27)*soft(.18,-.35,nz)*soft(299,281,material[j]);
+  p[i]=x+slide*nx;p[i+1]=y+slide*ny;p[i+2]=z+indent;
+  double a=soft(0,3.6,indent)*soft(-.06,-.43,nz);
+  if(a){
+   double w=nz-.95*a,inv=1/root(nx*nx+ny*ny+w*w);
+   n[i]=nx*inv;n[i+1]=ny*inv;n[i+2]=w*inv;
+  }
+  points++;peak=hi(peak,indent);side=hi(side,slide*slide*(nx*nx+ny*ny));
+ }
+ out[0]=points;out[1]=peak;out[2]=side;out[3]=low;
+}
+
+// Preserve face order and round the accumulator to Float32 after each
+// addition. Vertices shared with the original scan own separate normals.
+EXPORTED(panelNormals)
+void panelNormals(const float *p,float *n,const u32 *faces,int length,u32 start){
+ for(int j=0;j<length;j+=3){
+  u32 a=3*faces[j],b=3*faces[j+1],c=3*faces[j+2];
+  double ax=p[a],ay=p[a+1],az=p[a+2];
+  double x=p[b]-ax,y=p[b+1]-ay,z=p[b+2]-az;
+  double u=p[c]-ax,v=p[c+1]-ay,w=p[c+2]-az;
+  double tx=y*w-z*v,ty=z*u-x*w,tz=x*v-y*u;
+  if(a>=start)addNormal(n+a,tx,ty,tz);
+  if(b>=start)addNormal(n+b,tx,ty,tz);
+  if(c>=start)addNormal(n+c,tx,ty,tz);
+ }
+}
+
+EXPORTED(normalizePanels)
+void normalizePanels(float *n,u32 start,u32 end){
+ for(u32 k=start;k<end;k+=3){
+  double x=n[k],y=n[k+1],z=n[k+2],len=root(x*x+y*y+z*z);
+  if(len<1e-6){n[k]=0;n[k+1]=0;n[k+2]=1;}
+  else{n[k]=x/len;n[k+1]=y/len;n[k+2]=z/len;}
  }
 }

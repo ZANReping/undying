@@ -1093,7 +1093,7 @@ function armCushion(x,y,z){
 // thighs have been brought into the same world coordinates. Nothing here
 // depends on the angle at which a player happens to sit the figure.
 function seatMaterial(id,y){return y>=214&&(id===3||(id===5||id===6)&&y<=315)}
-function makePelvicContact(P,N,B,region,scanned,count,rest){
+function makePelvicContact(P,N,B,region,scanned,count,rest,pool){
  const rows=[[],[]],decks=[]
  for(let i=0;i<count;i++){
   const id=region[i],y=B[i*3+1]
@@ -1102,7 +1102,13 @@ function makePelvicContact(P,N,B,region,scanned,count,rest){
   if(seatMaterial(id,y)||i<scanned&&(id===5||id===6)&&y>315&&y<357)
    rows[+(i>=scanned)].push(3*i)
  }
+ // Pack each material row once. The bind chart is immutable here.
  const raw=Int32Array.from(rows[0]),fit=Int32Array.from(rows[1])
+ const chunk=pool?.ops&&pool.transfer
+ const chart=chunk&&rows.map(a=>Float32Array.from(a,k=>B[k+1]))
+ const heights=chunk&&new Float32Array(chunk.buffer,chunk.byteOffset,chunk.length)
+ const tables=pool?.ops&&pool.take(Float64Array,14*96)
+ const report=pool?.ops&&pool.take(Float64Array,4)
  // Positions at UV splits are welded even when normals differ.
  const seam=[],weld=new Map()
  for(const k of raw){
@@ -1144,7 +1150,22 @@ function makePelvicContact(P,N,B,region,scanned,count,rest){
    paired[j>>1]=Math.abs(P[i]-P[k])+Math.abs(P[i+1]-P[k+1])+Math.abs(P[i+2]-P[k+2])<.0002
   }
   stats.points=stats.peak=stats.sideways=0
-  for(let j=0;j<slots.length;j++){
+  const ops=pool?.ops
+  if(ops&&slots.length*2<=chunk.length&&decks.length*14<=tables.length&&P.buffer===ops.memory.buffer&&N.buffer===P.buffer){
+   let k=0
+   for(const v of decks){
+    tables[k++]=v.x0;tables[k++]=v.x1;tables[k++]=v.y0;tables[k++]=v.y1
+    tables[k++]=v.z0;tables[k++]=v.z1;tables[k++]=v.cx;tables[k++]=v.cy
+    tables[k++]=v.hx;tables[k++]=v.hy
+    tables[k++]=v.axis[0];tables[k++]=v.axis[1];tables[k++]=v.axis[3];tables[k++]=v.axis[4]
+   }
+   chunk.set(slots)
+   heights.set(chart[surface?0:1],slots.length)
+   ops.seat(P.byteOffset,N.byteOffset,chunk.byteOffset,chunk.byteOffset+4*slots.length,slots.length,
+    +surface,+bed,mattressZ,wardFloorZ,high,tables.byteOffset,decks.length,
+    +!!loaded,loaded?stance.site.x:0,loaded?stance.site.y:0,report.byteOffset)
+   stats.points=report[0];stats.peak=report[1];stats.sideways=report[2];low=report[3]
+  }else for(let j=0;j<slots.length;j++){
    const k=slots[j],z=P[k+2]
    // Measure clearance under the seat. Loose pleats below the pelvic
    // rim and hanging legs are not load-bearing landmarks.

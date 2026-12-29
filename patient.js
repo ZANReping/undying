@@ -681,7 +681,7 @@ function* bindPatient(T,parent,skull){
  // Keep all texture-island copies on the same displaced surface.
  yield 'cloth'
  const tailor=makeTailor(pattern,geo,bind,rest,local,pos,norm,region,pool)
- const seatContact=makePelvicContact(pos,norm,bind,region,scanned,n,rest)
+ const seatContact=makePelvicContact(pos,norm,bind,region,scanned,n,rest,pool)
  const blouses=makeBlouses(scan,pattern,geo,bind,rest,local,pos,norm)
  const bottoms=makeBottoms(scan,pattern,geo,bind,rest,local,pos,norm)
  // The x field is free on uncut scan triangles. A negative value
@@ -1261,7 +1261,8 @@ function* bindPatient(T,parent,skull){
  }
  const nativeRows=pool.ops&&skinBuffer()
  const interior=makeInteriorContacts(T,pos,norm,sections,skull,face,eyes,cranial,tissue,organs,throat,dentition)
- simulation.skin=makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepare,rows,contactSkin,face,headOffset,footwear,hair,pool,nativeRows,interior)
+ const oral=new Float32Array(scanned),sway=new Float32Array(scanned)
+ simulation.skin=makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepare,rows,contactSkin,face,headOffset,footwear,hair,pool,nativeRows,interior,oral,sway)
  // Form one rounded tip in posed space. Collapsing only the radius
  // would leave a thin, pickable line along all hidden bones and fingers.
  // Use the very same chart as the surrounding skin. World-space
@@ -1435,7 +1436,6 @@ function* bindPatient(T,parent,skull){
  }
  // The rigid interior of the skull never needs the chest blend, and
  // rest-space coefficients for hair and jaw are independent of gaze.
- const oral=new Float32Array(scanned),sway=new Float32Array(scanned)
  // Split consecutive scan runs once. Resting limbs, hidden clothing
  // and unchanged feet can then skip all vertex fetches. The rigid skull
  // has a separate inner loop, with no skeleton or garment conditionals.

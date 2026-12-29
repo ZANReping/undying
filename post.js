@@ -135,7 +135,8 @@ function makeMeshPool(bed=()=>-30.5){
   try{
    const bytes=Uint8Array.from(atob(meshKernelBinary()),c=>c.charCodeAt(0))
    const rail=(x,y)=>simulation.fixtures?.railHeight?.(x,y,1.3)??-Infinity
-   ops=new WebAssembly.Instance(new WebAssembly.Module(bytes),{math:Math,surface:{bed,rail}}).exports
+   const sheet=(x,y)=>simulation.fixtures?.sheetHeight?.(x,y)??mattressZ
+   ops=new WebAssembly.Instance(new WebAssembly.Module(bytes),{math:Math,surface:{bed,rail,sheet}}).exports
    memory=ops.memory.buffer;used=ops.__heap_base.value
   }catch{ops=null}
  }
@@ -157,5 +158,9 @@ function makeMeshPool(bed=()=>-30.5){
   if(typeof data!=='number')v.set(data)
   return v
  }
- return {take,get ops(){return ops},get vector(){return ops&&vector},get used(){return used}}
+ // Shared for one synchronous call at a time. Contact candidates, triangle
+ // batches and pressure rows never survive their respective calls.
+ let batch
+ return {take,get transfer(){return batch??=take(Uint32Array,3*32768)},
+  get ops(){return ops},get vector(){return ops&&vector},get used(){return used}}
 }
