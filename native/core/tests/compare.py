@@ -45,6 +45,21 @@ def script(mode, test, options):
         hair_test = (HERE/'hair.js').read_text().replace('// ORIGINAL_STRANDS',strands[s0:s1])
         hand_code = '\n'.join([function(articulation,'delta'),
                                *(function(patient,name) for name in ('rayShift','bendRow','deform','poseDigits'))])
+        def global_function(text,name):
+            start=text.index('function '+name+'(')
+            return text[start:text.index('\n}',start)+2]
+        segments=(ROOT/'segments.js').read_text()
+        shoulder='\n'.join([function(patient,'deform'),function(patient,'skinBuffer'),
+                            global_function(physics,'surface'),global_function(physics,'overEdge'),
+                            global_function(segments,'armCushion')])
+        a=patient.index('   for(let i=start;i<end;i++){',patient.index('  let batched=0'))
+        b=patient.index('\n   }\n  }\n  creaseLoad.value',a)+5
+        shoulder_test=(HERE/'shoulders.js').read_text().replace('// ORIGINAL',shoulder)
+        shoulder_test=shoulder_test.replace('// BIND',(HERE.parent/'shoulders.js').read_text())
+        shoulder_test=shoulder_test.replace('// SCALAR',patient[a:b])
+        shadow_test=(HERE/'shadow.js').read_text().replace('// ORIGINAL',global_function(ward,'mattressOcclusion'))
+        shadow=global_function(transform('ward.js',ward),'mattressOcclusion')
+        shadow_test=shadow_test.replace('// TRANSFORMED',shadow.replace('function mattressOcclusion','function nativeOcclusion'))
         return '\n'.join([prelude,build(ROOT),(HERE/'unit.js').read_text(),
                           'const simulation={},s={},dressFit=blouse=>({blouse})',
                           'const clamp=(x,l,h)=>Math.min(h,Math.max(l,x))',
@@ -57,6 +72,8 @@ def script(mode, test, options):
                           post[post.index('function updateSurfaceNormals('):post.index('function makeMeshPool(')],
                           (HERE/'surfaces.js').read_text(),
                           (HERE/'fabric.js').read_text().replace('// ORIGINAL_FUNCTIONS', panel),
+                          (HERE/'garment.js').read_text().replace('// ORIGINAL',function(patient,'poseCloth')),
+                          shoulder_test, shadow_test,
                           hair_test.replace('// ORIGINAL_SHADE',hair[h0:h1]),
                           (HERE/'mattress.js').read_text().replace('// SAMPLER', sampler),
                           (HERE/'hands.js').read_text().replace('// ORIGINAL', hand_code)])

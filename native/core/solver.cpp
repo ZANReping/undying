@@ -210,6 +210,8 @@ void invoke(const Args &info, FunctionBody run) {
 #include "hands.inc"
 #include "contacts.inc"
 #include "surfaces.inc"
+#include "shadow.inc"
+#include "shoulders.inc"
 #include "fabric.inc"
 #include "hair.inc"
 
@@ -256,8 +258,14 @@ void install_solver(v8::Isolate *isolate, v8::Local<v8::Context> context) {
     };
     add("__capsulePair",contacts::solve);
     add("__surfaceNormals",surfaces::normals);
+    add("__shadowMask",shadows::cast);
+    add("__shadowPixels",shadows::filter);
     add("__foldKnee",surfaces::fold);
     add("__fabricPanel",fabric::panel);
+    add("__poseGarment",fabric::garment);
+#ifdef SOLVER_V8_MATH
+    add("__poseShoulder",shoulders::pose);
+#endif
     add("__strandPose",strands::pose);
     add("__scalpShade",strands::shade);
     add("__meshPool",createPool);

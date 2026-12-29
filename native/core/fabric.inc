@@ -45,4 +45,43 @@ void panel(const Args &args) {
         }
     } catch (...) { fail(args.GetIsolate()); }
 }
+
+// The scan stores a garment's immutable material coordinates in two lists
+// (left and right). Normals change even when the skirt below the waist is
+// simulated separately. Keep the original double precision until the final
+// store so that the next simulation tick sees the same contact positions.
+void garment(const Args &args) {
+    try {
+        ArrayView<float> pos(args[0]), norm(args[1]), rest(args[2]), src(args[3]);
+        if (pos.count!=norm.count || pos.count!=rest.count || pos.count%3 || src.count%8 ||
+            !args[8]->IsNumber() || !args[9]->IsNumber() || !args[10]->IsNumber()) throw Bounds{};
+        const double tc=args[8].As<Number>()->Value(), ts=args[9].As<Number>()->Value();
+        const double breath=args[10].As<Number>()->Value();
+        const bool drape=args[11]->IsTrue();
+        const size_t count=std::min(pos.count/3,src.count/8);
+        for(int side=0;side<2;side++) {
+            ArrayView<double> rows(args[4+side]);
+            ArrayView<float> pad(args[6+side]);
+            if (rows.count%7 || pad.count<2) throw Bounds{};
+            const double dir=side?1:-1;
+            for(size_t j=0;j<rows.count;j+=7) {
+                const double *r=rows.data+j;
+                if (!(r[0]>=0 && r[0]<count && r[1]>=0 && r[1]<pad.count-1)) throw Bounds{};
+                const size_t i=size_t(r[0]), h=size_t(r[1]), k=3*i, u=8*i;
+                if (r[0]!=i || r[1]!=h) throw Bounds{};
+                const double a=src.data[u+5], b=-double(src.data[u+6]);
+                norm.data[k]=float(tc*a-ts*b);
+                norm.data[k+1]=float(ts*a+tc*b);
+                norm.data[k+2]=src.data[u+7];
+                const double y=r[5], q=r[6];
+                if (drape && y> -6.0) continue;
+                const double lo=pad.data[h], hi=pad.data[h+1], pressure=lo+(hi-lo)*r[2];
+                const double w=r[3]+dir*pressure*r[4];
+                pos.data[k]=float(314.0+tc*w-ts*y*q);
+                pos.data[k+1]=float(230.0+y*tc+ts*w*q);
+                pos.data[k+2]=float(rest.data[k+2]*(.94+.024*breath*q)+3.0+q*(2.0+breath));
+            }
+        }
+    } catch (...) { fail(args.GetIsolate()); }
+}
 } // namespace fabric

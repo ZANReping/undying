@@ -39,6 +39,18 @@ def transform(name: str, source: str) -> str:
         end = source.index("\n }", source.index(" fixtures.sheetHeight=(x,y,unloaded=false)=>{")) + 3
         source = source[:end] + """
  fixtures.sheetHeight.surfaceChart=[pos.array,mattressTop,sheetZ]""" + source[end:]
+        # Keep the pillow geometry, prop deposits and dirty timing in ward.js.
+        cast=source.index("    for(let j=0;j<probes.length;j++){",source.index("function mattressOcclusion("))
+        source=source[:cast]+"""    if(typeof __shadowMask==='function'){
+     __shadowMask(p,probes,ink,height,compression,powerByGap,W,H,x0,y0,pillow.depth)
+    }else
+""" + source[cast:]
+        blur=source.index("  let i=0\n  while(i<S&&ink[i]===previous[i])",cast)
+        source=source[:blur]+"""  if(typeof __shadowPixels==='function'){
+   if(__shadowPixels(ink,previous,tmp,pixels,W,H))map.needsUpdate=true
+   return
+  }
+""" + source[blur:]
     elif Path(name).name == "support.js":
         # The head chart has no envelope stride. WebAssembly converted
         # its unused undefined i32 to 0, while the native ABI checks types.
@@ -59,6 +71,19 @@ def transform(name: str, source: str) -> str:
     if(!rig[id].mark&&batchPalm(start,end,id,frames[id]))continue
    }
 """ + source[begin:]
+        begin = source.index(" function poseSkull(")
+        source = source[:begin]+Path(__file__).with_name("shoulders.js").read_text()+source[begin:]
+        before = source.index("  let batched=0")
+        source = source[:before]+"  const shoulderMask=poseShoulders(frames,tc,ts,f.breath,turning)\n"+source[before:]
+        loop=source.index("   for(let i=start;i<end;i++){",before)
+        skip=source.index("\n",loop)+1
+        source=source[:skip]+"    if(shoulderMask&shoulderOwner[i])continue\n"+source[skip:]
+        cloth = source.index("  for(let side=0;side<2;side++){",source.index(" function poseCloth("))
+        source = source[:cloth]+"""  if(typeof __poseGarment==='function'){
+   __poseGarment(pos,norm,rest,src,cloth[0],cloth[1],trunkPadding.left.d,trunkPadding.right.d,tc,ts,breath,!!drape)
+   return
+  }
+""" + source[cloth:]
         start = source.index(" function foldLeg(")
         source = source[:start] + " const foldFrame=new Float64Array(14)\n" + source[start:]
         loop = source.index("  for(let t=0;t<a.length;t++){", start)

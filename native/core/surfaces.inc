@@ -8,6 +8,7 @@ struct ArrayView {
     size_t count;
     explicit ArrayView(Local<Value> value) {
         bool valid=false;
+        if constexpr (std::is_same_v<T,uint8_t>) valid=value->IsUint8Array();
         if constexpr (std::is_same_v<T,float>) valid=value->IsFloat32Array();
         if constexpr (std::is_same_v<T,double>) valid=value->IsFloat64Array();
         if constexpr (std::is_same_v<T,uint32_t>) valid=value->IsUint32Array();
