@@ -175,6 +175,51 @@ Wine x64,resume,pass
 Wine x64,persist after input,pass
 Wine x64,importable,pass
 Wine x64,no VM exceptions,pass
+Linux GLES landscape,world,pass
+Linux GLES landscape,portrait,pass
+Linux GLES landscape,25 tools,pass
+Linux GLES landscape,new game,pass
+Linux GLES landscape,audio bank,pass
+Linux GLES landscape,home screenshot,pass
+Linux GLES landscape,no world capture settings,pass
+Linux GLES landscape,mouse settings,pass
+Linux GLES landscape,settings screenshot,pass
+Linux GLES landscape,third party credits,pass
+Linux GLES landscape,credits screenshot,pass
+Linux GLES landscape,save transfer,pass
+Linux GLES landscape,no world capture drag,pass
+Linux GLES landscape,drag mode,pass
+Linux GLES landscape,no world capture hideUI,pass
+Linux GLES landscape,hide HUD,pass
+Linux GLES landscape,clean screenshot,pass
+Linux GLES landscape,no world capture showUI,pass
+Linux GLES landscape,restore HUD,pass
+Linux GLES landscape,equipped tool,pass
+Linux GLES landscape,wardrobe,pass
+Linux GLES landscape,wardrobe screenshot,pass
+Linux GLES landscape,useHead screenshot,pass
+Linux GLES landscape,useHair screenshot,pass
+Linux GLES landscape,useFeet screenshot,pass
+Linux GLES landscape,useCoats screenshot,pass
+Linux GLES landscape,vitals,pass
+Linux GLES landscape,vitals screenshot,pass
+Linux GLES landscape,orbit,pass
+Linux GLES landscape,orbit screenshot,pass
+Linux GLES landscape,portrait,pass
+Linux GLES landscape,portrait screenshot,pass
+Linux GLES landscape,inspectTool,pass
+Linux GLES landscape,inspectTool screenshot,pass
+Linux GLES landscape,shop,pass
+Linux GLES landscape,shop screenshot,pass
+Linux GLES landscape,touch capture,pass
+Linux GLES landscape,second finger,pass
+Linux GLES landscape,release fingers,pass
+Linux GLES landscape,gesture screenshot,pass
+Linux GLES landscape,suspend,pass
+Linux GLES landscape,resume,pass
+Linux GLES landscape,persist after input,pass
+Linux GLES landscape,importable,pass
+Linux GLES landscape,no VM exceptions,pass
 Web to Linux,fixture path,pass
 Web to Linux,valid web profile,pass
 Web to Linux,web archive present,pass
@@ -193,3 +238,9 @@ Web to Linux,loaded visage,pass
 Web to Linux,rollback checkpoint,pass
 Web to Linux,runtime 3,pass
 Web to Linux,restore before import,pass
+Godot file transfer,source save,pass
+Godot file transfer,documents sandbox,pass
+Godot file transfer,transfer folder,pass
+Godot file transfer,file round trip,pass
+Godot file transfer,dismissed picker ignored,pass
+Godot file transfer,confirm before import,pass
