@@ -3957,6 +3957,7 @@ function advanceBodyTurn(d,held){
  if(!f)return
  const guided=d===trunk.upper&&simulation.postures?.active
  const w=f.omega,q=f.q,goal=held?grab.bodyTurn?.goal:guided?.q
+ const tone=!held&&guided?.tone||0
  const mode=f.bow?.rotation
  if(mode)mode.reaction=held||mode.lastZ==null?0:d.z-mode.lastZ
  if(goal){
@@ -3964,9 +3965,15 @@ function advanceBodyTurn(d,held){
   const n=Math.hypot(spinDelta.x,spinDelta.y,spinDelta.z)
   const angle=2*Math.atan2(n,Math.abs(spinDelta.w))*Math.sign(spinDelta.w||1)
   const k=clamp(angle,-.58,.58)/Math.max(n,1e-8)
-  const recover=!held&&guided?.rebalance
-  const torque=recover?.012*footSoft(2,26,recover):.248
-  w.multiplyScalar(recover?.72:.46).addScaledVector(spinV.set(spinDelta.x,spinDelta.y,spinDelta.z),torque*k)
+  // A toppled trunk cannot right itself with a torque about its
+  // centre. Limit the balance response to a loaded, viable stance.
+  const brace=(f.grounded?1:f.support||0)*footSoft(.38,.83,-f.m.elements[5])
+  const power=lerp(.248,.024*brace,tone)
+  w.multiplyScalar(lerp(.46,.92-.21*brace,tone))
+  // Gravity and a finite righting moment compete about the loaded
+  // footprint. There is no righting torque without a support.
+  if(tone&&f.grounded&&f.count&&!f.bow?.rotation)bearingMoment(d)
+  w.addScaledVector(spinV.set(spinDelta.x,spinDelta.y,spinDelta.z),power*k)
  }else{
   // Angular momentum in flight, rolling friction at contact. A reaction
   // through an off-centre contact patch tips the fragment onto its side.
@@ -3993,7 +4000,7 @@ function advanceBodyTurn(d,held){
  const speed=w.length()
  if(speed<.000013){
   w.set(0,0,0)
-  if(goal&&(held||!guided?.rebalance)){q.copy(goal);refreshFrame(d)}
+  if(goal&&!tone){q.copy(goal);refreshFrame(d)}
   return
  }
  const step=Math.min(.17,speed)
@@ -4007,10 +4014,148 @@ function advanceBodyTurn(d,held){
 const bodyRings=[[101,12,14,6],[114,32,16,1],[126,48,20,-1],[141,37,26,4],[154,36,27,5],
  [171,33,20,2],[195,30,18,1],[216,34,21,0],[234,42,24,0],[252,46,26,-1],[269,49,26,-2],[286,46,25,-2]]
 const bedSample={},headSeat={}
+// Ground reactions travel back up a joint chain. The root of a mounted
+// thigh has zero inverse mass in solveChain, so applying them to the legs
+// alone pushes both knees out of the way of a falling pelvis.
+const loadHip={},seatPoint={}
+function legBearing(d,c,floor){
+ const f=d.frame,{id,nodes}=c
+ const [a,b,h]=nodes,[thigh,shin,foot]=c.edges
+ const pad=c.bearing??={grip:0}
+ pad.grip=0;pad.seated=pad.layer=pad.shin=pad.sole=pad.lap=false
+ if(c.free||c.gone||!h||!shin.deckGroup||!thigh.deckGroup)return floor
+ const hip=bodyPoint(loadHip,d,a.bx,a.by,bindHeight(id,a))
+ const knee=nodeHeight(id,b),ankle=nodeHeight(id,h)
+ // Read the last solved surfaces, but sample the deck again. A disappearing
+ // bed, a pulled foot or a gap under a shin must immediately drop the load.
+ let shank=Infinity,sole=Infinity,lap=Infinity,rear=Infinity
+ for(let i=0;i<3;i++){
+  const g=c.edges[i]?.deckGroup
+  if(!g||g.off)continue
+  let gap=Infinity
+  for(const span of g.spans){
+   if(!span.r||span.kind==='digit')continue
+   const {a,b,r}=span
+   const z=Math.min(a.z-r-spineDeck(a.x,a.y,a.z),b.z-r-spineDeck(b.x,b.y,b.z))
+   gap=Math.min(gap,z)
+   if(i===1&&a.k>.7||i===2&&(span.kind==='ankle'||span.kind==='heel'))rear=Math.min(rear,z)
+  }
+  if(!i)lap=gap
+  else if(i===1)shank=gap
+  else{
+   sole=gap
+   // The fitted sole can be several centimetres below the bare heel.
+   // Read the actual pads even if the ankle capsule clears the deck.
+   const pads=g.e.foot
+   if(pads&&pads.deck===bedPresent()&&g.z0<=4)sole=Math.min(sole,Math.min(...pads.gaps))
+  }
+ }
+ const grounded=shank<4.8,toes=sole<2.6
+ const held=grab?.c===c||grab?.n===d
+ const deck=spineDeck(hip.x,hip.y,hip.z)
+ pad.seated=!held&&hip.z-deck<35&&hip.z-deck>16
+ if(!grounded&&!toes&&lap>2.6&&!pad.seated)return floor
+ const l=thigh.len,r=shin.len
+ const dx=b.x-hip.x,dy=b.y-hip.y,ex=h.x-b.x,ey=h.y-b.y
+ const za=hip.z-knee,zb=knee-ankle
+ const column=za/l,vertical=zb/r
+ const fold=(dx*ex+dy*ey+za*zb)/(l*r)
+ const weight=footSoft(4,0,Math.min(shank,sole,lap))
+ if(!held)f.support=Math.max(f.support,weight)
+ pad.grip=held?0:weight
+ pad.shin=grounded;pad.sole=toes;pad.lap=lap<2.6
+ if(pad.seated&&lap<8&&knee<hip.z+8){pad.lap=true;pad.grip=1}
+ pad.press=0;pad.pillar=0
+ let high=-Infinity
+ // A folded knee has a minimum hip-to-ankle separation set by the
+ // thickness of the thigh and calf at the flexion stop. Resolve only
+ // its upward component, allowing a leg to slide away to either side.
+ if(fold<-.72&&hip.z>ankle&&(grounded||toes)){
+  const stop=maxKneeFlex()-.038
+  const width=l*l+r*r+2*l*r*Math.cos(stop)
+  const gap=width-(dx+ex)**2-(dy+ey)**2
+  if(gap>0){
+   const rise=Math.sqrt(gap)
+   high=ankle+rise*footSoft(.31,.67,rise/Math.sqrt(width))-Math.max(0,rear)
+   pad.press=weight*footSoft(11,1,hip.z-high)
+  }
+ }
+ // Compression through a nearly upright femur, or two stacked bones.
+ // Beyond the friction cone the knee can buckle under the same load.
+ if(column>.84){
+  let z=-Infinity
+  if(grounded)z=knee
+  if(toes&&vertical>.84&&fold>.88){
+   // A contact within the detection margin may still have air below
+   // it. Deduct that clearance before propagating the reaction.
+   z=Math.max(z,ankle-Math.max(0,sole)+Math.sqrt(Math.max(0,r*r-ex*ex-ey*ey)))
+   pad.pillar=weight*footSoft(.88,.97,fold)
+  }
+  if(z>-Infinity)high=Math.max(high,z+Math.sqrt(Math.max(0,l*l-dx*dx-dy*dy)))
+ }
+ // A thigh lying on a supported shin adds the knee to the base of
+ // support when its other end is seated. It cannot carry the pelvis
+ // across a gap on its own.
+ if((grounded||pad.lap)&&Math.abs(column)<.38&&hip.z>=knee&&d.z-floor<3.5)
+  noteBearing(f,b.x,b.y,floor)
+ if(high===-Infinity)return floor
+ const height=d.z+Math.min(.12,high-hip.z)
+ if(height>=floor-3.5){
+  if(height>floor+3.5)f.count=0
+  if(grounded){
+   const dx=ex/r,dy=ey/r
+   noteBearing(f,b.x-12*dx,b.y-12*dy,height)
+   noteBearing(f,b.x+ex*.65,b.y+ey*.65,height)
+  }
+  if(toes){
+   noteBearing(f,h.x,h.y,height)
+   const tip=nodes[3]
+   if(tip)noteBearing(f,lerp(h.x,tip.x,.78),lerp(h.y,tip.y,.78),height)
+  }
+ }
+ return Math.max(floor,height)
+}
+// The last torso ring ends at the femur sockets. The tissue below
+// those sockets is a pair of rounded pads. Project the ellipsoids in
+// the direction of gravity, with a finite footprint under compression.
+function pelvicBearing(d,floor){
+ const f=d.frame,m=f.m.elements
+ const motor=simulation.postures?.active
+ if(f.hi!==286||m[5]>=-.28||motor&&motor.tone<.35)return floor
+ const rx=20,ry=23.4,rz=18.2
+ const r=Math.hypot(m[2]*rx,m[5]*ry,m[8]*rz)
+ for(let id=5;id<=6;id++){
+  const p=bodyPoint(seatPoint,d,314+side(id)*20-m[2]*rx*rx/r,284-m[5]*ry*ry/r,-6-m[8]*rz*rz/r)
+  const height=spineDeck(p.x,p.y,p.z+5)+d.z-p.z
+  f.support=Math.max(f.support,footSoft(4,0,d.z-height))
+  if(height>=floor-1.08){
+   if(height>floor+1.08)f.count=0
+   for(let j=0;j<4;j++){
+    const x=p.x+(j===0?10:j===1?-10:0),y=p.y+(j===2?13:j===3?-13:0)
+    const z=spineDeck(x,y,p.z+5)+d.z-p.z
+    if(z>=height-1.08)noteBearing(f,x,y,height)
+   }
+   floor=Math.max(floor,height)
+  }
+  const c=rig[id]?.main
+  if(c)floor=legBearing(d,c,floor)
+ }
+ const a=rig[5]?.main,b=rig[6]?.main
+ if(a?.bearing?.seated&&b?.bearing?.seated){
+  const dz=nodeHeight(5,a.nodes[1])-nodeHeight(6,b.nodes[1])
+  if(Math.abs(dz)>21){
+   const high=dz>0?a:b,low=dz>0?b:a
+   if(low.bearing.lap||low.bearing.shin)high.bearing.layer=true
+  }
+ }
+ // Compliance at a loaded pad spreads pressure across nearby supports.
+ for(let j=2;j<f.count;j+=3)if(f.supports[j]>=floor-3.5)f.supports[j]=floor
+ return floor
+}
 function carrierBounds(d){
  const f=d.frame,E=f.m.elements
  let floor=-Infinity,top=-Infinity,base=Infinity,x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity
- f.count=0;f.skullFloor=-Infinity
+ f.count=0;f.skullFloor=-Infinity;f.support=0
  function sample(x,y,z,r=0){
   const p=rigidBodyPoint(bedSample,d,x,y,z)
   const over=overEdge(p.x,p.y)
@@ -4043,6 +4188,7 @@ function carrierBounds(d){
    if(y>=136&&y<=163)for(const sign of [-1,1])sample(314+18*sign,y,36-4*Math.abs((y-152)/15))
   }
  }
+ floor=pelvicBearing(d,floor)
  f.trunkFloor=floor
  if(d===trunk.upper&&!neckJoint.mark){
   const pose=headPose(true)
@@ -5274,7 +5420,7 @@ function syncNeck(live){
  const placed=m&&live?headPose():null
  neckJoint.mark=m;neckJoint.planes=m?[m]:[]
  const n=spine.head
- n.frame=null;n.cervical=null;n.elev=n.twist=0
+ n.frame=null;n.cervical=null;n.bearing=null;n.elev=n.twist=0
  if(!m){
   const x=spine.neck.x,y=spine.neck.y-55
   Object.assign(n,{x,y,px:x,py:y,z:0,vz:0,turn:0,spin:0,tilt:0,roll:0})
@@ -5287,9 +5433,19 @@ function syncNeck(live){
  const x=live?placed.x:314+sign*52,y=live?placed.y-4.3:54
  faceState.breath=faceState.breathPhase=0
  Object.assign(n,{x,y,px:x,py:y,z:live?placed.z:33,vz:0,turn:live?placed.turn:-sign*.76,
-   spin:0,tilt:live?placed.tilt:0,roll:live?placed.roll:0,settle:live?12:0})
+   spin:0,tilt:live?placed.tilt:0,roll:live?placed.roll:0,settle:placed&&neckJoint.volume&&skullGap(placed)<5?12:0})
  n.supported=false;n.rollRadius=42
  orientHead(n,n)
+ if(live&&!n.settle){
+  // Rigid point velocity at release, including the tangential speed
+  // inherited from the moving shoulders. Never inject a side impulse.
+  const d=trunk.upper,w=d.frame.omega
+  const x=placed.x-d.x-314,y=placed.y-d.y-d.frame.cy,z=placed.z-d.z
+  n.px-=clamp(d.vx+w.y*z-w.z*y,-10,10)
+  n.py-=clamp(d.vy+w.z*x-w.x*z,-10,10)
+  n.vz=clamp(d.vz+w.x*y-w.y*x,-10,10)
+  n.frame.omega.copy(w)
+ }
 }
 function freeHeadImpulse(amp,dir){
  const n=spine.head
@@ -5300,6 +5456,22 @@ const skullContactPoint={}
 function spinHead(n,held,contact,dx,dy){
  if(!n.frame)orientHead(n,n)
  const f=n.frame,w=f.omega
+ const load=n.bearing
+ if(load?.weight){
+  // Integrate the pressure centroid once per time step, regardless
+  // of the number of solver iterations. About that point the head's
+  // weight has an eccentric moment and parallel-axis inertia.
+  if(!held&&contact&&!n.settle){
+   const x=load.x/load.weight,y=load.y/load.weight,r=Math.hypot(x,y)
+   const radius=clamp(load.z/load.weight,20,44)
+   n.rollRadius=radius
+   if(r>2.3){
+    const spin=-fallSpeed(0)*(1-2.3/r)/(470+radius*radius+r*r)
+    w.x+=y*spin;w.y-=x*spin
+   }
+  }
+  load.x=load.y=load.z=load.weight=0
+ }
  f.grounded=contact
  if(held&&grab.bodyTurn)advanceBodyTurn(n,true)
  else{
@@ -5358,8 +5530,11 @@ function stepHead(){
  n.z+=n.vz;n.spin=clamp(n.spin*(held?.82:contact?.75:.947),-.14,.14)
  spinHead(n,held,contact,dx,dy)
  n.x=clamp(n.x,wardHead.x0,wardHead.x1);n.y=clamp(n.y,wardHead.y0,wardHead.y1)
- // Use the rotated occiput when resting on the bed or floor.
- // The raised pillow and equipment have their own contact surfaces.
+ headDeck(n,held,contact)
+}
+// Use the rotated occiput when resting on the bed or floor.
+// The raised pillow and equipment have their own contact surfaces.
+function headDeck(n,held,contact){
  const f=headPose(),v=skullContactPoint
  let floor=-Infinity,rx=0,ry=0,depth=42
  for(const p of neckJoint.volume.points){
@@ -5371,7 +5546,7 @@ function stepHead(){
  }
  if(n.z<=floor+.002){
   const landing=Math.max(0,-n.vz)
-  n.z=floor;n.vz=0;n.supported=true;n.rollRadius=clamp(depth,29,52)
+  n.z=floor;n.vz=Math.max(n.vz,0);n.supported=true;n.rollRadius=clamp(depth,29,52)
   if(!held&&!contact&&!n.settle&&landing>1.2){
    // The actual supporting cheek, nape or crown supplies the moment
    // arm. A flat landing contributes very little rotation.
@@ -5382,12 +5557,19 @@ function stepHead(){
   }
  }
 }
-function moveHeadContact(x,y,z,w){
+function moveHeadContact(x,y,z,w,span){
  const n=spine.head
  const m=grab?.n===n?.22:.61
+ if(span?.g===neckJoint.volume&&z>.35&&grab?.n!==n){
+  const b=n.bearing??={x:0,y:0,z:0,weight:0}
+  const {a,r}=span,f=headPose(),load=w*m*z
+  b.x+=(a.x-f.x-x*r)*load;b.y+=(a.y-f.y-y*r)*load
+  b.z+=(f.z-a.z+z*r)*load;b.weight+=load
+ }
  n.x+=x*w*m;n.y+=y*w*m;n.z+=z*w*m
  if(z>.35){n.vz=Math.max(0,n.vz)*.55;n.supported=true}
  if(z<-.35)n.vz=Math.min(0,n.vz)
+ if(z<0)n.recheckDeck=true
 }
 
 // Exclude the jaw and the hair tips. The coordinates here are the scan
@@ -6062,6 +6244,10 @@ function surface(pad,dir,k){
 // The bed cancels vertical speed, without pulling a released grip home.
 function integrateTrunk(){
  const free=movableTorso()
+ for(let id=5;id<=6;id++){
+  const p=rig[id]?.main?.bearing
+  if(p){p.grip=0;p.layer=false;p.seated=false}
+ }
  for(const d of trunk.bands)if(!d.gone)advanceBodyTurn(d,grab?.n===d)
  let prev=null
  for(let i=-1;i<trunk.parts.length;i++){
@@ -6076,20 +6262,16 @@ function integrateTrunk(){
   const drag=held?.68:p.frame.grounded?.57:.969
   p.vx=clamp((p.vx+(x-p.x)*.22)*drag,-11,11)
   p.vy=clamp((p.vy+(y-p.y)*.22)*drag,-11,11)
-  if(motor){
-   // Balance supplies the anti-gravity force while the stance is held.
-   // Keep the motor compliant and let all ordinary contacts act on it.
+  const approach=motor?1-motor.tone:0,vz=p.vz
+  p.vz=held?clamp((p.vz+(z-p.z)*.21)*.66,-11,11):fallSpeed(vz)
+  if(approach){
+   // Only the initial transfer has a path in world space. After it
+   // finishes, balance cannot translate the body back to that path.
    const goal=motor.root
-   if(motor.rebalance){
-    const x=goal.x-p.x,y=goal.y-p.y,z=goal.z-p.z
-    const pull=footSoft(2,28,motor.rebalance)*Math.min(.016,.51/Math.max(1,Math.hypot(x,y,z)))
-    p.vx=p.vx*.76+x*pull;p.vy=p.vy*.76+y*pull;p.vz=p.vz*.74+z*pull
-   }else{
-    p.vx=clamp(.5*p.vx+.32*(goal.x-p.x),-12,12)
-    p.vy=clamp(.5*p.vy+.32*(goal.y-p.y),-12,12)
-    p.vz=clamp(.5*p.vz+.32*(goal.z-p.z),-12,12)
-   }
-  }else p.vz=held?clamp((p.vz+(z-p.z)*.21)*.66,-11,11):fallSpeed(p.vz)
+   p.vx=lerp(p.vx,clamp(.5*p.vx+.32*(goal.x-p.x),-12,12),approach)
+   p.vy=lerp(p.vy,clamp(.5*p.vy+.32*(goal.y-p.y),-12,12),approach)
+   p.vz=lerp(p.vz,clamp(.5*vz+.32*(goal.z-p.z),-12,12),approach)
+  }
   // Transfer the first landing impulse before the lifted end drops.
   // The opposite shoulder (or the pelvis) may already be supported
   // while the centre of the carrier is still in flight.
@@ -6124,7 +6306,7 @@ function integrateTrunk(){
   p.frame.count=0
   const sampling=rotated||!bedPresent()||nearMargin&&!loaded
   let floor=sampling?carrierBounds(p):Math.abs(p.x)>=lip||!across()?wardFloorZ+(i<0?36:32):0
-  if(!sampling){p.frame.trunkFloor=floor;p.frame.skullFloor=-Infinity}
+  if(!sampling){p.frame.support=0;p.frame.trunkFloor=floor;p.frame.skullFloor=-Infinity}
   const start=(p.mark?.y??10)+p.y,end=(trunk.cuts[i+1]?.y??286)+p.y
   for(let j=-1;j<trunk.parts.length;j++){
    const q=j<0?trunk.upper:trunk.parts[j]
@@ -6133,6 +6315,14 @@ function integrateTrunk(){
    if(p.z-q.z<37||Math.abs(p.x-q.x)>57)continue
    const top=(q.mark?.y??10)+q.y,bottom=(trunk.cuts[j+1]?.y??286)+q.y
    if(Math.min(end,bottom)-Math.max(start,top)>4)floor=Math.max(floor,q.z+45)
+  }
+  if(motor?.tone&&p.frame.support){
+   // The thighs can push, never pull, through a bearing leg. They
+   // have no reaction force in flight. The spring acts on extension
+   // above the deck and yields to momentum instead of erasing it.
+   const extension=motor.root.z-p.z
+   const push=clamp(-fallSpeed(0)+.057*extension-.32*vz,0,1.24)
+   p.vz+=motor.tone*p.frame.support*push
   }
   p.z=clamp(p.z+p.vz,floor,Math.max(free?wardCeilingZ:184,floor))
   p.frame.restZ=floor
@@ -6401,7 +6591,8 @@ function rollPalm(c,e,yaw,pitch,cp){
   if(Math.abs(e.roll)>Math.PI)e.roll=wrap(e.roll)
   e.roll=wristAngle(c,e.roll)
  }
- if(!e.live&&!c.free&&!held&&!c.resting)return
+ const guide=c.guide
+ if(!e.live&&!c.free&&!held&&!c.resting&&!guide)return
  e.live=true
  const sn=Math.sin(e.roll+(e.mount||0)),cs=Math.cos(e.roll+(e.mount||0))
  // Wrist-relative mass bias of the thenar pad and the curled fingers.
@@ -6428,12 +6619,23 @@ function rollPalm(c,e,yaw,pitch,cp){
  const leverage=c.edges.length>1?.077:.036
  const bearing=held&&c.free&&!load?-leverage*(1-cp)*sn*cs:0
  const goal=manual&&grab.palmStart!=null?grab.palmStart+c.roll-grab.baseRoll:c.roll
- const drive=manual?.23*(c.free?wrap(goal-e.roll):wristAngle(c,goal)-e.roll):bearing
- const damp=manual?.71:load>0?.72:.857
+ let drive=manual?.23*(c.free?wrap(goal-e.roll):wristAngle(c,goal)-e.roll):bearing
+ if(guide?.palm&&!manual&&!e.pincer&&!e.handPose){
+  const p=guide.palm,u=bodyVector(relativeBone,trunk.upper,p.x,p.y,p.z,false,128)
+  const s=Math.sin(yaw),c0=Math.cos(yaw),r=Math.sin(pitch)
+  const across=c0*u.x+s*u.y,down=r*(c0*u.y-s*u.x)-cp*u.z
+  // The forearm pronates to present its palm, rather than bending
+  // the wrist sideways. Ease out near a singularity or blocked palm.
+  const angle=wrap(Math.atan2(across,down)-(e.mount||0))
+  const power=guide.weight*footSoft(.05,.42,across*across+down*down)
+  drive+=power*clamp(.082*(wristAngle(c,angle)-e.roll),-.043,.043)/(1+.105*load)
+ }
+ const damp=manual?.71:guide?.palm?.67:load>0?.72:.857
  // Static friction at a loaded palm balances small changes of moment
  // when the point of support alternates between neighbouring fingers.
  // An unloaded wrist always retains its full gravitational torque.
- const rest=c.resting?clamp((c.resting.age-26)/44,0,1):0
+ const rest=c.resting?clamp((c.resting.age-26)/44,0,1):
+  !held&&!guide&&(e.a.lapLoad||e.b.lapLoad)?.82:0
  const friction=.033*Math.min(1,load)*rest
  const force=torque-clamp(torque,-friction,friction)
  e.rollV=clamp((e.rollV+force+drive)*lerp(damp,.48,rest),-.159,.159)
@@ -6509,6 +6711,7 @@ function stepDigits(c,e){
   if(i===3)chain.splay+=mirror*.039*clamp(air+pressure-.1,0,1)
   if(thumb)chain.splay-=mirror*(.025+.054*air-.034*pressure)
   chain.splay+=palm.fan*(thumb?.38:1)
+  if(c.guide?.palm&&!pose&&!pull)chain.splay+=mirror*handFan[i]*(c.guide.lap?.041:.017)*c.guide.weight
   if(pose||chain.previewFan){
    const aim=pose?.pinch?(i===0?.181:i===4?-.186:0):(pose?.spread||0)*handFan[i]
    chain.previewFan=lerp(chain.previewFan||0,aim,.24)
@@ -6558,9 +6761,17 @@ function stepDigits(c,e){
    const relaxed=rest[j]+(!thumb?.014*(1-air):0)+pressure*phalanxFlex[j]*(thumb?.64:i<2?.74:1)
      +passive*torque*(torque>0?phalanxLoad[j]:phalanxExtension[j])
    // Relax a placed palm instead of balancing it on one curled digit.
-   const contact=c.resting?clamp((digitSupport(c,X,Y,H,r)+17-H)/15,0,1):0
+   const contact=c.resting||c.guide?.lap?clamp((digitSupport(c,X,Y,H,r)+17-H)/15,0,1):0
    const reaction=(ray?.bend[j]||0)*(j===0?.31:j===1?.52:.37)
    let aim=relaxed*(1-contact*(thumb?.28:.68))
+   if(c.guide?.palm&&!pose&&!pull){
+    // Separate resting tension at each knuckle. The outer fingers
+    // curl progressively. A bearing fingertip opens its own chain.
+    const onLap=c.guide.lap
+    const flex=thumb?(onLap?.032:.115):onLap?.02+i*.019:.12+i*.058
+    const tone=rest[j]*(onLap?.36:.82)+phalanxFlex[j]*flex+.065*torque
+    aim=lerp(aim,tone*(1-.69*contact),.78*c.guide.weight)
+   }
    if(pose&&(!pose.pinch||i===0||thumb))
     aim=(thumb?pose.thumb:pose.bend)[j]+.055*torque
    const target=(pull?pull.angles[j]:aim)+reaction*(pull?.54:1)
@@ -6708,7 +6919,9 @@ function freeFall(c,n){
  const ground=n.prevLift< -130&&(n.supported||n.floorLoad>0)
  const swinging=grab?.c===c&&c.free&&(c.id<3||c.edges.at(-1).foot)
  const returning=c.guide?.returning
- const drag=c.resting?.37:ground?.57:n.supported?.7:returning?.74:swinging?.927:c.overhang?.927:.967
+ const lap=n.lapLoad>0&&!c.guide&&grab?.c!==c
+ if(n.lapLoad>0)n.lapLoad--
+ const drag=c.resting?.37:lap?.32:ground?.57:n.supported?.7:returning?.74:swinging?.927:c.overhang?.927:.967
  if(n.floorLoad>0)n.floorLoad--
  n.supported=false
  n.px=n.x;n.py=n.y
@@ -6765,7 +6978,7 @@ function predict(c){
    if(!base||!base.nodes.some(n=>n.floorLoad>0))c.resting=null
   }
  }
- if(c.axial&&!c.guide){c.axial*=.949;if(Math.abs(c.axial)<.0001)c.axial=0}
+ if(c.axial&&!c.guide&&!c.bearing?.grip&&!c.bearing?.layer){c.axial*=.949;if(Math.abs(c.axial)<.0001)c.axial=0}
  const rest=c.resting,loose=c.free
  const twist=heldChain&&grab.spatial?grab.roll:loose?(heldChain&&grab.roll?grab.roll:c.roll):
   heldChain?clamp((grab.roll||0)+(grab.x-grab.startX)*.003,arm?-1.41:-.74,arm?1.41:.74):rest?.roll||0
@@ -6783,6 +6996,7 @@ function predict(c){
   for(const n of c.nodes){
    if(!n.invMass){anchorRoot(c,n,shift);continue}
    freeFall(c,n)
+   if(!c.guide&&c.bearing?.grip&&n===c.nodes[2])n.lift=Math.max(n.lower,n.lift-1.45*c.bearing.press)
    // Static friction belongs to the support contact, even when the
    // chain is outside the bed chart. Limit only tangential slip while
    // the bearing is active. A falling or lifted foot is always free.
@@ -6917,7 +7131,7 @@ function guideElbow(c){
 // balancing indefinitely at the angular stop. Rotate the *whole* distal
 // chain by the same small impulse, leaving the ankle's own angle intact.
 function relaxKnee(c){
- if(c.nodes.length<3||grab?.c===c)return
+ if(c.nodes.length<3||grab?.c===c||c.bearing?.grip||c.bearing?.layer)return
  const {id,nodes}=c,[a,b,h]=nodes,z=nodeHeight(id,b)
  const ax=b.x-a.x,ay=b.y-a.y,az=z-nodeHeight(id,a)
  const bx=h.x-b.x,by=h.y-b.y,bz=nodeHeight(id,h)-z
@@ -7114,7 +7328,7 @@ function kneeReaction(c){
  const stop=2*Math.cos(.5*maxKneeFlex())
  if(load<=0&&open>=stop)return
  const soft=clamp((s.softness??100)*.01,.45,1.55)
- const bias=Math.min(1.65,.0022*load/soft+Math.max(0,stop-open)*4.1)
+ const bias=Math.min(1.65,(c.bearing?.grip?0:.0022*load/soft)+Math.max(0,stop-open)*4.1)
  const l=y/left,d=y/right
  const k=bias/Math.max(.001,(l*l*a.invMass+(l-d)**2*m.invMass+d*d*b.invMass)*open)
  if(open<.001)return
@@ -7173,7 +7387,9 @@ function solveChain(c){
    // Reflect the same cone for both arms; do not treat adduction and
    // abduction as symmetric rotations about the shoulder.
    const shoulder=!j&&arm
-   if(shoulder&&!dressFit(s.outfit).blouse&&len>55){
+   // A free-falling chain already inherits its socket from anchorRoot.
+   // Applying the flat-bed reach offset again separates the two charts.
+   if(shoulder&&!loose&&!dressFit(s.outfit).blouse&&len>55){
     // The shoulder follows the ribs forward without widening the
     // clavicle span. Moving the socket outwards steals wrist reach
     // and can keep the wrist suspended when a supporting arm leaves.
@@ -7212,7 +7428,8 @@ function solveChain(c){
   // Bound the height difference before solving projected bone length.
   const diff=nodeHeight(id,b)-nodeHeight(id,a)
   if(loose){
-   const overflow=diff-clamp(diff,-len*.987,len*.987)
+   const reach=id>=5&&mount?len:len*.987
+   const overflow=diff-clamp(diff,-reach,reach)
    const share=a.invMass/(a.invMass+b.invMass)
    if(a.invMass)a.lift+=overflow*share
    b.lift-=overflow*(1-share)
@@ -7259,7 +7476,25 @@ function solveChain(c){
 // integration. Conserve the passive arm's per-tick travel budget across
 // all of them. A wrist and forearm sharing one support were otherwise
 // able to gain the full correction twice per pass. Pin length last.
+// Static friction is measured against the previous integration sample,
+// never a pose target. Cap the tangential correction so a sliding contact
+// dissipates energy instead of becoming a pin.
+function groundFriction(c){
+ const p=c.bearing
+ if(!p?.grip||c.free||c.guide)return
+ const n=c.nodes
+ for(let i=1;i<n.length;i++){
+  if(i===1?!p.shin&&!p.lap&&!p.pillar&&!p.layer:i===2?!p.shin&&!p.sole:!p.sole)continue
+  const a=n[i],x=a.x-a.px,y=a.y-a.py
+  const slip=Math.sqrt(x*x+y*y)
+  if(!slip)continue
+  const support=i===1&&!p.shin&&!p.lap&&!p.layer?p.pillar:1
+  const k=p.grip*support*(slip<1.35?1:.41/slip)
+  a.x-=k*x;a.y-=k*y
+ }
+}
 function finishContacts(c){
+ if(c.bearing?.grip)groundFriction(c)
  if(c.id<3&&c.overhang&&grab?.c!==c)limitTravel(c)
  fixLength(c)
 }
@@ -7401,10 +7636,9 @@ function distantItem(p,margin){
 function balancedPose(d){
  const h=simulation.postures?.active
  if(!h||h.body!==d||h.refitStep!=null||h.rebalance||h.tick<h.steps+13||h.links.some(l=>l.free||l.returning))return false
- const p=h.root
- return Math.abs(d.x-p.x)+Math.abs(d.y-p.y)+Math.abs(d.z-p.z)<.09&&
+ return h.tone===1&&(d.frame.grounded||d.frame.support>.88)&&
   Math.abs(d.vx)+Math.abs(d.vy)+Math.abs(d.vz)<.033&&
-  Math.abs(h.goal.dot(d.frame.q))>.9999999
+  d.frame.omega.lengthSq()<.000001
 }
 // A chain with two supported nodes can settle independently of
 // the torso. Avoid caching a slow slide or a brief ballistic apex.
@@ -7718,16 +7952,17 @@ function simulate(idle=false){
  }
  sim.bonds?.step()
  sim.field?.step()
+ const transfer=sim.postures?.active?.tone<1
  for(let i=0;i<(grab?16:12);i++){
   if(i<7)solveGrab(i===0)
   if(sim.hinge&&i<4)articulation.torque(sim.hinge)
   else if(i<12&&grab?.edge&&grab.line?.weight)alignGripLine(grab)
   if((sim.bonds?.mask&1)&&!(i%2))sim.bonds.project(1,grab?.125:1/6)
-  for(const c of sim.dynamic){if(c.guide)sim.postures.drive(c,i);solveChain(c);limitTravel(c)}
+  for(const c of sim.dynamic){if(transfer&&c.guide)sim.postures.drive(c,i);solveChain(c);limitTravel(c)}
   if(i===5)advanceDigits()
   if(i%2===0||i>=7)collisionPass(i!==0&&i!==6)
  }
- for(const c of sim.dynamic){limitTravel(c);fixLength(c)}
+ for(const c of sim.dynamic){limitTravel(c);if(c.bearing?.grip)groundFriction(c);fixLength(c)}
  // Restoring lengths can reintroduce a small penetration after a fast
  // pull. Reproject active contacts only, stopping as soon as they clear.
  if(sim.contacts){
@@ -7795,6 +8030,12 @@ function simulate(idle=false){
    stepPadding(e.pad,profile(c.id,(a.by+b.by)/2)[1],inertia)
    e.lastSpeed=speed
   }
+ }
+ // A collision from above may lower the cranium after free fall.
+ // Enforce the unilateral deck contact without a second impact impulse.
+ if(neckJoint.mark&&h.recheckDeck&&!neckJoint.body.gone){
+  h.recheckDeck=false
+  headDeck(h,grab?.n===h,true)
  }
  if(settling){
   // Settle into the pillow over the first few ticks. The attached
@@ -10117,6 +10358,16 @@ function hingeFillet(span,delta,arm,distal){
  const t=.5*(1+delta/span)
  return (span*(2-t)*t*t*t-Math.max(delta,0))*(distal?(arm?.73:.91):.79)
 }
+// A loose skull bears on the cranium, cheek, jaw and the short
+// remaining nape. The hair at the crown adds a thin compressible
+// layer. The loose ends are displaced by contacts, not load-bearing.
+const skullCore=[
+ [.45,-7,2.4,32.8],[.45,-15,1.9,30.5],[.45,-5,-11.3,23.6],
+ [.45,3,21.9,16.9],[.45,22,14.9,17.7],[.45,25,1.6,12.7],
+ [.45,30.5,-11,10.1],
+ ...[-1,1].flatMap(d=>[[.45+17*d,0,2.6,16.8],[.45+17*d,16.6,12.6,15.3],
+  [.45+19*d,-8,-6.8,15.2],[.45+19*d,8,-9,13.4]])
+]
 function createContacts(){
  const sim=simulation,groups=[]
  sim.chains=ids.flatMap(id=>rig[id].parts)
@@ -10169,6 +10420,7 @@ function createContacts(){
   c.edges.forEach((e,i)=>{
    e.pad??=padding();e.lastSpeed??=0;e.flex??=0;e.flexSpeed??=0
    const g=group('limb',c,e,i),start=e.a.by,end=e.b.by
+   if(!hand&&!c.free)e.deckGroup=g
    const along=(h,x=0,z=0)=>point(g,clamp((h-start)/(end-start),0,1),x*d,z)
    if(c.socket&&c.after?.rootJoint)g.hiddenSocket=true
    if(hand&&c.before?.rootJoint&&i===0){
@@ -10276,15 +10528,17 @@ function createContacts(){
  neckJoint.volume=head
  // Fitted to the outer envelope of this scan. Each sphere covers a
  // different patch of the scalp, fringe, cheeks, jaw or nape.
- for(const [x,y,z,r] of scanRefinement.head){
+ for(const [x,y,z,r] of neckJoint.mark?skullCore:scanRefinement.head){
   const p=point(head,0,x,y,z)
   p.radius=r
-  p.lock=clamp((Math.abs(x)+.52*r-17)/15,0,1)*clamp((y+14)/47,0,1)
+  if(!neckJoint.mark)p.lock=clamp((Math.abs(x)+.52*r-17)/15,0,1)*clamp((y+14)/47,0,1)
   p.jaw=clamp((y+r-25)/15,0,1)*clamp((z+r-16)/10,0,1)*clamp((29-Math.abs(x))/19,0,1)
   connect(head,p,p,r)
  }
  const body=group('trunk')
- for(const [y,half,z,r] of [[106,0,4,14],[124,21,2,16.4],[142,14,6,23.7],
+ // Keep the upper cap of the neck on its own side of the cut plane.
+ const neckPad=neckJoint.mark?[neckLine+11,0,4,11]:[106,0,4,14]
+ for(const [y,half,z,r] of [neckPad,[124,21,2,16.4],[142,14,6,23.7],
      [157,12,8,24.8],[174,12.2,2.4,18.9],[188,11.25,2.06,16.6],[202,12.2,1.92,17.73],
      [214,14.2,1.86,20.2],[226,16.3,.96,22.25],[238,18.7,.5,24.1],
      [250,21.7,-.36,25.35],[262,24.4,-1.72,25.4],[274,25.3,-2.85,24.1]]){
@@ -10733,8 +10987,8 @@ function palmShare(e,k){
 function palmMass(e,k,t){
  return e.a.invMass*(1-k)*(1-t)+e.b.invMass*k*t
 }
-function resolveVolume(g,k,x,y,z,f,pressure){
- if(g.tag==='head'&&neckJoint.mark){moveHeadContact(x,y,z,f);return}
+function resolveVolume(g,k,x,y,z,f,pressure,span){
+ if(g.tag==='head'&&neckJoint.mark){moveHeadContact(x,y,z,f,span);return}
  if(!g.e||g.c.socket)return
  const e=g.e,{a,b}=e
  // Latch only the joints actually bearing a load. Several simulation
@@ -10764,6 +11018,7 @@ function applyContact(A,B,h){
  if(h.layer){
   const g=h.layer,t=g===A?k:h.h,w=contactMass(g,t,1)
   if(w>.015){
+   if(g.c.bearing?.layer&&g.thigh)g.c.bearing.grip=1
    if(g.c.id>=5&&g.c.resting){
     const r=g.c.resting
     r.support=(g===A?B:A).c
@@ -10778,8 +11033,19 @@ function applyContact(A,B,h){
  // cone project the load vertically, so a rounded collider cannot propel a
  // resting forearm sideways every solver pass. A moving support can still
  // lift the part or slide out from underneath it.
- if(A.c?.resting&&z>.385||B.c?.resting&&z<-.385){
-  const top=z>0?A:B, t=z>0?k:h.h
+ const up=z>0?A:B,base=z>0?B:A,t=z>0?k:h.h
+ // A forearm or palm can bear on a loaded thigh even if the player
+ // never placed it manually. Use the actual contact normal, never
+ // the pose name. A lifted thigh or a grip releases this friction.
+ const lap=base.thigh&&up.e?.id<3&&!up.c.free&&(up.e.palm||up.i===1&&t>.64)&&
+  (base.c.bearing?.grip||base.c.bearing?.layer)&&Math.abs(z)>.61&&
+  grab?.c!==up.c&&grab?.c!==base.c
+ if(lap||A.c?.resting&&z>.385||B.c?.resting&&z<-.385){
+  const top=up
+  if(lap){
+   if(t<.72)top.e.a.lapLoad=3
+   if(t>.28)top.e.b.lapLoad=3
+  }
   const mass=contactMass(top,t,1)
   if(mass>.015){
    resolveVolume(top,t,0,0,1,Math.min(5,.85*depth/(Math.abs(z)*mass)),Math.min(6,depth))
@@ -10790,7 +11056,7 @@ function applyContact(A,B,h){
  const high=B.body&&B.tag!=='rail'&&B.tag!=='pillow'
  // A constrained wrist being brought in from the side can ride up the
  // rounded garment instead of being forced sideways into the mattress.
- if(B.body&&(!high||z<0||grab?.c===A.c)){
+ if(B.body&&A.tag!=='head'&&!(B.tag==='head'&&neckJoint.mark)&&(!high||z<0||grab?.c===A.c)){
   // Never resolve a torso contact into the bed. When there is space
   // above the arm, guide a held wrist over the fabric's silhouette.
   const slope=high?(grab?.c===A.c?.54:0):.64
@@ -10809,8 +11075,8 @@ function applyContact(A,B,h){
  if(w<(close?.0013:.015))return
  const cap=close?Math.max(6,1.8/Math.sqrt(w)):6
  const f=Math.min(cap,depth*.86/w),pressure=Math.min(6.4,depth*1.26)
- resolveVolume(A,k,x,y,z,f,pressure)
- resolveVolume(B,h.h,-x,-y,-z,f,pressure)
+ resolveVolume(A,k,x,y,z,f,pressure,h.a)
+ resolveVolume(B,h.h,-x,-y,-z,f,pressure,h.b)
  simulation.contacts++
 }
 // A loose article can bear weight when backed by another support.
@@ -11003,6 +11269,10 @@ function narrowPair(A,B,hit){
   // When a released knee rides over a supported thigh, resolve the
   // overlapping muscle against its upper surface. The two spherical
   // caps next to the hip otherwise wedge the leg on its original side.
+  if(A.thigh&&B.thigh){
+   if(A.c.bearing?.layer)return layerContact(A,B,hit,false)
+   if(B.c.bearing?.layer)return layerContact(B,A,hit,true)
+  }
   if(A.thigh&&B.thigh&&A.c.guide&&B.c.guide&&
       (A.c.guide.returning||B.c.guide.returning)){
    const dz=nodeHeight(A.c.id,A.e.b)-nodeHeight(B.c.id,B.e.b)
@@ -11057,8 +11327,12 @@ function narrowPair(A,B,hit){
   if(A.c.above?.includes(B.c)&&(B.c.resting||B.c.dragged||B.i===0&&A.c.resting&&A.z1>B.z1))return layerContact(A,B,hit,false)
   if(B.c.above?.includes(A.c)&&(A.c.resting||A.c.dragged||A.i===0&&B.c.resting&&B.z1>A.z1))return layerContact(B,A,hit,true)
  }
- const bearing=skin&&A.tag==='head'&&(B.tag==='trunk'||B.tag==='skirt')&&spine.head.z>B.z0+16
- const head=skin&&A.e&&B.tag==='head'&&A.z1>headPose().z
+ // A height field describes a garment laid flat. At steep inclines
+ // the neck and shoulders need their actual three-dimensional normals.
+ const bearing=skin&&A.tag==='head'&&B.tag==='trunk'&&Math.abs(trunk.upper.frame.m.elements[5])<.56&&spine.head.z>B.z0+16
+ // A free head can land on a limb. Projecting the limb upward
+ // through its top surface would drive the head through the deck.
+ const head=skin&&A.e&&B.tag==='head'&&!neckJoint.mark&&A.z1>headPose().z
  // The pleated lining encloses the attached legs. Its top surface is
  // external support for hands and loose items, never for its own shins.
  // Retain actual abdominal / gluteal contacts on the fitted body spans.
@@ -11094,14 +11368,25 @@ function narrowPair(A,B,hit){
  // shoulder even when it is touching the rib cage from the side.
  // As the long axis rises, transfer that contact to the rotated
  // volumes. Keep the real side normal, including during a roll.
- const sideLoad=!bearing&&B.tag==='trunk'&&!trunk.parts.length&&turned(trunk.upper)?
+ // The trunk can be upright while the skirt is lying across the
+ // knees. A bearing hand still needs the cloth's projected surface.
+ // Only opt in near a horizontal patch under the metacarpals.
+ let drape=false
+ if(A.e?.palm&&B.tag==='trunk'&&turned(trunk.upper)&&dressFit(s.outfit).skirt&&
+    (A.c.guide?.lap||A.e.a.lapLoad||A.e.b.lapLoad)&&grab?.c!==A.c){
+  const {a,b,id}=A.e
+  const x=lerp(a.x,b.x,.48),y=lerp(a.y,b.y,.48),z=lerp(nodeHeight(id,a),nodeHeight(id,b),.48)
+  const gap=z-skin.at(x,y,z)
+  drape=gap<23&&gap> -16
+ }
+ const sideLoad=!bearing&&!drape&&B.tag==='trunk'&&!trunk.parts.length&&turned(trunk.upper)?
   footSoft(.56,.84,Math.abs(trunk.upper.frame.m.elements[5])):0
- if(out.depth>hit.depth&&(out.z<.2||sideLoad)){
+ if(out.depth>hit.depth&&(bearing||out.z<.2||sideLoad)){
   Object.assign(hit,out)
-  if(out.z>=.2)hit.depth*=sideLoad
+  if(!bearing&&out.z>=.2)hit.depth*=sideLoad
  }
  if(bearing){
-  if(B.tag==='trunk')skin.headRest(A,B,hit)
+  skin.headRest(A,B,hit)
  }else if(head||B.tag==='trunk'&&sideLoad<1){
   const volume=hit.depth
   skin.test(A,B,hit)
@@ -12149,6 +12434,7 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
   const {e,c}=g,{foot,a,b,id}=e
   if(final&&foot.sweep)foot.sweep.tick=-1
   const gaps=foot.gaps
+  foot.deck=bedPresent()
   gaps.fill(Infinity)
   let depth=0,k=0
   const liner=footwear?.loose?.occupied.get(id)?.p.fitting
@@ -12770,35 +13056,20 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
   }
   return f.z+top
  }
- // When the head is loose the load is reversed. The occiput can land
- // directly on a moving garment, even between two of its folds.
- let back
+ // Resolve the fabric between the trunk capsules against the same
+ // bearing surface used for the floor. Hair tips are not skull contacts.
  function headRest(g,h,hit){
   const ceiling=contactHeight()
   if(g.z0>ceiling+3||disjoint(g,h))return
-  if(!back){
-   const cells=new Set()
-   back=[]
-   for(let i=0;i<pattern.base;i++){
-    const k=i*3
-    if(region[i]!==0||rest[k+2]>-7)continue
-    const hash=Math.round(rest[k]*.55)*16384+Math.round(rest[k+1]*.55)*128+Math.round(rest[k+2]*.55)
-    if(!cells.has(hash)){back.push(i);cells.add(hash)}
+  const z=headPose().z
+  for(const span of g.spans){
+   const {a,r}=span
+   if(!r||a.z-r>=ceiling-hit.depth)continue
+   const level=at(a.x,a.y,z)
+   if(level<=a.z&&level+r-a.z>hit.depth){
+    hit.depth=level+r-a.z;hit.k=hit.h=hit.x=hit.y=0;hit.z=1
+    hit.a=span;hit.b=h.spans[0];hit.fromSkin=false
    }
-  }
-  const f=headPose()
-  let best=hit.depth
-  for(const i of back){
-   const k=i*3
-   headOffset(point,i,rest[k],rest[k+1],rest[k+2],f.lag)
-   placeHeadPoint(point,f,point.x,point.y,point.z)
-   if(point.z>=ceiling-best)continue
-   const level=at(point.x,point.y,f.z)
-   best=Math.max(best,level-point.z)
-  }
-  if(best>hit.depth){
-   hit.depth=best;hit.k=hit.h=hit.x=hit.y=0;hit.z=1
-   hit.a=g.spans[0];hit.b=h.spans[0]
   }
  }
  // A sampled contact may fall between two capsules. Route its normal
@@ -14675,7 +14946,7 @@ function createFixtures(T,room){
    }
    const w=contactMass(g,k,z)
    if(w<.015)continue
-   resolveVolume(g,k,x,y,z,Math.min(6,depth*.89/w),Math.min(6.2,depth))
+   resolveVolume(g,k,x,y,z,Math.min(6,depth*.89/w),Math.min(6.2,depth),h.a)
    simulation.contacts++;simulation.roomContacts++
    peak=Math.max(peak,depth)
   }
@@ -19461,8 +19732,8 @@ function makeTurnover(T,camera,ward,carrying){
 }
 </script>
 <script>// Goal-directed pose assistance. All distances use the live chain lengths.
-// The reference frame follows the actual support. Motors act before the
-// ordinary length, angular and contact constraints on every solver pass.
+// A clearance path is used for changing pose only. After the transfer,
+// joint torques act once per step, before length and contact constraints.
 function createPostures(T,state,place,camera){
  const V=T.Vector3,Q=T.Quaternion,pi=Math.PI,up=new V(0,0,1)
  const hip=new V(),offset=new V(),axis=new V(),target=new V(),basis=new V(),anterior=new V(),rotate=new Q()
@@ -19628,15 +19899,45 @@ function createPostures(T,state,place,camera){
   return {angle:seat.angle,knee:lerp(profile(id,392)[1]-.72,seat.knee,t),
           ankle:lerp(10.9,seat.ankle+.5*profile(id,518)[1],t)}
  }
- function jointsFor(kind,id,site,mirror,height){
+ // Solve the elbow from the live shoulder and thigh dimensions. The
+ // wrist aims at the proximal thigh, with the fingers following the
+ // slope toward the knee. A crossed lap leaves the other hand free.
+ function onLap(kind,id,mirror){
+  return kind==='seiza'||kind==='duck'||kind==='cross'&&side(id)===(mirror?1:-1)
+ }
+ function restingArm(kind,c,site,mirror,height,goal){
+  const id=c.id,d=side(id),a=c.edges[0].len,b=c.edges[1].len
+  const root=c.nodes[0],leg=rig[id+4].main
+  const knee=jointsFor(kind,id+4,site,mirror,height)[0]
+  const shoulder=new V(root.bx-314,root.by-278,bindHeight(id,root)+3)
+   .applyQuaternion(goal).applyAxisAngle(up,-site.turn)
+  const k=kind==='cross'?.38:kind==='seiza'?.426:.41
+  const along=leg.edges[0].len*k
+  // Project the pad perpendicular to the supporting slope. The wrist
+  // clears both the skin and the metacarpal arch on a steep incline.
+  const thickness=(profile(leg.id,278+along)[1]+6.6)/Math.max(.68,Math.hypot(knee.x,knee.y))
+  const wrist=new V(leg.nodes[0].bx-314+d*(kind==='cross'?8:5),0,thickness)
+   .addScaledVector(knee,along).sub(shoulder)
+  const reach=clamp(wrist.length(),Math.abs(a-b)+1,a+b-.75)
+  const dist=(a*a-b*b+reach*reach)/(2*reach)
+  const axis=wrist.normalize()
+  const pole=new V(d*.9,-.72,0)
+  pole.addScaledVector(axis,-axis.dot(pole)).normalize()
+  const elbow=pole.multiplyScalar(Math.sqrt(Math.max(0,a*a-dist*dist))).addScaledVector(axis,dist)
+  const fore=axis.multiplyScalar(reach).sub(elbow).normalize()
+  const alongLap=knee.clone()
+  alongLap.x-=d*.09
+  alongLap.z+=kind==='cross'?-.095:kind==='seiza'?.038:.026
+  return [elbow.normalize(),fore,alongLap.normalize()]
+ }
+ function jointsFor(kind,id,site,mirror,height,goal){
   const c=rig[id].main,[a,b]=c.edges.map(e=>e.len),d=side(id)
-  const seated=kind==='duck'||kind==='cross'||kind==='seiza'
   const v=(x,y,z)=>new V(x,y,z).normalize()
   if(id<3){
-   if(kind==='cross')return [v(d*.38,.12,-1),v(.2*d,-.26,-1),v(-.02*d,.22,-1)]
-   if(seated)return [v(d*.24,.29,-1),v(-d*.32,.56,-1),v(-d*.25,1,-.23)]
-   if(kind==='kneel')return [v(d*.36,-.086,-1),v(.135*d,.167,-1),v(-.069*d,.08,-1)]
-   return [v(.34*d,-.055,-1),v(.109*d,.197,-1),v(-.096*d,.2,-1)]
+   if(onLap(kind,id,mirror))return restingArm(kind,c,site,mirror,height,goal)
+   if(kind==='cross')return [v(d*.28,-.22,-1),v(.14*d,-.14,-1),v(.15*d,.51,-1)]
+   if(kind==='kneel')return [v(d*.28,-.134,-1),v(.035*d,.186,-1),v(-.12*d,.035,-1)]
+   return [v(.244*d,-.11,-1),v(.048*d,.194,-1),v(-.108*d,.088,-1)]
   }
   const sock=sole(id),span=Math.abs(c.nodes[0].bx-314)
   const x0=d*span,sideways=mirror?1:-1
@@ -19701,6 +20002,14 @@ function createPostures(T,state,place,camera){
  function interpolate(l,p){
   const {c,diff,start,goals:g,from,to}=l
   for(let j=0;j<(from?1:3);j++)g[j].copy(start[j]).applyQuaternion(rotate.identity().slerp(diff[j],p))
+  if(l.lap){
+   // Clear the rising knee before lowering the hand. Directions are
+   // in the moving rib cage, so the path works on either side.
+   const lift=footSoft(.08,.51,p)*footSoft(1,.69,p),d=side(c.id)
+   g[0].lerp(target.set(d*.42,.86,.27),lift*.69).normalize()
+   g[1].lerp(target.set(-d*.27,.33,.96),lift*.87).normalize()
+   g[2].lerp(target.set(-d*.29,.17,1),lift*.93).normalize()
+  }
   if(from){
    // Raise the crossing knee first, then slide the calf past the other
    // leg. This arc also lets a supporting foot turn over in free space.
@@ -19727,7 +20036,7 @@ function createPostures(T,state,place,camera){
   for(let j=0;j<3;j++)g[j].multiplyScalar(c.edges[j].len)
  }
  function makeLink(kind,c,site,mirror,height,goal,inv,previous){
-  const directions=jointsFor(kind,c.id,site,mirror,height)
+  const directions=jointsFor(kind,c.id,site,mirror,height,goal)
   // Consecutive load-bearing movements share the previous motor's
   // unloaded direction. Reusing the deflected shin as a new motor
   // target would apply the same support force twice on the first tick.
@@ -19745,9 +20054,15 @@ function createPostures(T,state,place,camera){
    rotation=clamp(Math.atan2(y,Math.max(.03,x)),-1.16,1.16)*footSoft(.19,.47,Math.hypot(x,y))
   }
   c.resting=null
-  const link={c,start,diff,source:c.axial||0,rotation,weight:0,carry:!!previous,free:false,
+  const n=c.nodes[0]
+  const link={c,start,diff,pivot:new V(n.x,n.y,nodeHeight(c.id,n)),travel:new V(),
+   source:c.axial||0,rotation,weight:0,carry:!!previous,free:false,
    returning:0,twist:c.axial||0,blend:1,step:[new V(),new V(),new V()],goals:[new V(),new V(),new V()]}
-  if(c.id>=5){
+  if(c.id<3){
+   link.lap=onLap(kind,c.id,mirror)
+   link.palm=new V(link.lap?-side(c.id)*.085:-side(c.id),link.lap?0:.07,link.lap?-1:-.14)
+    .normalize().applyAxisAngle(up,site.turn).applyQuaternion(goal.clone().invert())
+  }else{
    const a=c.edges[0].rest
    link.above=kind==='cross'&&side(c.id)===(mirror?1:-1)
    link.across=dest[0].x*1.26
@@ -20014,7 +20329,7 @@ function createPostures(T,state,place,camera){
    previous?.find(l=>l.c===rig[id].main&&!l.free)))
   const travel=here.distanceTo(end)+129*f.q.angleTo(goal)
   const steps=Math.ceil(clamp(53+travel*.118+(kind==='duck'||kind==='seiza'?21:kind==='cross'?35:0),70,151))
-  task={kind,mirror,site,mobility:s.mobility,softness:s.softness,shoeA:fitted(5),shoeB:fitted(6),
+  task={kind,mirror,site,down:isDown(),mobility:s.mobility,softness:s.softness,shoeA:fitted(5),shoeB:fitted(6),
    links,here,end,height,steps,kneeling:!!bearing,tick:0,progress:0,offset:0,body:d,frame:f,
    begin:f.q.clone(),goal,q:f.q.clone(),root:new V(),bed:bedPresent(),camera:null}
   if(frame)task.camera=cameraMove(task)
@@ -20026,46 +20341,58 @@ function createPostures(T,state,place,camera){
  function advance(){
   const h=task
   if(!h)return
-  if(!available()||h.frame!==trunk.upper.frame||bedPresent()!==h.bed||
+  if(!h.down&&isDown()||!available()||h.frame!==trunk.upper.frame||bedPresent()!==h.bed||
    h.links.some(l=>rig[l.c.id].main!==l.c)){
    release();return
   }
-  const phase=Math.min(1,++h.tick/h.steps),d=trunk.upper
+  h.down=isDown()
+  const d=trunk.upper
   if(grab?.n===d){
+   // Taking the torso also interrupts an unfinished transfer. A release
+   // must never restart the world-space path, even above another deck.
+   if(!h.carried&&h.tick<h.steps+18){
+    h.tick=h.steps+18
+    for(const l of h.links){
+     l.returning=1;l.blend=0;l.swingBack=0
+     interpolate(l,1)
+    }
+   }
    h.carried=true;h.rebalance=0;h.camera=h.framed=null
   }else if(h.carried){
    h.carried=false;h.rebalance=1
-   // Carry the pose to the new support, not the character back to
-   // its old world coordinates. Preserve the orientation of a stance.
-   const here=bodyPoint(offset,d,314,278,-3)
-   const dx=here.x-h.site.x,dy=here.y-h.site.y
-   const ground=deck(here.x,here.y,here.z)
-   if(dx*dx+dy*dy>18*18||Math.abs(ground-h.site.z)>28){
-    const place=platform(h.kind,here,rig[5].main.edges[0].len)
-    if(place&&place.ledge===h.site.ledge&&(!place.ledge||place.turn===h.site.turn)){
-     Object.assign(h.site,place)
-     h.end.set(place.x,place.y,place.z+h.height)
-     h.offset=0;h.seatGap=null
-    }else if(!place||Math.abs(ground-h.site.z)>28||dx*dx+dy*dy>130*130){
-     // On a different kind of support re-solve the same stance. Do
-     // not drag across a room or through the side of a platform.
-     if(place&&start(h.kind,h.mirror)){
-      task.rebalance=1
-      for(const l of task.links){l.returning=1;l.blend=0}
-      return advance()
-     }
-     h.site.x=h.end.x=here.x;h.site.y=h.end.y=here.y
-     h.site.z=ground;h.end.z=ground+h.height
+   const {x,y,z}=bodyPoint(offset,d,314,278,-3)
+   const ground=deck(x,y,z),m=d.frame.m.elements
+   // Preserve the heading chosen by the player, not the heading of
+   // the original approach. There is no spring to an old X/Y position.
+   const turn=Math.hypot(m[0],m[1])>.46?Math.atan2(m[1],m[0]):h.site.turn
+   const reach=rig[5].main.edges[0].len
+   const ledge=h.kind==='cross'&&deck(x-Math.sin(turn)*reach,y+Math.cos(turn)*reach,z)<ground-55
+   const changed=!!h.site.ledge!==ledge
+   h.goal.premultiply(rotate.setFromAxisAngle(up,turn-h.site.turn))
+   if(h.refitStep!=null)h.refitFrom+=ground-h.site.z
+   Object.assign(h.site,{x,y,z:ground,turn,ledge})
+   h.end.set(x,y,ground+h.height)
+   h.offset=0;h.seatGap=null
+   if(changed){
+    // A shin that dangled over an edge now has to clear a flat floor.
+    // Retarget the joint angles only and let the load build gradually.
+    for(let i=0;i<h.links.length;i++){
+     const l=h.links[i]
+     const next=makeLink(h.kind,l.c,h.site,h.mirror,h.height,h.goal,null,l)
+     next.returning=1;next.blend=0
+     interpolate(next,1)
+     h.links[i]=next
     }
    }
   }
+  const phase=Math.min(1,++h.tick/h.steps)
   if(h.rebalance){
-   const p=h.root
-   const error=Math.hypot(p.x-d.x,p.y-d.y,p.z-d.z)
-   if(error<2.5&&Math.abs(h.q.dot(d.frame.q))>.9998&&h.rebalance>26)h.rebalance=0
+   const settled=(d.frame.grounded||d.frame.support>.77)&&Math.abs(d.vz)<.18
+   if(settled&&d.frame.omega.lengthSq()<.000045&&h.rebalance>26)h.rebalance=0
    else h.rebalance=Math.min(h.rebalance+1,80)
   }
   const p=h.progress=phase*phase*(3-2*phase)
+  h.tone=footSoft(h.steps-6,h.steps+18,h.tick)
   if(h.camera&&h.refitStep==null)follow(h,p)
   h.q.slerpQuaternions(h.begin,h.goal,p)
   const floor=deck(h.site.x,h.site.y,h.end.z)
@@ -20162,6 +20489,10 @@ function createPostures(T,state,place,camera){
   if(!l)return
   const n=c.nodes[0]
   target.set(n.x,n.y,nodeHeight(c.id,n))
+  // anchorRoot overwrites the Verlet history of a mounted joint.
+  // Recover its actual displacement for the relative velocity below.
+  l.travel.subVectors(target,l.pivot)
+  l.pivot.copy(target)
   for(let i=0;i<3;i++){
    const p=l.goals[i],v=bodyVector(axis,trunk.upper,p.x,p.y,p.z,false,c.id<3?128:278)
    l.step[i].copy(target.add(v))
@@ -20189,12 +20520,84 @@ function createPostures(T,state,place,camera){
     if(c.id>=5)c.axial=l.twist
    }
   }
+  if(task.tone)contract(l)
+ }
+ // During the approach we solve the clearance path. In the hold phase
+ // the actuator is a damped angular spring at each anatomical joint.
+ // It acts once per fixed step, before collision impulses. Turning the
+ // entire distal chain around the pivot preserves both adjacent lengths.
+ const current=new V(),wanted=new V(),parentPose=new V(),parentRotation=new Q()
+ const torque=new V(),velocity=new V(),arm=new V(),impulse=new V()
+ const restRotation=new Q()
+ function contract(l){
+  const c=l.c,{nodes,id}=c,hand=id<3
+  const power=task.tone*l.weight
+  if(!power)return
+  const returning=!!l.returning
+  // Free flight accelerates all links equally. Only compensate gravity
+  // relative to a supported or hand-carried trunk.
+  const load=task.carried||task.frame.grounded?1:task.frame.support||0
+  const lift=-fallSpeed(0)*power*load
+  l.effort=0
+  // Balance a loaded foot over its full surface. If the toes alone
+  // touch, let the ankle and metatarsals share the load first.
+  let shift=0
+  const pads=c.edges[2].foot?.gaps
+  if(pads&&c.bearing?.shin){
+   const toe=Math.min(pads[7],pads[8],pads[9],pads[10],pads[11])
+   const mid=Math.min(pads[2],pads[3],pads[4],pads[5])
+   if(toe<.7&&mid>.2&&mid<10)shift=footSoft(.7,-.15,toe)*Math.min(.8,.31*mid)
+  }
+  for(let i=0;i<3;i++){
+   const a=nodes[i],b=nodes[i+1],len=c.edges[i].len
+   const h=nodeHeight(id,a)
+   current.set(b.x-a.x,b.y-a.y,nodeHeight(id,b)-h).normalize()
+   if(current.lengthSq()<.9)continue
+   // Directions are expressed in the moving trunk, then transported
+   // through the parent's actual swing. The parent can yield while
+   // the elbow or knee still keeps some of its own preferred angle.
+   const g=l.goals[i]
+   bodyVector(wanted,trunk.upper,g.x,g.y,g.z,false,hand?128:278).normalize()
+   parentPose.copy(wanted)
+   if(i)wanted.applyQuaternion(parentRotation)
+   torque.crossVectors(current,wanted)
+   const sin=torque.length(),dot=clamp(current.dot(wanted),-1,1)
+   const angle=Math.atan2(sin,dot)
+   const stiffness=hand?(i===2?.088:.075):(i===2?.108:.095)
+   const damping=hand?.32:.38
+   const gain=returning?lerp(.45,1,l.blend):1
+   torque.multiplyScalar(gain*stiffness*angle/Math.max(.001,sin))
+   // Estimate angular speed from the two joint velocities. Gravity
+   // compensation is tangential only. Contact has the last word.
+   velocity.set(b.x-b.px-a.x+a.px,b.y-b.py-a.y+a.py,b.lift-b.prevLift-a.lift+a.prevLift)
+   if(!i)velocity.sub(l.travel)
+   velocity.multiplyScalar(-damping/len)
+   if(!i)velocity.z+=lift*(1-damping)*.88/len
+   else if(shift)velocity.z-=shift*(i===1?1:.63)/len
+   torque.add(impulse.crossVectors(current,velocity))
+   const limit=(hand?(i===2?.032:.018):i===2?.026:.021)*gain
+   torque.clampLength(0,limit).multiplyScalar(power)
+   l.effort=Math.max(l.effort,torque.length())
+   for(let j=i+1;j<nodes.length;j++){
+    const n=nodes[j]
+    arm.set(n.x-a.x,n.y-a.y,nodeHeight(id,n)-h)
+    if(hand&&j>i+1){
+     // A shoulder torque translates the elbow. Distribute only part
+     // of the swing distally so resting fingers do not lever the arm
+     // through the lap when the upper arm meets the chest.
+     arm.lerp(axis.copy(current).multiplyScalar(len),.6)
+    }
+    impulse.crossVectors(torque,arm)
+    n.x+=impulse.x;n.y+=impulse.y;n.lift=Math.max(n.lower??0,n.lift+impulse.z)
+   }
+   if(i<2)parentRotation.setFromUnitVectors(parentPose,current).slerp(restRotation,hand?.72:i===1?.73:.32)
+  }
  }
  function drive(c,i){
   const l=c.guide
-  if(!l||i>7)return
-  const gain=lerp(l.swingBack?.023:.018,c.id<3?.247:.316,l.blend)*l.weight
-  const limit=lerp(c.id<3?.098:l.swingBack?.31:.214,c.id>=5?8.1:6.25,l.blend)*l.weight
+  if(!l||i>7||task.tone>=1)return
+  const gain=(1-task.tone)*lerp(l.swingBack?.023:.018,c.id<3?.247:.316,l.blend)*l.weight
+  const limit=(1-task.tone)*lerp(c.id<3?.098:l.swingBack?.31:.214,c.id>=5?8.1:6.25,l.blend)*l.weight
   for(let k=0;k<3;k++){
    const b=c.nodes[k+1],q=l.step[k]
    const dx=q.x-b.x,dy=q.y-b.y,dz=q.z-nodeHeight(c.id,b)
@@ -23591,7 +23994,8 @@ function hangLocks(T,sculpt){
    const d=bodyShift(y)
    if(!d.gone){bodyPoint(u,d,x,y,z);add(r)}
   }
-  pad(314,109,3,21)
+  if(neckJoint.mark)pad(314,neckLine+11,4,11)
+  else pad(314,109,3,21)
   for(const dx of [-1,1]){
    pad(314+dx*40,133,0,22);pad(314+dx*22,158,0,27);pad(314+dx*31,194,0,24)
   }
@@ -28617,7 +29021,7 @@ function makeTresses(T,parent,scan,locks,rest,bind,pos,norm,map,plane,pool,dyes,
   then=t
   gravity.set(-m[2],-m[6],-m[10]).normalize()
   let change=0
-  const supported=!free&&!turned(trunk.upper)
+  const supported=bedPresent()&&(free?!!neckJoint.mark&&m[14]>mattressZ:!turned(trunk.upper))
   for(const guide of guides){
    const {dx,dz,fringe,p,v,prev,shown,speed,rate,slip}=guide
    const x=dx*37,y=37-fringe*23,z=dz*39
@@ -28668,7 +29072,10 @@ function makeTresses(T,parent,scan,locks,rest,bind,pos,norm,map,plane,pool,dyes,
  function pose(m,inside,pinched,lag){
   if(!visible||bald)inside=true
   extra.pose(then,m,inside)
-  if(!inside)slide.constrain(m)
+  if(!inside){
+   slide.constrain(m)
+   if(neckJoint.mark)slide.yieldToContacts(m)
+  }
   if(!inside&&!strands)strands=combStrands(T,parent,scan,locks,rest,bind,pos,norm,map,plane,dyes)
   if(strands)strands.pose(m,inside,pinched,lag,revision)
  }
@@ -28867,6 +29274,48 @@ function makeHairSlide(T,scan,locks,rest,P,N){
   const k=u|0,j=v|0,a=j*W+k%W,b=j*W+(k+1)%W
   return lerp(lerp(table[a],table[b],u-k),lerp(table[a+W],table[b+W],u-k),v-j)
  }
+ // The scan and the generated ribbons share these pressure-adjusted
+ // positions. Like the independent strand guides, they yield against
+ // the deck and the body without feeding a load back into the skull.
+ const nearby=[]
+ function yieldToContacts(m){
+  const x=m[12],y=m[13],z=m[14]
+  const sheet=bedPresent()&&z>mattressZ&&overEdge(x,y)<60
+  const low=sheet?mattressZ:wardFloorZ
+  nearby.length=0
+  for(const g of simulation.groups){
+   if(g.off||g.tag!=='trunk'&&(!g.e||g.i>1))continue
+   if(g.x1<x-58||g.x0>x+58||g.y1<y-58||g.y0>y+58||g.z1<z-58||g.z0>z+58)continue
+   for(const v of g.spans){
+    if(!v.r)continue
+    const dx=x-v.a.x,dy=y-v.a.y,dz=z-v.a.z
+    const t=clamp((dx*v.x+dy*v.y+dz*v.z)/(v.l2||1),0,1)
+    if((dx-v.x*t)**2+(dy-v.y*t)**2+(dz-v.z*t)**2<(v.r+56)**2)nearby.push(v)
+   }
+  }
+  if(!nearby.length&&z>low+58)return
+  for(let j=0;j<count;j++){
+   const k=indices[j]
+   let u=P[k],v=P[k+1],w=P[k+2]
+   for(let i=0;i<nearby.length;i++){
+    const b=nearby[i]
+    if(u<b.x0-1||u>b.x1+1||v<b.y0-1||v>b.y1+1||w<b.z0-1||w>b.z1+1)continue
+    let dx=u-b.a.x,dy=v-b.a.y,dz=w-b.a.z
+    const t=clamp((dx*b.x+dy*b.y+dz*b.z)/(b.l2||1),0,1)
+    dx-=t*b.x;dy-=t*b.y;dz-=t*b.z
+    const r=Math.sqrt(dx*dx+dy*dy+dz*dz),d=b.r+1-r
+    if(d<=0||r<.1)continue
+    const f=d*d/((d+1.2)*r)
+    u+=dx*f;v+=dy*f;w+=dz*f
+   }
+   if(w<low+1){
+    const deck=sheet?Math.max(wardFloorZ,low-2.4*Math.max(0,overEdge(u,v))):low
+    const d=deck+1-w
+    if(d>0)w+=d*d/(1+d)
+   }
+   P[k]=u;P[k+1]=v;P[k+2]=w
+  }
+ }
  function constrain(m){
   if(!wrap)return
   // Roaming tips, pinches, and moving knots all use the final skull
@@ -29017,7 +29466,7 @@ function makeHairSlide(T,scan,locks,rest,P,N){
   }
   return {deform,revert,R,count}
  }
- return {grip,constrain,cover(band){wrap=band}}
+ return {grip,constrain,yieldToContacts,cover(band){wrap=band}}
 }
 </script>
 <script>wardLoader.progress('dress')</script>
