@@ -1,4 +1,7 @@
-// Test-only shell for the V8 build linked by the game.
+// Test shell for the game's V8 build or a Node host with WebAssembly.
+#ifdef UNDYING_NODE_TEST
+#include <node.h>
+#endif
 #include "../solver.h"
 #include <libplatform/libplatform.h>
 #include <cstdlib>
@@ -65,7 +68,12 @@ void endProfile(const Args &args) {
 bool execute(Isolate *iso,const char *path) {
     Isolate::Scope isolateScope(iso);
     HandleScope handles(iso);
+#ifdef UNDYING_NODE_TEST
+    auto context=node::NewContext(iso);
+    if (context.IsEmpty()) return false;
+#else
     auto context=Context::New(iso);
+#endif
     Context::Scope scope(context);
     install_solver(iso,context);
     auto add=[&](const char *name, FunctionCallback fn) {
@@ -100,6 +108,28 @@ bool execute(Isolate *iso,const char *path) {
     return false;
 }
 
+#ifdef UNDYING_NODE_TEST
+// The Linux Node 22.22.2 binaries name these two exports sin and cos.
+// Keep the JS, Wasm and C++ versions on this host's identical trig functions.
+#if V8_MAJOR_VERSION == 12 && V8_MINOR_VERSION == 4 && V8_BUILD_NUMBER == 254 && V8_PATCH_LEVEL == 21 && !defined(SOLVER_MATH_CALLBACKS)
+namespace v8::base::ieee754 {
+double sin(double);
+double cos(double);
+double fdlibm_sin(double x) { return sin(x); }
+double fdlibm_cos(double x) { return cos(x); }
+}
+#endif
+
+static void run_test(const Args &args) {
+    if(args.Length()!=1 || !args[0]->IsString()) return;
+    auto iso=args.GetIsolate();
+    String::Utf8Value path(iso,args[0]);
+    args.GetReturnValue().Set(execute(iso,*path));
+}
+NODE_MODULE_INIT() {
+    NODE_SET_METHOD(exports,"run",run_test);
+}
+#else
 int main(int argc,char **argv) {
     if(argc<2) return 2;
     V8::SetFlagsFromCommandLine(&argc,argv,true);
@@ -120,3 +150,4 @@ int main(int argc,char **argv) {
     V8::DisposePlatform();
     return rc;
 }
+#endif

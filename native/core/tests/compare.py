@@ -1,7 +1,8 @@
-"""Run original continuity scenarios with the exact embedded V8 build."""
+"""Compare the native solver against scalar JS in V8 or web kernels in Node."""
 import argparse
 import ast
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -93,6 +94,8 @@ def script(mode, test, options):
         body = body.replace("typeof WebAssembly==='object'", "typeof __meshPool==='function'")
     if mode == 'js':
         prelude += '\nglobalThis.WebAssembly=undefined\n'
+    elif mode == 'wasm':
+        prelude += '\nassert(typeof WebAssembly==="object", "This host lacks WebAssembly. See core/README.md for the Node comparison build.")\n'
     return '\n'.join([prelude, 'process.env=' + json.dumps(options), (ROOT/'three.min.js').read_text(),
                        ';(function(){ "use strict";',prologue,*files,setup,body,'})()'])
 
@@ -101,7 +104,12 @@ def run(executable, mode, test, **options):
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / 'test.js'
         path.write_text(script(mode, test, options))
-        ret = subprocess.run([executable, str(path)], text=True, capture_output=True)
+        command = [executable]
+        if executable.suffix == '.node':
+            command = [os.environ.get('NODE', 'node'), '-e',
+                       'process.exitCode = require(process.argv[1]).run(process.argv[2]) ? 0 : 1',
+                       executable]
+        ret = subprocess.run([*command, str(path)], text=True, capture_output=True)
         if ret.returncode:
             raise RuntimeError(f'{mode} {test} {options} exit {ret.returncode}\n{ret.stderr[-2500:]}')
         lines = ret.stdout.strip().splitlines()

@@ -27,6 +27,22 @@ python3 native/core/tests/compare.py /tmp/solver-test --case all --frames 60
 
 `compare.py` 提取原 `tests/continuity.cjs` 的角色初始化和 `tests/frame-cost.js` 的固定输入。默认在同一版 V8 上分别运行纯 JS 和原生内核。每个场景比较 30 帧预热和指定数量的测量帧，包括接触、骨架、顶点、法线、三角形索引、足部压力、枕头及指甲网格。测试外壳用 64 位 FNV-1a 记录逐帧校验值。测试替代图形设备并跳过绘制，因此输出耗时只反映模拟与网格更新，不代表设备帧率。
 
+### 和网页的 WebAssembly 加速版对照
+
+发行用的 V8 静态库没有启用 WebAssembly。要做逐帧对照，可以在 Linux 上用 Node.js 22.22.2 的官方 x64 二进制包和配套头文件构建以下测试模块。`NODE_ROOT` 是含 `bin/node` 和 `include/node` 的解压目录。游戏安装包不需要 Node.js。
+
+```sh
+export NODE="$NODE_ROOT/bin/node"
+python3 native/core/generate.py
+g++ -std=c++17 -O3 -fPIC -shared -DUNDYING_NODE_TEST -fno-rtti -fexceptions \
+  -fno-strict-aliasing -fwrapv -ffp-contract=off -fno-math-errno \
+  -I"$NODE_ROOT/include/node" native/core/solver.cpp native/core/tests/runner.cpp \
+  -o /tmp/undying-compare.node
+python3 native/core/tests/compare.py /tmp/undying-compare.node --reference wasm --case all --frames 60
+```
+
+两次运行分别在同一个 Node 版本上载入原有的 WebAssembly 内核和移植后的 C++ 内核。这个测试不依赖浏览器，也不改写游戏的三角函数。即便 V8 的版本号相同，不同发行版的正弦和余弦实现仍可能不同。碰撞迭代会累积微小差异，因此只在相同的运行环境内做逐位比较。每帧校验完成后再记录对照结果。时间取自测试线程的 CPU 时钟，采样区间不含顶点校验、画面绘制和显示等待。
+
 ## 已执行的验证
 
 原始网格代码提供 28 个导出入口，含同名的标量和 SIMD 包围盒入口。手部另有 `poseDigits` 和 `posePalm` 两个批处理。掌心共用接触探针的插值、压力和掌骨矩阵。暂存区复用已有的三角形传输缓冲区。手部出现切口时保留原有掌心逐点路径。
