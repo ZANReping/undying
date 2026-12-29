@@ -11,11 +11,18 @@ static inline double hi(double a,double b){return a>b?a:b;}
 // and underside grids share the edge rules, including the half-unit map.
 static inline __attribute__((always_inline)) double fillMap(const u32 *tri,u32 count,const float *p,u32 length,
               float *depth,float *bottom,int width,int height,int min_y,
-              double low,double factor,double offset,double X,double Y,int hair){
+              double low,double factor,double offset,double X,double Y,int hair,const double *clip){
  double peak=-48;
  for(u32 i=0;i+2<count;i+=3){
   u32 a=tri[i],b=tri[i+1],c=tri[i+2];
   if(a>=length-2||b>=length-2||c>=length-2)continue;
+  // A hand often occupies only the fringe of the head map. Cull
+  // whole triangles, never trim an edge or change a sample weight.
+  // Leave a full unit around the bilinear footprint (two texels).
+  if(clip&&((p[a+1]<clip[2]-1&&p[b+1]<clip[2]-1&&p[c+1]<clip[2]-1)||
+             (p[a+1]>clip[3]+1&&p[b+1]>clip[3]+1&&p[c+1]>clip[3]+1)||
+             (p[a]<clip[0]-1&&p[b]<clip[0]-1&&p[c]<clip[0]-1)||
+             (p[a]>clip[1]+1&&p[b]>clip[1]+1&&p[c]>clip[1]+1)))continue;
   double z=p[a+2]+offset,za=p[b+2]+offset,zb=p[c+2]+offset;
   if(z<low&&za<low&&zb<low)continue;
   double x=p[a]*factor-X,ax=p[b]*factor-X,bx=p[c]*factor-X;
@@ -55,12 +62,12 @@ static inline __attribute__((always_inline)) double fillMap(const u32 *tri,u32 c
 EXPORTED(raster)
 double raster(const u32 *tri,u32 count,const float *p,u32 length,
               float *depth,float *bottom,int width,int height,int min_y,
-              double low,double factor,double offset,double X,double Y){
+              double low,double factor,double offset,double X,double Y,const double *clip){
  // Specialize only the half-unit head map. Undersides and all other
  // grid layouts use the original two-sided walk.
  if(!bottom&&width==241&&height==241&&!min_y&&factor==2&&offset==0&&X==-120&&Y==-120&&low==-48)
-  return fillMap(tri,count,p,length,depth,0,241,241,0,-48,2,0,-120,-120,1);
- return fillMap(tri,count,p,length,depth,bottom,width,height,min_y,low,factor,offset,X,Y,0);
+  return fillMap(tri,count,p,length,depth,0,241,241,0,-48,2,0,-120,-120,1,clip);
+ return fillMap(tri,count,p,length,depth,bottom,width,height,min_y,low,factor,offset,X,Y,0,0);
 }
 
 static inline double root(double x){return __builtin_sqrt(x);}
@@ -234,6 +241,56 @@ static inline double transform(const double *m,double x,double y,double z){
 static inline double soft(double a,double b,double x){
  double q=unit((x-a)/(b-a));
  return q*q*(3-2*q);
+}
+
+// Interpolate displacement and the two moving frame axes together.
+// The authored offsets remain normal to each crease under a deep fold.
+EXPORTED(pleats)
+void pleats(float *out,const float *rest,const float *anchors,const float *influence,
+            const float *p,const float *rotation,int stride,int count){
+ for(int i=0;i<count;i++){
+  const float *a=anchors+i*8;
+  double dx=a[6],dz=a[7],x=0,y=0,z=0;
+  for(int j=0;j<4;j++){
+   int k=(int)a[j&1]+(j>=2?stride:0);
+   const float *r=rotation+2*k;
+   double w=a[j+2];
+   x+=w*(p[k]+dx*r[0]+dz*r[3]);
+   y+=w*(p[k+1]+dx*r[1]+dz*r[4]);
+   z+=w*(p[k+2]+dx*r[2]+dz*r[5]);
+  }
+  double w=influence[i];
+  int k=3*i;
+  out[k]=rest[k]+x*w;out[k+1]=rest[k+1]+y*w;out[k+2]=rest[k+2]+z*w;
+  double sink=-33.15-out[k+2];
+  if(sink>0)out[k+2]+=sink*.74;
+ }
+}
+
+// Test the loaded side of the hem in the femur frame. Keep the paired
+// offsets and the independent column from the opposite thigh intact.
+EXPORTED(hemContact)
+int hemContact(float *p,const float *front,int length,const Capsule *s,
+               double inv,double flex,double hyp,double ny,double nz,double move,double rise){
+ const double tx=s->dx*inv,ty=s->dy*inv,tz=s->dz*inv;
+ int moved=0;
+ for(int j=0;j<length;j+=2){
+  int k=(int)front[j];
+  double x=p[k]-s->x,y=p[k+1]-s->y,z=p[k+2]-s->z;
+  double t=(tx*x+ty*y+tz*z)*inv;
+  if(t<-.1||t>1.32)continue;
+  double glide=soft(.14,.714,t)*soft(1.13,.78,t);
+  double side=__builtin_fabs(hyp*x-tx*(y*nz-z*ny)-move*glide);
+  if(side>41)continue;
+  double r=27.6-5.28*soft(.45,.94,t)+1.75*soft(.58,.86,t)*soft(1.1,.88,t);
+  double h=ny*y+nz*z-rise*glide,gap=r-.346*side*side/r-h;
+  if(gap< -6||h< -36)continue;
+  double w=flex*front[j+1]*soft(41,19,side)*soft(-.1,.16,t)*soft(1.32,1.018,t)*soft(-19,2,ny*y+nz*z+16*soft(.51,.88,t));
+  double d=w*.5*(gap+root(gap*gap+4))*soft(-6,-1,gap);
+  p[k+1]+=ny*d;p[k+2]+=nz*d;
+  moved|=d>.04;
+ }
+ return moved;
 }
 
 typedef struct {double x,y,z,left,right,vol,squeeze,sag;} ToeRow;
@@ -776,7 +833,7 @@ int armContact(double *out,const Candidate *active,int count,const ArmProbe *pro
               double turn,double cs,double sn,double breath,int full,
               double za,double zb,double barrier,double ceiling,double best,
               const float *peaks,int stride,int sweep,
-              int projected,double offset,double bottom,int head){
+              int projected,double offset,double bottom,int head,const double *clip){
  int winner=-1,retained=0;
  double radius=0;
  for(int i=0;i<count;i++){
@@ -835,6 +892,11 @@ int armContact(double *out,const Candidate *active,int count,const ArmProbe *pro
    level=z-160+oz;
    if(from<lo(oz,level-17))continue;
   }else{
+   // The broad phase is only a hint. If an exact skin probe escaped
+   // its predicted box, discard this tentative result and request a
+   // complete chart. No impulses have been applied at this point.
+   if(clip&&(x<clip[0]||x>clip[1]||y<clip[2]||y>clip[3])&&
+      x>=-60&&x<60&&y>=-60&&y<60)return -2;
    level=head?contactLevel(grid,width,height,2*x-left,2*y-top,head==2&&v->digit?HAIR_TIP:HAIR)
              :contactLevel(grid,width,height,x-left,y-top,SURFACE);
    if(level<=-48)continue;
@@ -952,5 +1014,117 @@ void surfaceBounds(const float *pos,const u32 *vertices,const u32 *runs,
   }
   boxes[0]=x;boxes[1]=y;boxes[2]=z;
   boxes[3]=X;boxes[4]=Y;boxes[5]=Z;
+ }
+}
+
+// The plain and curved sections share the same run list. Runs never
+// cross a material boundary affecting compression or arm support.
+__attribute__((import_module("surface"),import_name("rail")))
+extern double railSupport(double,double);
+
+static inline double floorPad(double z,double floor){
+ double d=z-floor;
+ return floor+.5*(d+__builtin_sqrt(d*d+.024))*(1.-.002/3.);
+}
+
+static inline double bedEdge(double x,double y){
+ return hi(__builtin_fabs(x-314.)-102.,__builtin_fabs(y-303.)-296.);
+}
+
+// Transform upper and lower rigid rows after posing in the socket frame.
+// Only use the more expensive original arc mapping on the few vertices
+// near the discontinuity at the support boundary.
+EXPORTED(carryRigid)
+void carryRigid(float *p,float *n,const u32 *runs,int count,const double *b,
+                int vertical,int curved,int bed,double floor){
+ const double dx=b[0],dy=b[1],dz=b[2],base=b[3];
+ const double ox=b[4],oy=b[5],oz=b[6];
+ const double xx=b[7],xy=b[8],xz=b[9],yx=b[10],yy=b[11],yz=b[12],zx=b[13],zy=b[14],zz=b[15];
+ for(int j=0;j<count;j+=3){
+  int flags=runs[j+2];
+  for(u32 k=runs[j];k<runs[j+1];k+=3){
+   double x=p[k]-314.-dx,y=p[k+1]-dy-base,z=p[k+2]-dz;
+   double px,py,h;
+   if(vertical){
+    px=p[k];py=oy+yy*y+yz*z;h=oz+zy*y+zz*z;
+   }else{
+    px=ox+xx*x+xy*y+xz*z;py=oy+yx*x+yy*y+yz*z;h=oz+zx*x+zy*y+zz*z;
+   }
+   if(h< -24.&&h> -91.-1e-8){
+    double edge=bed?bedEdge(px,py):1780.;
+    if(curved&&!vertical&&(__builtin_fabs(edge)<1e-8||h< -91.+1e-8)){
+     double r=b[26]*x+b[27]*z,d=b[28]+(b[30]-1)*r+b[31]*y;
+     double X=x+d*b[26],Y=b[29]+b[30]*y-b[31]*r-b[25],Z=z+d*b[27];
+     px=314.+dx+b[16]*X+b[19]*Y+b[22]*Z;
+     py=b[25]+dy+b[17]*X+b[20]*Y+b[23]*Z;
+     h=dz+b[18]*X+b[21]*Y+b[24]*Z;
+     if(bed)edge=bedEdge(px,py);
+    }
+    if(h< -24.&&h> -91.&&edge<0&&!(flags&2)){
+     if(!(flags&1))h=-24.-4.5*hostTanh((-24.-h)/4.5);
+     else if(h> -51.)h+=(-24.-5.*hostTanh((-24.-h)/5.)-h)*(soft(-51.,-32.,h)*soft(0.,-9.,edge));
+    }
+   }
+   p[k]=px;p[k+1]=py;p[k+2]=h<floor+3.&&!(flags&2)?floorPad(h,floor):h;
+   double a=n[k],c=n[k+1],e=n[k+2];
+   if(vertical){
+    n[k+1]=yy*c+yz*e;n[k+2]=zy*c+zz*e;
+   }else{
+    n[k]=xx*a+xy*c+xz*e;n[k+1]=yx*a+yy*c+yz*e;n[k+2]=zx*a+zy*c+zz*e;
+   }
+  }
+ }
+}
+
+
+// The lookup table is arcAt()'s material frame at each of the 127
+// stations. Keep the Float32 normal rounding before the carrier turn.
+EXPORTED(carryCurve)
+void carryCurve(float *p,float *n,const u32 *runs,int count,const double *b,
+                const double *rows,int vertical,int bed,double floor){
+ const double dx=b[0],dy=b[1],dz=b[2],cy=b[3];
+ const double ox=314.+dx,oy=cy+dy,nx=b[4],nz=b[5];
+ const double xx=b[6],xy=b[9],xz=b[12],yx=b[7],yy=b[10],yz=b[13],zx=b[8],zy=b[11],zz=b[14];
+ for(int j=0;j<count;j+=3){
+  int flags=runs[j+2];
+  for(u32 k=runs[j];k<runs[j+1];k+=3){
+   double y=p[k+1]-dy,z=p[k+2]-dz;
+   const double *f=rows+630;
+   double fy,fu,fv,fc,fs;
+   if((flags&4)&&y>132.&&y<258.){
+    double i=y-132.;int q=(int)i;double d=i-q;
+    f=rows+5*q;
+    fy=y;fu=f[1]+(f[6]-f[1])*d;fv=f[2]+(f[7]-f[2])*d;
+    double a=f[3]+(f[8]-f[3])*d,c=f[4]+(f[9]-f[4])*d;
+    double norm=1./__builtin_sqrt(a*a+c*c);
+    fc=a*norm;fs=c*norm;
+   }else{
+    if((flags&4)&&y<=132.)f=rows;
+    fy=f[0];fu=f[1];fv=f[2];fc=f[3];fs=f[4];
+   }
+   double Y=y-fy,u=n[k],v=n[k+1],w=n[k+2];
+   if(vertical){
+    double h=dz-fu+fc*z-fs*Y;
+    if(h>=10||h< -91.000001){
+     p[k+1]=dy+fv+fc*Y+fs*z;p[k+2]=h<floor+3.&&!(flags&2)?floorPad(h,floor):h;
+     n[k+1]=fc*v+fs*w;n[k+2]=fc*w-fs*v;
+     continue;
+    }
+   }
+   double X=p[k]-314.-dx,r=nx*X+nz*z,delta=fu+(fc-1.)*r+fs*Y;
+   double px=X+delta*nx,bend=fv+fc*Y-fs*r-cy,pz=z+delta*nz;
+   double x=ox+xx*px+xy*bend+xz*pz,h=dz+zx*px+zy*bend+zz*pz;
+   y=oy+yx*px+yy*bend+yz*pz;
+   if(bed&&h< -24.&&h> -91.&&bedEdge(x,y)<0&&!(flags&2))h=-24.-4.5*hostTanh((-24.-h)/4.5);
+   double radial=nx*u+nz*w,offset=(fc-1.)*radial+fs*v;
+   double A=(float)(u+offset*nx),B=(float)(fc*v-fs*radial),C=(float)(w+offset*nz);
+   double normalZ=zx*A+zy*B+zz*C;
+   if(bed&&h<10&&h> -21&&(flags&8)&&__builtin_fabs(bedEdge(x,y))<14&&normalZ<.04){
+    double load=railSupport(x,y)-1.2-h;
+    if(load>0&&load<8)h+=load*soft(8,5.9,load)*soft(.04,-.28,normalZ);
+   }
+   p[k]=x;p[k+1]=y;p[k+2]=h<floor+3.&&!(flags&2)?floorPad(h,floor):h;
+   n[k]=xx*A+xy*B+xz*C;n[k+1]=yx*A+yy*B+yz*C;n[k+2]=normalZ;
+  }
  }
 }

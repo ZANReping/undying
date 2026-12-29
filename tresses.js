@@ -24,7 +24,7 @@ function makeTresses(T,parent,scan,locks,rest,bind,pos,norm,map,plane,pool,dyes,
   const k=i*3,x=rest[k]-.46,y=rest[k+1],z=rest[k+2]-1
   const t=Math.atan2(x,z),fringe=footSoft(.71,.94,Math.cos(t))
   const arc=footSoft(35-7*fringe,94-30*fringe,y)
-  const influence=.068+.932*fade*arc*arc*(1-.37*fringe)
+  const influence=.068*footSoft(7,23,y)+.932*fade*arc*arc*(1-.37*fringe)
   if(influence<.00001)continue
   const j=(t<0?t+tau:t)*lobes/tau,l=Math.floor(j)
   ids.push(k);weights.push(influence,j-l);sectors.push(l%lobes,(l+1)%lobes)
@@ -211,8 +211,9 @@ function combStrands(T,parent,scan,locks,rest,bind,pos,norm,map,plane,dyes){
      for(const p of m.trace){
       if(!p)continue
       const x=p[0]-source[k],y=p[1]-source[k+1],z=p[2]-source[k+2]
-      const r=m.i===5?13:m.i===7?9:6
-      show=Math.min(show,footSoft(r*r*.19,r*r,x*x+y*y+z*z))
+      const r=m.etch?m.reach:m.i===5?13:m.i===7?9:6
+      const coverage=footSoft(r*r*.19,r*r,x*x+y*y+z*z)
+      show=Math.min(show,m.etch?lerp(1,coverage,p[3]):coverage)
      }
      strength[i]=Math.min(strength[i],show)
     }
@@ -339,13 +340,15 @@ function makeHairSlide(T,scan,locks,rest,P,N){
    for(let j=0;j<3;j++)centre.addScaledVector(p.fromArray(a,3*anchor[j]),anchor[j+3])
   }
   // Two continuously blended radii. A small motion bends a local tuft.
-  // As tension grows the neighbouring locks and even the crown slide
-  // over the scalp. No vertex of the hair is used as a skull constraint.
+  // Pull neighbouring locks along the scalp but transmit less tension
+  // near the crown. The bind coordinates keep both sides of UV seams
+  // attached to the same moving root, even with a hat or a rolled head.
   anchorAt(rest)
   for(let j=0,l=0;j<count;j++,l+=5){
    const k=indices[j],u=rest[k]-centre.x,v=rest[k+1]-centre.y,w=rest[k+2]-centre.z
    const d=u*u+.72*v*v+w*w
-   const a=Math.exp(-d/530),b=Math.exp(-d/2330),s=Math.exp(-d/4820)
+   const root=footSoft(7.2,37.4,rest[k+1])
+   const a=root*Math.exp(-d/530),b=root*Math.exp(-d/2330),s=root*Math.exp(-d/4820)
    weight[l]=.73*a+.25*b+.02*s
    weight[l+1]=.72*b+.28*s
    weight[l+2]=-2*(.73/530*a+.25/2330*b+.02/4820*s)
@@ -388,6 +391,7 @@ function makeHairSlide(T,scan,locks,rest,P,N){
     const a=P[k],b=P[k+1],d=P[k+2],i=N[k],v=N[k+1],w=N[k+2]
     saved[r]=a;saved[r+1]=b;saved[r+2]=d
     saved[r+3]=i;saved[r+4]=v;saved[r+5]=w
+    if(!weight[l])continue
     const weightAt=lerp(weight[l],weight[l+1],broad)
     const f=lerp(weight[l+2],weight[l+3],broad)
     const x=a-centre.x,y=b-centre.y,z=d-centre.z

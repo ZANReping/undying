@@ -6,7 +6,7 @@ function makeFabric(geometry,sections,surface,pattern){
  const {position,normal,rest,bindPoint}=geometry.attributes
  const P=position.array,N=normal.array,R=rest.array,B=bindPoint.array
  const {abs,min,max,floor,sqrt,atan2,PI}=Math,S=footSoft
- const stats={builds:0,stations:0,vertices:0,panels:0,updates:0,asleep:0,peak:0,velocity:0,active:0}
+ const stats={builds:0,stations:0,vertices:0,panels:0,updates:0,asleep:0,peak:0,velocity:0,speed:0,active:0}
  // Caps and intersection vertices are derived from the clipped base by
  // sections.follow. Never integrate a second set of springs on a cap.
  const seen=new Uint8Array(pattern.base+pattern.rows.length)
@@ -242,7 +242,7 @@ function makeFabric(geometry,sections,surface,pattern){
  function pose(t,fit){
   const prior=moving
   if(!s.motion||!Number.isFinite(t)){
-   version=-1;moving=false;stats.active=0
+   version=-1;moving=false;stats.active=stats.speed=stats.velocity=0
    return prior
   }
   if(version!==surface.version)build(fit)
@@ -253,9 +253,10 @@ function makeFabric(geometry,sections,surface,pattern){
   const reset=last<0||t<last||t-last>320
   const step=reset?1:clamp((t-last)*.06,.32,3.3)
   last=t
-  stats.updates++;stats.peak=stats.active=stats.velocity=0
+  stats.updates++;stats.peak=stats.active=stats.velocity=stats.speed=0
   for(const p of panels){
    const velocity=drive(p,step,reset)
+   stats.speed=max(stats.speed,velocity)
    if(reset){
     // Seed the static hanging pose on a refit or after a suspended tab.
     // Starting at zero would produce a false burst of motion, waking

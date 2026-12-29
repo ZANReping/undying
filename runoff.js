@@ -1,10 +1,10 @@
 // A parcel carries fluid volume, momentum and dye. A wet parcel follows
 // its triangle's three vertices between downhill transfers. On leaving
 // an edge it inherits the motion of that surface, then falls freely.
-function makeRunoff(T,patient,touch,root){
+function makeRunoff(T,patient,touch,root,etch,optics){
  const V=T.Vector3,Z=new V(0,0,1),capacity=48
  const active=[],spare=[]
- const sheet=makeWaterSheet(T,root),drops=sheet.mesh
+ const sheet=makeWaterSheet(T,root,optics),drops=sheet.mesh
  const origin=new V(),delta=new V(),dir=new V(),target=new V()
  const ray=new T.Raycaster(),hits=[]
  let seed=0,cursor=0,budget=0,merged=0,landings=0,dripped=0
@@ -12,9 +12,16 @@ function makeRunoff(T,patient,touch,root){
   for(const d of active){d.site=d.ink=d.feed=null;spare.push(d)}
   active.length=cursor=merged=landings=dripped=0;sheet.clear()
  }
+ function rinse(site,r){
+  for(const d of active){
+   if(!d.acid||d.pos.distanceToSquared(site.pos)>(r+1.8)**2)continue
+   d.acid=0
+  }
+ }
  function mix(a,b){
   const f=b.mass/(a.mass+b.mass)
   a.rgb.lerp(b.rgb,f)
+  a.acid=lerp(a.acid,b.acid,f)
   a.alpha=lerp(a.alpha,b.alpha,f);a.mu=lerp(a.mu,b.mu,f)
   a.v.lerp(b.v,f)
   if(!a.site)a.pos.lerp(b.pos,f)
@@ -31,23 +38,31 @@ function makeRunoff(T,patient,touch,root){
   const d=spare.pop()||{pos:new V(),v:new V(),n:new V(),carry:new V(),step:new V(),mark:new V(),rgb:new T.Color()}
   const mu=d.mu=style.mu
   d.feed=style;d.air=0;d.ink=style.wash?ink:null;d.mass=mass;d.age=d.skip=d.surface=d.shock=0;d.site=site
+  d.acid=style.acid?1:0
   d.rgb.set(style.wash?'#99d8e4':style.color)
   d.alpha=.01*style.opacity
   d.pos.copy(site.pos);d.mark.copy(d.pos);d.n.copy(site.normal)
   d.step.setScalar(0);d.carry.setScalar(0)
   const a=++seed*2.39996
   d.v.set(Math.sin(a),Math.cos(a),0).projectOnPlane(d.n).multiplyScalar((.67-.47*mu)*(splash?1.57:1))
+  if(style.jet)d.v.multiplyScalar(splash?1.52:1.32)
   if(!splash){
    // A stable inlet feeds one downhill sheet. Momentum radiates
    // laterally only where the tangent is close to horizontal.
    const slope=dir.set(0,0,-1).projectOnPlane(d.n)
    if(slope.lengthSq()>.029)d.v.multiplyScalar(.22).addScaledVector(slope,.58-.41*mu)
+   if(style.direction){
+    dir.copy(style.direction).projectOnPlane(d.n)
+    d.v.addScaledVector(dir,(style.jet?1.57:.51)*(1-.62*mu))
+   }
+   d.shock=(style.jet?1:.6)*(1-.63*mu)
    sheet.leave(d)
   }
   if(splash){
    d.site=null;d.skip=1.5
    d.pos.addScaledVector(d.n,.26)
-   d.v.addScaledVector(d.n,1.06-.66*mu)
+   d.v.addScaledVector(d.n,(style.jet?1.63:1.06)-.66*mu)
+   if(style.direction)d.v.addScaledVector(dir.copy(style.direction).projectOnPlane(d.n),style.jet?1.36:.23)
   }
   if(active.length===capacity){
    // Preserve nearby volume even at the particle budget. A remote, dry
@@ -73,6 +88,8 @@ function makeRunoff(T,patient,touch,root){
   d.step.setScalar(0);dripped++
  }
  function stamp(d,current,q){
+  if(d.acid>.06&&d.site)etch?.wet(d.site,Math.min(.085,d.mass)*d.acid*.54,Math.cbrt(d.mass)*5.4)
+  if(d.feed?.wash&&d.site)etch?.neutralize(d.site,Math.cbrt(d.mass)*3.9)
   if(d.ink?.wash&&current?.ink===d.ink&&q?.anchor){
    const r=clamp(Math.cbrt(d.mass)*2.65,.48,3.8)
    if(d.pos.distanceToSquared(d.mark)<r*r*.51||current.hit&&d.pos.distanceToSquared(current.hit.pos)<Math.max(0,current.flow*.39-r)**2)return
@@ -82,6 +99,7 @@ function makeRunoff(T,patient,touch,root){
  }
  function attached(d,dt,current){
   const site=d.site
+  d.shock*=Math.exp(-dt/(5+5*d.mu))
   if(site.data.loose&&s.loose?.[site.data.loose]?.gone||!touch.read(site)||site.chain?.gone){fall(d);return}
   const n=d.n.copy(site.normal),v=d.v
   delta.subVectors(site.pos,d.pos)
@@ -105,8 +123,8 @@ function makeRunoff(T,patient,touch,root){
   budget--
   target.copy(d.pos).add(d.step)
   const region=site.data.region
-  const q=touch.closest(target,1.79,region==null?null:id=>id===region)
-  const next=q&&touch.contact(q)
+  const q=!site.knit&&touch.closest(target,1.79,region==null?null:id=>id===region)
+  const next=site.knit?touch.followKnit(site,target):q&&touch.contact(q)
   if(!next||next.chain?.gone||next.normal.dot(n)<.24||
     dir.subVectors(next.pos,d.pos).dot(d.step)<.09*d.step.lengthSq()){
    fall(d);return
@@ -140,14 +158,14 @@ function makeRunoff(T,patient,touch,root){
     if(site&&!site.chain?.gone&&site.normal.dot(v)<0){
      d.site=site;d.n.copy(site.normal);pos.copy(site.pos)
      v.projectOnPlane(d.n).multiplyScalar(.64-.4*d.mu)
-     d.carry.setScalar(0);landings++;sheet.leave(d)
+     d.carry.setScalar(0);d.shock=1-.63*d.mu;landings++;sheet.leave(d)
      stamp(d,current,q);return
     }
    }
   }
   // Resolve the bed at its actual stitched height and permit runoff
   // over its edge. Below the mattress only room supports can catch it.
-  const bed=overEdge(pos.x,pos.y)<0?footBed(pos.x,pos.y):-Infinity
+  const bed=bedPresent()&&overEdge(pos.x,pos.y)<0?footBed(pos.x,pos.y):-Infinity
   if(pos.z<=wardFloorZ||pos.z<=bed&&origin.z>=bed-.74){
    d.surface=pos.z<=wardFloorZ?2:1;d.shock=1
    pos.z=d.surface===2?wardFloorZ:bed
@@ -159,7 +177,7 @@ function makeRunoff(T,patient,touch,root){
   const p=d.pos,v=d.v
   d.shock*=Math.exp(-dt/(9+8*d.mu))
   if(d.surface===1){
-   if(overEdge(p.x,p.y)>0){fall(d);return}
+   if(!bedPresent()||overEdge(p.x,p.y)>0){fall(d);return}
    p.z=footBed(p.x,p.y)
    const gx=footBed(p.x+1,p.y)-footBed(p.x-1,p.y),gy=footBed(p.x,p.y+1)-footBed(p.x,p.y-1)
    d.n.set(-gx,-gy,2).normalize()
@@ -195,17 +213,17 @@ function makeRunoff(T,patient,touch,root){
  function update(ms,current){
   if(!active.length&&!sheet.films)return
   const dt=clamp(ms*.06,.06,4.3)
-  budget=7
+  budget=s.economy?4:7
   // Rotate the first query so long pours do not starve slow parcels.
   for(let j=0;j<active.length;j++){
    const d=active[(cursor+j)%active.length]
-   d.age+=ms
+   d.age+=ms;d.acid=Math.max(0,d.acid-ms*.00042)
    if(d.site)attached(d,dt,current)
    else if(d.surface)settled(d,dt)
    else airborne(d,dt,current)
    d.radius=Math.cbrt(d.mass)*(d.surface?8.1:d.site?4.7:2.35)
   }
-  cursor+=7
+  cursor+=s.economy?4:7
   if(active.length>1)coalesce()
   let k=0
   for(const d of active){
@@ -220,17 +238,49 @@ function makeRunoff(T,patient,touch,root){
   active.length=k
   sheet.draw(active,ms,touch)
  }
- return {drops,sheet,active,emit,update,clear,get merged(){return merged},get dripped(){return dripped},get landings(){return landings}}
+ return {drops,sheet,active,emit,rinse,update,clear,get merged(){return merged},get dripped(){return dripped},get landings(){return landings}}
 }
 
-// A liquid surface reflects two broad ceiling strips and the cooler
-// lights of the room. Use grazing-angle reflectance, not a layer of
-// opaque pigment. This also works on mobile without a refraction pass.
-function waterMaterial(T,film=false){
+// Share a small GPU-only copy of the already lit background between
+// all visible liquids. No second scene traversal or CPU pixel read.
+// Outside the copied area and in power saver, use direct transmission.
+function makeWaterOptics(T,camera){
+ const size=256,color=new T.FramebufferTexture(size,size)
+ color.minFilter=color.magFilter=T.LinearFilter
+ const coord=new T.Vector2(),viewport=new T.Vector4(),center=new T.Vector3()
+ const screen=new T.Vector3(),box=new T.Vector3(),uniforms={waterView:{value:color},waterArea:{value:box}}
+ let frame=-1,aimed=false
+ function focus(p){
+  aimed=!!p
+  if(p)center.set(p.x,-p.y,p.z)
+ }
+ function capture(renderer,scene,cam){
+  if(cam!==camera||s.economy||!aimed||!renderer.copyFramebufferToTexture||renderer.getRenderTarget()){
+   box.z=0;frame=-1;return
+  }
+  const serial=renderer.info.render.frame
+  if(frame===serial)return
+  frame=serial;box.z=0
+  const v=renderer.getCurrentViewport(viewport)
+  if(v.z<size||v.w<size)return
+  const p=screen.copy(center).project(camera)
+  if(Math.abs(p.x)>1.33||Math.abs(p.y)>1.33||Math.abs(p.z)>1)return
+  coord.set(Math.round(v.x+clamp((1+p.x)*v.z*.5-size*.5,0,v.z-size)),
+   Math.round(v.y+clamp((1+p.y)*v.w*.5-size*.5,0,v.w-size)))
+  renderer.copyFramebufferToTexture(coord,color)
+  box.set(coord.x,coord.y,1/size)
+ }
+ return {focus,capture,uniforms}
+}
+function waterMaterial(T,film=false,optics=null){
  const mat=new T.MeshPhongMaterial({color:0xffffff,specular:0x9aadb8,shininess:118,
   transparent:true,depthWrite:false,vertexColors:film,side:T.FrontSide})
- mat.customProgramCacheKey=()=>film?'water-sheet-r29':'water-column-r29'
+ mat.customProgramCacheKey=()=>'water-'+Number(film)+'-'+Number(!!optics)
  mat.onBeforeCompile=h=>{
+  if(optics){
+   Object.assign(h.uniforms,optics.uniforms)
+   h.fragmentShader='uniform sampler2D waterView; uniform vec3 waterArea;\n'+h.fragmentShader
+  }
   if(film){
    h.vertexShader='attribute float wetLevel; varying float vWetLevel;\n'+h.vertexShader.replace(
     '#include <begin_vertex>','#include <begin_vertex>\n vWetLevel=wetLevel;')
@@ -242,11 +292,25 @@ function waterMaterial(T,film=false){
    vec3 r=reflect(-look,normal);
    float strip=pow(max(0.,1.-abs(dot(r,vec3(.302,.949,.09))-.42)),29.);
    strip+=.68*pow(max(0.,1.-abs(dot(r,vec3(.761,-.42,.49))+.18)),48.);
-   float reflection=.033+.36*fresnel+.34*strip;
+   float reflection=.041+.48*fresnel+.33*strip;
    vec3 light=vec3(.77,.91,1.);
-   outgoingLight=mix(outgoingLight*.69+diffuseColor.rgb*.27,light,reflection);
+   vec3 base=outgoingLight*.56+diffuseColor.rgb*.27;
+   float transmitted=0.;
+   ${optics?`
+    if(waterArea.z>0.){
+     vec2 uv=(gl_FragCoord.xy-waterArea.xy)*waterArea.z;
+     vec2 side=min(uv,1.-uv);
+     float edge=smoothstep(.015,.115,min(side.x,side.y));
+     vec2 displacement=normal.xy*waterArea.z*${film?'(1.53+3.48*vWetLevel)':'6.2'};
+     vec3 behind=texture2D(waterView,clamp(uv-displacement,0.,1.)).rgb;
+     vec3 transmittance=mix(vec3(1.),sqrt(diffuseColor.rgb),.71);
+     transmitted=edge*(1.-.78*fresnel);
+     base=mix(base,behind*behind*transmittance+.16*diffuseColor.rgb,.71*transmitted);
+    }
+   `:''}
+   outgoingLight=mix(base,light,reflection);
    outgoingLight+=vec3(.37,.48,.56)*strip;
-   diffuseColor.a*=min(1.,.79+.46*fresnel+.37*strip);
+   diffuseColor.a*=min(1.,.61+.58*fresnel+.5*strip+.21*transmitted);
    ${film?`
     // Resolve a sharp meniscus from interpolated mass, rather than
     // fading an entire puddle into the background like a spray decal.
@@ -256,8 +320,8 @@ function waterMaterial(T,film=false){
     float band=1.-smoothstep(.146,.209+rimAA,vWetLevel);
     float gloss=(1.-smoothstep(.051,.084+rimAA,abs(vWetLevel-.239)));
     float glint=smoothstep(-.37,.28,dot(normal,normalize(vec3(.65,.58,.14))));
-    outgoingLight*=1.-.47*band;
-    outgoingLight+=light*gloss*(.062+.51*glint);
+    outgoingLight*=1.-.31*band;
+    outgoingLight+=light*gloss*(.025+.29*glint);
     diffuseColor.a*=cover;
    `:`
     float gleam=pow(max(0.,1.-abs(dot(r,vec3(.43,-.53,.73))-.42)),14.);
@@ -271,7 +335,7 @@ function waterMaterial(T,film=false){
 // chart is aligned to the receiving surface. It blends overlapping
 // kernels first and emits one height, normal and colour at each point,
 // so converging rivulets do not stack translucent sphere silhouettes.
-function makeWaterSheet(T,root){
+function makeWaterSheet(T,root,optics){
  const V=T.Vector3,limit=14336,geo=new T.BufferGeometry()
  function buffer(name,n){
   const a=new T.BufferAttribute(new Float32Array(limit*n),n).setUsage(T.DynamicDrawUsage)
@@ -281,7 +345,8 @@ function makeWaterSheet(T,root){
  const P=buffer('position',3),N=buffer('normal',3),C=buffer('color',4),D=buffer('wetLevel',1)
  const F=new T.BufferAttribute(new Uint16Array(6*limit),1).setUsage(T.DynamicDrawUsage)
  geo.setIndex(F);geo.setDrawRange(0,0)
- const mesh=new T.Mesh(geo,waterMaterial(T,true))
+ const mesh=new T.Mesh(geo,waterMaterial(T,true,optics))
+ if(optics)mesh.onBeforeRender=optics.capture
  mesh.name='溶液 · 连续液膜与溢流'
  mesh.count=0;mesh.visible=false;mesh.frustumCulled=false;mesh.raycast=()=>{};mesh.renderOrder=18
  root.add(mesh)
@@ -290,6 +355,7 @@ function makeWaterSheet(T,root){
  const dir=new V(),across=new V(),slope=new V(),center=new V()
  const cells=33*33
  const field=new Float32Array(cells*7),height=new Float32Array(cells)
+ const wave=new Float32Array(cells)
  const nodes=[],groups=[],trail=[],recycle=[]
  let used=0,written=0,charts=0,nodesUsed=0,time=0,filaments=0
  function clear(){
@@ -372,7 +438,7 @@ function makeWaterSheet(T,root){
   const cols=clamp(Math.ceil((x1-x0)/step)+1,8,max),lines=clamp(Math.ceil((y1-y0)/step)+1,8,max)
   const dx=(x1-x0)/(cols-1),dy=(y1-y0)/(lines-1)
   const total=cols*lines
-  field.fill(0,0,7*total)
+  field.fill(0,0,7*total);wave.fill(0,0,total)
   for(const p of rows){
    const a=Math.max(0,Math.floor((p.x-p.rx-x0)/dx)),b=Math.min(cols-1,Math.ceil((p.x+p.rx-x0)/dx))
    const c=Math.max(0,Math.floor((p.y-p.ry-y0)/dy)),d=Math.min(lines-1,Math.ceil((p.y+p.ry-y0)/dy))
@@ -386,6 +452,13 @@ function makeWaterSheet(T,root){
     field[f]+=q
     field[f+1]+=q*(p.z+x*p.sx+y*p.sy)
     field[f+2]+=q*p.h
+    // Impact spreads out from each arrival. The rim runs ahead of
+    // the mass peak, losing energy faster on a thin residual film.
+    if(p.shock>.024){
+     const rho=1-k,front=.13+.7*(1-p.shock)
+     const wavelet=1-Math.min(1,Math.abs(rho-front)*4.9)
+     wave[j*cols+i]+=q*p.h*p.shock*(1.29*wavelet-.41*(1-rho))
+    }
     field[f+3]+=q*p.alpha
     field[f+4]+=q*p.color.r;field[f+5]+=q*p.color.g;field[f+6]+=q*p.color.b
    }
@@ -403,7 +476,7 @@ function makeWaterSheet(T,root){
    v.copy(mid).addScaledVector(right,x).addScaledVector(front,y)
    const wet=footSoft(.00001,.003,w)
    if(g.surface===1)z=footBed(v.x,v.y)-mid.z
-   const ripple=.065*Math.sin(1.36*x+.9*y-time*.013)*Math.sin(y*.85+time*.005)
+   const ripple=wave[l]*k+.021*Math.sin(1.36*x+.9*y-time*.013)*Math.sin(y*.85+time*.005)
    const h=height[l]=z+.064+(1-1/(1+6*w))*(field[f+2]*k+ripple)
    v.addScaledVector(up,h)
    P.setXYZ(used,v.x,v.y,v.z)

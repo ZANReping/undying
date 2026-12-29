@@ -22,17 +22,21 @@
  for(const [x,y,z] of [[43,17,18],[-100,-20,30],[3,12,-33],[0,0,30]]){
   pr.restore()
   pr.move(new V(x,y,z),-.52);pr.step(20);pr.apply()
-  let moved=0,crown=0
+  let moved=0,crown=0,root=0
   for(const i of skin)assert(P[3*i]===before[3*i]&&P[3*i+1]===before[3*i+1]&&P[3*i+2]===before[3*i+2])
   for(const i of ids){
    const k=3*i,d=Math.hypot(P[k]-before[k],P[k+1]-before[k+1],P[k+2]-before[k+2])
    assert(d<68&&Math.abs(vec.fromArray(N,k).length()-1)<.005)
+   if(rest.array[k+1]<7){
+    root++
+    assert(d<.001,'the parting detached from the head')
+   }
    if(d>.15){
     moved++
     if(rest.array[k+1]<26)crown++
    }
   }
-  assert(moved>10000&&crown>450,[moved,crown])
+  assert(root>60&&moved>10000&&crown>450,[root,moved,crown])
  }
  pr.release(false);pr.restore()
  assert.deepEqual(P,before)

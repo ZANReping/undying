@@ -19,7 +19,7 @@ const tools=[
  ['双面胶','粘合','点选一处贴胶，拖动另一表面碰到胶面。',0,0,0,0,0],
  ['笔刷','涂色','按住涂绘。可吸色、调色，用溶液洗去。',0,0,0,0,0],
  ['刺青笔','纹饰','轻划细线。可写字，溶液不会洗去。',1,0,0,0,0],
- ['溶液瓶','倾倒','按住倾倒，切换到冲洗可清除笔刷颜色。',0,0,0,0,0],
+ ['溶液瓶','倾倒 / 喷射','按住出液，切换滋水枪或冲洗。腐蚀液可在商店解锁。',0,0,0,0,0],
  ['橡胶棒','碰撞','点选放置或拖动，调整朝向、长度和直径。',0,0,0,0,0],
  ['砍刀','斩击','轻点砍一刀，划动可定方向。同一腕踝连续砍三次可分离。',24,-8,12,38,0],
  ['皮鞭','鞭击','轻点挥鞭，或划动选择鞭痕方向。',12,-4,3,19,0],
@@ -29,14 +29,14 @@ const tools=[
  ['橡皮擦','清除','轻点移除固定物，按住滑动擦去刺青和颜料。可调范围和擦除对象。',0,0,0,0,0]
 ]
 const clamp=(n,a=0,b=100)=>Math.min(b,Math.max(a,n))
-const initial=()=>({nailLoss:[],tweezerDrag:false,clinic:{},roomHidden:{},coins:0,power:0,training:baseTraining(),folded:false,pain:0,mind:100,health:100,unlocked:[],pinned:[],marks:[],log:[],total:0,combo:0,last:-1,level:0,taps:0,ending:0,selected:0,sound:true,hurtVoice:true,motion:true,detail:true,coma:false,cycles:0,far:true,pixel:false,softness:100,mobility:100,outfit:'sailor',palette:0,designs:{},tights:0,footwear:barePair(),lookbook:[],blade:0,loose:{}})
+const initial=()=>({solvent:false,nailLoss:[],tweezerDrag:false,clinic:{},roomHidden:{},coins:0,power:0,training:baseTraining(),folded:false,pain:0,mind:100,health:100,unlocked:[],pinned:[],marks:[],log:[],total:0,combo:0,last:-1,level:0,taps:0,ending:0,selected:0,sound:true,hurtVoice:true,economy:false,motion:true,detail:true,coma:false,cycles:0,far:true,pixel:false,softness:100,mobility:100,outfit:'sailor',palette:0,designs:{},tights:0,footwear:barePair(),lookbook:[],blade:0,loose:{}})
 const key='undying-v2'
 // Optional test session for the release link. Do not read, overwrite
 // or reset normal progress, including when the player changes equipment.
 const trial=new URLSearchParams(location.search).get('trial')?.match(/^(?:14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30)$/)!=null
 let s=initial(),canSave=true
 if(trial){
- s.unlocked=[4,5,6,7]
+ s.unlocked=[4,5,6,7];s.solvent=true
  const focus=new URLSearchParams(location.search).get('focus')
  const label=['wardrobe','footwear','nails','headwear','hair','eyes','brows'].includes(focus)?'衣橱试穿':
   focus==='postures'?'姿势体验':
@@ -384,6 +384,7 @@ function recover(source){
  const preserved=avatar?.remnants.capture()||0
  avatar?.workshop?.eraser.reset()
  avatar?.workshop?.bonds?.removeLids()
+ avatar?.workshop?.bath?.clearSurface()
  avatar?.field?.reset()
  const now=performance.now()
  resetCarrier()
@@ -642,7 +643,7 @@ function installPostures(){
    expand(false);return false
   }
   expand(false)
-  say((kind==='cross'?(mirror?'左腿':'右腿')+'在上':assist.names[kind])+'。可拖动微调，点「放松」解除辅助。')
+  say((kind==='cross'?(mirror?'左腿':'右腿')+'在上':assist.names[kind])+'。松手后轻缓回位，点「放松」解除辅助。')
   return true
  }
  for(const b of options)b.onclick=()=>choose(b.dataset.stance)
@@ -785,6 +786,18 @@ function drawWounds(){
    }
    w.translate(x,y);w.scale(.55,.55)
   }
+  if(m.etch&&m.cap){
+   // The two exposed faces have independent atlas tiles. Draw the
+   // local footprint on the actual receiving face, never its mate.
+   const dose=m.trace[0][3],r=m.reach*(.43+.91*Math.sqrt(dose))
+   const shade=w.createRadialGradient(0,0,.04,0,0,r)
+   shade.addColorStop(0,s.detail?'#361818':'#2b3242')
+   shade.addColorStop(.62,s.detail?'#804432':'#585a70')
+   shade.addColorStop(1,s.detail?'#daa25300':'#8f9db600')
+   w.globalAlpha=Math.sqrt(dose)
+   oval(w,0,0,r,r,shade)
+   w.restore();continue
+  }
   if(m.trace&&[0,1,5,7].includes(i)){
    paintSectionTrace(w,m)
    w.restore();continue
@@ -902,17 +915,28 @@ function makeFrameMeter(){
 }
 const frameMeter=new URLSearchParams(location.search).get('perf')==='1'?makeFrameMeter():null
 let lastFrame=-1
+const frameBudget=createFrameBudget(!!window.matchMedia?.('(pointer:coarse)')?.matches)
+for(const event of ['pointerdown','pointermove','pointerup','pointercancel','keydown','wheel','click']){
+ const urgent=event!=='pointermove'&&event!=='wheel'
+ document.addEventListener(event,()=>frameBudget.request(performance.now(),urgent),{passive:true,capture:true})
+}
 // A background tab has no input or display frames to catch up on.
 document.addEventListener('visibilitychange',()=>{
  if(document.hidden){lastFrame=-1;simulation.last=0;simulation.lag=0;frameMeter?.reset()}
+ else frameBudget.request(performance.now(),true)
 })
 function animate(t){
  if(!ready)return
  requestAnimationFrame(animate)
  if(document.hidden)return
- if(t-lastFrame<15)return
+ const busy=!!(grab||actions.active||avatar.controls.moving||avatar.controls.carrying||
+  avatar.workshop?.active||waking.active||atlasOpening||dirty||heal||t-hitAt<470)
+ const settled=restIsland.still&&restIsland.quiet>=8&&!avatar.loose.moving&&!simulation.props?.moving&&
+  !avatar.patient.footwear?.moving&&!avatar.workshop?.bath?.moving&&!Object.keys(growing).length
+ const blink=s.motion&&(t-faceState.started<224||Math.abs(t-faceState.next)<54)
+ if(!frameBudget.due(t,lastFrame,dialog.open,busy,settled,blink,s.far!==false,!!s.economy))return
  showTurns()
- avatar.cadence(lastFrame<0||dialog.open?0:t-lastFrame)
+ avatar.cadence(frameBudget.elapsed,frameBudget)
  lastFrame=t
  if(frameMeter&&dialog.open)frameMeter.reset()
  // A static panel covers the interactive ward. Keep the renderer able
@@ -921,7 +945,10 @@ function animate(t){
  if(dialog.open&&!el('modelView')&&!el('faceZoom')&&!el('organView')&&
     !waking.active&&!atlasOpening&&!Object.keys(growing).length){
   const fitting=el('dressView')
-  if(!fitting||!s.motion||fitting.pose.feet&&!fitting.pose.full){
+  // Hair, headwear, brows and nail close-ups refresh from their own
+  // edits and timers. A hidden contact solve cannot affect the cached
+  // image. Keep the drawing path alive for comb motion and manual orbit.
+  if(!fitting||!s.motion||(fitting.pose.feet||fitting.pose.macro)&&!fitting.pose.full){
    simulation.last=t
    avatar.render(t)
    return
@@ -930,7 +957,9 @@ function animate(t){
  actions.tick(t)
  if(atlasOpening&&t-lastPaint>33)drawWounds()
  const monitor=dialog.open?null:frameMeter
+ const workStart=performance.now()
  renderFigure(t,false,monitor?.clock)
+ if(!dialog.open)frameBudget.sample(performance.now()-workStart)
  monitor?.frame(t)
  waveform(t)
  el('unit').classList.toggle('pulse',t-hitAt<110&&s.motion&&![0,5,7].includes(s.selected))
@@ -970,6 +999,15 @@ function shop(focus=-1){
   return openTraining()
  }
  panel.insertAdjacentHTML('beforeend','<p>出售 1 kWh 可得 1 金币。上限与耐受升级在「强化与调级」中购买。</p>')
+ const cost=680
+ const solution=button('腐蚀液 <small>溶液瓶升级 · 倾倒与滋水枪通用</small><span>'+(s.solvent?'已解锁':cost+' 金币')+'</span>',()=>{
+  if(s.solvent||s.coins<cost)return
+  s.coins-=cost;s.solvent=true
+  log('解锁腐蚀液','−'+cost+' 金币');dialog.close();select(17);hud();save();sfx(-2)
+  say('已解锁腐蚀液，在溶液瓶中切换。')
+ },!!s.solvent||s.coins<cost)
+ solution.id='buySolvent';solution.prepend(sprite(17))
+ if(focus===17)solution.style.borderColor='#fbaa34'
  const list=[4,5,6,7]
  if(list.includes(focus))list.sort((a,b)=>(b===focus)-(a===focus))
  for(const i of list){
@@ -996,7 +1034,7 @@ function endPanel(){
 }
 function settings(){
  openPanel('实验设置','<p>'+(trial?'全工具试用，本次操作不存档。':canSave?'进度自动保存在当前浏览器。':'浏览器存储不可用，关闭后进度会丢失。')+'</p>')
- for(const [k,t] of [['sound','操作音效'],['hurtVoice','受伤人声'],['motion','震动、闪光与粒子'],['pixel','场景像素后期'],['detail','血腥细节'],['far','远景与拖动性能优化']]){
+ for(const [k,t] of [['sound','操作音效'],['hurtVoice','受伤人声'],['motion','震动、闪光与粒子'],['pixel','场景像素后期'],['detail','血腥细节'],['far','远景与拖动性能优化'],['economy','省电模式 · 30 帧上限']]){
   button(t+'<span>'+(s[k]?'开启':'关闭')+'</span>',()=>{
    s[k]=!s[k]
    if(k==='sound'&&!s.sound)actionCues.hush()
@@ -1113,7 +1151,7 @@ el('help').onclick=()=>{
  <b>橡皮筋</b>　依次点两根手指、脚趾或其他能套住的位置。两端会互相拉近。调整拉力，点「撤销」解开最近的一条。若固定位置随指节分离，连接会随对应部位一起移动。<br>
  <b>双面胶</b>　先点一个表面，再换到「拖动」，让另一表面接触贴片。若已经贴在一起，先分开再接触。调高粘力可加强局部牵拉。<br>
  <b>笔刷和刺青笔</b>　点色块或吸取画面颜色，调节笔宽和不透明度，按住拖动。刺青笔支持笔压、速度变化，落在皮肤上会增加痛觉。<br>
- <b>溶液瓶</b>　按住倾倒，调节流量、浓稠度、颜色和不透明度。可对准口腔、空眼眶和已打开的腔体。切换「冲洗」可洗去笔刷与积液，刺青会保留。倾倒的颜色仅影响液体，流过后不会给表面染色。<br>
+ <b>溶液瓶</b>　选择「倾倒」或「滋水枪」，按住出液，拖动改变落点。可调节流量、浓稠度、颜色和不透明度。对准开口可形成积液。普通溶液不会染色。「冲洗」能冲走残液和笔刷颜色，保留刺青。商店「工具与病历」可解锁腐蚀液，接触期间会逐渐侵蚀皮肤、衣物和头发。「收液」停止继续腐蚀，已产生的损伤需复原。<br>
  <b>橡胶棒</b>　点选放置，调节长度、直径、方向和仰角。在开口处可调深度，转过边缘会退出。点「释放」让它自由落下，点「新建」可再放一根。点选已有的棒可重新调整或移除。</p>`)
 }
 el('full').onclick=async()=>{
@@ -1468,7 +1506,7 @@ async function startWard(){
  let reason='模型数据读取失败。请检查文件是否完整，或重新加载。'
  try{
   const stream=typeof wardStream==='undefined'?null:wardStream
-  wardLoader.progress(1,'正在装配角色与病房')
+  wardLoader.progress('room')
   await paint()
   if(wardLoader.failed)return
   reason='无法启动 3D 渲染。请启用硬件加速，使用支持 WebGL 的浏览器后重试。'
@@ -1479,12 +1517,16 @@ async function startWard(){
    ready=false;avatar?.controls.cancel()
    wardLoader.error('显卡连接中断。请关闭占用较多显存的应用后重新加载。')
   })
+  wardLoader.progress('assets')
   if(stream){
    reason='模型或贴图载入失败。请检查网络连接后重新加载。'
    await stream.first
    if(wardLoader.failed)return
   }
   reason='模型数据读取失败。请检查文件是否完整，或重新加载。'
+  wardLoader.progress('save')
+  await paint()
+  if(wardLoader.failed)return
   init();loadFigure()
   const manager=THREE.DefaultLoadingManager
   const materialReady=stream?stream.first:new Promise((resolve,reject)=>{
@@ -1492,13 +1534,28 @@ async function startWard(){
    manager.onError=()=>reject(Error('Texture download or decode failed'))
   })
   reason='无法启动 3D 渲染。请启用硬件加速，使用支持 WebGL 的浏览器后重试。'
-  setupModel(stage);installTurns()
-  wardLoader.progress(2,'正在载入材质与贴图')
+  // Failures can occur on a texture event between two construction
+  // steps. Keep them handled until the material barrier below.
+  materialReady.catch(()=>{})
+  const work=assembleAvatar(stage)
+  let lastPaint=-Infinity,part=work.next()
+  while(!part.done){
+   wardLoader.progress(part.value)
+   if(performance.now()-lastPaint>10){
+    await paint()
+    if(wardLoader.failed)return
+    lastPaint=performance.now()
+   }
+   part=work.next()
+  }
+  wardLoader.progress('input')
+  setupModel(part.value);installTurns()
+  wardLoader.progress('maps')
   reason='贴图载入失败。请检查资源文件，或刷新页面重试。'
   await Promise.all([materialReady,instrumentAtlas.decode()])
   manager.onLoad=manager.onError=undefined
   reason='3D 画面初始化失败。请更新浏览器或显卡驱动后重试。'
-  wardLoader.progress(3,'正在准备光影与首帧')
+  wardLoader.progress('light')
   await paint()
   if(wardLoader.failed)return
   const failShader=renderer.debug.onShaderError
@@ -1507,11 +1564,14 @@ async function startWard(){
   }
   const afterLoad=frameTrial()
   if(trial)wardrobeTitle()
+  wardLoader.progress('frame')
+  await paint()
+  if(wardLoader.failed)return
   const t=performance.now()
   renderFigure(t,true);waveform(t)
   renderer.debug.onShaderError=failShader
   if(gl.isContextLost()||wardLoader.failed)throw Error('WebGL context lost')
-  wardLoader.progress(4,'病房已就绪')
+  wardLoader.progress('ready')
   await paint()
   if(wardLoader.failed)return
   wardLoader.finish();ready=true;save()

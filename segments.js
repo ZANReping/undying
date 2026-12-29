@@ -843,7 +843,9 @@ function advanceBodyTurn(d,held){
   const n=Math.hypot(spinDelta.x,spinDelta.y,spinDelta.z)
   const angle=2*Math.atan2(n,Math.abs(spinDelta.w))*Math.sign(spinDelta.w||1)
   const k=clamp(angle,-.58,.58)/Math.max(n,1e-8)
-  w.multiplyScalar(.46).addScaledVector(spinV.set(spinDelta.x,spinDelta.y,spinDelta.z),.248*k)
+  const recover=!held&&guided?.rebalance
+  const torque=recover?.012*footSoft(2,26,recover):.248
+  w.multiplyScalar(recover?.72:.46).addScaledVector(spinV.set(spinDelta.x,spinDelta.y,spinDelta.z),torque*k)
  }else{
   // Angular momentum in flight, rolling friction at contact. A reaction
   // through an off-centre contact patch tips the fragment onto its side.
@@ -870,7 +872,7 @@ function advanceBodyTurn(d,held){
  const speed=w.length()
  if(speed<.000013){
   w.set(0,0,0)
-  if(goal){q.copy(goal);refreshFrame(d)}
+  if(goal&&(held||!guided?.rebalance)){q.copy(goal);refreshFrame(d)}
   return
  }
  const step=Math.min(.17,speed)
@@ -1060,7 +1062,40 @@ function makePelvicContact(P,N,B,region,scanned,count,rest){
 // The solver keeps joints in world space. Pose the connected charts in
 // the local carrier before fairing seams, then turn each chart once.
 // Separate charts keep using their own world-space bones throughout.
-function makeSegmentPose(T,sections,bind,rest,P,N,n,surface,skinRow){
+function makeSegmentPose(T,sections,bind,rest,P,N,n,surface,skinRow,pool){
+ // Build contact masks from the material chart only when the topology
+ // changes. One small staging buffer serves all carriers and garments.
+ const lane=pool?.ops&&pool.take(Uint32Array,3*2048)
+ const mat=pool?.ops&&pool.take(Float64Array,32)
+ const arcLUT=pool?.ops&&pool.take(Float64Array,127*5)
+ function carried(runs,vertical,arc,curved){
+  const ops=pool?.ops
+  if(!ops||P.buffer!==ops.memory.buffer||N.buffer!==P.buffer)return false
+  let spans=runs.spans
+  if(!spans){
+   const list=[],ids=sections.regionAt
+   for(let j=0;j<runs.length;j+=2){
+    let flag=-1
+    for(let k=runs[j];k<runs[j+1];k+=3){
+     const id=ids[k/3],y=bind[k+1]
+     const tag=+(id===1||id===2)+2*seatMaterial(id,y)+4*(id===3)+8*(y<310)
+     if(tag!==flag){list.push(k,runs[j+1],tag);flag=tag}
+     else continue
+     if(k>runs[j])list[list.length-5]=k
+    }
+   }
+   spans=runs.spans=Uint32Array.from(list)
+  }
+  for(let j=0;j<spans.length;j+=lane.length){
+   const n=Math.min(lane.length,spans.length-j)
+   lane.set(n===spans.length?spans:spans.subarray(j,j+n))
+   if(curved)ops.carryCurve(P.byteOffset,N.byteOffset,lane.byteOffset,n,mat.byteOffset,
+    arcLUT.byteOffset,+vertical,+bedPresent(),wardFloorZ)
+   else ops.carryRigid(P.byteOffset,N.byteOffset,lane.byteOffset,n,mat.byteOffset,
+    +vertical,+!!arc,+bedPresent(),wardFloorZ)
+  }
+  return true
+ }
  const mapped=[],tables=[],u={},v={},localSkull=new T.Object3D()
  function frames(rows){
   if(!trunk.bands.some(articulated))return rows
@@ -1137,6 +1172,14 @@ function makeSegmentPose(T,sections,bind,rest,P,N,n,surface,skinRow){
   // During a vertical lift the socket rotates only in YZ. Avoid a
   // general 3x3 transform for every finger, hair and footwear vertex.
   const vertical=arc?.nx===0&&arc.nz===-1&&!d.frame.turned
+  if(pool?.ops){
+   mat.set([dx,dy,dz,base,ox,oy,oz,xx,xy,xz,yx,yy,yz,zx,zy,zz])
+   if(arc&&!vertical){
+    const f=arc.rows[row]
+    mat.set(m,16);mat.set([cy,arc.nx,arc.nz,f.u,f.v,f.c,f.s],25)
+   }
+   if(carried(runs,vertical,arc,false))return
+  }
   for(let j=0;j<runs.length;j+=2){
    if(vertical){
     for(let k=runs[j],end=runs[j+1];k<end;k+=3){
@@ -1223,6 +1266,15 @@ function makeSegmentPose(T,sections,bind,rest,P,N,n,surface,skinRow){
    if(!arc){rigid(d,null,0,runs,region);continue}
    const vertical=!d.frame.turned&&arc.nx===0&&arc.nz===-1
    const {nx,nz}=arc,cy=d.frame.cy
+   if(pool?.ops){
+    mat.set([d.x,d.y,d.z,cy,nx,nz]);mat.set(m,6)
+    for(let i=0,k=0;i<=126;i++){
+     const f=arc.rows[i]
+     arcLUT[k++]=f.y;arcLUT[k++]=f.u;arcLUT[k++]=f.v
+     arcLUT[k++]=f.c;arcLUT[k++]=f.s
+    }
+    if(carried(runs,vertical,arc,true))continue
+   }
    const xx=m[0],xy=m[3],xz=m[6],yx=m[1],yy=m[4],yz=m[7],zx=m[2],zy=m[5],zz=m[8]
    const ox=314+d.x,oy=cy+d.y,oz=d.z
    for(let t=0;t<runs.length;t+=2){

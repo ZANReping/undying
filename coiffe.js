@@ -29,7 +29,11 @@ function tailorCoif(v,n,parts){
   // through the temples when a long or pulled-back style is chosen.
   const gathered=parts[3].cut==='pony'||parts[3].cut==='twins'||parts[3].cut==='chignon'||parts[3].cut==='weave'
   const taper=id===0?4.82:id===3?(gathered?6.9:4.66):4.95
-  const radius=lerp(d,40.26+.26*(d-44)-taper*tip+1.34*bulk,t)
+  // The scan's leading edge sits above the forehead on one side
+  // of the parting. Ease it into the cap before the new roots fan
+  // apart, so the overlap follows the strands across both temples.
+  const under=id===0&&o.cut!=='off'?2.25*footSoft(4,16,y)*footSoft(42,23,y):0
+  const radius=lerp(d,40.26+.26*(d-44)-taper*tip+1.34*bulk,t)-under
   const q=theta-turn
   dr+=weight*(radius*Math.cos(q)-r)
   dh+=weight*(radius*Math.sin(q)-h)
@@ -66,52 +70,79 @@ function cutLibrary(parts){
    const volume=(spread-1)*a
    if(!options.fixed){
     if(zone===0){
-     x+=offset;z+=volume*10+Math.min(0,length-1)*-4
+     x+=offset
     }else{
      x+=Math.sign(x)*volume*24+(zone===3?offset:offset*s)
      z+=volume*(zone===3?-22:7)
     }
     y+=long*(length-1)
    }
+   if(!zone){
+    // Sweep across the forehead at a measured clearance. Derive the
+    // depth after the length and parting controls have moved the tuft.
+    // The first few millimetres grow from within the retained crown.
+    const side=x/41.6,h=(y-41)/41.55
+    const arc=1.6+42.35*Math.sqrt(Math.max(.02,1-h*h-side*side))
+    const brow=42.17-.0131*x*x-.185*Math.max(0,y-50)
+    const profile=lerp(arc,Math.max(arc,brow),footSoft(24,43,y))
+    z=profile+z+volume*8.4-3.7*footSoft(13,2.6,y)
+   }
    return [(x+.46)*.956,(y-52)*.955,z*.935]
   })
   guides.push({points,zone,ordinal,width:width*spread,depth:depth*spread,seed,...options})
  }
  const f=parts[0].cut
+ // The longitudinal profiles are offsets from the skull in the
+ // tuft's own parting. Keep the two temples independent of the fringe.
  if(f==='air'||f==='line'||f==='petal'){
-  const straight=f==='line',baby=f==='petal',N=straight?15:baby?13:12
+  const straight=f==='line',baby=f==='petal',N=straight?17:baby?15:13
+  const part=straight?1.9:baby?-1.1:2.2
   for(let i=0;i<N;i++){
-   const t=i/(N-1)*2-1,a=Math.abs(t),sig=rand(i+5)
-   const end=t*(baby?25:26)+.62*sig
-   const y=straight?57.45+a*a*1.02+sig*1.05:baby?45.1+8.22*a*a+1.95*sig:56.5+3.9*sig+6*a**5
-   const gap=straight?.32:baby?1.73:3.17
-   const swing=gap*Math.sin(i*1.91+2.6)
-   const z=41.72-a*a*11.7
-   const tip=straight?end:end+.6*swing+(baby?-t:2*t)
-   const h=straight?4.63:baby?5.73:3.27
-   const rx=end*.25,hi=4.1+a*2.1
-   tuft(0,[[rx,hi,13],[end*.49,7.9+a*3.66,27.4-a*a*4.5],[end*.82-swing*.42,17,38.25-7.5*a*a],
-    [end-swing,32.3,z+3.3],[end-swing*.38,y*.56+14,z+2.5+sig],[tip,y,z-1.3+sig]],
-    h+.57*sig,2.52+sig*.45,{bias:.32,cut:straight?.82:baby?.49:.28,soft:.11,glide:straight?.5:.88,tilt:-t*.24})
-   if(!straight&&i%2)
-    tuft(0,[[rx,14,27],[end*.8,23,41-a*a*7],[end+2,37,z+3.5],[end+2.7+swing,y+4,z+1.22]],
-     1.21,.88,{soft:.16,cut:.26,thin:true})
+   const t=i/(N-1)*2-1,a=Math.abs(t),sig=rand(i+5),phase=rand(i+2.7)
+   // Work in groups of adjacent locks. A small parting and uneven
+   // overlapping tips avoid a row of identical points across the brow.
+   const group=Math.sin(8.3*t+.31)
+   const end=t*26.7+(straight?.57:.82)*sig+group*(straight?.68:1.18)
+   const y=straight?55.4+2.57*a*a+.93*sig+.56*group:baby?45.1+8.75*a*a+1.45*sig:55.4+3.4*sig+8*a**5
+   const bend=(straight?.62:baby?1.38:2.33)*Math.sin(i*1.91+2.6)
+   const tip=straight?end+.69*phase+.88*t:end+.49*bend+(baby?-1.3*t:2.15*t-.55*group)
+   const width=(straight?3.2:baby?3.25:2.38)+.34*phase
+   const x0=part+end*.25,yr=2.34+2.85*a+.83*phase
+   const z=phase*.54+.32*sig
+   const row=[[x0,yr,-.71],[end*.51+part*.7,9.4+3*a,-.4],
+     [end*.78+part*.45-bend*.15,18+1.6*a,.46+z*.36],
+     [end*.93-bend*.57,29.4,.91+z*.8],[end-bend,y*.57+6,1.12+z],
+     [end-bend*.46,y-5.2,.22+z],[tip,y,-.26+z*.64]]
+   tuft(0,row,width,1.68+.31*sig,{cut:straight?.878+.046*phase:baby?.57+.12*phase:.33,soft:.108,tilt:-t*.34,blunt:straight})
+   if(!straight&&i%2){
+    const drift=.77+1.1*sig
+    tuft(0,row.map(([x,y,z],j)=>[x+drift+1.8*phase*j/6,y+j*.49,z+1.3]),
+      .73+.18*phase,.58,{soft:.13,cut:.19,thin:true})
+   }
   }
  }else if(f==='curtain'||f==='sweep'){
+  const sweep=f==='sweep',part=sweep?-9.4:1.3
   for(let s of [-1,1]){
-   const sweep=f==='sweep',wide=sweep&&s>0,N=wide?11:sweep?4:8
+   const wide=sweep&&s>0,N=wide?12:sweep?6:9
    for(let i=0;i<N;i++){
-    const u=i/(N-1),a=rand(i+s*9)
-    const x0=sweep?-14:0
-    const end=wide?19+13*u:sweep?28+6*u:24+8.1*u
-    const h=wide?60-9*Math.sin(pi*u)+8*u+1.8*a:sweep?55+11*u:57+14*u+2.9*a
-    const turn=wide?-16+21*u:(sweep?18:3.4)+u*14
-    const mid=wide?3+22*u:(sweep?23.3:9.7)+u*15
-    const down=wide?16+15*u:(sweep?29:18)+12*u
-    tuft(0,[[x0+s*u*3,6.5,17],[x0+s*(4+4*u),9.32+5*u,29-5*u],
-     [s*turn,20.4+u*5,40-7*u],[s*mid,35-u*3,46.2-11*u+a],
-     [s*down,h-11,41.5-12*u],[s*end,h,32-10*u+2*a]],
-     4.8+a*.82,2.64+.38*a,{cut:.42,soft:.16,bias:.42,tilt:-s*.36,twist:s*.62})
+    const u=i/(N-1),wave=rand(i+s*9),seed=rand(1.2*i+13*s)
+    const end=s*(wide?18+12.5*u:sweep?24+6.2*u:20.7+9.3*u)
+    const y=(wide?58+3*u:sweep?55+9.3*u:56.6+13.4*u)+2.3*wave
+    // The broad side of a side part spans the crown. Turn the
+    // guides there before they surface, following the existing whorl.
+    const root=part+s*(.86+(wide?13.7:7.3)*u)
+    const x9=part*.95+s*(1.55+(wide?20.3:11.8)*u)
+    const x19=wide?-5.9+24*u:part*.91+s*(2.14+17.6*u)
+    const x31=wide?.47+24.7*u:part*.68+s*(5.28+20.1*u)
+    const x43=wide?9.3+18.5*u:part*.36+s*(11.5+16.7*u)
+    const up=wave*.56+.26*seed+1.41*(1-u)
+    const arc=[[root,2.9+3.18*u,-.84],[x9,9.7+u*2.8,-.32+up*.32],
+     [x19,18.7+.57*wave,up*.67+.62],[x31,30.9+1.93*seed,up+.47],
+     [x43,42.5+2.69*seed,up+.98],[lerp(x43,end,.78)+s*1.25,y-6.73,up-.03],
+     [end,y,-.1+.57*wave]]
+    tuft(0,arc,3.14+seed*.63,1.76+.27*wave,{cut:.31,soft:.14,tilt:-s*.27,twist:s*.33})
+    if(i%3===1)tuft(0,arc.map(([x,y,z],j)=>[x+s*(seed-1.36*j/6),y+.64*j,z+1.55]),
+     .76,.6,{soft:.155,cut:.13,thin:true,tilt:-s*.23})
    }
   }
  }

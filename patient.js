@@ -1,7 +1,9 @@
 // The source is an unrigged, welded scan. The reduced surface carries the
 // UVs, authored normals and a region per vertex. Y measures from the crown.
-function bindPatient(T,parent,skull){
+function* bindPatient(T,parent,skull){
+ yield 'mesh'
  const scan=remodelEars(closeScalp(unpackScan()))
+ yield 'patterns'
  const pattern=makePatterns(scan)
  const scanned=pattern.base
  const {n,tris,src,region}=scan,indices=Math.max(tris.length,pattern.keep.length+pattern.index.length)
@@ -30,6 +32,7 @@ function bindPatient(T,parent,skull){
  const textile=textileUniforms(T)
  const garmentLayers={value:new T.Vector4(0,0,4,4)}
  const customDress={value:0},lowerDress={value:0},wardPalette={value:0},showDetail={value:1},recoveryTint={value:new T.Vector2()}
+ yield 'rig'
  const hands=makeHandSkin(scan,bind,pool,capacity)
  combNormals(scan)
  const locks=makeHairField(scan,capacity)
@@ -673,6 +676,7 @@ function bindPatient(T,parent,skull){
  }
  // Welding is by rest position, never by proximity in the current pose.
  // Keep all texture-island copies on the same displaced surface.
+ yield 'cloth'
  const tailor=makeTailor(pattern,geo,bind,rest,local,pos,norm,region,pool)
  const seatContact=makePelvicContact(pos,norm,bind,region,scanned,n,rest)
  const blouses=makeBlouses(scan,pattern,geo,bind,rest,local,pos,norm)
@@ -680,6 +684,7 @@ function bindPatient(T,parent,skull){
  // The x field is free on uncut scan triangles. A negative value
  // denotes the scanned outfit, without another GPU attribute.
  for(let i=0;i<scanned;i++)if(region[i]===3)geo.attributes.section.array[4*i]=-1
+ yield 'surface'
  const sections=makeSections(scan,geo,local,bind,pos,norm,locks.field,pattern)
  const fragments=makeFragments(T,geo,sections,hands,feet,n)
  const nails=typeof makeLacquer==='function'?makeLacquer(T,parent,mesh,scan,hands,feet,fragments):null
@@ -688,16 +693,19 @@ function bindPatient(T,parent,skull){
  const throat=makeAirwayRims(T,parent,sections,geo)
  const surfaceIndex=makeSurface(T,mesh,geo,sections,pool)
  const neckSurface=makeNeckSurface(surfaceIndex,pattern,rest,bind,pos,norm,region,locks.field)
- const segmentPose=makeSegmentPose(T,sections,bind,rest,pos,norm,n,surfaceIndex,skinRow)
+ const segmentPose=makeSegmentPose(T,sections,bind,rest,pos,norm,n,surfaceIndex,skinRow,pool)
  const envelope=makeTorsoEnvelope(T,geo,sections,surfaceIndex)
+ yield 'interior'
  const organs=makeOrgans(T,parent,sections,pos,envelope)
  const tissue=makeTissue(T,mesh,geo,surfaceIndex,organs,locks,hairFrame)
  const cranial=makeCranial(T,skull,mesh,scan,bind,rest,map,locks.field,dyes)
+ yield 'hair'
  const hair=makeTresses(T,parent,scan,locks,rest,bind,pos,norm,map,cranial.plane,pool,dyes,surfaceIndex),flow=hair.offset
  const brows=makeBrowGroom(T,parent,scan,locks,pos,norm,dyes)
  const shadeScalp=makeScalpShade(T,scan,locks,geo,scanned)
  tissue.patch.customDepthMaterial=cranial.depth
  const precision=makePrecision(T,geo,surfaceIndex,hands,feet,locks,face,skull,sections.regionAt)
+ yield 'fitting'
  const footwear=typeof makeFootwear==='function'?makeFootwear(T,parent,scan,feet,bind,local,pos,sections.copies):null
  if(footwear)mesh.userData.cuff=footwear.cuff
  const tights=typeof makeTights==='function'?makeTights(T,parent,mesh,sections,surfaceIndex,footwear):null

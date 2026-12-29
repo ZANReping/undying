@@ -16,7 +16,9 @@ with sync_playwright() as pw:
         if failed:
             page.evaluate('wardLoader.error("资源载入失败。请检查文件是否完整，或刷新重试。")')
         else:
-            page.evaluate('wardLoader.progress(2,"正在装配角色与病房")')
+            page.evaluate('wardLoader.progress("assets");wardLoader.resources(2394567,3197456,3,4)')
+            assert page.evaluate('document.getElementById("loadDetail").textContent.includes("3 / 4")')
+            assert 21 < page.evaluate('document.getElementById("loadBar").value') < 38
         for w,h in ((320,568),(390,844),(568,320),(844,390),(1366,768)):
             page.set_viewport_size(dict(width=w,height=h))
             state=page.evaluate("""()=>{

@@ -386,7 +386,7 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
     const batch=tri.length<=facets.length?tri:tri.subarray(i,i+facets.length)
     facets.set(batch)
     peak=Math.max(peak,ops.raster(facets.byteOffset,batch.length,position.byteOffset,position.length,
-     map.byteOffset,bottom?backMap.byteOffset:0,W,H,minY,low,factor,offset,X,Y))
+     map.byteOffset,bottom?backMap.byteOffset:0,W,H,minY,low,factor,offset,X,Y,plane.clip?.byteOffset||0))
    }
    if(map!==depth){depth.set(map.subarray(0,W*H));frontChart=plane}
    if(bottom)bottom.set(backMap.subarray(0,W*H))
@@ -798,17 +798,25 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
  // lock of hair. Keep the surface in skull-local translation so moving
  // a head does not require another raster pass in every solver iteration.
  let skull
- function headSurface(f){
+ function headSurface(f,probe=null){
   if(!skull){
    const {tri,verts}=charts[1]
    // Half-unit spacing resolves the edges of bangs next to the eyes.
    const scale=2,w=120*scale+1
-   skull={tri,verts,scale,x:-60*scale,y:-60*scale,W:w,H:w,grid:new Float32Array(w*w)}
+   skull={tri,verts,scale,area:pool.ops&&pool.take(Float64Array,4),x:-60*scale,y:-60*scale,W:w,H:w,grid:new Float32Array(w*w)}
   }
   const l=skull,open=face.open,[left,right]=face.eyes
-  if(l.time===tick||l.fibres===hair?.revision&&Math.abs(l.turn-f.turn)+Math.abs(l.tilt-f.tilt)+Math.abs(l.roll-f.roll)+
+  if((probe||!l.clip)&&(l.time===tick||l.fibres===hair?.revision&&Math.abs(l.turn-f.turn)+Math.abs(l.tilt-f.tilt)+Math.abs(l.roll-f.roll)+
      .36*Math.abs(l.lag-f.lag)+.05*Math.abs(l.open-open)+.05*Math.abs(l.bite-face.bite)+
-     .035*(Math.abs(l.left-left)+Math.abs(l.right-right))<.004)return l
+     .035*(Math.abs(l.left-left)+Math.abs(l.right-right))<.004))return l
+  // Limit the first chart to the nearby arm. A prop, scalar probe
+  // or an escaping batch always promotes it to a full chart.
+  l.clip=null
+  if(probe&&l.area){
+   const box=l.clip=l.area
+   box[0]=probe.x0-f.x-9;box[1]=probe.x1-f.x+9
+   box[2]=probe.y0-f.y-9;box[3]=probe.y1-f.y+9
+  }
   l.fibres=hair?.revision;l.time=tick;l.turn=f.turn;l.tilt=f.tilt;l.roll=f.roll;l.lag=f.lag;l.open=open;l.bite=face.bite;l.left=left;l.right=right
   l.grid.fill(empty)
   // Rotate into the skull map without translating every point out
@@ -824,6 +832,7 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
    pos[j]=a*x+b*y+d*z;pos[j+1]=e*x+h*y+k*z;pos[j+2]=u*x+st*y+v*z
   }
   l.high=raster(l.tri,0,l)
+  if(l.clip)l.high=Infinity
   return l
  }
  // Surface for a round, loose item passing the head. The ordinary
@@ -995,7 +1004,11 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
    head?head.x:projection?d.x-chart.dx:plane?0:d.x,head?head.y:projection?d.y-chart.dy:plane?0:d.y,
    head?head.z:plane?-plane.zOffset:d.z,chart===surface?levels.byteOffset:0,swivel.byteOffset,
    turn,cs,sn,breath,+full,za,zb,barrier,ceiling,best,build?backMap.byteOffset:0,chart.stride,cache?.sweep?1:0,
-   projection?1:0,projection?chart.zOffset:0,projection?chart.low:0,head?c.resting?2:1:0)
+   projection?1:0,projection?chart.zOffset:0,projection?chart.low:0,head?c.resting?2:1:0,chart.clip?.byteOffset||0)
+  if(winner===-2&&head&&chart.clip){
+   headSurface(head)
+   return contactBatch(c,table,set,cache,plane,projection,za,zb,barrier,head.z+chart.high,best,head)
+  }
   if(build){
    cache.rad=selection[4]
    for(let i=0;i<selection[3];i++){
@@ -1284,7 +1297,8 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
   const build=cache&&!cache.reuse
   const {lo,hi,points}=cache?.reuse?cache:set
   if(!points.length)return
-  const plane=stack?layer(h):head?headSurface(f):null,ceiling=head?f.z+plane.high:stack?plane.high:contactHeight()+2
+  const plane=stack?layer(h):head?headSurface(f,id<3?g:null):null
+  let ceiling=head?f.z+plane.high:stack?plane.high:contactHeight()+2
   const limit=growing[id]?.endY??Infinity
   let table=stamp&&set.prepared===stamp?rows[c.row]:null
   const projection=!plane&&whole&&!flat&&usesProjection(support)?support.frame.surface:null
@@ -1328,6 +1342,7 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
   const folded=id>=5&&c.arcs?.[1]?.knee?.loaded&&lo<488&&hi>296
   const batch=!folded&&!hollow&&pool.ops&&(nativeHead||nativeBody)&&!limits&&points.length>=40&&
    lo>=0&&hi<=580&&3*set.points.length+5<=selection.length&&(!chart||chart.W*chart.H<=front.length)
+  if(!batch&&head&&plane.clip)ceiling=f.z+headSurface(f).high
   if(batch){
    if(!table){
     prepare(c,lo,hi,build?null:cache?.rows,tick)

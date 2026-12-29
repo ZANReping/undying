@@ -1864,7 +1864,10 @@ function makeFixedFit(id,style,rest,bind,region,base,end,weights,firstRow,pool,p
  if(pool.ops&&map instanceof Uint16Array){
   let bytes=0
   for(const v of bindings){at.push(bytes);bytes=(bytes+v.byteLength+7)&~7}
-  const capacity=768*1024
+  // Sleeve lattices peak below 512 KiB, hip lattices below 640 KiB.
+  // Leave headroom for both. Equal-sized slots would crowd out the
+  // hem tables and disable subsequent kernels after an outfit change.
+  const capacity=(arm?544:672)*1024
   if(bytes<=capacity){
    slot=panels[id]??={memory:pool.take(Uint8Array,capacity),owner:null}
    for(let i=0;i<bindings.length;i++){

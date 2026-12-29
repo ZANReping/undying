@@ -5,39 +5,31 @@ function makeSolutions(T,model,patient,loose,controls,touch){
  const V=T.Vector3
  const root=new T.Group(),channels=new Map()
  root.name='溶液 · 液柱和液面';model.add(root)
- const wet=()=>waterMaterial(T)
- const size=34,ring=14,count=(size+1)*ring
- const streamGeo=new T.BufferGeometry(),xyz=new T.BufferAttribute(new Float32Array(3*count),3)
- xyz.setUsage(T.DynamicDrawUsage)
- streamGeo.setAttribute('position',xyz)
- const ix=[]
- for(let j=0;j<size;j++)for(let k=0;k<ring;k++){
-  const i=j*ring+k,l=j*ring+(k+1)%ring
-  ix.push(i,i+ring,l,i+ring,l+ring,l)
- }
- streamGeo.setIndex(ix)
- const tube=new T.Mesh(streamGeo,wet())
+ const optics=makeWaterOptics(T,controls.camera)
+ const wet=()=>waterMaterial(T,false,optics)
+ const jet=makeLiquidColumn(T,root,controls.camera,optics),{tube}=jet
+ const etch=makeEtching(touch)
  // An almost flat free surface with a raised meniscus at the rim.
  // All receptacles share this mould; fill and tilt belong to the pool.
  const section=[[0,-.7],[.76,-.6],[.95,-.43],[1,-.09],[1,.06],[.978,.21],
   [.938,.245],[.891,.148],[.83,.071],[.69,.025],[.46,.005],[0,0]]
  const poolGeo=new T.LatheGeometry(section.map(p=>new T.Vector2(...p)),40)
  poolGeo.rotateX(Math.PI*.5)
- const flow=makeRunoff(T,patient,touch,root),{drops}=flow,film=drops
- tube.visible=false;tube.raycast=()=>{};tube.frustumCulled=false;tube.renderOrder=19;root.add(tube)
- const Z=new V(0,0,1),X=new V(1,0,0),Y=new V(0,1,0)
- const a=new V(),b=new V(),c=new V(),d=new V(),up=new V(),normal=new V(),side=new V(),front=new V()
+ const flow=makeRunoff(T,patient,touch,root,etch,optics),{drops}=flow,film=drops
+ const Z=new V(0,0,1)
+ const a=new V(),b=new V(),c=new V(),normal=new V()
  const tint=new T.Color(),ink=patient.ink
- let current=null,last=-1,old=null,n=-1,volume=0,tail=0,flight=0
+ let current=null,last=-1,old=null,n=-1,volume=0
  function accept(q){
   if(!q||q.c?.gone||q.loose&&s.loose?.[q.loose.key]?.gone)return false
-  return !!(q.anchor||q.cranial||q.organ||q.loose)
+  return !!(q.anchor||q.cranial||q.organ||q.loose||q.attire?.kind==='sock'&&q.needle)
  }
  function build(row){
   const mesh=new T.Mesh(poolGeo,wet())
+  mesh.onBeforeRender=optics.capture
   mesh.renderOrder=15;mesh.raycast=()=>{};mesh.name='积液 · '+row.label
   root.add(mesh)
-  const obj={mesh,amount:0,site:touch.make(row.data),row,spill:0,slope:new V(),
+  const obj={mesh,amount:0,site:touch.make(row.data),row,spill:0,potency:0,slope:new V(),
    drift:new V(),at:new V(),moving:false}
   channels.set(row.key,obj)
   return obj
@@ -50,11 +42,13 @@ function makeSolutions(T,model,patient,loose,controls,touch){
   mat.color.lerp(tint.set(row.wash?'#99d8e4':row.color),f)
   mat.opacity=lerp(mat.opacity,.01*row.opacity,f)
   p.mu=lerp(p.mu??row.mu,row.mu,f)
+  p.potency=row.wash?0:lerp(p.potency,!replay&&row.acid?1:0,f)
   // On replay apply net volume before clamping. A tilted inlet can
   // admit more than one full basin over the course of a single pour.
   const change=(row.wash?-1.58:1)*(replay?amount:accepted)
   p.amount=clamp(p.amount+change-(replay?row.drained||0:0),0,1)
   if(!replay)row.volume+=accepted
+  p.reactive=p.amount>0&&(!!p.reactive||!!row.acid&&amount>0)
   p.row=row
   // Subsequent pours can enter at a different point on the rim.
   if(p.site?.data!==row.data)p.site=touch.make(row.data)
@@ -64,7 +58,7 @@ function makeSolutions(T,model,patient,loose,controls,touch){
   for(const p of channels.values()){
    p.mesh.removeFromParent();p.mesh.material.dispose()
   }
-  channels.clear();flow.clear();tail=0
+  channels.clear();flow.clear();jet.clear();etch.clear()
   old=s.inks;n=old?.length||0
   for(const entry of old||[])if(entry.pools)for(const row of entry.pools)add(row,row.volume,true)
  }
@@ -89,14 +83,20 @@ function makeSolutions(T,model,patient,loose,controls,touch){
   if(first){
    tube.material.color.set(cfg.wash?'#99d8e4':cfg.color)
    tube.material.opacity=.01*cfg.opacity
-   op.tint={color:cfg.color,opacity:cfg.opacity,mu:v,wash:cfg.wash}
+   op.jet=!!cfg.jet
+   op.tint={color:cfg.color,opacity:cfg.opacity,mu:v,wash:cfg.wash,jet:op.jet,
+    acid:!!(s.solvent&&cfg.acid&&!cfg.wash),direction:jet.direction}
+   op.sprayAt=now
    op.feed=0;op.total=0
   }
   if(op.channel?.key==='mouth')patient.face.inlet=.62
-  current=op;tail=0
-  const amount=step*.00135*(.43+r*.14)*(1.52-v)
+  current=op
+  const pulse=op.jet?.81+.18*Math.sin(now*.043):1
+  const amount=step*.00135*(.43+r*.14)*(1.52-v)*pulse
   op.mu=v;op.flow=r;op.total+=amount
-  const spray=first&&op.channel?Math.min(.004,amount*.09):0
+  const splash=!op.channel&&now>=op.sprayAt
+  if(splash)op.sprayAt=now+(op.jet?68:170)*(1+.8*v)
+  const spray=first&&op.channel?Math.min(.004,amount*.09):splash?amount*(op.jet?.15:.058)*(1-.71*v):0
   let out=amount-spray
   const ch=op.channel
   if(ch){
@@ -104,12 +104,17 @@ function makeSolutions(T,model,patient,loose,controls,touch){
    let row=items.find(x=>x.key===ch.key)
    if(!row){
     row={key:ch.key,label:ch.label,r:ch.r,depth:ch.depth,volume:0,color:cfg.color,opacity:cfg.opacity,
-     wash:cfg.wash,mu:v,data:op.hit.data}
+     wash:cfg.wash,acid:op.tint.acid,mu:v,data:op.hit.data}
     items.push(row)
     if(typeof say==='function')say(ch.label+(cfg.wash?' · 冲洗中':' · 液面上升中'))
    }
    const unit=Math.max(.31,ch.r*.136)
    out=unit*add(row,out/unit)
+  }
+  if(op.tint.acid)etch.wet(op.hit,amount,1.54+r*(op.jet?.53:.82),true)
+  if(cfg.wash){
+   etch.neutralize(op.hit,1.7+r)
+   flow.rinse(op.hit,r)
   }
   // Ordinary pours never enter the paint atlas. A rinse is a
   // subtractive mask on the brush layer, separate from tattoo ink.
@@ -118,55 +123,26 @@ function makeSolutions(T,model,patient,loose,controls,touch){
    ink.strokeAt(q,width,link&&!!op.last)
   }
   op.feed+=out
-  if(spray)flow.emit(op.hit,op.tint,spray,op.ink,true)
+  if(spray){
+   const n=op.jet&&spray>.002?2:1
+   for(let k=0;k<n;k++)flow.emit(op.hit,op.tint,spray/n,op.ink,true)
+  }
   if(op.feed>.025||first&&op.feed>0){
    const pieces=Math.min(3,Math.ceil(op.feed/.08))
    for(let k=0;k<pieces;k++)flow.emit(op.hit,op.tint,op.feed/pieces,op.ink)
    op.feed=0
   }
  }
- function trace(op,t){
-  const s=op.hit,mu=op.mu,r=op.flow
-  // Deflect the nozzle to one side of the aim point while the stream
-  // accelerates vertically. Its tip and the bottle share the endpoint.
-  const cam=controls.camera
-  const reach=clamp(cam.position.distanceTo(op.q.world)*.117,11,58)
-  side.copy(X).applyQuaternion(cam.quaternion);side.y*=-1
-  up.copy(Y).applyQuaternion(cam.quaternion);up.y*=-1
-  const v=op.gripSide??1
-  const target=s.pos
-  normal.copy(s.normal)
-  if(normal.dot(a.copy(cam.position).multiply(b.set(1,-1,1)).sub(target))<0)normal.negate()
-  const tip=a.copy(target).addScaledVector(Z,reach*.79).addScaledVector(side,reach*.41*v)
-   .addScaledVector(up,reach*.32).addScaledVector(normal,reach*.21)
-  op.pourTip.copy(tip);op.pourTip.y*=-1
-  const speed=t*.018*(1.13-.81*mu),radius=.31+Math.sqrt(r)*(.494+.162*mu)
-  const bend=reach*(.62-.36*mu)
-  const velocity=front.subVectors(target,tip).addScaledVector(Z,bend).length()
-  for(let j=0;j<=size;j++){
-   const u=j/size,h=Math.sin(u*Math.PI),fall=u*(1-u)*bend
-   b.lerpVectors(tip,target,u).addScaledVector(Z,fall).addScaledVector(side,h*Math.sin(speed-6*u)*(.24-.15*mu))
-   c.subVectors(target,tip).addScaledVector(Z,(1-2*u)*bend)
-   // A conserved flux narrows the accelerating stream. Transport the
-   // cross section continuously along the arc without a frame flip.
-   const neck=Math.sqrt(velocity/Math.max(.01,c.length()))
-   c.normalize()
-   if(!j)d.crossVectors(c,Math.abs(c.x)<.92?X:Y).normalize()
-   else d.projectOnPlane(c).normalize()
-   front.crossVectors(c,d)
-   const w=radius*neck*(1+.036*Math.sin(u*16-speed)+1.46*footSoft(.87,1,u))
-   for(let k=0;k<ring;k++){
-    const x=k*2*Math.PI/ring
-    const f=w*Math.sin(x),l=w*Math.cos(x)
-    xyz.setXYZ(j*ring+k,b.x+d.x*f+front.x*l,b.y+d.y*f+front.y*l,b.z+d.z*f+front.z*l)
-   }
+ function pause(){current=null}
+ function clearSurface(){
+  pause();jet.clear();flow.clear();etch.clear()
+  // A previous fill is inert on reload. Record the remaining amount
+  // as drained so that clearing residual solution survives hydration.
+  for(const p of channels.values())if(p.reactive){
+   p.reactive=false
+   p.row.drained=(p.row.drained||0)+p.amount;p.amount=p.potency=p.spill=0;p.mesh.visible=false
   }
-  xyz.needsUpdate=true;updateSurfaceNormals(streamGeo)
-  tube.visible=true
-  flight=clamp(Math.sqrt(reach*(.62-.36*mu)*2/.526)*16.67,65,196)
-  streamGeo.setDrawRange(0,ix.length)
  }
- function pause(){if(current)tail=flight;current=null}
  function end(keep,op){
   if(keep&&op.hit&&op.feed>0)flow.emit(op.hit,op.tint,op.feed,op.ink)
   if(keep)n=(s.inks?.length||0)+Number(!!(op.ink?.pools?.length||op.ink?.path?.length||op.ink?.dots?.length))
@@ -183,18 +159,11 @@ function makeSolutions(T,model,patient,loose,controls,touch){
   root.visible=!inside
   const dt=last<0?16.67:clamp(t-last,1,76)
   last=t
-  tube.visible=false
   if(inside)return
-  if(current&&accept(current.q)&&touch.read(current.hit))trace(current,t)
-  else if(tail>0){
-   // The last part of the stream continues along the same ballistic
-   // path after the nozzle closes.
-   tail=Math.max(0,tail-dt)
-   const from=ring*6*Math.floor(size*(1-tail/flight))
-   streamGeo.setDrawRange(from,ix.length-from);tube.visible=tail>0
-  }
+  jet.update(current&&accept(current.q)&&touch.read(current.hit)?current:null,t,dt)
   for(const p of channels.values()){
    const {row,mesh,site,mu}=p
+   p.potency=Math.max(0,p.potency-dt*.00052)
    mesh.visible=p.amount>.001&&touch.read(site)&&!site.chain?.gone&&(!row.data.loose||!!s.loose?.[row.data.loose]&&!s.loose[row.data.loose].gone)
    if(!mesh.visible)continue
    // A pick on an internal surface can be well below the rim. Let
@@ -226,7 +195,7 @@ function makeSolutions(T,model,patient,loose,controls,touch){
     p.amount-=loss;row.drained=(row.drained||0)+loss
     p.spill+=loss*Math.max(.31,row.r*.136)
     if(p.spill>.015||p.amount<=cap+.001){
-     flow.emit(site,{mu,color:mesh.material.color,opacity:mesh.material.opacity*100},p.spill,null)
+     flow.emit(site,{mu,color:mesh.material.color,opacity:mesh.material.opacity*100,acid:p.potency>.15},p.spill,null)
      p.spill=0
     }
    }
@@ -251,7 +220,11 @@ function makeSolutions(T,model,patient,loose,controls,touch){
    mesh.scale.set(lip?r*1.7:r,lip?r*.54:r,.21+r*(.081+mu*.103))
    if(closed)mesh.visible=false
   }
-  flow.update(dt,current)
+  flow.update(dt,current);etch.update(dt)
+  const point=current?.hit?.pos||flow.active[0]?.pos
+  optics.focus(point||channels.values().next().value?.mesh.position)
  }
- return {pour,update,accept,pause,undo:reset,end,channels,root,tube,drops,film,flow,get volume(){return current?.total??volume}}
+ return {pour,update,accept,pause,undo:reset,clearSurface,end,channels,root,tube,drops,film,flow,jet,etch,optics,
+  get moving(){return !!(current||tube.visible||flow.active.length||flow.sheet.films||etch.active)},
+  get volume(){return current?.total??volume}}
 }

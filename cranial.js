@@ -352,9 +352,9 @@ function cranialContacts(T,mesh,tracks){
  }
  if(!rest.active&&!tracks.length)return
  if(rest.active&&tracks.length===rest.tracks.length&&
-    tracks.every((v,i)=>v===rest.tracks[i]&&rest.frame===-1))return
+    tracks.every((v,i)=>v===rest.tracks[i]&&(!v.etch||v.trace===rest.paths[i])&&rest.frame===-1))return
  rest.active=tracks.length>0
- rest.tracks=tracks
+ rest.tracks=tracks;rest.paths=tracks.map(t=>t.trace)
  rest.frame=tracks.some(t=>!t.time)?1:-1
  const P=rest.p,C=rest.c,N=rest.n
  pos.array.set(P);col.array.set(C);norm.array.set(N)
@@ -362,7 +362,7 @@ function cranialContacts(T,mesh,tracks){
  const original=new T.Vector3(),axis=new T.Vector3(),blend=new T.Vector3()
  for(const m of tracks){
   const kind=m.i,blade=kind===0||kind===7
-  const size=[1.73,2.72,6.2,3.63,2.92,6.4,3.36,2.65][kind]
+  const size=m.etch?m.reach*(.46+.54*Math.sqrt(m.trace[0][3])):[1.73,2.72,6.2,3.63,2.92,6.4,3.36,2.65][kind]
   if(!size||!m.trace?.length)continue
   const seen=new Map()
   let a=point(m.trace[0])
@@ -385,7 +385,7 @@ function cranialContacts(T,mesh,tracks){
    }
    a=b
   }
-  const tint=new T.Color(solid?0x805c48:kind===5?0x462d2b:kind===2?0x613455:kind===3?0xe1bf91:0x691e32)
+  const tint=new T.Color(solid?0x805c48:m.etch?0x533020:kind===5?0x462d2b:kind===2?0x613455:kind===3?0xe1bf91:0x691e32)
   for(const [i,v] of seen){
    const k=3*i
    original.fromArray(P,k)

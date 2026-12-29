@@ -180,11 +180,13 @@
    assert(max<.72,kind+' foot oscillation')
    if(kind==='seiza')for(const id of [5,6])inspect(id,'none')
   }
-  // Refitting the other leg must not re-engage a manual adjustment.
-  grab={c:rig[5].main};U.advance();grab=null
-  s.mobility=85
-  for(let j=0;j<36;j++)step(j%9===0)
+  // A mobility change during the grip preserves the active stance.
+  grab={c:rig[5].main};U.advance()
+  s.mobility=85;U.advance()
   assert(U.active===h&&!rig[5].main.guide&&rig[6].main.guide)
+  grab=null
+  for(let j=0;j<36;j++)step(j%9===0)
+  assert(U.active===h&&rig[5].main.guide&&rig[6].main.guide)
   U.release()
  }
  s.mobility=s.softness=100

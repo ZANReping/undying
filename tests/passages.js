@@ -53,6 +53,18 @@
   assert.equal(site.data.tile,target)
   for(const i of site.anchor.slice(0,3))assert.equal(g.attributes.hitPage.getX(i),target)
  }
+ // A pick on a sloped lining is projected to the real moving mouth
+ // of the channel. The tool fits in either direction after rotation.
+ for(const tile of [80,81])for(const [x,y] of [[.07,.32],[-.061,-.098]]){
+  const cfg={...workDefaults[18],depth:95}
+  const rod=probes.place(0,0,sample(tile,x,y),cfg)
+  const port=a.patient.interior.find(rod.socket.key)
+  const direction=new V(0,0,1).applyQuaternion(rod.q)
+  const depth=rod.depth*direction.dot(port.n)
+  assert(Number.isFinite(rod.reach)&&rod.reach>0&&rod.reach<=cfg.depth)
+  assert(cfg.diameter>=.6&&depth>6.5,port.key+' reached '+depth+' with '+cfg.diameter)
+  probes.remove()
+ }
  const q=sample(80,.04,.321)
  const cfg={...workDefaults[18],depth:90}
  const p=probes.place(0,0,q,cfg)
@@ -60,7 +72,7 @@
  const seat=p.site.pos.clone(),n=new V().fromArray(p.socket.out)
  cfg.pitch=-cfg.pitch;cfg.yaw+=180
  probes.adjust(cfg,'pitch')
- assert(!p.socket&&p.recorded.plane)
+ assert(!p.socket&&p.recorded.plane&&p.reach==null&&!p.blocked)
  const h=new V(0,0,1).applyQuaternion(p.q)
  const gap=p.pos.clone().sub(seat).dot(n)-Math.abs(h.dot(n))*(cfg.length-cfg.diameter)/2-cfg.diameter/2
  assert(gap>=0,'flipped probe crosses intact supporting plane')
@@ -68,4 +80,62 @@
  install([upper])
  for(const {site,ch} of points)assert(!touch.exists(ch.key)&&!touch.read(site))
  console.log('OK bilateral airway, esophagus and torso contacts, atlas reordering, rim release and healing')
+ // Independently wet opposite cap tiles and then an exposed lining.
+ s.solvent=true;s.loose={}
+ install([neck,mid])
+ const reaction=makeEtching(touch)
+ for(const tile of [82,83]){
+  const site=touch.contact(sample(tile,.66,.1))
+  assert(site);reaction.wet(site,.41,3,true)
+ }
+ reaction.update(598)
+ const patches=s.marks.filter(m=>m.cap&&m.etch)
+ assert(patches.length===2&&patches[0].cap.free!==patches[1].cap.free)
+ reaction.clear()
+ const frame=t=>{a.render(t);a.scene.updateMatrixWorld(true)}
+ trunk.parts[0].y+=154
+ for(const b of trunk.bands){b.z+=51;refreshFrame(b)}
+ frame(400)
+ const cav=a.patient.organs.cavities
+ const part=cav.visible.find(p=>p.mesh.visible&&p.samples&&!organBone(p.index))
+ assert(part,'exposed soft tissue')
+ const o=part.mesh,local=new V().fromBufferAttribute(o.geometry.attributes.position,0)
+ const site=touch.contact({organ:part,world:o.localToWorld(local.clone())})
+ assert(site);reaction.wet(site,.54,3,true);reaction.update(530)
+ frame(450)
+ const affected=s.marks.find(m=>m.etchPart===part.key)
+ assert(affected?.etchLocal)
+ const spot=part.samples.find(p=>p.w<0)
+ assert(spot&&local.distanceTo(spot)<.1)
+ reaction.clear()
+ const op={kind:'part',part}
+ const delta=new V(43,-63,68)
+ a.loose.begin(op);a.loose.move(op,delta,0,.2,1);a.loose.release(true)
+ markRevision++;frame(480)
+ const loose=a.loose.pieces.get(part.key)
+ assert(loose&&outsideBody(part.key))
+ const next=touch.contact({loose,world:loose.mesh.localToWorld(local.clone())})
+ const amount=affected.trace[0][3]
+ reaction.wet(next,.5,3,true);reaction.update(620)
+ assert(affected.trace[0][3]>amount)
+ loose.mesh.rotateY(.97);loose.mesh.updateMatrixWorld(true)
+ assert(touch.read(next))
+ const placed=loose.mesh.localToWorld(local.clone());placed.y*=-1
+ assert(next.pos.distanceTo(placed)<.01)
+ console.log('OK exposed faces, fitted and loose material, rotation',part.key)
+
+ reaction.clear()
+ s.loose={}
+ install([{p:0,id:0,y:vaultY,crown:true,cut:true}])
+ const cranial='leftBrain',half=a.patient.cranial.fitted.layers[cranial]
+ const exposed=half.geometry.attributes.position
+ const start=new V().fromBufferAttribute(exposed,0)
+ const skull=touch.contact({cranial,world:half.localToWorld(start.clone())})
+ assert(skull)
+ reaction.wet(skull,.56,3,true);reaction.update(520)
+ frame(600)
+ const first=new V().fromBufferAttribute(exposed,0).distanceTo(start)
+ reaction.update(651);frame(770)
+ assert(first>0&&new V().fromBufferAttribute(exposed,0).distanceTo(start)>first)
+ console.log('OK successive exposures on the same internal surface')
 }

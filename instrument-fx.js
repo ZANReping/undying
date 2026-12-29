@@ -227,6 +227,7 @@ function makeInstrumentFX(T,scene,patient,camera){
  // The edge runs from the tip along local +X. The handle has its own
  // camera-facing bevel, while the edge is inclined to the actual picked
  // surface. A depth of 100% seats the blade just short of the ferrule.
+ const nozzleFrame=new T.Matrix4()
  const bladeN=new T.Vector3(),bladeX=new T.Vector3(),bladeY=new T.Vector3(),bladeZ=new T.Vector3()
  const bladeBasis=new T.Matrix4(),bladeTurn=new T.Quaternion()
  let gauge,notch
@@ -304,7 +305,7 @@ function makeInstrumentFX(T,scene,patient,camera){
   const {i,phase,q}=state,held=phase==='press',done=phase==='release'
   const hover=phase==='hover',progress=state.progress,retreat=done||phase==='relax'?progress:0
   const elapsed=Math.max(0,t-(state.start||t))
-  const inst=kit.get(i)
+  const inst=kit.get(i===17&&state.jet?'jet':i)
   if(current!==inst){
    if(current)local.remove(current.root)
    current=inst;local.add(inst.root)
@@ -430,6 +431,14 @@ function makeInstrumentFX(T,scene,patient,camera){
   local.rotateZ(angle*sign);local.rotateY(-depthAngle*sign);local.rotateX(.193)
   local.scale.set(sign*k,k,k)
   if(i===0)placeBlade(state,k,sign,lift,gap,dt)
+  if(i===17&&state.nozzleAxis){
+   if(state.jet)local.scale.multiplyScalar(clamp(depth/330,.61,1))
+   bladeX.copy(state.nozzleAxis).multiplyScalar(sign)
+   bladeY.copy(up).projectOnPlane(bladeX)
+   if(bladeY.lengthSq()<.01)bladeY.copy(forward).projectOnPlane(bladeX)
+   bladeZ.crossVectors(bladeX,bladeY.normalize())
+   local.quaternion.setFromRotationMatrix(nozzleFrame.makeBasis(bladeX,bladeY,bladeZ))
+  }
   if(bar){
    // The guide bar lies in local XY. Its thin Z direction must be
    // perpendicular to the kerf for both left and right approaches.

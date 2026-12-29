@@ -133,9 +133,15 @@ function integrateTrunk(){
    // Balance supplies the anti-gravity force while the stance is held.
    // Keep the motor compliant and let all ordinary contacts act on it.
    const goal=motor.root
-   p.vx=clamp(.5*p.vx+.32*(goal.x-p.x),-12,12)
-   p.vy=clamp(.5*p.vy+.32*(goal.y-p.y),-12,12)
-   p.vz=clamp(.5*p.vz+.32*(goal.z-p.z),-12,12)
+   if(motor.rebalance){
+    const x=goal.x-p.x,y=goal.y-p.y,z=goal.z-p.z
+    const pull=footSoft(2,28,motor.rebalance)*Math.min(.016,.51/Math.max(1,Math.hypot(x,y,z)))
+    p.vx=p.vx*.76+x*pull;p.vy=p.vy*.76+y*pull;p.vz=p.vz*.74+z*pull
+   }else{
+    p.vx=clamp(.5*p.vx+.32*(goal.x-p.x),-12,12)
+    p.vy=clamp(.5*p.vy+.32*(goal.y-p.y),-12,12)
+    p.vz=clamp(.5*p.vz+.32*(goal.z-p.z),-12,12)
+   }
   }else p.vz=held?clamp((p.vz+(z-p.z)*.21)*.66,-11,11):fallSpeed(p.vz)
   // Transfer the first landing impulse before the lifted end drops.
   // The opposite shoulder (or the pelvis) may already be supported
@@ -754,7 +760,8 @@ function freeFall(c,n){
  const vx=n.x-n.px,vy=n.y-n.py
  const ground=n.prevLift< -130&&(n.supported||n.floorLoad>0)
  const swinging=grab?.c===c&&c.free&&(c.id<3||c.edges.at(-1).foot)
- const drag=c.resting?.37:ground?.57:n.supported?.7:swinging?.927:c.overhang?.927:.967
+ const returning=c.guide?.returning
+ const drag=c.resting?.37:ground?.57:n.supported?.7:returning?.74:swinging?.927:c.overhang?.927:.967
  if(n.floorLoad>0)n.floorLoad--
  n.supported=false
  n.px=n.x;n.py=n.y
@@ -762,7 +769,7 @@ function freeFall(c,n){
  n.lift=(n.lift||0)+(n.z||0)
  n.prevLift=n.lift
  const vz=(n.liftV||0)+(n.vz||0)
- n.liftV=c.resting||ground?clamp((vz-.48)*(ground?.73:.868),-3.8,9.6):fallSpeed(vz)
+ n.liftV=c.resting||ground?clamp((vz-.48)*(ground?.73:.868),-3.8,9.6):fallSpeed(returning?vz*.77:vz)
  n.z=n.vz=0
  n.lower=wardFloorZ-bindHeight(c.id,n)
  if(c.id>=5&&n.by===joints[c.id][3]&&n.lift< -117)n.lower-=footGuideClearance(c,n)
@@ -1446,11 +1453,23 @@ function distantItem(p,margin){
 // or a hand drag immediately returns to the full contact solve.
 function balancedPose(d){
  const h=simulation.postures?.active
- if(!h||h.body!==d||h.refitStep!=null||h.tick<h.steps+13||h.links.some(l=>l.free))return false
+ if(!h||h.body!==d||h.refitStep!=null||h.rebalance||h.tick<h.steps+13||h.links.some(l=>l.free||l.returning))return false
  const p=h.root
  return Math.abs(d.x-p.x)+Math.abs(d.y-p.y)+Math.abs(d.z-p.z)<.09&&
   Math.abs(d.vx)+Math.abs(d.vy)+Math.abs(d.vz)<.033&&
   Math.abs(h.goal.dot(d.frame.q))>.9999999
+}
+// A chain with two supported nodes can settle independently of
+// the torso. Avoid caching a slow slide or a brief ballistic apex.
+// Whole-island motion history and broad-phase tests still apply.
+function restingChain(c,r,idle){
+ if(!idle||!r.still||r.quiet<16||c.gone||c.overhang)return false
+ let supports=0
+ for(const n of c.nodes){
+  if(Math.abs(n.x-n.px)+Math.abs(n.y-n.py)>.065||Math.abs(n.liftV||0)>.29)return false
+  if(n.supported)supports++
+ }
+ return supports>=2
 }
 function independentDrag(idle=false){
  const sim=simulation,r=restIsland,d=trunk.upper
@@ -1467,7 +1486,7 @@ function independentDrag(idle=false){
     d.frame.omega.lengthSq()>.000001||s.softness!==r.softness||
     r.layout!==sim.groups||r.outfit!==s.outfit||r.revision!==markRevision||
     typeof actions!=='undefined'&&actions.active||
-    sim.dynamic.some(c=>c.free||c.settle||Math.abs(c.rollV)>.004))return false
+    sim.dynamic.some(c=>c.settle||Math.abs(c.rollV)>.004||c.free&&!restingChain(c,r,idle)))return false
  // The gaze rotates the head against the floor. Small shifts of
  // the pressure centre can wait for the periodic support check; a
  // large change must re-evaluate the contact immediately.
@@ -1498,8 +1517,8 @@ function sampleRestIsland(){
  // In a grounded inverted pose the face is part of the support
  // footprint. Its small gaze-driven change in height is not a fall.
  // Require an unchanged horizontal position, no velocity or tumbling
- // and two consecutive grounded samples. Still test actual node travel
- // over the full eight-sample history, and refresh at most six ticks later.
+ // and two consecutive grounded samples. Test travel over the full
+ // history even when idle presentation is paced below 30 Hz.
  const floor=d.frame.grounded&&d.z< -120&&turned(d)&&!d.vx&&!d.vy&&!d.vz&&
   d.frame.omega.lengthSq()<1e-10
  const balanced=balancedPose(d)
@@ -1527,9 +1546,17 @@ function sampleRestIsland(){
  r.hx=h.x;r.hy=h.y
  r.x=d.x;r.y=d.y;r.z=d.z;r.layout=sim.groups;r.revision=markRevision
  r.outfit=s.outfit;r.softness=s.softness;r.room=sim.fixtures?.revision
- r.still=stable&&speed<.21&&travel<.61
+ // Isolated ripples in supporting tissue can exceed the entry speed.
+ // A well-settled body may hold its pose only while cumulative motion
+ // is still below one world unit over the full history.
+ // A fully balanced motor pressing against padding can oscillate a
+ // little more than a resting limb. Require the unchanging target and
+ // twelve slow readings. Gripping, blending back or changing support
+ // disables the larger tolerance on the very next step.
+ const posed=balanced&&r.slow>=12
+ r.still=stable&&(speed<.21&&travel<.61||r.quiet>=12&&speed<(posed?.58:.4)&&travel<(posed?2.08:1))
  r.mobility=s.mobility;r.motion=s.motion
- r.quiet=stable&&speed<1&&travel<2?Math.min(20,r.quiet+1):0
+ r.quiet=stable&&speed<1&&travel<(posed?2.72:2)?Math.min(20,r.quiet+1):0
  // Slow sliding on a rail still needs every contact iteration. Only
  // the display mesh can be reused briefly between two such solves.
  r.slow=stable&&speed<1.35&&travel<6.5?Math.min(20,r.slow+1):0
@@ -1687,7 +1714,11 @@ function simulate(idle=false){
  sim.postures?.advance()
  const r=restIsland
  const independent=r.slow>=4&&independentDrag(idle)
- r.asleep=independent&&r.quiet>=8&&r.age<6
+ // Extend the heartbeat only for a quiet live display. Check for
+ // input, a moving prop and a support or appearance change every
+ // simulation step, even during the longer interval between solves.
+ const quiet=idle&&sim.idleBudget&&r.still&&r.quiet>=16&&!sim.props?.moving&&!sim.controls?.carrying
+ r.asleep=independent&&r.quiet>=8&&r.age<(quiet?16:6)
  if(r.asleep){
   r.age++;r.steps++
   sim.props.tick()
@@ -1783,6 +1814,14 @@ function simulate(idle=false){
    // damp positive recoil from a static support, not the downward
    // swing, a moving support lifting the hand or a live grip.
    const tip=c.edges.at(-1)
+   if(tip.foot&&grab?.c!==c&&!c.guide){
+    // The sole rotates as the foot settles. Feeding the entire
+    // correction back as launch velocity sustains a low-frequency
+    // bounce. Absorb that work in proportion to local pad compression.
+    const damp=.46*ankleBearing(tip.foot)
+    tip.a.liftV*=1-.67*damp
+    tip.b.liftV*=1-damp
+   }
    if(tip.palmLoaded&&grab?.c!==c){
     if(tip.a.liftV>0)tip.a.liftV*=.2
     if(tip.b.liftV>0)tip.b.liftV*=.2

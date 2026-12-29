@@ -1,27 +1,82 @@
 // All dimensions are in table units. The scene graph converts +Y down to
 // WebGL world coordinates once at the root. +Z points out of the bed.
 let avatar=null
+// Only schedule presentation here. All integrators use elapsed time,
+// including droplets, periodic contact checks and the blink envelope.
+function createFrameBudget(touch){
+ let input=-Infinity,lastActive=-Infinity,activeSince=-1,immediate=false
+ let cost=0,loaded=false
+ // Measure work spent on the interactive view, excluding time waiting
+ // for the next vsync. This is a load estimate, not a temperature sensor.
+ // A single shader compile, tab change or menu must not latch the cap.
+ const clock={period:0,cool:false,quiet:false,elapsed:0,limited:false,
+ sample(ms){
+  if(!touch||!Number.isFinite(ms))return
+  cost+=.067*(clamp(ms,0,34)-cost)
+  loaded=cost>(loaded?8.5:13.6)
+ },request(t,urgent=false){
+  input=t;immediate=immediate||urgent
+ },due(t,last,panel,focus,settled,blink,auto,save){
+  const delta=t-last
+  if(last<0||panel||!auto||delta>480){
+   cost=0;loaded=false;activeSince=-1
+  }
+  if(last>=0&&delta<15)return false
+  const busy=focus||t-input<670
+  if(busy){
+   if(t-lastActive>300||activeSince<0)activeSince=t
+   lastActive=t
+  }
+  const idle=!panel&&!busy&&t-input>1550&&!blink
+  const quiet=idle&&settled
+  const sustained=touch&&auto&&busy&&t-activeSince>=3400
+  const cool=!panel&&(save||auto&&touch&&idle||sustained)
+  const limited=!panel&&sustained&&loaded
+  // No extra delay on the first frame of a gesture. A resumed panel
+  // also must not be mistaken for a burst of slow display frames.
+  const period=panel||!auto&&!save?15:quiet?(save?98:touch?82:65):
+   idle?(save?48.5:32):save||limited?32:15
+  if(last>=0&&delta<period&&!immediate)return false
+  clock.elapsed=last<0||panel?0:
+   clock.period>15?Math.max(16.667,clock.limited?cost:0,delta-(clock.period-15)):delta
+  clock.period=period;clock.cool=cool;clock.quiet=quiet;clock.limited=limited
+  immediate=false
+  return true
+ }}
+ return clock
+}
+
+
 // The room uses no character buffers. Build its meshes and collision
 // volumes while the browser is receiving and decoding the scan.
 function makeWardScene(){
  const T=THREE
- const renderer=new T.WebGLRenderer({antialias:true,alpha:true,stencil:true,preserveDrawingBuffer:true,powerPreference:'high-performance'})
+ const renderer=new T.WebGLRenderer({antialias:true,alpha:true,stencil:true,preserveDrawingBuffer:true,powerPreference:s.economy?'low-power':'default'})
  const scene=new T.Scene(),model=new T.Group()
  model.scale.y=-1;scene.add(model)
  const cam=new T.OrthographicCamera(-314,314,314,-314,1,3000)
  const gl=renderer.getContext(),ext=gl.getExtension('WEBGL_debug_renderer_info')
  const software=ext&&/swiftshader|llvmpipe|software/i.test(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL))
  const scale=software?1.15:1.85
- const size=Math.round(627*scale)
+ // Allocate color, depth, stencil and MSAA targets at the explicit
+ // power-saving ceiling. A scissor alone keeps the large framebuffer.
+ const maxSize=Math.round(627*scale),size=s.economy?Math.min(708,maxSize):maxSize
  renderer.setSize(size,size,false)
  const display=makeWardDisplay(renderer,size)
  renderer.setClearColor(0,0)
  const ward=createWard(T,scene,renderer,software)
- return {renderer,scene,model,cam,software,size,display,ward}
+ return {renderer,scene,model,cam,software,maxSize,size,display,ward}
 }
-function createAvatar(stage=makeWardScene()){
+// The exporter and headless tests consume exactly the same construction
+// sequence synchronously. The browser yields between expensive stages.
+function createAvatar(stage){
+ const work=assembleAvatar(stage)
+ for(let part=work.next();;part=work.next())if(part.done)return part.value
+}
+function* assembleAvatar(stage=makeWardScene()){
  const T=THREE,pi=Math.PI,cos=Math.cos,sin=Math.sin
- const {renderer,scene,model,cam,software,size,display,ward}=stage
+ const {renderer,scene,model,cam,software,display,ward,maxSize=stage.size}=stage
+ let size=stage.size
  ward.location?.sync()
  const gl=renderer.getContext()
  const group=(p,x=0,y=0,z=0)=>{
@@ -105,10 +160,11 @@ function createAvatar(stage=makeWardScene()){
  }
  const skull=group(model,314,60,11)
  skull.name='head'
- const patient=bindPatient(T,model,skull)
+ const patient=yield* bindPatient(T,model,skull)
  const headwear=typeof makeHeadwear==="function"?makeHeadwear(T,skull,ward):null
  patient.organs.attach(patient.tissue.patch,gl.getContextAttributes?.()?.stencil!==false)
  const distanceView=makeDistanceView(T,patient),closeView=makeCloseView(T,patient.mesh,patient.sections.regionAt)
+ yield 'objects'
  const loose=makeLooseParts(T,model,patient)
  loose.hydrate()
  const remnants=makeRemnants(T,model,patient,loose,ward.props)
@@ -116,9 +172,13 @@ function createAvatar(stage=makeWardScene()){
  const workshop=typeof actions!=='undefined'?makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer):null
  const field=workshop?makeFieldKit(T,model,patient,ward,controls,workshop,instruments.kit):null
  const waste=makeDisposal(T,ward,patient,loose,remnants,workshop,field,headwear)
- let hairStudy=false,hatFit=null,poseTime=-Infinity,poseBlink=-1,poseJaw=0,poseBite=0,poseStamp='',poseEpoch=-1
+ let hairStudy=false,hatFit=null,poseTime=-Infinity,poseBlink=-1,poseJaw=0,poseBite=0,poseStamp='',poseEpoch=-1,poseRoll=0,poseTilt=0,poseTurn=0
+ // headPose returns scratch storage. Posing a carrier also requests a
+ // head in *local* coordinates. Cache the world transform we actually
+ // display, never that last request from inside the solver.
+ const displayHead={}
  function update(t,lidPreview=null,inside=null,bitePreview=false){
-  const f=headPose()
+  const f=Object.assign(displayHead,headPose())
   skull.position.set(f.x,f.y,f.z)
   skull.rotation.set(f.tilt,f.roll,f.turn,'ZXY')
   const studio=dialog.open&&el('dressView')
@@ -148,16 +208,24 @@ function createAvatar(stage=makeWardScene()){
   // A quiet island solves a periodic contact check, then goes back
   // to sleep. Refresh the slow pose on the first following display
   // frame rather than stacking a full upload on top of that check.
-  const wait=restIsland.quiet<8?32:!restIsland.age?124:restIsland.age===1?54:109
+  // Cloth and hair can register motion from a fraction of a pixel of
+  // breath. Refresh these with the quiet pose until a meaningful change
+  // in their own velocities or head orientation needs a full upload.
+  const strands=patient.hair.extra.motion,cloth=patient.fabric.stats
+  const flowing=strands?.moving&&strands.gap>.0049||
+   patient.fabric.moving&&(cloth.speed>(quietView?.24:.115)||cloth.velocity>(quietView?.055:.039))
+  const drift=Math.abs(poseRoll-f.roll)+Math.abs(poseTilt-f.tilt)+Math.abs(poseTurn-f.turn)
+  const wait=flowing?0:restIsland.quiet<8?32:s.motion?quietView?204:economy?148:110:244
   const reuse=restIsland.asleep&&poseEpoch===restIsland.epoch&&stamp===poseStamp&&
-   !dialog.open&&!inside&&!grab&&!patient.hair.extra.motion?.moving&&!loose.moving&&!loose.held&&!patient.precision.current&&
-   !patient.nails?.pulling&&!patient.footwear?.moving&&!patient.footwear?.hold&&!patient.fabric.moving&&!waking.active&&
+   !dialog.open&&!inside&&!grab&&drift<.014&&!loose.moving&&!loose.held&&!patient.precision.current&&
+   !patient.nails?.pulling&&!patient.footwear?.moving&&!patient.footwear?.hold&&!waking.active&&
    t>=poseTime&&t-poseTime<wait&&Math.abs(face.blink-poseBlink)<.035&&
    Math.abs(face.clench-poseBite)<.025&&Math.abs(face.jaw-poseJaw)<.025
   if(!reuse){
    patient.update(t,s.outfit==='sailor',lidPreview,inside,bitePreview)
    poseTime=t;poseStamp=dialog.open?'':stamp;poseEpoch=restIsland.epoch
    poseBlink=face.blink;poseBite=face.clench;poseJaw=face.jaw
+   poseRoll=f.roll;poseTilt=f.tilt;poseTurn=f.turn
   }else patient.face.trackGaze()
   remnants.separate()
   loose.update(t,!!inside)
@@ -211,7 +279,10 @@ function createAvatar(stage=makeWardScene()){
    shadowLayout===ward.fixtures.revision&&shadowDress===s.outfit&&
    shadowRevision===markRevision&&shadowGear===gear?.revision
   if(layout&&t>=lastShadow&&!renderer.shadowMap.needsUpdate){
-   if(!moving&&shadowProps===ward.props.revision&&t-lastShadow<(software?450:82))return
+   const steady=shadowProps===ward.props.revision&&!dialog.open&&ward.room.visible
+   if(steady&&quietView&&t-lastShadow<(economy?490:315))return
+   if(!moving&&shadowProps===ward.props.revision&&t-lastShadow<(software?450:economy?220:82))return
+   if(economy&&!dialog.open&&ward.room.visible&&t-lastShadow<62)return
    // GPU pressure can outlast the pointer. Pace only the secondary
    // directional map, never the mattress contact mask or the pose.
    // A new topology or light frustum always refreshes immediately.
@@ -386,7 +457,8 @@ function createAvatar(stage=makeWardScene()){
   const move=Math.abs(gaze.x-prevX)+Math.abs(gaze.y-prevY)+Math.abs(faceState.orientation-prevTurn)*6
   const hauling=busyPose()
   const loaded=slowScene&&s.far!==false
-  const due=move>.022?(loaded?122:hauling?96:software?83:32):(software?510:loaded?252:164)
+  const due=move>.022?(loaded?122:hauling||economy?96:software?83:32):
+   quietView?600:software?510:economy?320:loaded?252:164
   if(age>=0&&!change&&!express&&age<due)return
   const {x,y,z}=skull.position
   const isolated=!neckJoint.mark&&!trunk.parts.length&&!turned(trunk.upper)&&
@@ -454,14 +526,17 @@ function createAvatar(stage=makeWardScene()){
  }
  // Limit fill rate only during sustained slow manipulation. Isolated
  // long tasks and resuming a tab never trigger a quality change.
- let interval=16.67,samples=0,slowScene=false,pressure=0,quality=0,motionView=false
+ let interval=16.67,samples=0,slowScene=false,pressure=0,quality=0,motionView=false,economy=false,quietView=false
  function busyPose(){
   if(s.far===false)return false
   const d=trunk.upper
   return slowScene||holdsBody(grab)||!!(grab||controls.carrying||ward.props.held||loose.held)&&(articulated(d)||Math.abs(d.x)+Math.abs(d.y)+Math.abs(d.z)>2)||
    s.selected===7&&typeof actions!=='undefined'&&actions.active?.i===7
  }
- function cadence(dt){
+ function cadence(dt,pacer){
+  economy=!!pacer?.cool
+  quietView=!!pacer?.quiet
+  simulation.idleBudget=quietView
   if(!Number.isFinite(dt)||dt<1||s.far===false||dialog.open){
    interval=16.67;samples=pressure=quality=0;slowScene=motionView=false;return
   }
@@ -471,7 +546,7 @@ function createAvatar(stage=makeWardScene()){
   // pressure decay through that settling phase, but restore full quality
   // once the solver sleeps even on displays capped to 30 Hz.
   const working=grab||controls.carrying||ward.props.casting||loose.moving||loose.held||
-   patient.footwear?.moving||patient.precision.current||simulation.hinge||
+   patient.footwear?.moving||patient.precision.current||simulation.hinge||workshop?.active||workshop?.bath?.moving||
    typeof actions!=='undefined'&&actions.active||
    !restIsland.asleep&&!restIsland.still&&(simulation.contacts>=4||
     simulation.compressed>.15||trunk.upper.vz||trunk.upper.frame.omega.lengthSq()>.000001)
@@ -484,7 +559,7 @@ function createAvatar(stage=makeWardScene()){
   quality=!slowScene?0:interval>(quality===2?43:50)?2:interval>(quality?30:36)?1:0
  }
  function roomPixels(native){
-  const max=Math.min(size,native)
+  const max=Math.min(size,native,economy?(s.economy?708:894):size)
   const busy=busyPose()
   if(!controls.moving&&!busy)return max
   // The lifted figure changes shadow, contact and cloth together. Do
@@ -500,6 +575,14 @@ function createAvatar(stage=makeWardScene()){
   return Math.min(max,Math.max(576,Math.round(max*target)))
  }
  function render(t,initial=false,clock){
+  // Only the persistent option resizes the framebuffer, never transient
+  // motion, heat estimates or a hidden view behind the settings panel.
+  if(!dialog.open){
+   const next=s.economy?Math.min(708,maxSize):maxSize
+   if(next!==size){
+    size=next;renderer.setSize(next,next,false);display.resize(next)
+   }
+  }
   if(dialog.open&&el('neuroView')){display.hold();inspectNeuro(el('neuroView'));return}
   if(dialog.open)display.hold()
   const inside=dialog.open&&el('organView')
@@ -509,7 +592,7 @@ function createAvatar(stage=makeWardScene()){
    const {full,zoom,yaw,pitch,roll}=studio.pose
    const w=studio.clientWidth,h=studio.clientHeight
    if(!w||!h)return
-   const res=Math.min(software?720:1120,Math.ceil(Math.max(w,h)*Math.min(2.25,Math.max(1.5,window.devicePixelRatio||1))))
+   const res=Math.min(size,software?720:1120,Math.ceil(Math.max(w,h)*Math.min(2.25,Math.max(1.5,window.devicePixelRatio||1))))
    const scale=res/Math.max(w,h)
    const W=Math.max(1,Math.round(scale*w)),H=Math.max(1,Math.round(scale*h))
    // A stationary fitting, especially a close-up of the shoe rack,
@@ -1197,8 +1280,8 @@ function openModel(start,returnView){
   if(returnView)Object.assign(inspector,returnView)
  }
 }
-function setupModel(stage){
-  avatar=createAvatar(stage)
+function setupModel(sceneModel){
+  avatar=sceneModel
   avatar.controls.install();el('bay').classList.add('spatial')
   const monitor=el('vitals')
   monitor.disabled=false;monitor.querySelector('span').hidden=false

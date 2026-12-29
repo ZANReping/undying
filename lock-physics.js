@@ -81,6 +81,13 @@ function hangLocks(T,sculpt){
    }
    if(hat&&p.y<20)hat.press(p,o.mobility*.86)
   }
+  // Keep a soft forehead gap along the free tips. The shell above
+  // uses the cranial vault, which sits behind the brows at this height.
+  if(g.zone===0&&p.y> -29&&p.y<20&&p.z>13){
+   const side=p.x-.44,base=37.33-.0145*side*side-.14*Math.max(0,p.y)
+   const d=base+pad*.92-p.z
+   if(d>0&&!hat)p.z+=d*.78*footSoft(-29,-14,p.y)
+  }
   if(o.mobility>.008){
    for(const c of contact){
     const d=c.radius+pad,dy=p.y-c.y
@@ -165,7 +172,7 @@ function hangLocks(T,sculpt){
       const o=a[j],p=o.p
       if(held&&held.id===g.id){
        const weight=Math.exp(-((o.u-held.u)**2)/.041)
-       p.lerp(u.copy(o.r).add(held.pull),.48*weight)
+       p.lerp(u.copy(o.r).add(held.pull),.48*weight*footSoft(.02,.26,o.u))
       }
       satisfy(g,a[j-1],o,1)
       const pad=g.depth*(.42+.49*(1-footSoft(.6,1,o.u)))+.56
@@ -263,14 +270,31 @@ function makeCoiffure(T,parent,dyes,locks,rest,bind,plane,surfaceIndex){
   const u=clamp(bary.x*current.ids[2*a+1]+bary.y*current.ids[2*b+1]+bary.z*current.ids[2*c+1],0,1)
   const i=address(g,u),k=3*i,x=bind[k],y=bind[k+1],z=bind[k+2]
   const anchor=[i,i,i,1,0,0,surfaceIndex.version,z,0]
-  return {x,y,skinZ:z,depthZ:z,p:0,region:0,hair:true,back:z<0,c:spine,n:spine.head,anchor,tuft:{id,u,zone:g.zone,ordinal:g.ordinal,style:s.visage.hair[g.zone].cut},fabric:false}
+  return {x,y,skinZ:z,depthZ:z,p:0,region:0,hair:true,back:z<0,c:spine,n:spine.head,anchor,tuft:{id,u,tri:[a,b,c,bary.x,bary.y,bary.z],zone:g.zone,ordinal:g.ordinal,style:s.visage.hair[g.zone].cut},fabric:false}
+ }
+ // Preserve the exact triangle hit on a styled strand. The scalp
+ // chart is only the address for saves and surface restoration.
+ function anchor(stamp,pos,n){
+  if(!mesh||!stamp.tri||s.visage.hair[stamp.zone]?.cut!==stamp.style)return false
+  const guide=current.guides[stamp.id]
+  if(!guide||guide.zone!==stamp.zone||guide.ordinal!==stamp.ordinal||stamp.u>guide.snip+.024)return false
+  const a=stamp.tri,A=current.geometry.attributes
+  pos.setScalar(0);n.setScalar(0)
+  for(let k=0;k<3;k++){
+   const j=a[k]
+   if(j<0||j>=A.position.count||current.ids[2*j]!==stamp.id)return false
+   pos.addScaledVector(local.fromBufferAttribute(A.position,j),a[k+3])
+   n.addScaledVector(local.fromBufferAttribute(A.normal,j),a[k+3])
+  }
+  pos.applyMatrix4(mesh.matrix);n.transformDirection(mesh.matrix)
+  return Number.isFinite(pos.lengthSq())&&n.lengthSq()>.5
  }
  function traceMarks(){
   if(records===s.marks&&markRevision===marks)return
   marks=markRevision;records=s.marks
   const layer=current.geometry.attributes.trimState,ids=current.ids
   for(const g of current.guides)g.snip=2
-  const traces=records.filter(m=>m.hair&&m.trace?.length&&(m.i===5||m.i===1||m.i===0||m.i===7||m.i===19))
+  const traces=records.filter(m=>m.hair&&m.trace?.length&&(m.etch||m.i===5||m.i===1||m.i===0||m.i===7||m.i===19))
   layer.array.fill(0)
   if(traces.length)for(const g of current.guides){
    let snip=2,heat=2
@@ -278,12 +302,17 @@ function makeCoiffure(T,parent,dyes,locks,rest,bind,plane,surfaceIndex){
     const stamp=m.tuft
     if(stamp){
      if(g.zone!==stamp.zone||stamp.ordinal!==g.ordinal||stamp.style!==s.visage.hair[g.zone].cut)continue
-     if(m.i===5)heat=Math.min(heat,stamp.u)
+     if(m.etch){
+      const dose=m.trace[0][3]
+      heat=Math.min(heat,stamp.u+.28*(1-dose))
+      snip=Math.min(snip,lerp(1.04,Math.max(.094,stamp.u-.07),dose))
+     }else if(m.i===5)heat=Math.min(heat,stamp.u)
      else snip=Math.min(snip,stamp.u)
     }else{
      const id=g.chart??=address(g,.73)
      for(const p of m.trace)if(p&&Math.hypot(p[0]-bind[id*3],p[1]-bind[id*3+1],p[2]-bind[id*3+2])<7){
-      if(m.i===5)heat=.71
+      if(m.etch)snip=Math.min(snip,lerp(1.04,.68,p[3]))
+      else if(m.i===5)heat=.71
       else snip=.68
       break
      }
@@ -335,5 +364,5 @@ function makeCoiffure(T,parent,dyes,locks,rest,bind,plane,surfaceIndex){
   if(motion.solve(t,m))current.transport()
   traceMarks()
  }
- return {pose,refresh,get mesh(){return mesh},get sculpt(){return current},get motion(){return motion}}
+ return {pose,refresh,anchor,get mesh(){return mesh},get sculpt(){return current},get motion(){return motion}}
 }

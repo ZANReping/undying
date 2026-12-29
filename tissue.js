@@ -217,7 +217,7 @@ function makeTissue(T,mesh,geo,index,organs,locks,hairFrame){
   const intensity=Math.max(a[3],b[3])
   const slit=i===0||i===7
   const open=!!openings.key(mark)&&length>.01
-  const original=mark.stripe?(mark.stripe==='lash'?3.21:2.43):mark.cleaver?5.98:mark.grasp?mark.reach*1.04:mark.hair&&slit?(i===0?2.9:4.82):mark.hair&&i===1?5.5:i===0?.93+1.91*intensity**1.7:i===1?4.68:i===2?18:i===3?13:i===4?6.5:i===6?7:
+  const original=mark.etch?mark.reach+1.2:mark.stripe?(mark.stripe==='lash'?3.21:2.43):mark.cleaver?5.98:mark.grasp?mark.reach*1.04:mark.hair&&slit?(i===0?2.9:4.82):mark.hair&&i===1?5.5:i===0?.93+1.91*intensity**1.7:i===1?4.68:i===2?18:i===3?13:i===4?6.5:i===6?7:
    heat?11.25+8.9*intensity:3.21
   const envelope=spreadEnvelope(clamp(.5,from/Math.max(.01,length),(from+len)/Math.max(.01,length)))
   const radius=open?spreadLimit(mark,length,intensity)*envelope:0
@@ -228,7 +228,7 @@ function makeTissue(T,mesh,geo,index,organs,locks,hairFrame){
   const tapered=slit&&!plane&&!mark.hair&&Math.min(from,length-from-len)<4.9
   return {id,i,a,b,dx,dy,dz,inv,mark,plane,heat,width,open,original,len,slit,cloth,from,length,t0,t1,tapered,
    x0:X-rx,x1:X+rx,y0:Y-ry,y1:Y+ry,z0:Z-rz,z1:Z+rz,
-   step:mark.stripe?.54:mark.cleaver?.329:open?.59+.624*soft(radius/10):mark.hair?(slit?.321:heat?.792:i===2||i===3?1.04:.48):mark.grasp?.392:heat?cloth?1.16:1.69:i===2||i===3?1.58:i===7?.239:i===0?.147+.053*intensity:i===1?.4:.53}
+   step:mark.etch?.84:mark.stripe?.54:mark.cleaver?.329:open?.59+.624*soft(radius/10):mark.hair?(slit?.321:heat?.792:i===2||i===3?1.04:.48):mark.grasp?.392:heat?cloth?1.16:1.69:i===2||i===3?1.58:i===7?.239:i===0?.147+.053*intensity:i===1?.4:.53}
  }
  function relevant(seg,x,y,z,r){
   return x+r>=seg.x0&&y+r>=seg.y0&&z+r>=seg.z0&&x-r<=seg.x1&&y-r<=seg.y1&&z-r<=seg.z1
@@ -459,12 +459,25 @@ function makeTissue(T,mesh,geo,index,organs,locks,hairFrame){
     heat=Math.max(heat,v.thermal)
     if(!samePath&&mask>v.fall||current&&i===5&&kind!==7)continue
     closest=d;current=mark;force=power;h=v.h;mask=v.fall;ratio=v.ratio
-    kind=[1,3,4,5,6,7,8,2][i]
+    kind=mark.etch?-2:[1,3,4,5,6,7,8,2][i]
     at=seg.slit?lerp(seg.t0,seg.t1,k):0
     continue
    }
    const fabric=seg.cloth?1:0
    const rg=.5+.23*Math.sin(2.7*x+.73*y+.46*z)+.19*Math.sin(.74*x-.66*y+.9*z)
+   if(mark.etch){
+    // Keep the footprint tied to the wetted material. The textile
+    // thins first; only the remaining dose reaches the backing.
+    const reach=mark.reach*(.57+.43*Math.sqrt(power))
+    const u=Math.max(0,d+.74*(rg-.5))/reach
+    const strength=power*(1-soft((u-.21)/.91))
+    if(strength>mask){
+     current=mark;cloth=fabric;kind=-2;mask=strength;ratio=u;force=power
+     h=fabric?.76*strength+1.24*throughPower(17,strength,true):
+      1.95*strength**1.41-.14*Math.sin(u*9)*strength
+    }
+    continue
+   }
    if(i===5){
     const radius=9+8.2*power
     const drift=fabric?1.12*Math.sin(.51*x+.11*z)+.89*Math.sin(y*.57-.21*x)+1.4*(rg-.5):.84*rg
@@ -773,7 +786,7 @@ function makeTissue(T,mesh,geo,index,organs,locks,hairFrame){
   let area=0
   for(let j=0;j<marks.length;j++){
    const mark=marks[j]
-   if(!mark.spatial||mark.cap||mark.globe||mark.cranial||!mark.trace?.length)continue
+   if(!mark.spatial||mark.cap||mark.globe||mark.cranial||mark.etchPart||!mark.trace?.length)continue
    const live=j>=marks.length-active,f=mark.plane
    const traceRaw=onOutfit(mark)
    if(!traceRaw)continue
@@ -1148,6 +1161,16 @@ float paintFabric(vec2 uv,vec4 q,inout vec3 c,inout float wet,inout float relief
  float fibreY=smoothstep(.72,.96,weft)*smoothstep(.49,.79,mottling(vec2(tex.x*.15,tex.y*2.5)));
  float bridge=max(fibreX,fibreY)*texel;
  float gloss=.016;
+ if(info.z<-.4){
+  float dose=clamp(k+(.29*(grain-.5)+.16*(fleck-.5))*smoothstep(.07,.32,k),0.,1.);
+  float erosion=smoothstep(.24,.74,dose-.23*bridge);
+  float fray=thread*(1.-smoothstep(.019,.16,abs(.53-dose)));
+  vec3 base=mix(c,c*.46+yarn*.45,smoothstep(.05,.43,dose));
+  vec3 backing=mix(vec3(.37,.181,.148),vec3(.222,.05,.051),smoothstep(.68,.98,dose));
+  c=mix(base,backing*(.62+.66*fleck),erosion)+.24*fray*yarn;
+  wet=mix(wet,.35,dose);relief+=.104*fray-.093*erosion;
+  return amount;
+ }
  if(q.w<0.){
   float pressure=clamp(-q.w,0.,1.);
   c*=1.-.29*pressure;
@@ -1228,6 +1251,14 @@ float paintTissue(vec3 p,vec4 q,inout vec3 c,inout float sheen,inout float relie
   relief=0.;sheen=0.;return weight;
  }
  if(weaveDamage.x>.48)return paintFabric(uv,q,c,sheen,relief,style);
+ if(weaveDamage.z<-.4){
+  float loss=clamp(k*(.86+.29*fog+.36*grain),0.,1.);
+  vec3 margin=mix(c,vec3(.84,.509,.43),.52);
+  vec3 tissue=mix(vec3(.55,.144,.094),vec3(.257,.041,.048),smoothstep(.5,.96,loss));
+  c=mix(c,mix(margin,tissue,smoothstep(.22,.67,loss)),smoothstep(.012,.45,loss));
+  relief+=loss*(.1*grain-.14);sheen=mix(sheen,.34,loss);
+  return weight;
+ }
  if(q.w<0.){
   float x=abs(q.w);
   float fleck=mottling(uv*1.23);

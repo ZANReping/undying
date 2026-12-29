@@ -707,7 +707,7 @@ function closestContact(A,B,hit,padding=0){
  // span the rim. Never replace the intact surrounding contour.
  const field=A.g.e&&simulation.skin?.interior
  if(field?.active&&(B.g.tag==='head'||B.g.tag==='trunk')){
-  const s=field.sample(A.a.x+A.x*u,A.a.y+A.y*u,A.a.z+A.z*u,A.r,B.g.tag==='head')
+  const s=field.sample(A.a.x+A.x*u,A.a.y+A.y*u,A.a.z+A.z*u,A.r,B.g.tag==='head',null,B.g.tag==='trunk'?bodyShift(B.start.v):null)
   if(s){
    if(s.depth>hit.depth){
     hit.depth=s.depth;hit.k=k;hit.h=h
@@ -1047,6 +1047,15 @@ function narrowPair(A,B,hit){
  // thigh, shin or shoe, must be able to climb the same surface. Keep
  // the contact order when the bearing leg is pulled out underneath.
  if(A.e&&B.e&&A.c.id>=5&&B.c.id>=5&&A.c.id!==B.c.id&&!A.c.free&&!B.c.free){
+  // When a released knee rides over a supported thigh, resolve the
+  // overlapping muscle against its upper surface. The two spherical
+  // caps next to the hip otherwise wedge the leg on its original side.
+  if(A.thigh&&B.thigh&&A.c.guide&&B.c.guide&&
+      (A.c.guide.returning||B.c.guide.returning)){
+   const dz=nodeHeight(A.c.id,A.e.b)-nodeHeight(B.c.id,B.e.b)
+   if(A.c.guide.above&&dz>21)return layerContact(A,B,hit,false)
+   if(B.c.guide.above&&dz< -21)return layerContact(B,A,hit,true)
+  }
   const upper=A.c.resting?.support===B.c?A:B.c.resting?.support===A.c?B:
    grab?.c===A.c?A:grab?.c===B.c?B:
    A.c.resting&&!B.c.resting?A:B.c.resting&&!A.c.resting?B:null
@@ -1128,10 +1137,29 @@ function narrowPair(A,B,hit){
   }
  }
  if(!top)return
- if(out.depth>hit.depth&&out.z<.2)Object.assign(hit,out)
+ // A vertical depth map can put an elbow half a torso below the
+ // shoulder even when it is touching the rib cage from the side.
+ // As the long axis rises, transfer that contact to the rotated
+ // volumes. Keep the real side normal, including during a roll.
+ const sideLoad=!bearing&&B.tag==='trunk'&&!trunk.parts.length&&turned(trunk.upper)?
+  footSoft(.56,.84,Math.abs(trunk.upper.frame.m.elements[5])):0
+ if(out.depth>hit.depth&&(out.z<.2||sideLoad)){
+  Object.assign(hit,out)
+  if(out.z>=.2)hit.depth*=sideLoad
+ }
  if(bearing){
   if(B.tag==='trunk')skin.headRest(A,B,hit)
- }else if(head||B.tag==='trunk')skin.test(A,B,hit)
+ }else if(head||B.tag==='trunk'&&sideLoad<1){
+  const volume=hit.depth
+  skin.test(A,B,hit)
+  if(sideLoad&&hit.fromSkin){
+   hit.depth*=1-sideLoad
+   if(hit.depth<volume){
+    Object.assign(hit,out)
+    hit.depth=volume;hit.fromSkin=false;hit.sensor=null
+   }
+  }
+ }
 }
 function collisionPass(again=false){
  let peak=0

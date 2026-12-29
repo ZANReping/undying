@@ -112,7 +112,9 @@ def check(page,phone):
      if(!second.socket||c<=0)throw Error('oblique tip left the inlet')
      if(!second.mesh.geometry.attributes.position.array.every(Number.isFinite))throw Error('geometry')
      avatar.render(time+=40);save()
-     return [a,b,c]
+     const hint=document.getElementById('workHint').textContent
+     if(!second.blocked||second.reach>=87||!hint.includes('已抵内壁')||!hint.includes(second.reach+'%'))throw Error('actual insertion depth: '+hint)
+     return [a,b,c,hint]
     }""")
     assert result[1]>result[0] and result[2]<result[1],result
     print('OK',name,'oriented capsule, gravity, free placement and constrained depth',result)

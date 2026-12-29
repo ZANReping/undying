@@ -247,15 +247,16 @@ function createPostures(T,state,place,camera){
    if(lift){
     // Clear the opposite shin too, before lowering the heel.
     const line=lerp(start[0].x,l.across,footSoft(.33,.67,p))
-    if(l.above)target.set(line,-.48,.89)
+    if(l.above)target.set(line,l.swingBack?-.635:-.48,.89)
     else target.set(.18*side(c.id),.12,1)
     target.normalize()
     g[0].lerp(target,lift).normalize()
    }
-   const k=lerp(lerp(from[0],to[0],p),l.above?.77:.52,lift),s=lerp(from[1],to[1],p)
+   const k=lerp(lerp(from[0],to[0],p),l.swingBack?1.245:l.above?.77:.52,lift),s=lerp(from[1],to[1],p)
    const a=lerp(from[2],to[2],p),b=lerp(from[3],to[3],p)
-   c.axial=lerp(lerp(l.source,l.rotation,p),0,lift*.77)
-   hingePlane(l,g[0],c.axial)
+   l.twist=lerp(lerp(l.source,l.rotation,p),0,lift*.77)
+   if(!l.free&&!l.returning)c.axial=l.twist
+   hingePlane(l,g[0],l.twist)
    g[1].copy(g[0]).multiplyScalar(Math.cos(k)*Math.cos(s)).addScaledVector(anterior,-Math.sin(k)*Math.cos(s)).addScaledVector(basis,Math.sin(s))
    basis.applyQuaternion(rotate.setFromUnitVectors(g[0],g[1]))
    anterior.crossVectors(basis,g[1])
@@ -283,7 +284,7 @@ function createPostures(T,state,place,camera){
   }
   c.resting=null
   const link={c,start,diff,source:c.axial||0,rotation,weight:0,carry:!!previous,free:false,
-   step:[new V(),new V(),new V()],goals:[new V(),new V(),new V()]}
+   returning:0,twist:c.axial||0,blend:1,step:[new V(),new V(),new V()],goals:[new V(),new V(),new V()]}
   if(c.id>=5){
    const a=c.edges[0].rest
    link.above=kind==='cross'&&side(c.id)===(mirror?1:-1)
@@ -501,10 +502,12 @@ function createPostures(T,state,place,camera){
    h.refitStep=0;h.offset=0;h.height=height
    for(let i=0;i<h.links.length;i++){
     const link=h.links[i]
-    if(link.c.id<5||link.free)continue
+    if(link.c.id<5)continue
     const next=makeLink(h.kind,link.c,h.site,h.mirror,height,h.goal,null,link)
     // The player may change styles mid-transfer.
     next.from=measure(next,next.start,next.source)
+    next.free=link.free;next.returning=link.returning;next.blend=link.blend
+    if(next.free)link.c.guide=null
     h.links[i]=next
    }
    if(reframe)h.camera=cameraMove(h,state.turn)
@@ -513,7 +516,7 @@ function createPostures(T,state,place,camera){
   const p=footSoft(0,24,++h.refitStep)
   h.end.z=lerp(h.refitFrom,h.site.z+h.height,p)
   if(h.camera)follow(h,p)
-  for(const link of h.links)if(!link.free&&link.c.id>=5)interpolate(link,p)
+  for(const link of h.links)if(link.c.id>=5)interpolate(link,p)
   if(p>=1)h.refitStep=null
  }
  function start(kind,mirror=false,frame=false){
@@ -548,10 +551,44 @@ function createPostures(T,state,place,camera){
   const h=task
   if(!h)return
   if(!available()||h.frame!==trunk.upper.frame||bedPresent()!==h.bed||
-   grab?.c===spine||h.links.some(l=>rig[l.c.id].main!==l.c)){
+   h.links.some(l=>rig[l.c.id].main!==l.c)){
    release();return
   }
   const phase=Math.min(1,++h.tick/h.steps),d=trunk.upper
+  if(grab?.n===d){
+   h.carried=true;h.rebalance=0;h.camera=h.framed=null
+  }else if(h.carried){
+   h.carried=false;h.rebalance=1
+   // Carry the pose to the new support, not the character back to
+   // its old world coordinates. Preserve the orientation of a stance.
+   const here=bodyPoint(offset,d,314,278,-3)
+   const dx=here.x-h.site.x,dy=here.y-h.site.y
+   const ground=deck(here.x,here.y,here.z)
+   if(dx*dx+dy*dy>18*18||Math.abs(ground-h.site.z)>28){
+    const place=platform(h.kind,here,rig[5].main.edges[0].len)
+    if(place&&place.ledge===h.site.ledge&&(!place.ledge||place.turn===h.site.turn)){
+     Object.assign(h.site,place)
+     h.end.set(place.x,place.y,place.z+h.height)
+     h.offset=0;h.seatGap=null
+    }else if(!place||Math.abs(ground-h.site.z)>28||dx*dx+dy*dy>130*130){
+     // On a different kind of support re-solve the same stance. Do
+     // not drag across a room or through the side of a platform.
+     if(place&&start(h.kind,h.mirror)){
+      task.rebalance=1
+      for(const l of task.links){l.returning=1;l.blend=0}
+      return advance()
+     }
+     h.site.x=h.end.x=here.x;h.site.y=h.end.y=here.y
+     h.site.z=ground;h.end.z=ground+h.height
+    }
+   }
+  }
+  if(h.rebalance){
+   const p=h.root
+   const error=Math.hypot(p.x-d.x,p.y-d.y,p.z-d.z)
+   if(error<2.5&&Math.abs(h.q.dot(d.frame.q))>.9998&&h.rebalance>26)h.rebalance=0
+   else h.rebalance=Math.min(h.rebalance+1,80)
+  }
   const p=h.progress=phase*phase*(3-2*phase)
   if(h.camera&&h.refitStep==null)follow(h,p)
   h.q.slerpQuaternions(h.begin,h.goal,p)
@@ -575,15 +612,41 @@ function createPostures(T,state,place,camera){
   hip.lerpVectors(h.here,h.end,p)
   hip.z+=lift+p*(floor-h.site.z+h.offset)
   let clearance=0
-  for(const link of h.links){
+  for(let j=0;j<h.links.length;j++){
+   let link=h.links[j]
    const {c,goals}=link
+   // A grip disconnects only its own motor. Keep evaluating targets
+   // in local coordinates as the body moves or changes its fitting.
    if(grab?.c===c){
-    link.free=true;c.guide=null
-    if(c.id>=5&&h.kind==='stand'){release();return}
+    link.free=true;c.guide=null;link.returning=0;link.blend=0
+   }else if(link.free){
+    if(fixed&&link.above&&h.refitStep==null){
+     const knee=c.nodes[1],q=link.step[0]
+     if(Math.hypot(q.x-knee.x,q.y-knee.y,q.z-nodeHeight(c.id,knee))>25){
+      // Reuse the knee clearance arc with the new limb as the origin.
+      link=h.links[j]=makeLink(h.kind,c,h.site,h.mirror,h.height,h.goal,h.goal.clone().invert())
+      link.swingBack=1;link.blend=0
+     }
+    }
+    link.free=false;c.guide=link;c.dragged=c.resting=c.above=null;link.returning=1
    }
-   if(link.free)continue
-   link.weight=link.carry?1:footSoft(0,.17,phase)
    if(!fixed)interpolate(link,p)
+   if(link.free)continue
+   if(link.returning){
+    const age=link.returning=Math.min(100,link.returning+1)
+    // Ease in after the coast, with a very low maximum impulse.
+    // Only resume the normal balance force once the error is small.
+    link.weight=footSoft(1,22,age)
+    if(link.swingBack){
+     const t=footSoft(0,142,link.swingBack++)
+     interpolate(link,t)
+     if(t>=1)link.swingBack=0
+    }
+    if(c.id>=5){
+     const old=c.axial||0
+     c.axial=old+clamp(link.twist-old,-.013,.013)*link.weight
+    }
+   }else link.weight=link.carry?1:footSoft(0,.17,phase)
    if(h.kneeling&&link.pivotIn&&p<1){
     // The pelvis sweeps an arc around the two supported knees.
     // Remove the chord error from linear root interpolation. Feet
@@ -627,16 +690,41 @@ function createPostures(T,state,place,camera){
    const p=l.goals[i],v=bodyVector(axis,trunk.upper,p.x,p.y,p.z,false,c.id<3?128:278)
    l.step[i].copy(target.add(v))
   }
+  if(l.returning){
+   let error=0
+   for(let k=0;k<3;k++){
+    const b=c.nodes[k+1],q=l.step[k]
+    error=Math.max(error,Math.hypot(q.x-b.x,q.y-b.y,q.z-nodeHeight(c.id,b)))
+   }
+   // Resolve the heel first if the free foot was tucked under the
+   // ankle. The height bias vanishes as the toes turn forward.
+   if(task.kind==='stand'&&c.id>=5){
+    const toe=c.nodes[3],tip=l.step[2]
+    const lift=footSoft(10,46,Math.hypot(toe.x-tip.x,toe.y-tip.y))*footSoft(34,-8,toe.y-c.nodes[2].y)
+    l.step[0].y+=lift*12
+    l.step[1].y-=lift*14
+    l.step[1].z+=lift*33
+    tip.z+=lift*50
+   }
+   const settle=footSoft(49,14,error)*footSoft(23,53,l.returning)*(l.swingBack?.135:1)
+   l.blend+=clamp(settle-l.blend,-.08,.042)
+   if(!l.swingBack&&l.blend>.999&&(c.id<5||Math.abs((c.axial||0)-l.twist)<.002)){
+    l.returning=0;l.blend=l.weight=1
+    if(c.id>=5)c.axial=l.twist
+   }
+  }
  }
  function drive(c,i){
   const l=c.guide
   if(!l||i>7)return
-  const gain=(c.id<3?.247:.316)*l.weight
+  const gain=lerp(l.swingBack?.023:.018,c.id<3?.247:.316,l.blend)*l.weight
+  const limit=lerp(c.id<3?.098:l.swingBack?.31:.214,c.id>=5?8.1:6.25,l.blend)*l.weight
   for(let k=0;k<3;k++){
    const b=c.nodes[k+1],q=l.step[k]
    const dx=q.x-b.x,dy=q.y-b.y,dz=q.z-nodeHeight(c.id,b)
-   const f=Math.min(gain,(c.id>=5?8.1:6.25)/Math.max(.01,Math.hypot(dx,dy,dz)))
-   b.x+=dx*f;b.y+=dy*f;b.lift=Math.max(b.lower??0,b.lift+dz*f)
+   const f=Math.min(gain,limit/Math.max(.01,Math.hypot(dx,dy,dz)))
+   const load=l.returning?.059*l.weight*(1-l.blend)*footSoft(-2,12,dz):0
+   b.x+=dx*f;b.y+=dy*f;b.lift=Math.max(b.lower??0,b.lift+dz*f+load)
   }
  }
  return {start,release,advance,prepare,drive,available,names,

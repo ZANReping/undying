@@ -48,8 +48,9 @@ function carveLocks(T,paths){
     const tail=footSoft(g.cut??.54,1,u)
     const belly=Math.pow(Math.sin(Math.PI*(.098+.822*u)),.36)
     let shape=(.63+.37*belly)*(.55+.45*footSoft(0,.118,u))
+    if(g.zone===0)shape*=.33+.67*footSoft(0,.205,u)
     if(g.cap)shape*=.081+.919*footSoft(.03,.306,u)
-    shape*=Math.max(.003,Math.pow(Math.max(0,1-tail),.57))
+    shape*=Math.max(.003,Math.pow(Math.max(0,1-tail),g.blunt?.32:.57))
     const a=(g.tilt??0)+(.073+.14*u)*Math.sin(4.1*u+f)+(g.twist??.01)*u
     normal.copy(norm).applyAxisAngle(axis,a)
     across.crossVectors(axis,normal).normalize()
@@ -76,6 +77,7 @@ function carveLocks(T,paths){
       wide*=.184+.09*seed;thick*=.28+.066*seed
       shade=1.03+.17*seed
      }
+     if(g.zone===0){shift*=.75;wide*=.72;up*=.72}
      point.addScaledVector(axis,(fine?3.12:1.59)*seed*footSoft(.71,1,u))
     }
     const styleBase=sign*.7+(f+phase)*2.7
@@ -86,6 +88,10 @@ function carveLocks(T,paths){
      const comb=head?.037*Math.cos(3*a0+f+u*2)+.033*Math.sin(a0*5-u*3+phase):0
      const du=x*wide+shift,dv=(z*(1+comb)+comb)*thick+up
      temp.copy(point).addScaledVector(across,du).addScaledVector(normal,dv)
+     if(head&&g.blunt){
+      const cut=footSoft(.87,.98,u)
+      temp.addScaledVector(axis,cut*(.6*x*seed+.21*Math.sin(7*x+phase)))
+     }
      positions.push(temp.x,temp.y,temp.z)
      const slope=clamp((tail-.22)*.47,0,.33)
      roll.copy(normal).multiplyScalar(z).addScaledVector(across,x*thick/Math.max(.001,wide))

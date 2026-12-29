@@ -243,8 +243,8 @@ function mountedAnkle(c,e,shin,finish,resting=false){
   const rate=clamp(wrap(pitch-(e.anklePitch??pitch)),-.21,.21)
   const swivel=clamp(yaw-(e.ankleYaw??yaw),-.16,.16)
   e.anklePitch=pitch;e.ankleYaw=yaw
-  bend-=clamp((pitch+.036-.276*lift)*.089*air+rate*.184,-.069,.069)
-  side-=clamp((yaw-.126*lateral)*.096*air+swivel*.155,-.053,.053)
+  bend-=clamp((pitch+.036-.276*lift)*.089*air+rate*(.184+.184*support),-.069,.069)
+  side-=clamp((yaw-.126*lateral)*.096*air+swivel*(.155+.13248*support),-.053,.053)
  }
  const length=resting?Math.hypot(b.x-a.x,b.y-a.y,dz):e.len,reach=length*Math.cos(side)
  w.copy(v).multiplyScalar(reach*Math.cos(bend)).addScaledVector(front,reach*Math.sin(bend)).addScaledVector(u,length*Math.sin(side))

@@ -204,6 +204,7 @@ function makeCavities(T,parent,getPart,makeMaterial,windows,envelope){
    envelope?.fit(mesh,shift,x,y,z,1.8)
    poseInsideMesh(mesh,shift,x,y,z)
    mesh.material.color.setScalar(.84);mesh.material.emissive.setHex(0x140507)
+   organEtching(part)
    part.flags.set(0,0,s.detail?1:0,0)
    aperture(part,open)
    mesh.visible=show

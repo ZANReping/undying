@@ -9,13 +9,19 @@
  for(let i=0;i<24;i++)simulate()
  let time=1500
  a.render(time)
- Object.assign(d,{x:335,y:66,z:12})
+ // The equipment under the original trajectory can catch the trunk
+ // before the floor. Exercise that landing as well as an unobstructed
+ // fall with the original 160-tick deadline.
+ const clear=process.env.DIRECT_DROP==='1'
+ Object.assign(d,clear?{x:528,y:10,z:12}:{x:335,y:66,z:12})
  d.frame.released=true
  d.frame.q.setFromAxisAngle(new THREE.Vector3(0,1,0),Math.PI)
  refreshFrame(d)
- for(let i=0;i<160;i++){
+ for(let i=0;i<(clear?160:510);i++){
   simulate()
   if(i%2)a.render(time+=1000/30)
+  assert(!r.asleep,'fully awake during a direct simulation step')
+  if(!clear&&d.z< -120&&r.still&&r.quiet===20)break
  }
  assert(d.z< -120&&d.frame.grounded&&turned(d))
  props.begin(bottle,pt)

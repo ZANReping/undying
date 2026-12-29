@@ -2,11 +2,22 @@
 
 中文单人 3D 网页游戏。角色弥生为虚构的成年不死人。含非色情的虚构血腥表现，可在设置里关闭血腥细节、音效和命中闪光。人体结构用于游戏演示。
 
-## R30 · 3017.2　屈膝接触、分区造型与盆腔
+## R30 · 3018.1　发根与前发、姿势回位和水流
 
-[下载离线 HTML](https://github.com/ZANReping/undying/raw/backup-r30-3017.2/play/Undying.html) · [轻量包](https://github.com/ZANReping/undying/raw/backup-r30-3017.2/play/Undying-R30-lite.zip) · [模型及全部发布文件的还原说明](https://github.com/ZANReping/undying/tree/backup-r30-3017.2)
+[下载离线 HTML](https://github.com/ZANReping/undying/raw/backup-r30-3018.1/play/Undying.html) · [轻量包](https://github.com/ZANReping/undying/raw/backup-r30-3018.1/play/Undying-R30-lite.zip) · [模型及全部发布文件的还原说明](https://github.com/ZANReping/undying/tree/backup-r30-3018.1)
 
 在本地开发服务器打开 [实机指南](changes-r30.html)，可以先看动作和造型，再进入独立的试用存档。下载后游玩请直接打开 `Undying.html`。原来的角色、进度和衣橱搭配均可继续使用。
+
+### 本次更新
+
+- **发型**　发根留在头顶，向下逐渐放开活动范围。试着用镊子拉开发梢，再转动头部。五种前发按实际头模重新梳理，装扮按钮也用同一套几何体渲染。
+- **姿势**　拖动时被抓住的部位跟手。松开后保留惯性，再慢慢向原姿势靠拢。碰到支撑物时可能停在原位置附近。点「放松」可停止回位。
+- **溶液瓶**　按 P 或在工具栏选瓶子。先选「倾倒」或「滋水枪」，再选「普通」「冲洗」或「腐蚀液」。移动喷嘴能改变水柱弯曲和飞溅方向。液面随容器倾斜和移动，浓稠度会影响流动和滴落。
+- **腐蚀液**　从「商店 → 工具与病历」花 680 金币一次解锁，两种出液方式通用。接触处逐渐变化，停手后残液会继续短暂作用。用「冲洗」冲掉局部残液，也能洗掉颜料。「收液」清掉表面残液并停止反应。这两项都会保留已经发生的损伤和刺青。
+- **开口碰撞**　小物件和长杆沿开口进入，碰到内壁、内部组织或过窄的通道会停下。拖长杆时把前端对准入口，必要时缩小直径。滑块保留目标深度，面板会显示实际深度。分离和旋转后仍按当前朝向判断。
+- **性能与启动**　加载页按资源、角色、物理和画面显示 23 步的实际进展。默认在静止与持续操作时调节刷新频率、阴影和主画面分辨率。「设置 → 省电模式」把游戏主画面限制在约 30 帧，进一步降低像素开销并关闭局部折射。
+
+回归测试可在项目根目录运行 `node tests/continuity.cjs --solution`、`--runoff`、`--entrances`、`--passages`、`--postures`、`--salon`、`--frame-clock`。每次传一个参数。调用 `python3 tests/mesh-equivalence.py` 可以对照浏览器内的 WebAssembly 内核与纯 JavaScript 算法。
 
 ### 动作与接触
 
@@ -14,7 +25,7 @@
 | --- | --- | --- |
 | ![从侧面看屈膝时接触面和圆弧](assets/r30/pose-seiza.webp) | ![两脚分向外侧](assets/r30/pose-duck.webp) | ![膝盖与小腿支撑](assets/r30/pose-kneel.webp) |
 
-- 进入「拖动 → 姿势」后可选择上述动作、站立和跷二郎腿。跷腿时可以交换上方的腿。摆好后，单独拖动一条肢体可调整位置。点「放松」、拖动躯干或在站立时移动支撑腿可退出姿势辅助。需要完整的角色和足够的支撑空间。
+- 进入「拖动 → 姿势」后可选择上述动作、站立和跷二郎腿。跷腿时可以交换上方的腿。拖动时，被抓住的部位由你控制。松手后角色会轻轻尝试回到选定姿势，遇到阻挡会顺势停下。移动躯干也会保留姿势。点「放松」可解除辅助。需要完整的角色和足够的支撑空间。
 - 在 [跪坐试用](index.html?trial=30&pose=seiza&focus=postures) 中，慢慢拉开小腿可以看到膝窝处接触范围缩小。手动拖动和姿势辅助共用膝盖的曲线、表面采样和接触反力。膝盖前侧随屈曲滚动。大腿后侧和小腿肚在相互接近时逐渐压平，横向展开。弯曲阻力随两侧重叠量变化。
 - [屈膝分解](changes-r30.html#flexView) 可以逐帧检查脚背与小腿的走向。跪坐时脚踝伸展，脚趾按各自的受力弯曲。穿鞋时鞋面、鞋头和靴筒也参与支撑。
 - 选择高跪、跪坐或鸭子坐时，镜头会给操作按钮、头像和提示框留出空间。手动旋转、平移或缩放后，调整关节活动范围会保留你选好的视角。
@@ -53,7 +64,7 @@ python3 tests/portable30.py dist --browser
 工程源码在 `main`，可用 `git clone --single-branch --branch main https://github.com/ZANReping/undying.git` 单独下载。发布文件在 `backups`。每次完成更新，先验证本地发布文件，再提交和推送源码及同名版本标签。执行下列命令时把版本号换成新版本，保留前一版标签。最后一步需要有该仓库写权限的 GitHub CLI 登录状态。它只上传选定的发布目录，校验远端内容并创建对应的 `backup-版本号` 标签。
 
 ```sh
-version=r30-3017.2
+version=r30-3018.1
 python3 tools/backup/release.py "$version" dist --verify-local
 git tag "$version"
 git push origin main "refs/tags/$version"

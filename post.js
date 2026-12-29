@@ -55,13 +55,14 @@ function makeWardDisplay(renderer,size){
  const live=renderer.domElement,post=document.getElementById('figure')
  const copy=outputLayer('figure',627)
  const supported=renderer.getContext().getContextAttributes?.()?.preserveDrawingBuffer
- if(!supported)return {show:res=>copy(live,0,size-res,res),hold(){}}
+ let resolution=0
+ function resize(next){size=next;resolution=0}
+ if(!supported)return {show:res=>copy(live,0,size-res,res),hold(){},resize}
  // Three.js assigns an inline display style. Clear it so that the browser
  // can hide the drawing surface while it is rendering a different view.
  live.style.removeProperty('display')
  live.id='wardView';live.hidden=true;live.setAttribute('aria-hidden','true')
  post.after(live)
- let resolution=0
  function toggle(on){
   if(on!==live.hidden)return
   live.hidden=!on;post.hidden=on
@@ -83,7 +84,7 @@ function makeWardDisplay(renderer,size){
   copy(live,0,size-resolution,resolution)
   toggle(false)
  }
- return {show,hold}
+ return {show,hold,resize}
 }
 
 // Moving secondary meshes (pillow, nails, seams and oral surfaces) all
@@ -127,7 +128,8 @@ function makeMeshPool(bed=()=>-30.5){
  if(typeof meshKernelBinary==='function'&&typeof WebAssembly==='object'){
   try{
    const bytes=Uint8Array.from(atob(meshKernelBinary()),c=>c.charCodeAt(0))
-   ops=new WebAssembly.Instance(new WebAssembly.Module(bytes),{math:Math,surface:{bed}}).exports
+   const rail=(x,y)=>simulation.fixtures?.railHeight?.(x,y,1.3)??-Infinity
+   ops=new WebAssembly.Instance(new WebAssembly.Module(bytes),{math:Math,surface:{bed,rail}}).exports
    memory=ops.memory.buffer;used=ops.__heap_base.value
   }catch{ops=null}
  }

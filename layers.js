@@ -174,7 +174,7 @@ function surfaceLayer(q){
 function throughPower(i,amount,cloth){
  if(!cloth)return amount
  if(i===1||i===2||i===3)return 0
- const resist=i===5?.71:i===7?.34:i===0?.41:.16
+ const resist=i===17?.63:i===5?.71:i===7?.34:i===0?.41:.16
  return clamp((amount-resist)/(1-resist),0,1)
 }
 function markOnLayer(m,q){

@@ -5,7 +5,7 @@ const workDefaults={
  24:{layer:'all',size:15},
  13:{strength:56,color:'#e89155'},14:{strength:78},
  15:{color:'#348ad1',size:12,opacity:80},16:{color:'#282447',size:1.8,opacity:95},
- 17:{color:'#38b3ce',size:11,opacity:58,viscosity:37,wash:false},
+ 17:{color:'#38b3ce',size:11,opacity:58,viscosity:37,wash:false,jet:false,acid:false},
  18:{length:56,diameter:7,pitch:22,yaw:40,depth:54,color:'#508c86'}
 }
 function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
@@ -88,10 +88,12 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
    slider('opacity','不透明',1,100,1,'%')
    if(fluid){
     slider('viscosity','浓稠',0,100,1,'%')
-    html+='<div class="workModes"><button id="workPour">倾倒</button><button id="workWash">冲洗</button></div>'
+    html+='<div class="workModes" role="group" aria-label="出液方式"><button id="workPour">倾倒</button><button id="workJet">滋水枪</button></div>'+
+     '<div class="workModes reagents" role="group" aria-label="溶液类型"><button id="workWater">普通</button><button id="workWash">冲洗</button>'+
+     '<button id="workAcid"'+(s.solvent?'':' aria-label="前往商店解锁腐蚀液"')+'>'+(s.solvent?'腐蚀液':'腐蚀液 ↗')+'</button></div>'
    }
   }else if(i===18){
-   slider('length','长度',12,138);slider('diameter','直径',1.6,19,.2)
+   slider('length','长度',12,138);slider('diameter','直径',.6,19,.2)
    slider('yaw','方向',-180,180,1,'°');slider('pitch','仰角',-90,90,1,'°')
    slider('depth','深度',0,100,1,'%')
    html+='<div class="workModes"><button id="workNew">新建</button><button id="workLock">固定</button><button id="workRemove">移除</button></div>'
@@ -123,14 +125,25 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
     hint(picking?'点选场景中的颜色。':tools[i][2])}
   }
   if(fluid){
-   const wash=value=>{
-    a.wash=value;el('workPour').setAttribute('aria-pressed',!value)
-    el('workWash').setAttribute('aria-pressed',value)
-    el('workHint').textContent=value?'冲洗颜料和积液，保留刺青。':'按住倾倒，流过的表面不染色。'
+   const modes=()=>{
+    a.acid=!!(a.acid&&s.solvent&&!a.wash)
+    for(const [key,on] of [['Pour',!a.jet],['Jet',a.jet],['Water',!a.wash&&!a.acid],['Wash',a.wash],['Acid',a.acid]])
+     el('work'+key).setAttribute('aria-pressed',on)
+    el('workUndo').textContent=a.acid?'收液':'撤销'
+    el('workUndo').setAttribute('aria-label',a.acid?'收走液体，保留已产生的损伤':'撤销上一次溶液操作')
+    el('workHint').textContent=a.acid?'冲洗可中止，复原可修复。':
+     a.wash?'洗去残液、颜料，保留刺青。':a.jet?'按住喷射，拖动瞄准。':'按住倾倒，表面不染色。'
    }
-   el('workWash').onclick=()=>{wash(true);save()}
-   el('workPour').onclick=()=>{wash(false);save()}
-   wash(a.wash)
+   for(const key of ['Pour','Jet','Water','Wash','Acid'])el('work'+key).onclick=()=>{
+    // A second finger may choose a mode while the first is pouring.
+    // Finalize the old feed before modifying its persistent controls.
+    if(active)end(true)
+    if(key==='Acid'&&!s.solvent){shop(17);return}
+    if(key==='Jet'||key==='Pour')a.jet=key==='Jet'
+    else{a.wash=key==='Wash';a.acid=key==='Acid'}
+    modes();save()
+   }
+   modes()
   }else el('workHint').textContent=i===16?'按住书写。笔压和速度改变线宽。':tools[i][2]
   if(i===24){
    const clear=el('workClear')
@@ -166,6 +179,10 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
   }else el('workUndo').onclick=()=>{
    // A free pour has no paint stroke. Clearing it must not undo an
    // earlier wash, or an unrelated channel fill.
+   if(i===17&&active)end(true)
+   if(i===17&&a.acid){
+    bath?.clearSurface();hint('已收走流动的液体。已造成的损伤会保留。');save();return
+   }
    const ok=i===17&&flowOnly===s.inks|| (stroke?ink.undo(i):bonds?.undo(i))
    if(i===17){flowOnly=null;bath?.undo()}
    hint(ok?'已撤销上一笔操作。':'尚无可撤销的操作。')
@@ -176,8 +193,16 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
   a.color=c;el('workColor').value=c
   if(i===18)probes?.adjust(a,'color')
   if(i===13)bonds?.adjust(i,a)
-  if(i===17&&a.wash)el('workPour').click()
+  if(i===17&&a.wash)el('workWater').click()
   save()
+ }
+ function reportDepth(){
+  const p=probes?.selected
+  if(i!==18||!p?.socket||p.reach==null)return
+  const field=el('workHint')
+  const note=p.blocked?'实际 '+p.reach+'% · 已抵内壁，可调角度或直径。':
+   p.socket.label+' · 已进入 '+p.reach+'%'
+  if(field&&field.textContent!==note)field.textContent=note
  }
  function syncRod(){
   if(i!==18||!probes)return
@@ -189,6 +214,8 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
    field.value=a[name];field.nextElementSibling.value=a[name]+(['pitch','yaw'].includes(name)?'°':name==='depth'?'%':'')
   }
   el('workColor').value=a.color
+  if(probes.selected?.socket)reportDepth()
+  else if(el('workHint'))el('workHint').textContent=tools[18][2]
  }
  function sample(x,y,q){
   const gl=renderer.getContext(),col=new Uint8Array(4),viewport=renderer.getViewport(new T.Vector4())
@@ -201,7 +228,7 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
   hint('已取色 '+color.toUpperCase())
  }
  function guideAt(x,y,q){
-  if(!q?.world||!a||i<15||i>17&&i!==24||picking){guide.hidden=true;return}
+  if(!q?.world||!a||i<15||i===17&&active||i>17&&i!==24||picking){guide.hidden=true;return}
   const cam=controls.camera
   const depth=cam.position.distanceTo(q.world)
   const width=clamp(a.size*50/(Math.tan(cam.fov*Math.PI/360)*depth),.72,52)
@@ -261,7 +288,7 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
    el('workClear').textContent='清除全场 · '+eraser.layers[a.layer]
    effect=active;guideAt(x,y,q)
   }else if(i>=15){
-   if(i===17)hint(a.wash?'正在冲洗表面。':'正在倾倒溶液。')
+   if(i===17)hint(a.wash?'正在冲洗表面。':(a.jet?'正在喷射':'正在倾倒')+(a.acid?'腐蚀液。':'溶液。'))
    active.ink=ink.begin(i,a)
    dab(x,y,q,e,false)
   }
@@ -307,7 +334,7 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
    bath?.end(ok,op)
    if(ok&&op.ink){
     const dest=op.channel?.label
-    hint((dest?dest+' · ':'')+(a.wash?'冲洗完成，刺青会保留。':'已停止倾倒。'))
+    hint((dest?dest+' · ':'')+(a.wash?'冲洗完成，刺青会保留。':a.acid?'残液仍在起效，可用冲洗中止。':a.jet?'已停止喷射。':'已停止倾倒。'))
    }
   }
   const recorded=ink.end(ok)
@@ -336,6 +363,7 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
  }
  function follow(t,inside){
   probes?.follow()
+  if(i===18&&!dragMode&&!inside&&!dialog.open)reportDepth()
   bath?.update(t,inside)
  }
  function cancel(){

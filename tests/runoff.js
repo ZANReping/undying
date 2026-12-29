@@ -79,6 +79,19 @@
  touch.read=originalRead;touch.passage=originalPassage
  assert(patient.ink.undo(17));bath.undo()
  assert(!bath.channels.size)
+ s.solvent=true
+ touch.passage=()=>({key:'cup',label:'test',depth:9,r:3})
+ const caustic={...cfg,acid:true},squirt={q,ink:patient.ink.begin(17,caustic)}
+ bath.pour(squirt,caustic,t+=50,false)
+ bath.end(true,squirt);patient.ink.end(true)
+ bath.undo()
+ const pool=bath.channels.get('cup')
+ assert(pool.amount>0&&pool.potency===0,'saved liquid should be inert on reload')
+ bath.clearSurface();bath.undo()
+ assert.equal(bath.channels.get('cup').amount,0,'collected reservoir returned')
+ assert(patient.ink.undo(17));bath.undo()
+ s.solvent=false
+ touch.passage=originalPassage
  // Distinct dyes and viscosities mix at a shared surface. Existing
  // liquid must not take on the settings of a later stroke elsewhere.
  const style={...cfg,color:'#ff0000',mu:.25}

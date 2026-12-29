@@ -46,6 +46,12 @@ def check(page, phone):
       const b=frames()
       el('dressView').pose.yaw+=.23;step()
       result.orbit=frames()>b
+      el('useBrows').click()
+      step()
+      const brow=frames(),browLag=simulation.lag
+      step(9)
+      result.studio=!!el('dressView').pose.macro&&frames()===brow&&
+        simulation.last===t&&simulation.lag===browLag
       el('finishFit').click()
       step()
       result.resumed=frames()>b&&simulation.last===t&&!dialog.open
@@ -73,7 +79,7 @@ def check(page, phone):
       result.near=camera.camera.near
       return result
     }""")
-    assert state=={'idle':0,'changed':True,'orbit':True,'resumed':True,'paused':True,
+    assert state=={'idle':0,'changed':True,'orbit':True,'studio':True,'resumed':True,'paused':True,
                    'back':True,'hidden':True,'foreground':True,'far':96,'near':1},state
     print('OK','phone' if phone else 'desktop','static wardrobe, redraw, pause, precision',state)
 

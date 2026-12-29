@@ -30,7 +30,7 @@ function makeInteriorContacts(T,P,N,sections,skull,face,eyes,cranial,tissue,orga
   const {o,n,x,y,rx,ry}=p
   // Bounds of the whole swept profile, including the exterior lip.
   const w=Math.max(p.profile.throat,p.profile.belly,p.profile.base)
-  const drift=Math.abs(p.bend)*airwayBend(p.limit)
+  const drift=Math.abs(p.bend)*airwayBend(p.limit)*Math.max(1,p.front/p.limit)
   const r=(i,j)=>Math.sqrt((i*rx)**2+((j+i*p.skew)*ry)**2)*w+Math.abs(j+i*p.skew)*drift+.04
   const bounds=(i,j)=>p.lids?Math.max(r(i,j),Math.abs(i)*p.lids.w+Math.abs(j)*p.lids.h):r(i,j)
   const ex=bounds(x.x,y.x),ey=bounds(x.y,y.y),ez=bounds(x.z,y.z),f=p.limit+5
@@ -53,7 +53,30 @@ function makeInteriorContacts(T,P,N,sections,skull,face,eyes,cranial,tissue,orga
   gullet:{throat:.87,belly:.89,base:.84},
   window:{throat:.94,belly:1.19,base:.93}
  }
- function add(key,label,kind,head,o,n,x,rx,ry,limit,stop=limit,solid=null,skew=0,bend=0,lids=null){
+ // A cut trims the skin, but nearby skeletal capsules are round and
+ // can occlude the opening well before the rim. Extend only the inlet
+ // corridor through the actual overhang of its own moving carrier.
+ function approach(p,level){
+  const {o,n,head,owner}=p
+  let lead=p.kind==='vault'?20:6
+  for(const g of simulation.groups||[]){
+   if(g.off||g.tag!==(head?'head':'trunk'))continue
+   for(const span of g.spans){
+    const {a,b,r}=span
+    if(!r||!head&&bodyShift(span.start.v)!==owner)continue
+    // The first mesh update after a large move can precede the
+    // physics broad phase. Bound straddling spans in material space
+    // too, without using their previous world position as a cap.
+    if(level!=null&&Math.abs(span.start.v-level)<r+2)lead=Math.max(lead,r+.75)
+    const h=(a.x-o.x)*n.x+(a.y-o.y)*n.y+(a.z-o.z)*n.z
+    const k=(b.x-o.x)*n.x+(b.y-o.y)*n.y+(b.z-o.z)*n.z
+    if(Math.min(h,k)>r+.5)continue
+    lead=Math.max(lead,Math.max(h,k)+r+.5)
+   }
+  }
+  return lead
+ }
+ function add(key,label,kind,head,o,n,x,rx,ry,limit,stop=limit,solid=null,skew=0,bend=0,lids=null,owner=null,level=null){
   if(!(rx>.16&&ry>.16&&limit>.2&&n.lengthSq()>.42&&Number.isFinite(o.lengthSq())))return
   const j=ports.length
   const p=pool[j]??={o:new V(),n:new V(),x:new V(),y:new V()}
@@ -64,8 +87,8 @@ function makeInteriorContacts(T,P,N,sections,skull,face,eyes,cranial,tissue,orga
   if(p.x.lengthSq()<.03)p.x.set(0,0,1).projectOnPlane(p.n)
   p.x.normalize();p.y.crossVectors(p.n,p.x)
   p.rx=rx;p.ry=ry;p.r=Math.min(rx,ry);p.limit=limit;p.skew=skew;p.bend=bend
-  // The dome can extend above the cut plane until removed.
-  p.front=kind==='vault'?20:6
+  p.owner=head?neckJoint.body:owner||trunk.upper
+  p.front=approach(p,level)
   p.depth=clamp(stop,.18,limit);p.solid=p.depth<limit?solid:null
   include(p)
   ports.push(p);portByKey.set(key,p)
@@ -162,7 +185,7 @@ function makeInteriorContacts(T,P,N,sections,skull,face,eyes,cranial,tissue,orga
    origin.set(c.cx,0,c.cz).applyMatrix4(m)
    const depth=airwayLength-airwayLip
    add(c.key+free,c.label,c.kind,!free,origin,plane,dir,c.w*sx,c.h*Math.abs(sy),
-    depth,depth,null,cross.dot(dir)/sy,free?-sy:0)
+    depth,depth,null,cross.dot(dir)/sy,free?-sy:0,null,null,free?neckLine:null)
   }
  }
  // Recover the moving frame from opposed points on the actual cut loop.
@@ -192,7 +215,7 @@ function makeInteriorContacts(T,P,N,sections,skull,face,eyes,cranial,tissue,orga
    const depth=clamp(t.copy(centre).sub(v.fromArray(P,3*i)).dot(plane),2,23)
    const room=Math.min(24,Math.max(2,side.free?host?.frame?.hi-y:y-host?.frame?.lo)||24)
    const p=add('torso'+y+'-'+side.free,chest?'胸腔':'腹腔',chest?'chest':'belly',false,
-     centre,plane,dir,.697*rx,.621*rz,Math.min(room,depth>3?depth:21))
+     centre,plane,dir,.697*rx,.621*rz,Math.min(room,depth>3?depth:21),undefined,null,0,0,null,host,y)
    if(p){p.slice=y;p.sign=side.free?1:-1}
   }
  }
@@ -279,7 +302,7 @@ function makeInteriorContacts(T,P,N,sections,skull,face,eyes,cranial,tissue,orga
    bodyVector(plane,f,cell.nx,0,cell.nz,false,y)
    bodyVector(dir,f,0,1,0,false,y)
    const cap=cell.cap??=backWall(cell,0,0)
-   const port=add(cell.key,y<175?'胸腔':'腹腔','window',false,origin,plane,dir,r,r,cap)
+   const port=add(cell.key,y<175?'胸腔':'腹腔','window',false,origin,plane,dir,r,r,cap,cap,null,0,0,null,f)
    if(port){port.cell=cell;stats.windows++}
   }
  }
@@ -455,7 +478,7 @@ function makeInteriorContacts(T,P,N,sections,skull,face,eyes,cranial,tissue,orga
   if(p.bend)y-=p.bend*airwayBend(clamp(d,0,p.limit))
   return side.copy(p.x).multiplyScalar(-a).addScaledVector(p.y,a*p.skew-y/(p.ry*p.ry)).normalize()
  }
- function sample(x,y,z,r,head,key=null){
+ function sample(x,y,z,r,head,key=null,owner=null){
   if(!active||!(head?stats.head:stats.body))return
   let best=null,score=-Infinity,U=0,V=0,D=0,gap=0
   const area=areas[head?1:0]
@@ -480,11 +503,20 @@ function makeInteriorContacts(T,P,N,sections,skull,face,eyes,cranial,tissue,orga
     bits^=bit
    }
    const p=single||candidates[i]
+   if(owner&&p.owner!==owner)continue
    if(x<p.x0-r||x>p.x1+r||y<p.y0-r||y>p.y1+r||z<p.z0-r||z>p.z1+r)continue
    t.set(x-p.o.x,y-p.o.y,z-p.o.z)
    const d=-t.dot(p.n)
    if(d< -r-p.front||d>p.limit+Math.min(5,r+1.4))continue
-   const a=t.dot(p.x),b=t.dot(p.y),h=edge(p,a,b,Math.max(0,d))
+   const a=t.dot(p.x),b=t.dot(p.y)
+   let h=edge(p,a,b,Math.max(0,d))
+   // Allow an oblique approach along the continuation of a bent
+   // channel, but always test the true rim within reach of contact.
+   if(p.bend&&d< -r&&h<0){
+    const offset=p.bend*airwayBend(p.limit)*d/p.limit
+    const dy=clamp(b/offset,0,1)*offset
+    h=edge(p,a-p.skew*dy,b-dy,0)
+   }
    if(h<=score||h<=-.025)continue
    best=p;score=h;U=a;V=b;D=d;gap=h
   }
@@ -494,7 +526,7 @@ function makeInteriorContacts(T,P,N,sections,skull,face,eyes,cranial,tissue,orga
   h.port=p;h.inward=D;h.offsetX=U;h.offsetY=V;h.clearance=gap;h.limit=stop;h.solid=p.contact
   const lip=edge(p,U,V,0)
   h.depth=0;out.copy(p.n)
-  if(r>lip&&(D<r||r>p.r*p.profile.throat)){
+  if(r>lip&&(D<=0||r>p.r*p.profile.throat)){
    // A large object can partly settle in an opening. Its spherical
    // end cannot be forced through a rim smaller than the diameter.
    const f=Math.sqrt(Math.max(0,r*r-Math.max(0,lip)**2))
@@ -511,31 +543,61 @@ function makeInteriorContacts(T,P,N,sections,skull,face,eyes,cranial,tissue,orga
    if(out.lengthSq()<.1)out.copy(p.n)
    h.depth=r-gap;h.layer='wall'
   }else h.layer='interior'
+  // Once the centre is inside, the closest point of the lip is
+  // behind it. Do not eject a fitting sphere along the entire axis
+  // just because the off-axis projection overlaps the flat rim.
+  if(D>0&&D<r&&r<=p.r*p.profile.throat&&lip<r){
+   const lateral=Math.max(0,lip),gap=Math.hypot(D,lateral)
+   if(r-gap>h.depth){
+    out.copy(inwardNormal(p,U,V,0)).multiplyScalar(lateral).addScaledVector(p.n,-D).normalize()
+    h.depth=r-gap;h.layer='rim'
+   }
+  }
   if(D+r-stop>h.depth){
    out.copy(p.n);h.depth=D+r-stop;h.layer=p.contact?'contents':'base'
   }
   return h
  }
  // A moving object can cross a thin side wall between two substeps.
- // Begin the sweep only inside a recess, use the union of overlapping
- // apertures, and allow an unobstructed exit through the original rim.
+ // Intercept a fast crossing at the actual entry plane too. Motion
+ // outside a rim must remain free, including a clean withdrawal.
  // Return a correction at the proposed position, keeping the tangential
  // component of motion when the adjacent wall permits sliding.
  const swept={normal:new V(),swept:true}
  function sweep(from,to,r,head){
   const x=to.x,y=to.y,z=to.z
-  if(!from||!nearBall(from,r,head))return sample(x,y,z,r,head)
+  if(!from||!active||!(head?stats.head:stats.body))return sample(x,y,z,r,head)
   const dx=x-from.x,dy=y-from.y,dz=z-from.z,l2=dx*dx+dy*dy+dz*dz
   if(l2<.0225)return sample(x,y,z,r,head)
   const prev=sample(from.x,from.y,from.z,r,head)
-  if(!prev||prev.inward<=0||prev.depth>.16)return sample(x,y,z,r,head)
-  const start=prev.inward,n=prev.port.n,exit=dx*n.x+dy*n.y+dz*n.z
-  const length=Math.sqrt(l2),tol=prev.depth+.0003
-  const count=Math.min(24,Math.ceil(length/clamp(.49*r,.29,1.4)))
-  let lo=0
+  let port=prev?.port,start=prev?.inward,first=0,tol=.0003
+  if(!prev||start<=0){
+   if(l2<.25)return sample(x,y,z,r,head)
+   let entry=Infinity
+   for(const p of head?headPorts:body){
+    const n=p.n,k=-(dx*n.x+dy*n.y+dz*n.z)
+    if(k<=0)continue
+    t.subVectors(from,p.o)
+    const distance=t.dot(n)
+    if(distance<0||distance>k||distance>=entry*k)continue
+    const at=distance/k
+    t.x+=at*dx;t.y+=at*dy;t.z+=at*dz
+    if(edge(p,t.dot(p.x),t.dot(p.y),0)<=0)continue
+    entry=at;port=p;start=-distance
+    first=Math.max(0,(distance-r)/k)
+   }
+   if(entry===Infinity)return sample(x,y,z,r,head)
+  }else{
+   if(prev.depth>.16)return sample(x,y,z,r,head)
+   tol+=prev.depth
+  }
+  const n=port.n,exit=dx*n.x+dy*n.y+dz*n.z
+  const length=Math.sqrt(l2)
+  const count=Math.min(48,Math.ceil(length*(1-first)/clamp(.49*r,.29,1.4)))
+  let lo=first
   for(let j=1;j<=count;j++){
-   let hi=j/count
-   if(hi*exit>=start)return sample(x,y,z,r,head)
+   let hi=first+(1-first)*j/count
+   if(exit>0&&hi*exit>=start)return sample(x,y,z,r,head)
    const h=sample(from.x+hi*dx,from.y+hi*dy,from.z+hi*dz,r,head)
    if(h&&h.depth<=tol){lo=hi;continue}
    // A valid final contact can use the ordinary static response.
@@ -575,6 +637,50 @@ function makeInteriorContacts(T,P,N,sections,skull,face,eyes,cranial,tissue,orga
   const depth=Math.max(0,(h.limit-h.inward-r)/n)
   const room=Math.max(h.clearance-r,0)/side
   return z-Math.min(room,depth)
+ }
+ // Fit a straight tool inside the swept profile. The chord follows
+ // a tilted channel, with a minimax offset for its slight curvature.
+ // Only correct a rim pick as far as needed for the selected radius.
+ function guide(p,point,r,axis=null){
+  v.subVectors(point,p.o)
+  let x=v.dot(p.x),y=v.dot(p.y),cx=0,cy=0,slope=0
+  if(p.bend){
+   slope=p.bend*airwayBend(p.limit)/p.limit
+   let lo=0,hi=0
+   for(let i=1;i<12;i++){
+    const d=p.limit*i/12,h=p.bend*airwayBend(d)-slope*d
+    lo=Math.min(lo,h);hi=Math.max(hi,h)
+   }
+   cy=(lo+hi)*.5;cx=cy*p.skew
+  }else if(p.lids){
+   const {upper,lower}=p.lids
+   let best=-Infinity
+   for(let j=2;j<upper.length-2;j+=2){
+    const a=(upper[j]+lower[j])*.5,b=(upper[j+1]+lower[j+1])*.5
+    const capacity=edge(p,a,b,0)-.025*Math.abs(x-a)
+    if(capacity>best){best=capacity;cx=a;cy=b}
+   }
+  }
+  if(axis)axis.copy(p.n).addScaledVector(p.y,-slope).addScaledVector(p.x,-slope*p.skew).normalize()
+  const space=(x,y)=>{
+   let h=edge(p,x,y,0)
+   if(p.bend)for(let i=1;i<=10;i++){
+    const d=i*p.limit*.1
+    h=Math.min(h,edge(p,x+d*slope*p.skew,y+d*slope,d))
+   }
+   return h
+  }
+  const cap=space(cx,cy),need=Math.min(cap,r+.065)
+  if(space(x,y)<need){
+   let a=0,b=1
+   for(let i=0;i<7;i++){
+    const f=(a+b)*.5
+    if(space(lerp(x,cx,f),lerp(y,cy,f))<need)a=f;else b=f
+   }
+   x=lerp(x,cx,b);y=lerp(y,cy,b)
+  }
+  point.copy(p.o).addScaledVector(p.x,x).addScaledVector(p.y,y)
+  return cap
  }
  // A seated probe uses the very same wall profile as a free object.
  // Sweep its hemispherical tip until the first rim, wall or solid.
@@ -616,5 +722,5 @@ function makeInteriorContacts(T,P,N,sections,skull,face,eyes,cranial,tissue,orga
   if(h?.port.cell&&h.clearance>.025)return h.port
  }
  function find(key){return portByKey.get(key)}
- return {refresh,near,nearBall,sample,sweep,height,travel,find,follow,ports,stats,get active(){return active}}
+ return {refresh,near,nearBall,sample,sweep,height,guide,travel,find,follow,ports,stats,get active(){return active}}
 }

@@ -1,6 +1,23 @@
 // Chest and abdomen are a second, occluded mesh assembly. The body
 // bounds the opening through which a player can pick. Both contacts and
 // the inspection camera use the very same anatomy, in the same pose.
+// Wounds use positive sample radii. Reserve the unused slots for
+// surface erosion in the same local frame, including an extracted part.
+// This reuses the existing material and avoids a decal pass or texture.
+function organEtching(part){
+ if(!part.samples||part.etchRevision===markRevision)return
+ part.etchRevision=markRevision
+ const slots=part.samples
+ let i=0
+ while(i<slots.length&&slots[i].w>0)i++
+ for(let j=s.marks.length-1;j>=0&&i<slots.length;j--){
+  const m=s.marks[j]
+  if(!m.etchPart||m.etchPart!==part.key||!m.etchLocal)continue
+  const [x,y,z]=m.etchLocal
+  slots[i++].set(x,y,z,-m.reach*(.18+.85*Math.sqrt(m.trace[0][3])))
+ }
+ for(;i<slots.length&&slots[i].w<0;i++)slots[i].set(0,0,0,0)
+}
 function visceralTool(i){
  return i===0||i===4||i===6||i===7
 }
@@ -603,6 +620,7 @@ function makeOrgans(T,parent,sections,skin,envelope){
     }else{mesh.position.x+=d.x;mesh.position.y+=d.y;mesh.position.z+=d.z}
    }
    const light=match?1:0
+   organEtching(part)
    part.flags.set(damage,light,s.detail?1:0,view?1:0)
    const dim=view&&focus.pick&&!match
    if(s.detail)mat.color.setScalar(dim?.49:view?.91:.79)
@@ -625,6 +643,7 @@ function makeOrgans(T,parent,sections,skin,envelope){
   if(s.detail)material.color.setScalar(.96)
   else material.color.copy(part.safe)
   material.emissive.setHex(s.detail?0x140709:0x060711)
+  organEtching(part)
   part.flags.set(part.localDamage??part.damage,0,s.detail?1:0,-fresh)
  }
  // Reject remote parts before a pointer move can refit every animated
@@ -755,12 +774,21 @@ vec3 organAlbedo(vec3 c){
  microRelief+=(.013+.017*fresh)*bead*sheath;
  c*=1.+sheath*fresh*vec3(.068,-.044,-.027);
  c*=1.-.29*partState.x;
- if(partState.x>.001){
-  float nearest=20.;
+ if(partState.x>.001||marks3d[0].w<0.){
+  float nearest=20.,etched=20.;
   for(int i=0;i<10;i++){
    vec4 m=marks3d[i];
-   if(m.w<=0.)break;
-   nearest=min(nearest,length(v-m.xyz)/m.w);
+   if(m.w==0.)break;
+   float d=length(v-m.xyz)/abs(m.w);
+   if(m.w<0.)etched=min(etched,d);
+   else nearest=min(nearest,d);
+  }
+  if(etched<1.42){
+   float d=etched+.22*(pulp-.5)+.18*(clouds-.5);
+   float rim=1.-smoothstep(.71,1.12,d),core=1.-smoothstep(.24,.79,d);
+   c=mix(c,vec3(.34,.196,.095)*(.68+.56*pore),rim);
+   c=mix(c,vec3(.081,.025,.014)*(.43+.76*clouds),core);
+   microRelief-=core*.21;wetFilm*=1.-.67*core;
   }
   nearest+=.28*(pulp-.55)+.18*(clouds-.5);
   float bruise=1.-smoothstep(.65,1.72,nearest);

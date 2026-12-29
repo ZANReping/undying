@@ -41,6 +41,15 @@ with sync_playwright() as pw:
    r.fulfill(path=p)
   t.route('**/*',route)
   t.add_init_script("""{
+    window.steps=[]
+    new MutationObserver(changes=>{
+      const bar=document.getElementById('loadBar')
+      if(!bar)return
+      for(const event of changes)if(event.target===bar){
+        steps.push([bar.value,document.getElementById('loadPhase').textContent,
+          document.getElementById('loadDetail').textContent])
+      }
+    }).observe(document,{subtree:true,attributes:true,attributeFilter:['value']})
     const frame=window.requestAnimationFrame.bind(window)
     window.requestAnimationFrame=f=>f.name==='animate'?0:frame(f)
     window.widths=()=>[avatar.patient.map.image.width,avatar.patient.mesh.material.normalMap.image.width]
@@ -53,6 +62,10 @@ with sync_playwright() as pw:
    print('OK',mode,ev("el('loadNote').textContent"))
   else:
    assert ev('!wardLoader.failed && ready && !el("game").inert && el("loading").hidden')
+   steps=ev('steps')
+   assert len({phase for _,phase,_ in steps})>=21,steps
+   assert steps[-1][0]==100 and all(a[0]<=b[0] for a,b in zip(steps,steps[1:])),steps
+   assert any("MiB" in item and '4 / 4' in item for _,_,item in steps),steps
    if mode=='delay':
     assert ev('widths()')==[2048,2048]
     ev('wardStream.refineMaps();void 0')

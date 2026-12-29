@@ -330,7 +330,7 @@ function skirtPanels(reference,pool,capsules){
  }
  const E=pool.take(Float32Array,pairs)
  const points=reference.length/3
- const anchors=new Float32Array(points*8),influence=new Float32Array(points),shell=[]
+ const anchors=pool.take(Float32Array,points*8),influence=pool.take(Float32Array,points),shell=[]
  for(let v=0;v<points;v++){
   const k=v*3,x=reference[k]-314,y=reference[k+1]
   const z=reference[k+2]
@@ -348,7 +348,7 @@ function skirtPanels(reference,pool,capsules){
   const follow=.96*smooth(.31,.66,radius)
   anchors[m+6]=(x-rx*Math.sin(angle))*follow;anchors[m+7]=(z-dz(t)-rz*Math.cos(angle))*follow
  }
- const basis=new Float32Array(9*count),rotation=new Float32Array(6*count)
+ const basis=new Float32Array(9*count),rotation=pool.take(Float32Array,6*count)
  function frames(P,init){
   for(let j=0;j<=bands;j++)for(let i=0;i<cols;i++){
    const k=index(i,j),a=index(i-1,j),b=index(i+1,j)
@@ -509,6 +509,11 @@ function skirtPanels(reference,pool,capsules){
   for(let i=0;i<rotation.length;i++)rotation[i]*=motion
  }
  function apply(output){
+  if(pool.ops){
+   pool.ops.pleats(output.byteOffset,reference.byteOffset,anchors.byteOffset,influence.byteOffset,
+    pos.byteOffset,rotation.byteOffset,stride,points)
+   return
+  }
   for(let v=0;v<points;v++){
    const k=v*3,m=v*8,dx=anchors[m+6],dz=anchors[m+7]
    let x=0,y=0,z=0
@@ -527,7 +532,7 @@ function skirtPanels(reference,pool,capsules){
  // In deep flexion the cloth is draped over the loaded side of the
  // thigh, not the nearest side of its capsule. Protect the inner folds
  // as well as the outer crests after limiting hem extension.
- const facing=Float32Array.from(shell)
+ const facing=pool.take(Float32Array,shell)
  function bearing(P,solids){
   let shifted=false
   for(let i=1;i<=2;i++){
@@ -537,6 +542,11 @@ function skirtPanels(reference,pool,capsules){
    if(!flex)continue
    const hyp=Math.hypot(ty,tz),ny=-tz/hyp,nz=ty/hyp
    const move=hyp*s.gx-tx*(s.gy*nz-s.gz*ny),rise=ny*s.gy+nz*s.gz
+   if(pool.ops){
+    if(pool.ops.hemContact(P.byteOffset,facing.byteOffset,facing.length,capsules.byteOffset+9*i*8,
+      inv,flex,hyp,ny,nz,move,rise))shifted=true
+    continue
+   }
    for(let j=0;j<facing.length;j+=2){
     const k=facing[j],x=P[k]-s.x,y=P[k+1]-s.y,z=P[k+2]-s.z
     const t=(tx*x+ty*y+tz*z)*inv

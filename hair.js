@@ -141,7 +141,11 @@ function lockImpact(seg,d,u,x,y,z,power){
  const rough=.53*Math.sin(x*1.93+.64*z-1.17*y)+.29*Math.sin(.91*y+.63*x+z)+.18*fibre
  const wave=.5+.5*Math.sin(1.84*phase+.38*y-.42*z)
  let fall=0,h=0,ratio=0,thermal=0
- if(i===0||i===7){
+ if(seg.mark.etch){
+  ratio=Math.max(0,d+.31*rough+.43*fibre)/(seg.mark.reach*(.57+.43*Math.sqrt(power)))
+  fall=power*(1-footSoft(.28,1.12,ratio))
+  h=power*(.93+.31*fibre)
+ }else if(i===0||i===7){
   const tip=length>.001?footSoft(0,Math.min(length*.26,4.9),Math.min(from+len*u,length-from-len*u)):1
   const radius=(i===7?1.72:1.05)*(.53+.88*power)*(.19+.81*Math.sqrt(tip))*(1+.31*fibre)
   ratio=Math.max(0,d+rough*(i===7?.27:.075))/radius

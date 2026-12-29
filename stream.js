@@ -14,6 +14,9 @@ const wardStream=(()=>{
  const maps=['color','normal']
  const focus=new URLSearchParams(location.search).get('focus')
  const full=window.wardFullQuality===true||['blink','bite','eyes','globe','fit'].includes(focus)
+ let received=0,decoded=0
+ const report=()=>wardLoader.resources(received,size,decoded,maps.length+2)
+ report()
  const files={skin:'skin.png',face:'face.png'},images={},targets={}
  function read(key,name){
   const image=new Image()
@@ -21,6 +24,7 @@ const wardStream=(()=>{
   image.src=root+name
   return image.decode().then(()=>{
    if(!image.naturalWidth)throw Error('Empty image '+name)
+   if(!images[key]){decoded++;report()}
    images[key]=image;files[key]=name
    return image
   })
@@ -36,11 +40,25 @@ const wardStream=(()=>{
  ])
  // Keep table offsets and mesh bytes from the same release together
  // across navigations, even with a host that caches plain filenames.
- const mesh=fetch(root+'mesh.bin?v='+webTables.digests['mesh.bin'].slice(0,12)).then(r=>{
+ const mesh=fetch(root+'mesh.bin?v='+webTables.digests['mesh.bin'].slice(0,12)).then(async r=>{
   if(!r.ok)throw Error('Mesh HTTP '+r.status)
-  return r.arrayBuffer()
+  if(!r.body?.getReader){const buf=await r.arrayBuffer();received=buf.byteLength;return buf}
+  const reader=r.body.getReader(),data=new Uint8Array(size)
+  let reported=0
+  try{
+   for(;;){
+    const {value,done}=await reader.read()
+    if(done)break
+    if(received+value.length>size)throw Error('Invalid mesh size')
+    data.set(value,received)
+    received+=value.length
+    if(received-reported>=65536){reported=received;report()}
+   }
+  }finally{reader.releaseLock()}
+  return data.buffer
  }).then(buf=>{
-  if(buf.byteLength!==size)throw Error('Incomplete mesh')
+  if(buf.byteLength!==size||received!==size)throw Error('Incomplete mesh')
+  received=buf.byteLength;report()
   const bytes=([begin,length])=>new Uint8Array(buf,begin,length)
   const [start,count]=patient.patches
   const offsets=new DataView(buf,start,count)

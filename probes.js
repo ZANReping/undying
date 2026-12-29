@@ -71,7 +71,7 @@ function makeProbes(T,model,patient,props,controls,touch){
   avatar.workshop.syncRod()
  }
  function releaseSite(p){
-  p.socket=p.site=null
+  p.socket=p.site=null;p.reach=null;p.blocked=false
   delete p.recorded.seat;delete p.recorded.plane
  }
  function attach(row){
@@ -109,7 +109,13 @@ function makeProbes(T,model,patient,props,controls,touch){
   // The inlet is driven before facial skinning, this anchor afterward.
   // Rotate relative to the local opening as it moves. Oblique contact
   // reaches the wall earlier. The tip never passes the back surface.
-  dir.copy(axis(row)).applyQuaternion(angle.setFromUnitVectors(tmp.fromArray(ch.out),normal)).normalize()
+  axis(row)
+  if(port&&ch.tangent){
+   // Preserve roll as well as tilt of a turning section.
+   const dx=dir.dot(tmp.fromArray(ch.tangent)),dz=dir.dot(base.fromArray(ch.out))
+   const dy=dir.dot(base.cross(tmp))
+   dir.copy(port.n).multiplyScalar(dz).addScaledVector(port.x,dx).addScaledVector(port.y,dy).normalize()
+  }else dir.applyQuaternion(angle.setFromUnitVectors(tmp.fromArray(ch.out),normal)).normalize()
   const signed=dir.dot(normal),radius=row.diameter*.5
   if(signed<=0){
    // Once the shaft crosses the tangent the near end is no longer the
@@ -123,7 +129,7 @@ function makeProbes(T,model,patient,props,controls,touch){
   const cos=clamp(signed,0,1)
   const lateral=Math.sqrt(Math.max(0,1-cos*cos))
   const stop=(ch.r-radius)*cos/Math.max(.022,lateral)
-  const length=port?Math.min(port.limit,row.length-radius):
+  const length=port?Math.min(port.limit/Math.max(.55,cos),row.length-radius):
    Math.max(0,Math.min(ch.depth,row.length-radius,stop+radius))
   let depth=length*row.depth*.01*footSoft(0,.31,cos)
   p.pos.copy(p.site.pos)
@@ -136,7 +142,8 @@ function makeProbes(T,model,patient,props,controls,touch){
     // the actual mid-gap for the contacting end.
     const dx=(ch.data.bind[0]-314.57)*.956
     p.pos.copy(port.o).addScaledVector(port.x,dx)
-   }else p.pos.addScaledVector(port.n,tmp.subVectors(port.o,p.pos).dot(port.n))
+   }
+   patient.interior.guide(port,p.pos,radius)
    depth=patient.interior.travel(port,p.pos,dir,radius,depth)
    if(port.kind==='vault'||port.kind==='mouth'){
     const h=patient.interior.sample(p.pos.x,p.pos.y,p.pos.z,0,true,port.key)
@@ -144,6 +151,10 @@ function makeProbes(T,model,patient,props,controls,touch){
    }
   }
   p.depth=depth
+  // The slider holds the requested depth. Preserve it while showing
+  // how far the tip can actually travel in this orientation.
+  p.reach=length>0?Math.round(100*depth/length):0
+  p.blocked=length*row.depth*.01-depth>.08||length<=0&&row.depth>0
   p.pos.addScaledVector(dir,row.length*.5-depth)
   if(cos<.48)p.pos.addScaledVector(normal,radius*(1-cos)*(1-footSoft(0,.48,cos)))
   align(p.q,dir)
@@ -170,10 +181,9 @@ function makeProbes(T,model,patient,props,controls,touch){
    const port=ch&&patient.interior?.find(ch.key)
    if(port){
     normal.copy(port.n)
-    const at=tmp.subVectors(site.pos,port.o).dot(port.n)
-    tmp.copy(site.pos).addScaledVector(port.n,-at)
-    const h=patient.interior.sample(tmp.x,tmp.y,tmp.z,0,port.head,port.key)
-    if(h)ch.r=Math.min(ch.r,h.clearance)
+    const room=patient.interior.guide(port,tmp.copy(site.pos),cfg.diameter*.5,aim)
+    ch.r=Math.max(.3,Math.min(ch.r,room))
+    ch.tangent=port.x.toArray()
    }
   }else{
    ray.setFromCamera({x:x/313.5-1,y:1-y/313.5},camera)
@@ -200,8 +210,8 @@ function makeProbes(T,model,patient,props,controls,touch){
    normal.copy(Z)
   }
   if(ch){
-   cfg.diameter=clamp(Math.min(cfg.diameter,Math.floor(ch.r*8.7)*.2),1.6,19)
-   angles(cfg,normal)
+   cfg.diameter=clamp(Math.min(cfg.diameter,Math.floor(ch.r*8.6)*.2),.6,19)
+   angles(cfg,ch.tangent?aim:normal)
   }
   cfg.length=Math.max(cfg.length,Math.ceil(cfg.diameter)+1)
   if(!selected){
@@ -217,7 +227,7 @@ function makeProbes(T,model,patient,props,controls,touch){
   resize(p)
   if(ch){
    const head=ch.key==='vault'||site.data.region===0&&!(q.cap?.free)
-   p.socket=row.seat={key:ch.key,label:ch.label,head,out:normal.toArray(),data:site.data,
+   p.socket=row.seat={key:ch.key,label:ch.label,head,out:normal.toArray(),tangent:ch.tangent,data:site.data,
     sign:site.normal.dot(normal)<0?-1:1,depth:ch.depth,r:ch.r}
    p.site=site
    seat(p)
@@ -255,7 +265,7 @@ function makeProbes(T,model,patient,props,controls,touch){
   if(!p)return
   const row=p.recorded
   cfg.length=Math.max(Math.ceil(cfg.diameter)+1,cfg.length)
-  if(p.socket)cfg.diameter=Math.min(cfg.diameter,Math.floor(p.socket.r*9.5)*.2)
+  if(p.socket)cfg.diameter=Math.max(.6,Math.min(cfg.diameter,Math.floor(p.socket.r*9.5)*.2))
   if(key!=='color'&&!p.fixed)props.fixed(p,true)
   for(const k of fields)row[k]=cfg[k]
   resize(p)

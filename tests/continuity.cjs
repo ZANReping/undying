@@ -13,7 +13,7 @@ let markRevision=0
 const damage={},dialog={},path=()=>{},oval=()=>{}
 THREE.TextureLoader.prototype.load=()=>new THREE.Texture()
 THREE.WebGLRenderer=class{constructor(){this.capabilities={};this.shadowMap={};this.domElement={}}getContext(){return {getExtension(){return null}}}setSize(){}setClearColor(){}setScissorTest(){}setScissor(){}setViewport(){}render(scene){scene.updateMatrixWorld()}}
-eval('\x22use strict\x22;\n'+['post','kernels','portrait','refinements','physics','feet','articulation','collision','interior-contact','support','figure','segments','body-tissue','neck','fixtures','linen','props','liquid','archive','remnants','clinic','waste','ward','turnover','posture','camera','rigdata','scan','sections','fragments','auricle','salon','coiffe','comb-mesh','lock-physics','features','mouth','optical','eyes','airway','neuro-model','cranial','surface','loddata','distance','anatomy','hair-map','hair','strand-map','tresses','layers','blouses','bottoms','organ-model','viscera','intestinal','chest-wall','cavities','envelope','organs','loose','opening','tissue','precision','wardrobe','shoe-shapes','shoe-contact','hosiery','footwear','loose-wear','inks','tights','facings','fabric','trims','lacquer','craft','locations','interiors','woodland','millinery','atelier','patient','extremities','drape','patterns','cutwork','tailor','knit','instruments','instrument-fx','touchpoints','adhesive','elastic','bonds','runoff','solutions','probes','eraser','workshop','field-kit','model','actions','handles'].map(f=>fs.readFileSync(require('node:path').join(__dirname,'..',f+'.js'),'utf8')).join('\n')+`
+eval('\x22use strict\x22;\n'+['post','kernels','portrait','refinements','physics','feet','articulation','collision','interior-contact','support','figure','segments','body-tissue','neck','fixtures','linen','props','liquid','archive','remnants','clinic','waste','ward','turnover','posture','camera','rigdata','scan','sections','fragments','auricle','salon','coiffe','comb-mesh','lock-physics','features','mouth','optical','eyes','airway','neuro-model','cranial','surface','loddata','distance','anatomy','hair-map','hair','strand-map','tresses','layers','blouses','bottoms','organ-model','viscera','intestinal','chest-wall','cavities','envelope','organs','loose','opening','tissue','precision','wardrobe','shoe-shapes','shoe-contact','hosiery','footwear','loose-wear','inks','tights','facings','fabric','trims','lacquer','craft','locations','interiors','woodland','millinery','atelier','patient','extremities','drape','patterns','cutwork','tailor','knit','instruments','instrument-fx','touchpoints','adhesive','elastic','bonds','runoff','liquid-column','etch','solutions','probes','eraser','workshop','field-kit','model','actions','handles'].map(f=>fs.readFileSync(require('node:path').join(__dirname,'..',f+'.js'),'utf8')).join('\n')+`
 rebuildRig()
 const a=createAvatar()
 
@@ -31,6 +31,7 @@ const {position,rest,normal}=g.attributes,idsByPosition=new Map(),seams=[]
  process.argv.includes('--slack-face')?fs.readFileSync(require('node:path').join(__dirname,'slack-face.js'),'utf8'):
  process.argv.includes('--neck-drive')?fs.readFileSync(require('node:path').join(__dirname,'neck-drive.js'),'utf8'):
  process.argv.includes('--skin-islands')?fs.readFileSync(require('node:path').join(__dirname,'skin-islands.js'),'utf8'):
+ process.argv.includes('--entrances')?fs.readFileSync(require('node:path').join(__dirname,'entrances.js'),'utf8'):
  process.argv.includes('--inner-walls')?fs.readFileSync(require('node:path').join(__dirname,'inner-walls.js'),'utf8'):
  process.argv.includes('--pelvic-wall')?fs.readFileSync(require('node:path').join(__dirname,'pelvic-wall.js'),'utf8'):
  process.argv.includes('--seat-contact')?fs.readFileSync(require('node:path').join(__dirname,'seat-contact.js'),'utf8'):
@@ -62,6 +63,7 @@ const {position,rest,normal}=g.attributes,idsByPosition=new Map(),seams=[]
  process.argv.includes('--ball-contact')?fs.readFileSync(require('node:path').join(__dirname,'ball-contact.js'),'utf8'):
  process.argv.includes('--trims')?fs.readFileSync(require('node:path').join(__dirname,'trims.js'),'utf8'):
  process.argv.includes('--seams')?fs.readFileSync(require('node:path').join(__dirname,'seams.js'),'utf8'):
+ process.argv.includes('--solution')?fs.readFileSync(require('node:path').join(__dirname,'solution.js'),'utf8'):
  process.argv.includes('--runoff')?fs.readFileSync(require('node:path').join(__dirname,'runoff.js'),'utf8'):
  process.argv.includes('--loose-wear')?fs.readFileSync(require('node:path').join(__dirname,'loose-wear.js'),'utf8'):
  process.argv.includes('--footwear')?fs.readFileSync(require('node:path').join(__dirname,'footwear.js'),'utf8'):
@@ -78,6 +80,7 @@ const {position,rest,normal}=g.attributes,idsByPosition=new Map(),seams=[]
  process.argv.includes('--instep')?fs.readFileSync(require('node:path').join(__dirname,'instep.js'),'utf8'):
  process.argv.includes('--postures')?fs.readFileSync(require('node:path').join(__dirname,'postures.js'),'utf8'):
  process.argv.includes('--organ-cost')?fs.readFileSync(require('node:path').join(__dirname,'organ-cost.js'),'utf8'):
+ process.argv.includes('--chain-rest')?fs.readFileSync(require('node:path').join(__dirname,'chain-rest.js'),'utf8'):
  process.argv.includes('--prop-wake')?fs.readFileSync(require('node:path').join(__dirname,'prop-wake.js'),'utf8'):
  process.argv.includes('--prop-cost')?fs.readFileSync(require('node:path').join(__dirname,'prop-cost.js'),'utf8'):
  process.argv.includes('--ground-rest')?fs.readFileSync(require('node:path').join(__dirname,'ground-rest.js'),'utf8'):

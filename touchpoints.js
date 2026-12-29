@@ -20,7 +20,7 @@ function makeTouchPoints(T,model,patient,loose,ward){
   }
   if(!q.anchor)return null
   const a=q.anchor
-  return {a:a.slice(),bind:[q.x,q.y,q.depthZ],region:q.region,p:q.p,cap:q.cap,tile:q.tile,back:q.back,fabric:q.fabric,hair:q.hair}
+  return {a:a.slice(),bind:[q.x,q.y,q.depthZ],region:q.region,p:q.p,cap:q.cap,tile:q.tile,back:q.back,fabric:q.fabric,hair:q.hair,tuft:q.tuft}
  }
  function make(data){
   if(!data)return
@@ -109,6 +109,17 @@ function makeTouchPoints(T,model,patient,loose,ward){
   if(!site)return false
   site.ok=false
   const d=site.data
+  if(site.knit){
+   const item=site.knit,{region:id}=d
+   if(patient.footwear?.sides[id-5]?.sock!==item||!item.mesh.visible||
+     item.top!==d.top||item.cuts!==d.cuts||s.footwear[id-5]?.sock!==item.key)return false
+   const k=item.partitions?.[d.stitch[0]]
+   site.chain=k==null?rig[id].parts.at(-1):rig[id].parts[k]
+   if(site.chain?.gone)return false
+   place(d.stitch,item.pos,site.pos)
+   place(d.stitch,item.norm,site.normal).normalize()
+   return site.ok=site.normal.lengthSq()>.9&&Number.isFinite(site.pos.lengthSq())
+  }
   if(d.item||d.a&&s.fragments?.length){
    inherit(site)
    // Never fall through to closest() for a missing tip. That would
@@ -116,7 +127,8 @@ function makeTouchPoints(T,model,patient,loose,ward){
    if(!d.item&&patient.fragments.owner(d))return false
   }
   if(d.inside){
-   const o=d.cranial?patient.cranial?.fitted?.layers[d.cranial]:patient.organs.cavities.visible.find(p=>p.key===d.organ)?.mesh
+   site.part=d.organ?patient.organs.cavities.visible.find(p=>p.key===d.organ):null
+   const o=d.cranial?patient.cranial?.fitted?.layers[d.cranial]:site.part?.mesh
    if(!o?.visible)return false
    o.updateWorldMatrix(true,false)
    site.pos.fromArray(d.inside).applyMatrix4(o.matrixWorld);site.pos.y*=-1
@@ -139,7 +151,9 @@ function makeTouchPoints(T,model,patient,loose,ward){
   }else{
    if(wasteAt(d.region,d.bind[1],d.cap)||!relocate(site))return false
    const a=site.anchor
-   place(a,P,site.pos);place(a,N,site.normal).normalize()
+   if(d.tuft?.tri){
+    if(!patient.hair.extra?.anchor(d.tuft,site.pos,site.normal))return false
+   }else{place(a,P,site.pos);place(a,N,site.normal).normalize()}
    const id=d.region,y=d.bind[1]
    const c=segmentAt(id,y,d.cap)
    site.chain=c
@@ -149,7 +163,28 @@ function makeTouchPoints(T,model,patient,loose,ward){
   }
   return site.ok=Number.isFinite(site.pos.lengthSq())
  }
+ // A knitted layer has its own material chart. Never reproject the
+ // first contact through a loose cuff onto the leg underneath.
+ function stocking(item,needle){
+  const site=make({stitch:[...needle.ids,...needle.weights.toArray()],d:needle.d,angle:needle.angle,
+   region:item.id,top:item.top,cuts:item.cuts})
+  site.knit=item
+  if(read(site))return site
+ }
+ let knitRay
+ const stitches=[]
+ function followKnit(site,target){
+  const obj=site.knit.mesh
+  const ray=knitRay??=new T.Raycaster(undefined,undefined,0,4.2)
+  ray.ray.direction.copy(site.normal).negate()
+  ray.ray.origin.copy(target).addScaledVector(site.normal,2.1)
+  ray.ray.origin.y*=-1;ray.ray.direction.y*=-1
+  stitches.length=0
+  const h=ray.intersectObject(obj,false,stitches)[0]
+  if(h)return stocking(site.knit,site.knit.grabPoint(h))
+ }
  function contact(q){
+  if(q.attire?.kind==='sock'&&q.needle)return stocking(q.attire,q.needle)
   const s=make(descriptor(q))
   if(read(s))return s
  }
@@ -209,7 +244,7 @@ function makeTouchPoints(T,model,patient,loose,ward){
   if(q.world&&!q.cap&&!q.hair&&(q.region===3||q.organ)){
    const {x,y,z}=q.world,field=patient.interior
    const h=field?.sample(x,-y,z,0,false)
-   if(h&&h.clearance>.6&&(h.port.kind==='window'||q.organ&&h.port.slice!=null)){
+   if(h&&h.inward> -2.4&&h.clearance>.36&&(h.port.kind==='window'||q.organ&&h.port.slice!=null)){
     return {key:h.port.key,label:h.port.label,r:h.clearance,depth:h.port.limit}
    }
   }
@@ -218,6 +253,17 @@ function makeTouchPoints(T,model,patient,loose,ward){
   if(!q.anchor||q.hair)return
   const {cap,p,x,y}=q
   if(cap){
+   // A deformed cap can move the visible aperture beyond its
+   // rest UV. Check the same live rim used by the physics solver.
+   if(q.world&&(cap.torso||!p)){
+    const keys=cap.torso?['torso'+cap.y+'-'+cap.free]:['trachea'+cap.free,'oesophagus'+cap.free]
+    for(const key of keys){
+     const f=patient.interior,port=f?.find(key)
+     if(!port)continue
+     const h=f.sample(q.world.x,-q.world.y,q.world.z,0,port.head,key)
+     if(h&&h.inward> -2.4&&h.clearance>.09)return {key,label:port.label,r:port.r,depth:port.limit}
+    }
+   }
    if(cap.torso&&Math.hypot(cap.u,cap.v)<.77)return {key:'torso'+cap.y+'-'+cap.free,label:y<175?'胸腔':'腹腔',r:10,depth:23}
    if(!p){
     const u=cap.u,v=cap.v
@@ -259,5 +305,5 @@ function makeTouchPoints(T,model,patient,loose,ward){
   if(key.startsWith('opening'))return patient.tissue.openings.value(s.marks[Number(key.slice(7))]||{})>.05
   return true
  }
- return {descriptor,make,read,inherit,available,contact,closest,asHit,place,passage,exists}
+ return {descriptor,make,read,inherit,available,contact,followKnit,closest,asHit,place,passage,exists}
 }

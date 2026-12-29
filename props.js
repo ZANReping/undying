@@ -306,7 +306,7 @@ function makeProps(T,room,fixtures,contact){
    h.depth=0
    if(b){
     if(v.x+R<b.x0||v.x-R>b.x1||v.y+R<b.y0||v.y-R>b.y1||v.z+R<b.z0||v.z-R>b.z1)continue
-    if(field&&field.sample(v.x,v.y,v.z,R,b.g.tag==='head'))continue
+    if(field&&field.sample(v.x,v.y,v.z,R,b.g.tag==='head',null,b.g.tag==='trunk'?bodyShift(b.start.v):null))continue
     origin.x=v.x;origin.y=v.y;origin.z=v.z;probe.r=R
     if(group)closestContact(probe,b,h)
     else fixtures.pair(probe,b,h)
@@ -446,7 +446,7 @@ function makeProps(T,room,fixtures,contact){
   }
   if(index<0)return
   let dist=Infinity,span=null
-  for(const v of g.spans)if(v.r){
+  for(const v of g.spans)if(v.r&&(g.tag==='head'||bodyShift(v.start.v)===port.owner)){
    const d=arm.distanceToSquared(v.a)
    if(d<dist){dist=d;span=v}
   }

@@ -209,6 +209,31 @@ function makeInstruments(T){
    axle(base,metal,62.99,66,2.2,1.7)
    pipe(base,grip,[[66,0,0],[73,1,.3],[77,4,1],[82,6.77,1.82],[84,12,2]],1.31)
    drive.push((t,p)=>pin.position.x=.4*p*(1+Math.sin(t*.1)))
+  }else if(i==='jet'){
+   // Pressure bottle, recessed nozzle and a moving trigger. +X goes
+   // from the emitting orifice through the centre of the pump body.
+   const teal=0x21859e,foam=0xe4f6ee,pump=part(28,-4)
+   axle(base,orange,.2,6,2.05,3.09)
+   axle(base,brass,0,.43,1.09);axle(base,iron,-.07,.05,.65)
+   axle(base,grip,5.9,16.2,3.07,3.22)
+   for(let j=0;j<4;j++)axle(base,teal,7+j*2,7.9+j*2,3.48)
+   facet(base,teal,[[12,-3],[15,-5],[42,-5],[49,-1],[48,4],[43,6],[19,6],[12,3]],0,9,.82)
+   facet(base,foam,[[15,-1],[18,-2],[42,-2],[46,1],[44,3],[18,3]],0,10.6,.32)
+   facet(base,grip,[[33,-4],[42,-3],[49,-20],[46,-22],[39,-21]],0,8,.67)
+   facet(base,teal,[[35,-6],[40,-5],[46,-19],[41,-19]],0,9.03,.28)
+   pipe(base,teal,[[19,-4,0],[22,-12,0],[31,-13,0],[39,-12,0]],1.05)
+   pipe(pump,orange,[[0,0,0],[-1.1,-2.7,0],[-.6,-5.1,0],[.1,-5.8,0]],1.37)
+   axle(base,iron,16,20,4.2,5,10)
+   axle(base,0x46bfcf,20,47,5.44,5.44,10,0,2,24)
+   axle(base,teal,46.8,50,5.54,3.5,10)
+   for(const edge of [21,43.7])axle(base,foam,edge,edge+1.44,5.64,5.64,10)
+   axle(base,safety,49.8,52,3.36,3.36,10)
+   for(const sign of [-1,1]){
+    box(base,teal,30,.42,sign*5.57,18,.9,.13,.1)
+    for(let k=0;k<6;k++)box(base,foam,25+k*2.8,9.52,sign*5.44,.51,1.7+(k%2)*1.18,.21,.08)
+    for(const x of [17,42])rivet(base,steel,x,.57,5.41*sign,.73,.24*sign)
+   }
+   drive.push((t,p)=>pump.rotation.z=.27*p*(.82+.18*Math.sin(t*.043)))
   }else if(i===17){
    const fill=part(17)
    rod(base,edge,[0,0,0],[2,0,0],1.14,1.74,1,24,true)

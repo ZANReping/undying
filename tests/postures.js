@@ -77,21 +77,66 @@
    assert(low.every(x=>x> -4&&x<4),'knee support '+low)
   if(kind==='duck'||kind==='seiza'||kind==='cross')
    assert(front>=24&&deep>13,'indented lower abdomen')
+  if(kind==='seiza'&&s.outfit==='gym'){
+   const before=restIsland.steps
+   simulation.idleBudget=true
+   for(let i=0;i<168;i++){
+    simulate(true)
+    if(i%5===4)a.render(t+=83)
+   }
+   simulation.idleBudget=false
+   assert(U.active===h&&restIsland.steps-before>=60,'idle stance kept waking')
+   const c=rig[5].main,e=c.edges[2],n=e.a
+   grab={c,n,edge:e,k:0,x:n.x-18,y:n.y+25,raise:n.lift+25,startX:n.x,startY:n.y,roll:0}
+   simulate(true)
+   assert(!restIsland.asleep&&U.active===h&&!c.guide,'sleeping stance ignored grip')
+   grab=null;simulate(true)
+   assert(!restIsland.asleep&&c.guide?.returning,'returning leg went to sleep')
+   console.log('OK quiet stance and immediate grip',restIsland.steps-before)
+  }
   return h
  }
  prepare(false,'gym')
  for(const kind of ['stand','kneel','seiza','duck','cross'])pose(kind)
  pose('cross',true)
- // A limb may be adjusted independently. Moving the load-bearing
- // torso releases every motor, including the mirrored one.
- grab={c:rig[2].main};U.advance();grab=null
- assert(!rig[2].main.guide&&rig[5].main.guide&&U.active)
- grab={c:spine};U.advance();grab=null
+ // The grip suspends the motor on its own limb for the duration
+ // of the gesture. A second grip during recovery has priority too.
+ function adjust(id,reach){
+  const h=U.active,c=rig[id]?.main,e=c?.edges[2],d=trunk.upper
+  const n=id===3?d:e.a
+  const position=()=>new V(n.x,n.y,id===3?n.z:nodeHeight(id,n))
+  const step=n=>{for(let j=0;j<n;j++){simulate();if(j%18===16)a.render(t+=75)}}
+  const start=position()
+  function hold(){
+   if(id===3){
+    const p=bodyPoint(new V(),d,314,237,0)
+    grab={n:d,c:spine,spatial:true,x:d.x+12,y:d.y+7,startX:d.x,startY:d.y,
+     zero:d.z,roll:0,height:d.z+55,world:new V(p.x,-p.y,p.z)}
+   }else grab={c,n,edge:e,k:0,x:n.x+reach,y:n.y+16,raise:n.lift+36,startX:n.x,startY:n.y,roll:0}
+   step(24)
+   assert(U.active===h&&(!c||!c.guide)&&rig[id===6?5:6].main.guide,'grip released the stance')
+  }
+  hold()
+  const coast=position(),dist=coast.distanceTo(start)
+  assert(dist>16,'rigid motor on held limb')
+  grab=null;step(1)
+  assert(U.active===h&&(!c||c.guide?.returning),'pose not resumed')
+  assert(position().distanceTo(coast)<dist*.3,'snapped on release')
+  if(id===1){step(17);hold();grab=null}
+  step(171)
+  const err=position().distanceTo(start)
+  console.log(h.kind,id,'displaced',dist.toFixed(2),'return error',err.toFixed(2))
+  assert(U.active===h&&err<dist*.48,'failed to recover after drag')
+ }
+ const upper=U.active.links.find(l=>l.above).c.id
+ adjust(upper,upper===5?-54:54)
+ adjust(1,-53)
+ adjust(3)
+ U.release()
  assert(!U.active&&ids.every(id=>!rig[id].main.guide))
  prepare(true,'sailor')
  for(const kind of ['duck','kneel','seiza','cross','stand'])pose(kind)
- grab={c:rig[5].main};U.advance();grab=null
- assert(!U.active,'standing leg remained constrained')
+ adjust(5,-54)
  assert(U.start('kneel'))
  rebuildRig()
  assert(U.active,'a surface edit reset the pose')

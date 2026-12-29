@@ -514,6 +514,24 @@ dialog:has(#organView){width:min(790px,96vw);max-height:95dvh}
 #loadBar::-webkit-progress-bar{background:#2a3741}
 #loadBar::-webkit-progress-value{background:#80e4cd;transition:width 160ms ease-out}
 #loadBar::-moz-progress-bar{background:#80e4cd}
+#loadDetail{margin-top:9px;color:#a6bdcc;font-size:.87em;font-variant-numeric:tabular-nums;line-height:1.52;min-height:1.52em}
+.bootSteps{list-style:none;margin:19px 0 0;padding:0;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;color:#90a1b4;font-size:.86em}
+.bootSteps li{display:flex;gap:6px;align-items:center;justify-content:center;letter-spacing:.08em;border:1px solid #314150;border-radius:3px;padding:.44em 0}
+.bootSteps li:before{content:"";display:block;width:5px;height:5px;box-shadow:0 0 0 1px currentColor;border-radius:50%}
+.bootSteps .current{background:#143233;color:#98f0da;border-color:#4e938c}
+.bootSteps .current:before{background:currentColor;box-shadow:0 0 6px currentColor}
+.bootSteps .done{color:#78c1b5}
+.bootSteps .done:before{height:7px;width:3px;border:solid currentColor;border-width:0 1.6px 1.6px 0;border-radius:0;transform:rotate(42deg) translateY(-1px);box-shadow:none}
+.bootError .bootSteps{display:none}
+.bootError #loadDetail{color:#e9bd85}
+@media(max-height:475px){
+ .bootSteps{margin-top:7px}
+ .bootSteps li{padding:2px 0}
+ #loadDetail{margin-top:5px}
+ #loadBar{margin-top:5px}
+ .bootError .bootSignal{display:none}
+}
+@media(max-height:345px){.bootSignal{display:none}}
 #loadCharacter{margin:23px 0 0;padding:1px 0 1px 13px;border-left:2px solid #eab364;display:grid;gap:4px;line-height:1.56}
 #loadCharacter strong{font-size:1.06em;font-weight:700;color:#ffd494;letter-spacing:.035em}
 #loadCharacter span{font-size:.94em;color:#becdd7;text-wrap:pretty}
@@ -1117,6 +1135,10 @@ dialog:has(#neuroView){width:min(840px,96vw);max-height:96dvh}
 .workSlide output{text-align:right;color:#92e3d8;font:600 1em ui-monospace,monospace}
 #workbench .workSlide input{appearance:auto;width:100%;accent-color:#7fddcd;touch-action:none;height:24px;padding:0}
 .workModes{margin:4px 0}.workModes button{flex:1}
+#workbench .reagents button{white-space:nowrap;padding-inline:2px}
+#workbench .reagents #workAcid{flex:1.55}
+#workbench #workAcid[aria-pressed=true]{color:#edffc2;border-color:#bed77c;background:#465632}
+#workbench #workJet[aria-pressed=true]{color:#c3f8ff;border-color:#6fddf0;background:#204c5e}
 #workHint{display:block;border-top:1px solid #585764a1;font-size:.94em;color:#c4c4d2;padding:5px 1px 1px;margin-top:4px;line-height:1.42}
 #brushGuide{position:absolute;transform:translate(-50%,-50%);aspect-ratio:1;border:1.5px solid currentColor;outline:1px solid #e6eff4b8;
  border-radius:50%;box-shadow:0 0 0 2px #16172985,inset 0 0 0 1px #0c101890;pointer-events:none}
@@ -1140,6 +1162,9 @@ dialog:has(#neuroView){width:min(840px,96vw);max-height:96dvh}
  #workbench .workModes{gap:3px;margin-bottom:0}
  #workbench .workModes button{padding-inline:2px}
  #workbench[data-active="18"] #workHint{display:none}
+ #workbench[data-active="17"] #workHint{font-size:.95em;line-height:1.32;letter-spacing:0}
+ #workbench[data-active="17"] .workSlide{min-height:22px}
+ #workbench[data-active="17"] .workModes button{min-height:25px}
  #workHint{font-size:1em}
 }
 @container palette (max-width:145px){

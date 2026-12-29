@@ -113,7 +113,7 @@ def verify_dist(root):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('tag', help='Source tag already on GitHub, e.g. r30-3017.2')
+    parser.add_argument('tag', help='Source tag already on GitHub, e.g. r30-3018.1')
     parser.add_argument('distribution', type=Path, nargs='?', default=Path('dist'))
     parser.add_argument('--verify-local',action='store_true',help='Test restore locally without GitHub')
     args=parser.parse_args()

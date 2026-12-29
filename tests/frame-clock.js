@@ -4,6 +4,52 @@
  s.pain=0;s.far=s.motion=true;faceState.next=Infinity
  markRevision++;rebuildRig()
  const sim=simulation,step=1000/60
+ // Count accepted 60Hz display slots. A tap after a pause must wake
+ // the renderer immediately and not register as an overloaded frame.
+ for(const touch of [true,false]){
+  const p=createFrameBudget(touch)
+  let last=-1,shown=0
+  for(let i=0;i<600;i++){
+   const t=i*step
+   if(p.due(t,last,false,false,true,false,true,false)){
+    shown++;last=t
+   }
+  }
+  assert(shown===(touch?120:150),'idle pacing '+shown)
+  p.request(last+step,true)
+  assert(p.due(last+step,last,false,true,false,false,true,false)&&p.elapsed<18)
+  last+=step;shown=0
+  for(let i=1,t=last;i<=120;i++){
+   t+=step
+   if(p.due(t,last,false,true,false,false,true,true)){shown++;last=t}
+  }
+  assert(shown===60&&p.cool,'battery setting')
+  assert(p.due(last+step,last,true,false,false,false,true,true),'paused dialog')
+ }
+ // The automatic touch cap only responds to sustained expensive
+ // interaction. A light scene or turning off adaptive rendering clears it.
+ {
+  const pacer=createFrameBudget(true)
+  let last=-1,t=0
+  const run=(ms,n,auto=true)=>{
+   let count=0
+   while(n-->0){
+    t+=step
+    if(!pacer.due(t,last,false,true,false,false,auto,false))continue
+    last=t;pacer.sample(ms);count++
+   }
+   return count
+  }
+  assert.equal(run(3,278),278)
+  run(1800,1)
+  assert(!pacer.limited&&run(4,36)===36)
+  run(17,150)
+  assert(pacer.limited&&run(17,120)===60)
+  run(2,90)
+  assert(!pacer.limited&&run(2,120)===120)
+  assert.equal(run(24,188,false),188)
+  assert(!pacer.limited)
+ }
  let wall=1000,cost=1,elapsed=0
  sim.lag=0;sim.last=wall
  const descriptor=Object.getOwnPropertyDescriptor(performance,'now')
@@ -43,7 +89,14 @@
   assert(restIsland.age<=6)
  }
  assert(restIsland.steps-before>16)
+ a.cadence(step,{quiet:true,cool:true})
+ let longest=0
+ for(let i=0;i<50;i++){
+  tick();longest=Math.max(longest,restIsland.age)
+ }
+ assert(longest>6&&longest<=16,'periodic support check in low power mode')
  s.softness=65;tick();assert(!restIsland.asleep,'softness must wake the rig')
+ a.cadence(step)
  settle()
  s.mobility=90;tick();assert(!restIsland.asleep,'joint limits must wake the rig')
  settle()
