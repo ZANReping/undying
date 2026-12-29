@@ -15,7 +15,10 @@ function* bindPatient(T,parent,skull){
  function texture(key,normal=false){
   const map=typeof wardStream!=='undefined'&&wardStream?wardStream.load(key):loader.load('data:image/'+(key==='face'?'png':'jpeg')+';base64,'+patientAsset[key])
   if(!normal)map.colorSpace=T.SRGBColorSpace
-  map.flipY=false;map.anisotropy=2
+  // Several procedural hand and foot triangles share a single UV. An
+  // anisotropic footprint on that zero-area chart produces NaN samples
+  // on some drivers. Keep trilinear mip filtering on both paired maps.
+  map.flipY=false;map.anisotropy=1
   return map
  }
  const map=texture('color'),detail=texture('normal',true)

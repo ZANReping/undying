@@ -144,10 +144,18 @@ def equipment(page):
     assert ev('!Object.keys(s.layout).length&&!el("layoutHome").classList.contains("moved")&&avatar.controls.state.turn===.67')
     ev('avatar.controls.reset();renderFigure(5600)')
     page.set_viewport_size(dict(width=390, height=844))
+    # At the new portrait home framing this cart is under the left rail.
+    # Exercise the same overview and restore actions as a phone player.
+    page.locator('#roomView').click()
+    ev('roomFrame.resize();renderFigure(5700)')
+    assert ev("avatar.controls.state.distance>2000")
     drag('supply', 103, 332, -26, 24, -43)
     page.locator('#layoutHome').click(timeout=12000)
     assert ev('!Object.keys(s.layout).length&&!el("layoutHome").classList.contains("moved")')
     page.set_viewport_size(dict(width=1320, height=900))
+    page.locator('#homeView').click()
+    ev('roomFrame.resize();renderFigure(5800)')
+    assert ev("avatar.controls.state.distance<2000")
     drag('iv', 130, 114, 106, -27, 66)
     print('OK  four equipment drags, no tool hit, keyboard and narrow-screen reset')
 

@@ -2,8 +2,40 @@
 from session import run, shot
 
 
+def landscape_render(page):
+    """Probe both hands in the actual landscape framebuffer, before any pose edits."""
+    page.set_viewport_size({'width':844,'height':390})
+    visible, black = page.evaluate("""()=>{
+      roomFrame.resize()
+      avatar.controls.reset()
+      avatar.render(110)
+      const gl=avatar.renderer.getContext(), [x,y,w,h]=gl.getParameter(gl.VIEWPORT)
+      const bytes=new Uint8Array(4*w*h), p=new THREE.Vector3()
+      gl.readPixels(x,y,w,h,gl.RGBA,gl.UNSIGNED_BYTE,bytes)
+      if(gl.getError())throw Error('frame read failed')
+      const {mesh}=avatar.patient,{position,finger}=mesh.geometry.attributes
+      let visible=0,black=0
+      for(let i=0;i<finger.count;i+=13){
+        if(finger.getX(i)<.75)continue
+        p.fromBufferAttribute(position,i).applyMatrix4(mesh.matrixWorld).project(roomFrame.lens)
+        if(Math.abs(p.x)>=1||Math.abs(p.y)>=1)continue
+        const j=4*(Math.floor((1+p.y)*h*.5)*w+Math.floor((1+p.x)*w*.5))
+        if(bytes[j+3]<200)continue
+        visible++
+        if(Math.max(bytes[j],bytes[j+1],bytes[j+2])<5)black++
+      }
+      return [visible,black]
+    }""")
+    assert visible > 100 and black < .05*visible, (visible,black)
+    print('OK landscape surface samples',visible,'black',black,flush=True)
+    page.set_viewport_size({'width':390,'height':844})
+    page.evaluate("roomFrame.resize();avatar.controls.reset();avatar.render(120)")
+
+
 def check(page, phone):
     page.set_default_timeout(65000)
+    if phone:
+        landscape_render(page)
     tap = page.tap if phone else page.click
     ev = page.evaluate
     label = 'phone' if phone else 'wide'
