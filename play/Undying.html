@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-version="3019.8">
+<html lang="zh-CN" data-version="3019.9">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#060a13">
@@ -12594,7 +12594,10 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
   if(shoe&&(liner?liner.slide<25:shoe.step<(shoe.key==='boots'?142:65)&&s.footwear?.[id-5]?.shoe===shoe.key)&&!g.off&&g.z0<4&&!growing[id]){
    prepare(c,552,552,null,tick)
    const r=rows[c.row]?.[552]
-   if(r)for(const pt of shoe.step?shoe.projected:shoe.hull){
+   // On pickup the contact already owns a copy of the tread, even before
+   // its first physics tick. Only a fully worn shoe has an upper hull.
+   const supports=(liner||shoe.step)?shoe.projected:shoe.hull
+   if(r)for(const pt of supports){
     const v=pt[1],dx=pt[0]*r.ct-pt[2]*r.st,dz=pt[0]*r.st+pt[2]*r.ct
     const x=r.x+r.c*dx+r.s*(r.sp*dz-r.cp*v)
     const y=r.y+r.s*dx-r.c*(r.sp*dz-r.cp*v)
@@ -17143,6 +17146,9 @@ function makeRemnants(T,model,patient,loose,props){
     if(p.sleep){delete state.v;delete state.w}
     else{state.v=p.velocity.toArray(state.v);state.w=p.spin.toArray(state.w)}
    }
+   // The release impulse replaces the held velocity after the last tick.
+   // Persist it before a save, undo or pause can read the previous sample.
+   p.released=p.savePose
    p.savePose()
    const forward=bone.axis?new V().fromArray(bone.axis):new V().fromArray(bone.to).sub(x.fromArray(bone.from)).normalize()
    if(forward.lengthSq()<1e-7)forward.set(0,1,0)
@@ -17645,6 +17651,7 @@ function makeRemnants(T,model,patient,loose,props){
    if(p.sleep){delete row.velocity;delete row.spin}
    else{row.velocity=p.velocity.toArray(row.velocity);row.spin=p.spin.toArray(row.spin)}
   }
+  if(p.digit)p.released=p.savePose
   p.dispose=()=>{
    if(p.digit){
     simulation.bonds?.forget?.(p.key)
@@ -25329,16 +25336,24 @@ function makeFeatures(T,scan,source,stamp,locks){
  // once per sample. Their weighted posed positions close the inner wall
  // and locate the forceps, even when a lip turns away from the camera.
  let tiles
- face.margin=(out,x,y)=>{
+ // A strip can continue onto the stationary forehead or cheek. Keep
+ // those triangles out of picking, sockets and the oral cavity.
+ function lidBacking(i){
+  if(region[i]!==0||locks[i]>0)return false
+  const j=i*8,p=Math.abs(src[j]-.46),y=src[j+1],z=src[j+2]
+  return p>3&&p<28&&y>50&&y<81&&z>17&&z<38.09-.208*p
+ }
+ face.margin=(out,x,y,backing=false)=>{
   if(!tiles){
    tiles=new Map()
    for(let i=0;i<tris.length;i+=3){
     const a=tris[i],b=tris[i+1],c=tris[i+2]
-    if(!zone[a]||!zone[b]||!zone[c])continue
+    const extra=!zone[a]||!zone[b]||!zone[c]
+    if(extra&&(!lidBacking(a)||!lidBacking(b)||!lidBacking(c)))continue
     const x0=src[a*8],y0=src[a*8+1],x1=src[b*8],y1=src[b*8+1],x2=src[c*8],y2=src[c*8+1]
     const ux=x1-x0,uy=y1-y0,vx=x2-x0,vy=y2-y0,area=ux*vy-uy*vx
     if(Math.abs(area)<1e-7)continue
-    const tri={a,b,c,x0,y0,ux:ux/area,uy:uy/area,vx:vx/area,vy:vy/area}
+    const tri={a,b,c,extra,x0,y0,ux:ux/area,uy:uy/area,vx:vx/area,vy:vy/area}
     for(let u=Math.floor(Math.min(x0,x1,x2));u<=Math.max(x0,x1,x2);u++)
      for(let v=Math.floor(Math.min(y0,y1,y2));v<=Math.max(y0,y1,y2);v++){
       const key=u+v*64
@@ -25350,6 +25365,7 @@ function makeFeatures(T,scan,source,stamp,locks){
   const candidates=tiles.get(Math.floor(x)+64*Math.floor(y))
   let z=-Infinity
   if(candidates)for(const t of candidates){
+   if(t.extra&&!backing)continue
    const X=x-t.x0,Y=y-t.y0,B=X*t.vy-Y*t.vx,C=Y*t.ux-X*t.uy,A=1-B-C
    if(Math.min(A,B,C)<-.0001)continue
    const {a,b,c}=t
@@ -41898,6 +41914,10 @@ function pullSock(hold,top,end,P,N,F,courses,m,rings,tmp,owner,pleat,arcs,yarn){
  const head=top+advance
  const slack=Math.min(end-head-1,4.9+Math.sqrt(advance)*1.63)
  const welt=slip*Math.min(slack*.41,6.65)
+ // Bending the gathered knit around the heel consumes some of its
+ // length. Leave a little fabric behind the lip through that turn,
+ // tapering back to the untouched courses before the toe box.
+ const turnEase=Math.min(welt*.2,advance*.15)*footSoft(14,sockEnd,head)*footSoft(sockEnd+sockRadius,sockEnd,head)
  const stop=hold.tracking&&hold.maxArc!==undefined?footSoft(0,6,hold.maxArc-distance):1
  const retreat=stop*(1-.76*footSoft(4,37,advance))
  const away=footSoft(end-13,end+11,top+distance)
@@ -41915,7 +41935,7 @@ function pullSock(hold,top,end,P,N,F,courses,m,rings,tmp,owner,pleat,arcs,yarn){
   // Keep the ribbed opening readable even after most courses have
   // gathered. A uniform scale turns the cuff into a thin floating disc.
   const edge=footSoft(-1,13.6,d-top)
-  const rise=(slack-welt)*b+welt*edge
+  const rise=(slack-welt)*b+welt*edge-turnEase*(1-b)*(1-b)
   const next=packed?head+rise:d
   if(!hasStep&&Math.abs(dist)*along>=range)continue
   while(k<rings-2&&courses[k+1]<next)k++
@@ -56404,6 +56424,66 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
    }
   }
  }
+ // The two fitted panels can overlap when the knees pass one another.
+ // Resolve their contact in the current hip frame so either leg can
+ // slide above the other. Never separate the skeleton or pin a knee.
+ const innerCourses=[],saddle=[]
+ for(let j=0;j<rows.length;j++){
+  const {x,y,id}=rows[j],k=3*(base+j),u=abs(x)
+  if(id===3&&u<.001&&y>269.61&&y<=281)saddle.push(k)
+  if(id<5||y<=262||y>=328||u>=22)continue
+  const w=smooth(262,269,y)*smooth(0,1.1,u)*smooth(328,315,y)*smooth(22,14,u)
+  if(w)innerCourses.push(k,id===5?-w:w)
+ }
+ saddle.sort((a,b)=>bind[a+2]-bind[b+2])
+ const medial=Float32Array.from(innerCourses)
+ function settleInseam(frames){
+  if(!saddle.length||rig[5].mark?.y<334||rig[6].mark?.y<334||trunk.cuts.some(c=>c.y>261))return
+  const a=frames[5][278],b=frames[6][278],f=frames[5][333],g=frames[6][333]
+  const dx=f.x-a.x,dy=f.y-a.y,dz=f.z-a.z,ex=g.x-b.x,ey=g.y-b.y,ez=g.z-b.z
+  const hx=b.x-a.x,hy=b.y-a.y,hz=b.z-a.z
+  const hip=sqrt(hx*hx+hy*hy+hz*hz)
+  if(hip<1)return
+  const gain=smooth(.75,6,Math.max(hx*dx+hy*dy+hz*dz,-hx*ex-hy*ey-hz*ez)/hip)
+  if(!gain)return
+  const ia=1/Math.max(1,dx*dx+dy*dy+dz*dz),ib=1/Math.max(1,ex*ex+ey*ey+ez*ez)
+  for(let j=0;j<medial.length;j+=2){
+   const k=medial[j],load=medial[j+1],d=load<0?-1:1
+   const x=p[k],y=p[k+1],z=p[k+2]
+   // Signed distance to the local bisector of the two swept axes.
+   const t=clamp(((x-a.x)*dx+(y-a.y)*dy+(z-a.z)*dz)*ia,0,1)
+   const u=clamp(((x-b.x)*ex+(y-b.y)*ey+(z-b.z)*ez)*ib,0,1)
+   const ax=a.x+t*dx,ay=a.y+t*dy,az=a.z+t*dz
+   let nx=b.x+u*ex-ax,ny=b.y+u*ey-ay,nz=b.z+u*ez-az
+   const sep2=nx*nx+ny*ny+nz*nz
+   if(sep2<1)continue
+   const len=sqrt(sep2)
+   // At the common seam, follow the actual welded edge. Weight several
+   // samples to avoid snapping as the nearest stitch changes.
+   let offset=0,anchor=0
+   if(y<a.y+17){
+    let dist=225,total=0
+    for(let q=0;q<saddle.length;q+=2){
+     const h=saddle[q],v=y-p[h+1],w=z-p[h+2],r=v*v+w*w
+     const weight=1/((r+4)*(r+4))
+     dist=Math.min(dist,r)
+     anchor+=p[h]*weight;total+=weight
+    }
+    anchor/=total
+    offset=smooth(17,1,y-a.y)*smooth(225,12,dist)
+   }
+   const blend=1-offset
+   const gap=d*(offset*(x-anchor)*len+blend*((x-ax)*nx+(y-ay)*ny+(z-az)*nz-.5*sep2))
+   const over=.33*len-gap,soft=.82*len
+   if(over<=-soft)continue
+   nx=blend*nx+offset*len;ny*=blend;nz*=blend
+   const squared=nx*nx+ny*ny+nz*nz
+   if(squared<1)continue
+   const shift=over>soft?over:(over+soft)*(over+soft)/(4*soft)
+   const push=gain*load*Math.min(shift,8*sqrt(squared))/squared
+   p[k]+=push*nx;p[k+1]+=push*ny;p[k+2]+=push*nz
+  }
+ }
  // A deep fold shortens the inside of the hip. Project only the
  // compressed courses onto the tangent bisecting pelvis and femur.
  // Preserving the other two coordinates keeps both the original
@@ -56674,6 +56754,7 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
    else if(z<wardFloorZ+3)p[k+2]=floorContactZ(z)
   }
   join.thigh(frames)
+  if(!pattern.skirt)settleInseam(frames)
   normals()
   join.shade()
   for(let id=1;id<=2;id++)if(raised[id])join.round(id,raised[id],true)
@@ -59555,7 +59636,13 @@ function makeTouchPoints(T,model,patient,loose,ward){
   if(q.world&&!q.cap&&!q.hair&&(q.region===3||q.organ)){
    const {x,y,z}=q.world,field=patient.interior
    const h=field?.sample(x,-y,z,0,false)
-   if(h&&h.inward> -2.4&&h.clearance>.36&&(h.port.kind==='window'||q.organ&&h.port.slice!=null)){
+   // The ray may have landed on a raised cloth panel in front of
+   // the fitted rim. Only follow the inlet past the usual surface
+   // tolerance when that material point is inside a removed island.
+   // sample() still bounds the approach and the live rim clearance.
+   const onWindow=h?.port.kind==='window'
+   const through=onWindow&&q.anchor&&q.region===3&&patient.tissue.insideIsland(q.x,q.y,q.depthZ)
+   if(h&&(h.inward> -2.4||through)&&h.clearance>.36&&(onWindow||q.organ&&h.port.slice!=null)){
     return {key:h.port.key,label:h.port.label,r:h.clearance,depth:h.port.limit}
    }
   }
@@ -59880,20 +59967,35 @@ function makeAdhesive(T,patient,touch,surface){
   const cx=.46+sign*clamp(Math.abs(lid.x-.46),10.12,20.19)
   const yaw=.16*sign-.19*Math.tanh(lid.dx*.34)
   const length=clamp(4.92+Math.abs(lid.dy)*.29,5.1,7.3)
+  let last=rows
   for(let i=0;i<=cross;i++){
    const u=2*i/cross-1,x=cx+u*1.79
    lidSection(band,x,face)
    const start=lid.upper?band.upper:band.lower
-   for(let j=0;j<=rows;j++){
+   for(let j=0;j<=last;j++){
     const v=j/rows,k=j*(cross+1)+i,h=clamp(start+rise*(.21+length*v),53.51,77.79)
-    if(!face.margin(pt,x+yaw*length*v,h)){
+    if(!face.margin(pt,x+yaw*length*v,h,true)){
      if(!j)return false
-     for(let n=j;n<=rows;n++)attr.copyAt(n*(cross+1)+i,attr,k-cross-1)
+     last=j-1
      break
     }
     pt.z+=.092+.06*(1-v)**2+.013*Math.sin(4*u+3*v)
     pt.applyMatrix4(skull.matrix)
     attr.setXYZ(k,pt.x,pt.y,pt.z)
+   }
+  }
+  // At a scan boundary the sheet ends at its last full cross section.
+  // Resample backwards so no edge column collapses into a single point
+  // and the center attachment stays on the visible strip.
+  if(last<rows){
+   if(!last)return false
+   const pitch=(cross+1)*3,P=attr.array
+   for(let j=rows;j>0;j--){
+    const f=j*last/rows,l=Math.floor(f),t=f-l
+    for(let i=0;i<pitch;i++){
+     const k=l*pitch+i
+     P[j*pitch+i]=t?P[k]+(P[k+pitch]-P[k])*t:P[k]
+    }
    }
   }
   row.a.pos.fromBufferAttribute(attr,mid)
