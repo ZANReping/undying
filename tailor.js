@@ -1101,15 +1101,20 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
     lookup.push(k,links.length,h.size);links.push(...h)
     gain.push(w, smooth(-7,7,x))
    }
-   hipStencil={indices:Int32Array.from(lookup),links:Int32Array.from(links),gain:Float32Array.from(gain),buf:new Float32Array(lookup.length)}
+   hipStencil={indices:Int32Array.from(lookup),links:Int32Array.from(links),gain:Float32Array.from(gain),
+    load:new Float64Array(lookup.length/3),buf:new Float32Array(lookup.length)}
   }
-  const {indices,links,gain:weights,buf}=hipStencil
+  const {indices,links,gain:weights,load,buf}=hipStencil
   const cut=trunk.cuts.at(-1)?.y||0,till5=rig[5].mark?.y||500,till6=rig[6].mark?.y||500
+  // Cut ownership and flexion stay constant through the four
+  // relaxation passes. Keep these products at JS number precision.
+  for(let h=0,i=0,j=0;i<indices.length;h++,i+=3,j+=2){
+   const f=weights[j+1],y=bind[indices[i]+1],end=f>.5?till6:till5
+   load[h]=.76*weights[j]*lerp(l,r,f)*smooth(2,9,y-cut)*smooth(3,10,end-y)
+  }
   for(let pass=0;pass<4;pass++){
-   for(let i=0,j=0;i<indices.length;i+=3,j+=2){
-    const k=indices[i],n=indices[i+2],f=weights[j+1],y=bind[k+1]
-    const end=f>.5?till6:till5
-    const u=.76*weights[j]*lerp(l,r,f)*smooth(2,9,y-cut)*smooth(3,10,end-y)
+   for(let i=0,h=0;i<indices.length;i+=3,h++){
+    const k=indices[i],n=indices[i+2],u=load[h]
     if(!u){buf[i]=buf[i+1]=buf[i+2]=0;continue}
     let x=0,b=0,z=0
     for(let a=indices[i+1],t=a+n;a<t;a++){
@@ -1197,8 +1202,12 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
    for(let i=0,k=3*(base+q.from)+2;i<q.z.length;i++,k+=3)q.z[i]=p[k]
   }
   // Only the exposed contact layer flattens. The pattern and rest fit
-  // always keep their full, unloaded sagittal radius.
-  for(let j=0,k=3*base;j<partId.length;j++,k+=3){
+  // always keep their full, unloaded sagittal radius. For an intact,
+  // locally driven rig every row has the same host. The tilted/curved
+  // contact pass has already handled all of them in that frame.
+  const allLocal=localMount(trunk.upper)&&!trunk.parts.length&&
+   !rig[1].mark&&!rig[2].mark&&!rig[5].mark&&!rig[6].mark
+  if(!allLocal)for(let j=0,k=3*base;j<partId.length;j++,k+=3){
    const z=p[k+2]
    if(z>=-24)continue
    const id=partId[j],y=bind[k+1]

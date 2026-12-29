@@ -169,7 +169,7 @@ function makeDrape(rest,bind,region,faces,p,N,src,patches,pool){
   const carried=displaced&&holdsBody(grab)&&s.far!==false&&!trunk.cuts.length&&
    !rig[5].mark&&!rig[6].mark
   // Tiny corrections in a resting knee can otherwise trigger the full
-  // 19-pass lining solve throughout an arm drag. Always recompute the
+  // lining solve throughout an arm drag. Always recompute the
   // support map at its exact pose and compare against the last solve.
   const remote=!target&&!displaced&&grab?.c?.id<3&&!turned(base)&&!trunk.cuts.length&&
    !legReflex.level&&!rig[5].mark&&!rig[6].mark&&s.far!==false
@@ -453,7 +453,10 @@ function skirtPanels(reference,pool,capsules){
   }
   guide(solids)
   seed.set(pos)
-  const passes=19
+  // Extra relaxations progressively squeeze the material on the
+  // raised side of a pleat. Stop after six bidirectional sweeps and
+  // one forward contact pass, then enforce strain on the woven edges.
+  const passes=13
   if(pool.ops){
    pool.ops.lining(pos.byteOffset,seed.byteOffset,inv.byteOffset,settle.byteOffset,neutral.byteOffset,
     planes.byteOffset,active.byteOffset,capsules.byteOffset,stride,pos.length,E.byteOffset,E.length,passes)
