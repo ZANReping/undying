@@ -5,6 +5,7 @@ function createPostures(T,state,place){
  const V=T.Vector3,Q=T.Quaternion,pi=Math.PI,up=new V(0,0,1)
  const hip=new V(),offset=new V(),axis=new V(),target=new V(),basis=new V(),anterior=new V(),rotate=new Q()
  let task=null,watch=null
+ const seatOut=.043,shinOut=.025,duckOut=.047,duckShin=.353
  const names={stand:'站立',kneel:'高跪',seiza:'跪坐',duck:'鸭子坐',cross:'跷二郎腿'}
  function announce(){
   if(watch)watch(task?.kind||'',task?.mirror||false)
@@ -158,6 +159,13 @@ function createPostures(T,state,place){
   const level=width+arc.advance*(1-k*k)+(shoe==='boots'?extra:0)
   return {angle,ankle,knee:(level-k*ankle)/(1-k)}
  }
+ // As the hip rises the tibia untwists. The contact moves from its
+ // side to the front edge. Use the corresponding support heights.
+ function wideSupport(id){
+  const t=footSoft(maxKneeFlex(1),2.33,maxKneeFlex()),seat=instep(id)
+  return {angle:seat.angle,knee:lerp(profile(id,392)[1]-.72,seat.knee,t),
+          ankle:lerp(10.9,seat.ankle+.5*profile(id,518)[1],t)}
+ }
  function jointsFor(kind,id,site,mirror,height){
   const c=rig[id].main,[a,b]=c.edges.map(e=>e.len),d=side(id)
   const seated=kind==='duck'||kind==='cross'||kind==='seiza'
@@ -180,27 +188,30 @@ function createPostures(T,state,place){
    const knee=pole.multiplyScalar(Math.sqrt(Math.max(0,a*a-t*t))).addScaledVector(line,t)
    return [knee.clone().normalize(),line.multiplyScalar(dist).sub(knee).normalize(),v(.062*d,Math.sin(sock.angle),-Math.cos(sock.angle))]
   }
-  const kneeRadius=profile(id,392)[1]
-  const kneeZ=kneeRadius-.72
   if(kind==='kneel'||kind==='seiza'){
    const seat=instep(id)
-   const spread=(kind==='kneel'?.039:.043)*a
+   if(kind==='seiza')seat.angle+=.028*footSoft(maxKneeFlex(1),2.22,maxKneeFlex())
+   const spread=(kind==='kneel'?.039:seatOut)*a
    const delta=seat.knee-height
    const forward=Math.sqrt(Math.max(1,a*a-delta*delta-spread*spread))
-   const z=seat.ankle-seat.knee,out=.025*d*b
+   const z=seat.ankle-seat.knee,out=shinOut*d*b
    const leg=v(out,-Math.sqrt(Math.max(1,b*b-out*out-z*z)),z)
    return [v(d*spread,forward,delta),leg,v(leg.x,leg.y,Math.hypot(leg.x,leg.y)*Math.tan(seat.angle))]
   }
   if(kind==='duck'){
    // The femur turns in its socket, so the shanks can rest *outside*
    // the hips without bending the knee sideways.
-   const spread=.047*a,drop=kneeZ-height
+   const {knee,ankle,angle}=wideSupport(id)
+   const spread=duckOut*a,drop=knee-height
    const forward=Math.sqrt(Math.max(1,a*a-drop*drop-spread*spread))
-   const out=.353*b,tip=10.9-kneeZ
-   return [v(d*spread,forward,drop),v(d*out,-Math.sqrt(b*b-out*out-tip*tip),tip),v(.046*d,-1,-.104)]
+   const out=duckShin*b,tip=ankle-knee
+   const load=footSoft(.15,.76,-drop/a)
+   return [v(d*spread,forward,drop),v(d*out,-Math.sqrt(b*b-out*out-tip*tip),tip),
+    v(lerp(.046,.146,load)*d,-1,lerp(-.104,Math.tan(angle),load))]
   }
   // A crossed knee clears its partner by the thickness of both
   // thighs. When there is no step, extend the supporting shin ahead.
+  const kneeRadius=profile(id,392)[1],kneeZ=kneeRadius-.72
   const top=d===sideways
   const across=-d*span*(top?(site.ledge?.98:1.22):(site.ledge?.12:.45))
   const delta=across-x0,rise=(top?2*kneeRadius+14:0)+(site.ledge?.042*a:top?6:kneeZ-height)
@@ -383,21 +394,38 @@ function createPostures(T,state,place){
  // On uneven soles the shorter side sets the reach of the pelvis.
  // The other knee flexes to leave room for the taller heel.
  function stanceHeight(kind,L,S){
-  const cushion=kind==='seiza'?profile(5,392)[1]+.426*L+Math.max(sole(5).extra,sole(6).extra):0
+  if(kind==='seiza'||kind==='duck'){
+   // Resolve the maximum permitted fold around two grounded shins.
+   // Project onto the sagittal plane first, retaining the leg splay
+   // in the dot product. Leave a little travel for soft contact.
+   const wide=kind==='duck'
+   let seat=wide?28:profile(5,392)[1]+.426*L+Math.max(sole(5).extra,sole(6).extra)
+   const x=wide?duckOut:seatOut,y=wide?duckShin:shinOut
+   const a=Math.sqrt(1-x*x),b=Math.sqrt(1-y*y),stop=maxKneeFlex()
+   const cushion=wide?.06*footSoft(maxKneeFlex(1),2.41,stop):.029+.034*footSoft(maxKneeFlex(1),2.12,stop)
+   const turn=Math.acos(clamp((x*y-Math.cos(stop-cushion))/(a*b),-1,1))
+   for(const id of [5,6]){
+    const {knee,ankle}=wide?wideSupport(id):instep(id)
+    const rake=Math.asin(clamp((ankle-knee)/(b*S),-1,1))
+    seat=Math.max(seat,knee+L*a*Math.sin(turn+rake))
+   }
+   return seat
+  }
   return kind==='stand'?L+S+Math.min(sole(5).height,sole(6).height)-1:
-   kind==='kneel'?L+(instep(5).knee+instep(6).knee)*.5-.42:kind==='seiza'?cushion:kind==='duck'?28:26
+   kind==='kneel'?L+(instep(5).knee+instep(6).knee)*.5-.42:26
  }
  function fitted(id){return simulation.skin?.shoeOn?.(id)||null}
  // Refit the legs without moving the camera, resetting the pose or
  // re-gripping a limb that the player has already freed. A fitting is
  // replaced only once the new shoe has its own material and hull.
  function refit(h){
-  if(h.kind!=='stand'&&h.kind!=='kneel'&&h.kind!=='seiza')return
+  if(h.kind==='cross')return
   const a=fitted(5),b=fitted(6)
-  if(!grab&&(a!==h.shoeA||b!==h.shoeB)&&!a?.step&&!b?.step){
+  const changed=h.kind!=='stand'&&(s.mobility!==h.mobility||s.softness!==h.softness)
+  if(!grab&&(a!==h.shoeA||b!==h.shoeB||changed)&&!a?.step&&!b?.step){
    const [thigh,shin]=rig[5].main.edges
    const height=stanceHeight(h.kind,thigh.len,shin.len)
-   h.shoeA=a;h.shoeB=b
+   h.shoeA=a;h.shoeB=b;h.mobility=s.mobility;h.softness=s.softness
    h.refitFrom=h.end.z+h.offset
    h.refitStep=0;h.offset=0;h.height=height
    for(let i=0;i<h.links.length;i++){
@@ -434,7 +462,8 @@ function createPostures(T,state,place){
    previous?.find(l=>l.c===rig[id].main&&!l.free)))
   const travel=here.distanceTo(end)+129*f.q.angleTo(goal)
   const steps=Math.ceil(clamp(53+travel*.118+(kind==='duck'||kind==='seiza'?21:kind==='cross'?35:0),70,151))
-  task={kind,mirror,site,shoeA:fitted(5),shoeB:fitted(6),links,here,end,height,steps,kneeling:!!bearing,tick:0,progress:0,offset:0,body:d,frame:f,
+  task={kind,mirror,site,mobility:s.mobility,softness:s.softness,shoeA:fitted(5),shoeB:fitted(6),
+   links,here,end,height,steps,kneeling:!!bearing,tick:0,progress:0,offset:0,body:d,frame:f,
    begin:f.q.clone(),goal,q:f.q.clone(),root:new V(),bed:bedPresent(),camera:null}
   if(frame)task.camera=cameraMove(task)
   f.released=true
@@ -460,10 +489,13 @@ function createPostures(T,state,place){
   if(fixed)refit(h)
   // Let the moving body clear its old supports. Once upright, the
   // measured sole / seat load feeds back into the vertical motor.
-  if(fixed&&Number.isFinite(h.seatGap)){
+  if(fixed&&h.refitStep==null&&Number.isFinite(h.seatGap)){
    // Sampled from actual contact geometry before pressure relaxation.
    // Only use fresh samples, also on devices with multiple substeps.
-   if(Math.abs(h.seatGap+1.35)>.09)h.offset=clamp(h.offset-clamp((h.seatGap+1.35)*.45,-1.5,1.5),-8,7)
+   // A low mobility setting can prevent sitting all the way down.
+   // Stop the seat driver at the reachable depth of that fold.
+   const min=h.kind==='duck'&&h.height>28?0:-8
+   if(Math.abs(h.seatGap+1.35)>.09)h.offset=clamp(h.offset-clamp((h.seatGap+1.35)*.45,-1.5,1.5),min,7)
    h.seatGap=null
   }
   const lift=h.kneeling?0:rise*Math.min(84,Math.max(21,h.here.distanceTo(h.end)*.21))

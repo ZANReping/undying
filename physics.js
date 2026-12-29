@@ -1093,6 +1093,9 @@ function spaceBend(p,e,attached=false){
 // the thigh so a turn of the pelvis does not turn a lateral bend into
 // ordinary flexion. Use the same shortest swing as the skinning frame.
 const kneeRest={},kneeSide={}
+function maxKneeFlex(range=clamp((s.mobility??100)*.01,.76,1.13)){
+ return Math.min(2.78,2.715*range)
+}
 function mountedKnee(mount,p,e,twist){
  const {a,b,id}=p,c=e.b,h=nodeHeight(id,b)
  const ax=b.x-a.x,ay=b.y-a.y,az=h-nodeHeight(id,a)
@@ -1115,7 +1118,7 @@ function mountedKnee(mount,p,e,twist){
  const flex=Math.atan2(-(bx*nx+by*ny+bz*nz),bx*x+by*y+bz*z)
  const lateral=(bx*i+by*j+bz*w)/m
  const range=clamp((s.mobility??100)*.01,.76,1.13)
- const angle=clamp(flex,-.092*range,Math.min(2.78,2.715*range))
+ const angle=clamp(flex,-.092*range,maxKneeFlex(range))
  const neutral=Math.sin(p.rest-e.rest)
  const room=(.118+.062*clamp(flex,0,1))*range
  const side=clamp(lateral,neutral-room,neutral+room)
@@ -1154,7 +1157,7 @@ function kneeReaction(c){
  const load=weight*kneeOverlap(y,.5*open/back)
  // Loose knees also need a spatial stop. Clamping screen yaw alone
  // locks a free leg sideways when the player rolls the thigh over.
- const stop=2*Math.cos(.5*Math.min(2.78,2.715*clamp((s.mobility??100)*.01,.76,1.13)))
+ const stop=2*Math.cos(.5*maxKneeFlex())
  if(load<=0&&open>=stop)return
  const soft=clamp((s.softness??100)*.01,.45,1.55)
  const bias=Math.min(1.65,.0022*load/soft+Math.max(0,stop-open)*4.1)

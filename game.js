@@ -1013,7 +1013,7 @@ function settings(){
   input.oninput=()=>{s[key]=+input.value;value.textContent=input.value+'%';save()}
   panel.append(label)
  }
- panel.insertAdjacentHTML('beforeend','<div class="hint">默认均为 100%。抓住手脚后，双指扭转或按 Q、E。</div><hr>')
+ panel.insertAdjacentHTML('beforeend','<div class="hint">默认均为 100%。调低关节活动范围后，跪坐和鸭子坐会坐得高些。抓住手脚后，双指扭转或按 Q、E。</div><hr>')
  const floorWear=avatar?.patient.footwear?.loose
  if(floorWear&&s.floorWear?.length)button('收起场内鞋袜<span>'+s.floorWear.length+' 件</span>',()=>{
   floorWear.clear();save();settings()

@@ -145,6 +145,50 @@
    }
   }
  }
+ // A reduced knee limit must reduce the fold itself. A second
+ // opposing motor can mask the error in one frame but makes an
+ // unloaded foot oscillate. Change the range during the actual hold.
+ reset(true,'none')
+ for(const kind of ['seiza','duck']){
+  s.mobility=75;s.softness=45
+  assert(U.start(kind))
+  const h=U.active
+  for(let i=0;i<h.steps+42;i++)step(i%8===0)
+  for(const span of [75,100]){
+   s.mobility=span
+   const previous=[],at=new V(),u=new V(),w=new V()
+   let lo=180,hi=0,max=0
+   for(let j=0;j<94;j++){
+    step(j%6===3)
+    if(j<54)continue
+    for(const id of [5,6]){
+     const c=rig[id].main,[root,knee,ankle,foot]=c.nodes
+     const z=nodeHeight(id,knee)
+     u.set(knee.x-root.x,knee.y-root.y,z-nodeHeight(id,root))
+     w.set(ankle.x-knee.x,ankle.y-knee.y,nodeHeight(id,ankle)-z)
+     const bend=u.angleTo(w)*180/Math.PI
+     lo=Math.min(lo,bend);hi=Math.max(hi,bend)
+     at.set(foot.x,foot.y,nodeHeight(id,foot))
+     if(previous[id])max=Math.max(max,at.distanceTo(previous[id]))
+     if(!previous[id])previous[id]=new V()
+     previous[id].copy(at)
+    }
+   }
+   console.log('range',span,kind,'knee',fmt(lo),fmt(hi),'foot step',fmt(max))
+   assert(U.active===h&&h.progress===1,'pose cancelled on range change')
+   assert(lo>(span===75?105:149)&&hi<(span===75?120:158),'knee outside selected travel')
+   assert(max<.72,kind+' foot oscillation')
+   if(kind==='seiza')for(const id of [5,6])inspect(id,'none')
+  }
+  // Refitting the other leg must not re-engage a manual adjustment.
+  grab={c:rig[5].main};U.advance();grab=null
+  s.mobility=85
+  for(let j=0;j<36;j++)step(j%9===0)
+  assert(U.active===h&&!rig[5].main.guide&&rig[6].main.guide)
+  U.release()
+ }
+ s.mobility=s.softness=100
+
  // Check the free ankle in several orientations of its parent. The
  // local moment reverses on a roll, but its net work follows gravity.
  reset(false,'none')
