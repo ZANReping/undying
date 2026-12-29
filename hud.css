@@ -803,3 +803,32 @@ dialog:not([open])::backdrop{opacity:0;pointer-events:none}
 @media(prefers-reduced-motion:reduce){
  dialog,dialog::backdrop{transition:none!important}
 }
+
+/* Keep the same viewport and hit-test surface in clear view. Hide even
+   transient hints created during a drag, without changing their layout. */
+#bay.clearView > :not(#unit,#target,#viewBounds,#showUI){
+ visibility:hidden!important;opacity:0!important;pointer-events:none!important;transition:none!important
+}
+#bay.clearView > :not(#unit,#target,#viewBounds,#showUI) *{
+ visibility:hidden!important;pointer-events:none!important
+}
+#bay.clearView::after{display:none}
+#game #showUI{
+ position:absolute;top:var(--top);right:var(--right);z-index:12;display:grid;place-items:center;
+ width:46px;height:46px;border-radius:50%;touch-action:none;-webkit-touch-callout:none;
+ color:#fff;opacity:.72;--shade:rgba(6,15,30,.49)
+}
+#game #showUI:is(:hover,:focus-visible,:active){opacity:1}
+#game #showUI:active{box-shadow:inset 0 0 0 2px var(--champagne)}
+#showUI span{display:grid;place-items:center;position:absolute;right:-2px;bottom:-2px;
+ width:19px;height:19px;border-radius:50%;background:#142031;color:var(--champagne);border:1px solid #ffffff52}
+#showUI svg{width:100%;height:100%;pointer-events:none}
+#showUI span svg{width:12px;height:12px}
+@media(max-width:400px){
+ #game .modeKeys button{padding-inline:clamp(6px,calc(10vw - 26px),12px)}
+ #game .systemKeys button{width:clamp(32px,calc(10vw + 1px),40px)}
+}
+@media(max-width:329px){
+ #game .modeKeys i{display:none}
+ #game .modeKeys button{padding-inline:9px}
+}

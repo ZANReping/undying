@@ -877,7 +877,7 @@ function waveform(t){
  }
  // Retain the live status on the rail without painting an invisible
  // waveform. Invalidate even a flat trace so unfolding redraws it once.
- if(s.speechFolded){tracePhase=undefined;return}
+ if(s.speechFolded||overlay.clearView.active){tracePhase=undefined;return}
  const down=isDown()
  const phase=vitals?vitals.pulse:((s.motion?t*.0012:0)*(1+vitalScale('pain')/200))%1
  const strength=(waking.active?footSoft(0,420,waking.elapsed):1)*(vitals?.amplitude??1)
@@ -1112,6 +1112,7 @@ el('help').onclick=()=>{
  <p><b>01　界面与收藏</b><br>
  点两侧箭头展开或收起侧栏。点底部「固定」，依次选中常用按钮，再点「完成」。固定的按钮会排到顶部，收起后仍能使用。再次选择可取消固定。<br>
  左下角显示储存电量和金币余额。点「出售电量」将全部电量换成按钮上标出的金币。右下角显示痛觉、理智和生命力。点头像放大查看神态。点头像或对话框右上角分别收起，点工具名两侧的图标重新展开。对话收起时仍会保留最新消息和「立即恢复」。<br>
+ 点右上角划线眼睛或按反引号键隐藏界面。净屏时长按右上角依次切换拖动、视角与当前工具，轻点或按 Esc 恢复界面。<br>
  左右滑动快捷栏或用滚轮循环浏览，点选的工具会移到中央。点右端「全部」打开工具箱，用星标收藏或移除，点「收藏」只看已收藏的工具。没有收藏时显示已解锁的工具。临时选用其他工具不会改动收藏。<br>
  点工具名称展开说明，点右边的立方体查看 3D 模型。点快捷栏左侧箭头或按 H 收起与展开。取景和缩放保持不变，收起后仍可使用当前工具。右栏「清洁」可清除全场标记和固定物，也能撤销上次擦除。<br>
  数字键 1–9、0、−、= 对应原有工具，T 选择镊子。选择工具会退出拖动和视角模式。<br>
@@ -1186,6 +1187,8 @@ document.addEventListener('keydown',e=>{
  if(e.code==='Space'&&avatar?.controls.canFlip?.()){
   e.preventDefault();turnHeld(e.shiftKey?1:0);return
  }
+ // Keep the equipped tool and the opened panels until the HUD returns.
+ if(overlay.clearView.active&&e.code!=='Space')return
  if(e.code==='KeyH'){toolbox.toggle();return}
  if(e.code==='KeyC'){openWardrobe();return}
  if(e.code==='KeyN'&&avatar){openNeuro();return}

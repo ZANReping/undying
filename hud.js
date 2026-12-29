@@ -318,9 +318,69 @@ function makeQuickTools(order){
  return {refresh,measure,open}
 }
 
+// Leave the projection ruler, canvas and original pointer target in place.
+// Masking the chrome must never run any fold, dismiss, save or mode handler.
+function makeClearView(){
+ const hide=el('hideUI'),show=el('showUI'),badge=show.querySelector('span')
+ let held=false,timer,press=null
+ function badgeMode(){
+  if(show.hidden)return
+  const view=avatar?.controls.mode
+  const name=view?'视角':dragMode?'拖动':tools[s.selected][0]
+  badge.innerHTML=icon(view?'view':dragMode?'move':'case')
+  show.setAttribute('aria-label','恢复界面，当前'+name+'，长按切换操作模式')
+ }
+ function stop(){clearTimeout(timer);press=null}
+ function change(clear,keyboard){
+  stop()
+  bay.classList.toggle('clearView',clear)
+  show.hidden=!clear
+  badgeMode()
+  if(keyboard)(clear?show:hide).focus({preventScroll:true})
+  else target.focus({preventScroll:true})
+ }
+ hide.onclick=e=>change(true,e.detail===0)
+ show.oncontextmenu=e=>e.preventDefault()
+ show.onpointerdown=e=>{
+  if(!e.isPrimary||e.button!==0)return
+  held=false;press=e
+  show.setPointerCapture(e.pointerId)
+  timer=setTimeout(()=>{
+   held=true
+   if(dragMode)avatar.controls.toggle(true)
+   else if(avatar.controls.mode)avatar.controls.toggle(false)
+   else toggleDrag(true)
+   badgeMode()
+  },460)
+ }
+ show.onpointermove=e=>{
+  if(press?.pointerId===e.pointerId&&Math.hypot(e.clientX-press.clientX,e.clientY-press.clientY)>14){
+   held=true;stop()
+  }
+ }
+ show.onpointerup=show.onpointercancel=show.onlostpointercapture=e=>{
+  if(press?.pointerId===e.pointerId)stop()
+ }
+ window.addEventListener('blur',stop)
+ show.onclick=e=>{
+  if(!held||!e.detail)change(false,e.detail===0)
+  held=false
+ }
+ new MutationObserver(badgeMode).observe(el('topControls'),{subtree:true,attributes:true,attributeFilter:['aria-pressed']})
+ document.addEventListener('keydown',e=>{
+  if(!ready||dialog.open||e.ctrlKey||e.metaKey||e.altKey||e.target.closest?.('input,textarea,select,[contenteditable]'))return
+  if(e.code==='Backquote'||(!show.hidden&&e.key==='Escape')){
+   e.preventDefault();e.stopImmediatePropagation()
+   if(!e.repeat)change(show.hidden,true)
+  }
+ },true)
+ return {get active(){return !show.hidden},isKey:node=>hide.contains(node)||show.contains(node)}
+}
+
 // Rail membership belongs to the save. Store ids rather than ordinals:
 // scene changes can hide the light control without losing its pin.
 function makeInterface(){
+ const clearView=makeClearView()
  const rails=[],note=el('pinNote'),foot=el('hudFoot')
  const title=el('toolName'),description=el('toolDetails')
  // A captured pointer can travel behind either corner. Work in screen
@@ -383,6 +443,7 @@ function makeInterface(){
  let dismiss=false
  document.addEventListener('pointerdown',e=>{
   if(dialog.open||!ready)return
+  if(clearView.active||clearView.isKey(e.target)){dismiss=false;return}
   if(e.isPrimary){
    dismiss=e.target===target&&e.button===0&&
     (!!edit||!drawer.hidden||sheets.some(([,panel])=>!panel.hidden))
@@ -547,5 +608,5 @@ function makeInterface(){
   roomFrame.resize()
  }
  document.addEventListener('fullscreenchange',screen)
- return {close,restore}
+ return {close,restore,clearView}
 }

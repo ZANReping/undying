@@ -695,7 +695,7 @@ function* assembleAvatar(stage=makeWardScene()){
   // The portrait reads the WebGL canvas into a smaller one. Never force
   // this synchronous readback in front of the first playable room frame.
   if(initial)el('portrait').classList.add('awaiting')
-  else if(!s.faceFolded){
+  else if(!s.faceFolded&&el('showUI')?.hidden!==false){
    inset(t)
    if(portraits===1&&typeof window!=='undefined')el('portrait').classList.remove('awaiting')
   }
