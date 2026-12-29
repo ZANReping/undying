@@ -38,33 +38,52 @@ constexpr uint32_t heapBase = 66560;
 constexpr uint32_t bodySize = 38u << 20;
 constexpr uint32_t coatSize = 2u << 20;
 
-// Keep an integer offset until dereference. Even a corrupted triangle index
-// must never form a pointer outside the backing store. Offset zero is also
-// the original ABI's sentinel for a missing optional chart.
+// Validate the base once per argument. A per-element access then needs
+// only one unsigned comparison, even for a malformed triangle index.
+// Keep byte arithmetic within the pinned backing store. A zero offset
+// remains the ABI sentinel for a missing optional chart.
 template<class T> struct View {
-    uint8_t *base;
-    uint32_t offset, length;
-    View(std::nullptr_t) : base(nullptr), offset(0), length(0) {}
-    View(uint8_t *p, uint32_t at, uint32_t size) : base(p), offset(at), length(size) {}
-    explicit operator bool() const { return offset != 0; }
-    View operator+(uint32_t i) const {
-        uint64_t next=offset+uint64_t(i)*sizeof(T);
-        if (next>length) throw Bounds{};
-        return {base,static_cast<uint32_t>(next),length};
+private:
+    uint8_t *ptr = nullptr;
+    uint32_t count = 0;
+
+public:
+    View(std::nullptr_t) {}
+    View(uint8_t *base, uint32_t offset, size_t bytes) {
+        if (!offset) return;
+        if (offset < heapBase || offset > bytes || offset % alignof(T) ||
+            bytes > std::numeric_limits<uint32_t>::max()) throw Bounds{};
+        ptr = base + offset;
+        count = static_cast<uint32_t>((bytes - offset) / sizeof(T));
     }
-    void operator+=(uint32_t i) { *this = *this + i; }
+    explicit operator bool() const { return ptr != nullptr; }
+    View operator+(uint32_t i) const {
+        auto next = *this;
+        next += i;
+        return next;
+    }
+    void operator+=(uint32_t i) {
+        if (i > count) throw Bounds{};
+        if (i) ptr += size_t(i) * sizeof(T);
+        count -= i;
+    }
     void operator++(int) { *this += 1; }
     T *checked(uint32_t i, size_t bytes = sizeof(T)) const {
-        uint64_t at = offset + uint64_t(i) * sizeof(T);
-        if (at < heapBase || at > length || bytes > length - at) throw Bounds{};
-        return reinterpret_cast<T *>(base + at);
+        if (i >= count || bytes > size_t(count - i) * sizeof(T)) throw Bounds{};
+        return reinterpret_cast<T *>(ptr + size_t(i) * sizeof(T));
     }
-    T *range(uint64_t count) const {
-        if (count>length/sizeof(T)) throw Bounds{};
-        return checked(0,static_cast<size_t>(count)*sizeof(T));
+    T *range(uint64_t length) const {
+        if (!ptr || length > count) throw Bounds{};
+        return reinterpret_cast<T *>(ptr);
     }
-    T &operator[](uint32_t i) const { return *checked(i); }
-    T *operator->() const { return checked(0); }
+    T &operator[](uint32_t i) const {
+        if (i >= count) throw Bounds{};
+        return *reinterpret_cast<T *>(ptr + size_t(i) * sizeof(T));
+    }
+    T *operator->() const {
+        if (!count) throw Bounds{};
+        return reinterpret_cast<T *>(ptr);
+    }
 };
 
 inline int checkedIndex(double x) {
@@ -155,9 +174,7 @@ struct Call {
         return static_cast<T>(d);
     }
     template<class T> View<T> view(int index) const {
-        auto offset = number<uint32_t>(index);
-        if (offset && (offset < heapBase || offset > store->ByteLength() || offset % alignof(T))) throw Bounds{};
-        return {static_cast<uint8_t *>(store->Data()), offset, static_cast<uint32_t>(store->ByteLength())};
+        return {static_cast<uint8_t *>(store->Data()), number<uint32_t>(index), store->ByteLength()};
     }
     template<unsigned index, class... Values> double host(Values... values) {
         if (functions[index].IsEmpty()) functions[index]=get(index).As<Function>();

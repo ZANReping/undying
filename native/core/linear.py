@@ -56,5 +56,25 @@ def optimize(source):
                    [('View<Capsule> s=solid+q;', 'const auto *s=solid+q;'),
                     ('u32 k=neighbors[a];', 'u32 k=neighbors[a];if(k>=3*count-2)throw Bounds{};'),
                     ('View<float> old=correction;', 'auto *old=correction;')])
+    # Fixed-fit panels store a vector per node and five scalars per edge.
+    # Both passes through the binding map use indirect XYZ offsets. Check
+    # each against the node lattice before operating on the full triple.
+    lattice = {'from': 'count', 'offset': 'count+1ull', 'power': 'count',
+               'inv': 'nodes', 'a': '3ull*nodes', 'q': '3ull*nodes', 'edge': 'length'}
+    binding = 'u32 u=map[j];'
+    edge = 'int i=checkedIndex(edge[k]),j=checkedIndex(edge[k+1]);'
+    changes = [
+        (edge, edge + '\n   if(u32(i)>u32(3*nodes-3)||u32(j)>u32(3*nodes-3))throw Bounds{};'),
+        ('double x=p[k]-314.,y=p[k+1]-207.,z=p[k+2];',
+         '''const auto *input=p.checked(k,3*sizeof(float));
+  double x=input[0]-314.,y=input[1]-207.,z=input[2];'''),
+        ('p[k]+=x*v;p[k+1]+=y*v;p[k+2]+=z*v;',
+         '''auto *output=p.checked(k,3*sizeof(float));
+  output[0]+=x*v;output[1]+=y*v;output[2]+=z*v;'''),
+    ]
+    for target in ('a[u]+=', 'x+=q[u]'):
+        tail = '\n   double f=weight[j];\n   ' + target
+        changes.append((binding + tail, binding + 'if(u>u32(3*nodes-3))throw Bounds{};' + tail))
+    source = hoist(source, 'panelFit', 'count<0||nodes<1||length<0||length%5', lattice, changes)
     source = hoist(source, 'normalizePanels', 'start>end||(end-start)%3', dict(n='end'))
     return source

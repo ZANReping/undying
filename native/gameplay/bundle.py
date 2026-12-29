@@ -88,7 +88,7 @@ function sfx(n,surface=null,event){
         src = replace_block(src, ' scope.clearRect(', 'function makeFrameMeter()', '}\n')
         src = replace_block(src, 'let frameMeter=s.showPerf', 'const renderTiming=', 'let frameMeter=s.showPerf===true?makeFrameMeter():null\n')
         src = replace_block(src, " openPanel('实验设置'", ' displaySettings()', '''
- openPanel('实验设置','<p>原生版 30.20.2 · 网页存档兼容 '+document.documentElement.dataset.version+'　'+(canSave?'进度自动保存在本机。':'存档写入失败，请导出进度备份。')+'</p>')
+ openPanel('实验设置','<p>原生版 30.20.3 · 网页存档兼容 '+document.documentElement.dataset.version+'　'+(canSave?'进度自动保存在本机。':'存档写入失败，请导出进度备份。')+'</p>')
  button('导出存档',()=>globalThis.__platform?.('export')).id='exportSave'
  button('导入存档',()=>globalThis.__platform?.('import')).id='importSave'
  button('开源许可与素材',()=>globalThis.__platform?.('licenses')).id='notices'

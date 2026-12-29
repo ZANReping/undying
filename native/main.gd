@@ -49,6 +49,11 @@ func _ready() -> void:
 	Engine.max_fps=60
 	if not mobile:
 		get_window().min_size=Vector2i(350,360)
+		# In the 4.7.2 release template an embedded tooltip can disconnect
+		# its parent's signals twice. Use desktop windows for tooltips and
+		# the fallback file chooser. Keep single-window hosts embedded.
+		if DisplayServer.has_feature(DisplayServer.FEATURE_SUBWINDOWS) and not Engine.is_embedded_in_editor() and "--single-window" not in OS.get_cmdline_args():
+			get_window().gui_embed_subwindows=false
 	get_window().size_changed.connect(_window_changed)
 	var font := FontFile.new()
 	font.data=FileAccess.get_file_as_bytes("res://runtime/font.ttf.bin")
