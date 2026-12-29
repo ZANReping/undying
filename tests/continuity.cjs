@@ -23,6 +23,7 @@ const {position,rest,normal}=g.attributes,idsByPosition=new Map(),seams=[]
  process.argv.includes('--frame-clock')?fs.readFileSync(require('node:path').join(__dirname,'frame-clock.js'),'utf8'):
  process.argv.includes('--frame-cost')?fs.readFileSync(require('node:path').join(__dirname,'frame-cost.js'),'utf8'):
  process.argv.includes('--manicure')?fs.readFileSync(require('node:path').join(__dirname,'manicure.js'),'utf8'):
+ process.argv.includes('--coat-standby')?fs.readFileSync(require('node:path').join(__dirname,'coat-standby.js'),'utf8'):
  process.argv.includes('--coats')?fs.readFileSync(require('node:path').join(__dirname,'coats.js'),'utf8'):
  process.argv.includes('--millinery')?fs.readFileSync(require('node:path').join(__dirname,'millinery.js'),'utf8'):
  process.argv.includes('--locations')?fs.readFileSync(require('node:path').join(__dirname,'locations.js'),'utf8'):

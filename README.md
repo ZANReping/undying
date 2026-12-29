@@ -22,7 +22,7 @@
 - **手动脱下**　开启「拖动」，抓住衣襟、袖口或下摆。轻拉松手后衣料会回落，拉至满格整件脱下。要直接拖动角色，在外套页打开「隔衣拖动」。
 - **收纳**　落下的外套能重新抓取，换回同款会收回场景里的那一件。「脱下外套」直接收回衣橱。散落的外套还能从设置收起，或随「投入服饰」一起回收。
 - **性能**　静置的物件按支撑变化唤醒。减轻触屏自适应模式下的动态阴影与背景模糊开销，复用碰撞筛选和网格缓冲。连帽和饰件跟随同一组布料节点，每件外套用一个网格绘制。
-- **开发验证**　`node tests/continuity.cjs --coats` 检查触摸拖脱、松手回弹、折叠、支撑移走、换色与读档。另可运行 `node tests/closet.cjs`、`node tests/continuity.cjs --quiet-load`、`node tests/continuity.cjs --garments` 和 `python3 tests/mesh-equivalence.py`。无图形界面的 CPU 测试不包含 GPU 绘制时间。
+- **开发验证**　`node tests/continuity.cjs --coats` 检查触摸拖脱、松手回弹、折叠、支撑移走、换色与读档。`node tests/continuity.cjs --coat-standby` 检查呼吸时的刷新次数和静置后初次拖拽的响应。另可运行 `node tests/closet.cjs`、`node tests/continuity.cjs --quiet-load`、`node tests/continuity.cjs --garments` 和 `python3 tests/mesh-equivalence.py`。无图形界面的 CPU 测试不包含 GPU 绘制时间。
 
 ### R30 · 3019.4　姿势与自然承重
 

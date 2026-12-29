@@ -730,16 +730,23 @@ function makeOuterwear(T,model,ward,patient){
   item.open=Math.abs(item.open-q)<.005?q:lerp(item.open,q,lerpK)
   item.up=Math.abs(item.up-h)<.005?h:lerp(item.up,h,lerpK)
   const change=item.fit(item.open,item.up,first)
-  if(!held&&!first&&change<.0025&&!motion.moving&&item.open===q&&item.up===h){
+  // fit() reports the squared shift since the last integrated pose.
+  // Tiny changes accumulate across skipped uploads. Preserve the fine
+  // threshold when the player or another moving object is nearby.
+  const drift=simulation.idleBudget ? .04 : .0025
+  if(!held&&!first&&change<drift&&!motion.moving&&item.open===q&&item.up===h){
    item.time=t
    return false
   }
   const steps=first?3:Math.max(1,Math.round(dt))
-  if(change>.004||held)motion.wake()
+  if(change>.10||held)motion.wake()
   for(let i=0;i<steps;i++)motion.step(held,!i&&(change>130**2||first))
   item.time=t
   refresh(item)
-  return motion.moving||!!held
+  // The springs may still be settling at breathing amplitude. Continue
+  // to integrate them on quiet ticks without requesting the active
+  // frame rate and another shadow pass. A free coat has its own wake.
+  return !!held||motion.moving&&(change>.81||motion.speed>.04||item.open!==q||item.up!==h)
  }
  function update(t,studio,inside,reuse=false){
   if(owner!==s)hydrate()
