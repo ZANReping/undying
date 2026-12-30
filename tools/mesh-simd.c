@@ -39,6 +39,33 @@ static inline void accumulate(float *n,v128_t xy,double z){
  n[2]=(float)((double)n[2]+z);
 }
 
+// Two adjacent coordinates follow the same warp filter. Accumulate in
+// double precision in increasing radius order, then round once, just as
+// in the scalar cloth solver. Source and destination never overlap.
+__attribute__((export_name("hemCourses")))
+void hemCourses(const float *p,float *out,const float *kernel,int step,int span,int radius){
+ for(int j=1;j<2*span;j++){
+  int width=j<span?j:2*span-j;
+  if(width>radius)width=radius;
+  const float *c=kernel+j*12,*src=p+j*step;
+  float *dst=out+j*step;
+  int i=0;
+  for(;i+1<step;i+=2){
+   v128_t sum=wasm_f64x2_mul(pair64(src+i),wasm_f64x2_splat(c[0]));
+   for(int a=1;a<=width;a++){
+    v128_t v=wasm_f64x2_add(pair64(src+i-a*step),pair64(src+i+a*step));
+    sum=wasm_f64x2_add(sum,wasm_f64x2_mul(v,wasm_f64x2_splat(c[a])));
+   }
+   pairStore(dst+i,sum);
+  }
+  if(i<step){
+   double value=(double)src[i]*c[0];
+   for(int a=1;a<=width;a++)value+=c[a]*((double)src[i-a*step]+src[i+a*step]);
+   dst[i]=(float)value;
+  }
+ }
+}
+
 __attribute__((export_name("plateNormals")))
 void plateNormals(const float *p,float *n,const unsigned short *faces,
                   u32 per,u32 stride,u32 dirty){

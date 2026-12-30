@@ -72,6 +72,7 @@ double raster(const u32 *tri,u32 count,const float *p,u32 length,
  return fillMap(tri,count,p,length,depth,bottom,width,height,min_y,low,factor,offset,X,Y,0,0);
 }
 
+#ifndef RASTER_ONLY
 static inline double root(double x){return __builtin_sqrt(x);}
 static inline double unit(double x){return lo(1,hi(0,x));}
 static inline double blend(double x,double y,double t){return x+(y-x)*t;}
@@ -1239,3 +1240,4 @@ void normalizePanels(float *n,u32 start,u32 end){
   else{n[k]=x/len;n[k+1]=y/len;n[k+2]=z/len;}
  }
 }
+#endif

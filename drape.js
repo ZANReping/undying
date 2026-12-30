@@ -173,7 +173,10 @@ function makeDrape(rest,bind,region,faces,p,N,src,patches,pool){
   // support map at its exact pose and compare against the last solve.
   const remote=!target&&!displaced&&grab?.c?.id<3&&!turned(base)&&!trunk.cuts.length&&
    !legReflex.level&&!rig[5].mark&&!rig[6].mark&&s.far!==false
-  const tolerance=settled?1.16:carried?.62:remote?.095:1e-8
+  const distant=!target&&simulation.webBudget&&!dialog.open&&grab?.c?.id<3&&
+   !trunk.parts.length&&!legReflex.level&&!rig[5].mark&&!rig[6].mark&&
+   (simulation.controls?.state.distance||0)>425
+  const tolerance=settled?1.16:carried?.62:remote?.095:distant?.079:1e-8
   let reuse=cached,j=0
   for(const s of solids){
    for(const value of [s.x,s.y,s.z,s.dx,s.dy,s.dz,s.gx,s.gy,s.gz]){

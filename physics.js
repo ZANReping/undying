@@ -66,6 +66,7 @@ function contractThigh(c){
 const simulation={last:0,lag:0,chains:[],dynamic:[],pairs:[],torso:[],contacts:0,compressed:0}
 const lerp=(a,b,k)=>a+(b-a)*k
 const samples=10
+const padWeights=Float64Array.from({length:samples+1},(_,j)=>.35+.65*Math.sin(Math.PI*j/samples))
 function tissue(){
  return {d:new Float32Array(samples+1),v:new Float32Array(samples+1),load:new Float32Array(samples+1)}
 }
@@ -77,7 +78,8 @@ const trunkPadding=padding()
 function press(pad,normal,k,depth){
  const row=normal<0?pad.left:pad.right
  const u=clamp(k,0,1)*samples
- for(let j=0;j<=samples;j++){
+ const first=Math.floor(u),end=Math.min(samples,first+2)
+ for(let j=Math.max(0,first-1);j<=end;j++){
   const d=Math.abs(j-u)
   if(d<1.8)row.load[j]=Math.max(row.load[j],depth*(1-d/1.8))
  }
@@ -97,7 +99,7 @@ function stepPadding(pad,radius,inertia){
   for(let j=0;j<=samples;j++){
    const bulge=.2*((load[j-2]||0)+(load[j+2]||0))
    const neighbors=(d[j-1]??d[j])+(d[j+1]??d[j])-2*d[j]
-   const weight=.35+.65*Math.sin(Math.PI*j/samples)
+   const weight=padWeights[j]
    const goal=(bulge-load[j]+(row===pad.left?-1:1)*inertia)*weight*softness
    v[j]=clamp((v[j]+(goal-d[j])*.24+neighbors*.123)*.745,-2.2,2.2)
   }
@@ -1493,6 +1495,7 @@ function solveGrab(transfer=false){
 function advanceDigits(refit=false){
  contactBounds(refit)
  for(const c of simulation.chains){
+  if(c.parked)continue
   const e=c.edges.at(-1)
   if(e.b.by!==joints[c.id][3])continue
   const effort=grab?.c===c?.26+.54*reaction.pull:0
@@ -1519,6 +1522,20 @@ function advanceDigits(refit=false){
 // Use the last solved world bounds (including overhanging fingers), never
 // the original bed. Allow a full 19-unit prop step plus rotational reach.
 const restIsland={quiet:0,slow:0,age:0,asleep:false,steps:0,epoch:0,cursor:0}
+// Changing the preference invalidates both the whole pose and individual
+// sleeping chains. Never interrupt a joint drive or reset the time step.
+function setPhysicsSleep(enabled){
+ s.physicsSleep=!!enabled
+ const r=restIsland
+ r.quiet=r.slow=r.age=0
+ r.still=r.asleep=false
+ r.epoch++
+ simulation.coasting=null
+ for(const c of simulation.dynamic){
+  c.parked=false
+  c.quietTicks=c.skipAge=0
+ }
+}
 function distantItem(p,margin){
  for(const g of simulation.groups){
   if(g.off||g.x1+margin<p.x0||g.x0-margin>p.x1||
@@ -1534,7 +1551,9 @@ function distantItem(p,margin){
 function balancedPose(d){
  const h=simulation.postures?.active
  if(!h||h.body!==d||h.refitStep!=null||h.rebalance||h.tick<h.steps+13||h.links.some(l=>l.free||l.returning))return false
- return h.tone===1&&(d.frame.grounded||d.frame.support>.88)&&
+ // Use the same bearing test as the balance motor. A load distributed
+ // between a hip and two feet can reach equilibrium at ~0.8 support.
+ return h.tone===1&&(d.frame.grounded||d.frame.support>(simulation.webBudget ? .77 : .88))&&
   Math.abs(d.vx)+Math.abs(d.vy)+Math.abs(d.vz)<.033&&
   d.frame.omega.lengthSq()<.000001
 }
@@ -1550,46 +1569,123 @@ function restingChain(c,r,idle){
  }
  return supports>=2
 }
-function independentDrag(idle=false){
+function independentDrag(idle=false){return !sleepBlocker(idle)}
+// The wrist or ankle can already be on the ground while the digits
+// continue to settle. Read actual flexion, not a spring's residual
+// velocity against a hard angular stop. Keep the history on the chain.
+function digitTravel(c){
+ const rows=c.edges.at(-1)?.digits
+ if(!rows)return 0
+ const state=c.quietDigits??=new Float64Array(32)
+ let i=0,peak=0
+ for(const row of rows){
+  const spread=row.splay||0
+  let angle=Math.abs(spread-state[i])
+  state[i++]=spread
+  for(const joint of row){
+   angle+=Math.abs(joint.bend-state[i])
+   state[i++]=joint.bend
+  }
+  peak=Math.max(peak,angle)
+ }
+ return peak*(c.id<3?13:8)
+}
+// Bound *accumulated* skin error against the last displayed geometry.
+// Tighter than a quarter pixel in a normal room view. Inspection, new
+// contacts, play on the joint itself and any cut bypass the tolerance.
+function remoteSkinTolerance(c){
+ const sim=simulation
+ if(!sim.webBudget||s.physicsSleep===false||dialog.open||sim.hinge||sim.field?.loaded||sim.bonds?.mask||
+    c===grab?.c||c.free||c.after||c.externalLoad||!(c.quietTicks>=4)||
+    legReflex.level||trunk.parts.length||!grab&&!restIsland.still&&(!sim.coasting||c===sim.coasting)||
+    grab&&!grab.c?.id||typeof avatar==='undefined'||!avatar||
+    avatar.patient.precision.current||avatar.patient.footwear?.hold)return 0
+ const distance=sim.controls?.state.distance??0
+ return distance<425?0:Math.min(.085,distance*.0001)
+}
+// One source for both wake decisions and the web benchmark. A diagnostic
+// must never report sleep eligibility using different physics thresholds.
+function sleepBlocker(idle){
  const sim=simulation,r=restIsland,d=trunk.upper
+ if(s.physicsSleep===false)return 'disabled'
+ if(grab||sim.hinge)return 'grip'
  const balanced=balancedPose(d)
- if(sim.postures?.active&&!balanced)return false
- // Verify stillness on consecutive solved ticks. Re-solve periodically
- // for slow settling, even if the player never releases the other object.
- if(grab||dirty||waking.active||legReflex.level>.001||legReflex.hold||
-    sim.bonds?.mask||sim.bonds?.pins?.length||sim.field?.loaded||
-    Object.keys(growing).length||neckJoint.mark||trunk.parts.length||
-    d.gone||(!balanced&&(d.vx||d.vy||d.vz||d.z&&!d.frame.grounded))||
+ if(sim.postures?.active&&!balanced)return 'motor'
+ if(dirty||s.softness!==r.softness||r.layout!==sim.groups||
+    r.outfit!==s.outfit||r.revision!==markRevision||!r.q)return 'layout'
+ if(waking.active||legReflex.level>.001||legReflex.hold)return 'reflex'
+ if(sim.bonds?.mask||sim.bonds?.pins?.length||sim.field?.loaded)return 'constraint'
+ if(Object.keys(growing).length||neckJoint.mark||trunk.parts.length||d.gone)return 'separate'
+ if(typeof actions!=='undefined'&&actions.active)return 'tool'
+ if((!balanced&&(d.vx||d.vy||d.vz||d.z&&!d.frame.grounded))||
     (balanced?Math.abs(d.x-r.x)+Math.abs(d.y-r.y)+Math.abs(d.z-r.z)>.08:
      d.x!==r.x||d.y!==r.y||d.z!==r.z)||Math.abs(d.frame.q.dot(r.q))<.9999999||
-    d.frame.omega.lengthSq()>.000001||s.softness!==r.softness||
-    r.layout!==sim.groups||r.outfit!==s.outfit||r.revision!==markRevision||
-    typeof actions!=='undefined'&&actions.active||
-    sim.dynamic.some(c=>c.settle||Math.abs(c.rollV)>.004||c.free&&!restingChain(c,r,idle)))return false
+    d.frame.omega.lengthSq()>.000001)return 'trunk'
+ if(sim.dynamic.some(c=>c.settle||Math.abs(c.rollV)>.004||c.free&&!restingChain(c,r,idle)))return 'limb'
  // The gaze rotates the head against the floor. Small shifts of
- // the pressure centre can wait for the periodic support check; a
- // large change must re-evaluate the contact immediately.
- if(r.floor&&(Math.abs(gaze.x-r.gazeX)>.29||Math.abs(gaze.y-r.gazeY)>.45))return false
+ // the pressure centre can wait for the periodic support check.
+ if(r.floor&&(Math.abs(gaze.x-r.gazeX)>.29||Math.abs(gaze.y-r.gazeY)>.45))return 'gaze'
  const item=sim.controls?.carrying
  if(!sim.props?.moving&&!item){
-  // The fixed-step API can be used for baking, resets and testing. Only
-  // the live display clock may sleep a quiet, unoccupied scene. Do not
-  // freeze slow drops, footwear, reflexes or a held pose in the viewer.
-  if(!idle||!sim.props||sim.hinge||dialog.open||r.quiet<12||!r.still||
-     r.mobility!==s.mobility||r.motion!==s.motion||faceState.flinch>.015||
-     reaction.pull>.025||sim.fixtures?.revision!==r.room||
-     Math.abs(gaze.x-r.gazeX)+Math.abs(gaze.y-r.gazeY)>.09)return false
+  if(!idle||!sim.props||dialog.open)return 'viewer'
+  if(r.mobility!==s.mobility||r.motion!==s.motion||sim.fixtures?.revision!==r.room)return 'layout'
+  if(r.quiet<12||!r.still)return r.unsteady||'settling'
+  if(faceState.flinch>.015||reaction.pull>.025)return 'reflex'
+  if(Math.abs(gaze.x-r.gazeX)+Math.abs(gaze.y-r.gazeY)>.09)return 'gaze'
   if(typeof avatar!=='undefined'&&avatar&&(avatar.loose?.moving||avatar.loose?.held||
      avatar.patient.footwear?.moving||avatar.patient.footwear?.hold||
-     avatar.patient.nails?.pulling||avatar.patient.precision.current))return false
-  return true
+     avatar.patient.nails?.pulling||avatar.patient.precision.current))return 'accessory'
+  return null
  }
  if(sim.fixtures?.revision!==r.room){
-  if(!item||item.mobile||!distantItem(item,32))return false
-  for(const p of sim.fixtures.parts)if(p.item===item&&!distantItem(p,18))return false
+  if(!item||item.mobile||!distantItem(item,32))return 'fixture'
+  for(const p of sim.fixtures.parts)if(p.item===item&&!distantItem(p,18))return 'fixture'
  }
- for(const p of sim.props.active)if(!distantItem(p,22+p.radius))return false
- return true
+ for(const p of sim.props.active)if(!distantItem(p,22+p.radius))return 'prop'
+ return null
+}
+// A live hand need not wake a supported foot. Only park intact chains
+// on a stationary carrier during a local drag or its release. Keep their bounds in the
+// broad phase and use the SAME sampled bone state as the rendered mesh.
+// A moving body, a new fixture, a load from another body, or a change of
+// grip bypasses this fast path before the first constraint projection.
+function parkRemoteChains(sim,r){
+ const held=grab?.c||sim.coasting,d=trunk.upper
+ if(!held||held===spine||!held.id||held.free||sim.postures?.active||sim.hinge||
+    dirty||waking.active||legReflex.level>.001||legReflex.hold||sim.last-hitAt<550||
+    sim.bonds?.mask||sim.bonds?.pins?.length||sim.field?.loaded||sim.props?.moving||
+    sim.controls?.carrying||sim.fixtures?.revision!==r.room||sim.groups!==r.layout||
+    neckJoint.mark||trunk.parts.length||d.gone||Object.keys(growing).length||
+    r.revision!==markRevision||s.outfit!==r.outfit||s.mobility!==r.mobility||
+    s.softness!==r.softness||s.motion!==r.motion||d.vx||d.vy||d.vz||
+    d.z&&!d.frame.grounded||d.frame.omega.lengthSq()>.000001||!r.q||
+    Math.abs(d.frame.q.dot(r.q))<.9999999||d.x!==r.x||d.y!==r.y||Math.abs(d.z-r.z)>.19||
+    sim.dynamic.some(c=>c.free||c.after||c.gone||c.settle)||
+    typeof avatar!=='undefined'&&avatar&&(avatar.loose?.moving||avatar.patient.footwear?.moving||
+    avatar.patient.footwear?.hold||avatar.patient.precision.current))return
+ for(const c of sim.dynamic){
+  if(c===held||!(c.quietTicks>=6)||c.skipAge>=5||c.externalLoad||c.resting?.slide||
+     c.edges.at(-1)?.pincer||
+     Math.abs(c.rollV)>.002||Math.abs(c.axial||0)>.002)continue
+  // Bound cumulative root motion, even across several small shifts of
+  // the neck, and do not cache the apex of a lifting or falling leg.
+  const n=c.nodes[0],sway=c.id<3?spine.neck.x-314:0
+  bodyPoint(anchorPoint,d,n.bx+sway*.91,n.by+sway*side(c.id)*.36,bindHeight(c.id,n))
+  if(Math.abs(n.x-anchorPoint.x)+Math.abs(n.y-anchorPoint.y)+
+     Math.abs(nodeHeight(c.id,n)-anchorPoint.z)>.21)continue
+  if(!c.nodes.some(v=>v.invMass&&(v.supported||v.floorLoad>0||!c.overhang&&v.lift<1)))continue
+  c.parked=true
+ }
+ // Wake neighbours along the live drag first. An AABB overlap alone
+ // must not propagate through both proximal thighs and both forearms.
+ // Actual transferred loads still wake a parked chain in collisionPass.
+ for(const [a,b] of sim.pairs){
+  if(!b.e||a.off||b.off||!(a.c===held&&b.c.parked||b.c===held&&a.c.parked))continue
+  const margin=12
+  if(a.x1+margin<b.x0||a.y1+margin<b.y0||a.z1+margin<b.z0||
+     b.x1+margin<a.x0||b.y1+margin<a.y0||b.z1+margin<a.z0)continue
+  a.c.parked=b.c.parked=false
+ }
 }
 function sampleRestIsland(){
  const r=restIsland,d=trunk.upper,sim=simulation
@@ -1611,12 +1707,26 @@ function sampleRestIsland(){
  const frame=r.cursor
  r.cursor=(frame+3)%24
  let speed=0,travel=0
- for(const c of sim.dynamic)for(const n of c.nodes){
-  const z=nodeHeight(c.id,n)
-  const samples=n.quietPath??=new Float32Array(24),j=(frame+21)%24
-  speed=Math.max(speed,Math.abs(n.x-samples[j]),Math.abs(n.y-samples[j+1]),Math.abs(z-samples[j+2]))
-  travel=Math.max(travel,Math.abs(n.x-samples[frame]),Math.abs(n.y-samples[frame+1]),Math.abs(z-samples[frame+2]))
-  samples[frame]=n.x;samples[frame+1]=n.y;samples[frame+2]=z
+ for(const c of sim.dynamic){
+  let velocity=0,drift=0
+  for(const n of c.nodes){
+   const z=nodeHeight(c.id,n)
+   const samples=n.quietPath??=new Float32Array(24),j=(frame+21)%24
+   velocity=Math.max(velocity,Math.abs(n.x-samples[j]),Math.abs(n.y-samples[j+1]),Math.abs(z-samples[j+2]))
+   drift=Math.max(drift,Math.abs(n.x-samples[frame]),Math.abs(n.y-samples[frame+1]),Math.abs(z-samples[frame+2]))
+   samples[frame]=n.x;samples[frame+1]=n.y;samples[frame+2]=z
+  }
+  const flex=sim.webBudget?digitTravel(c):0
+  speed=Math.max(speed,velocity,flex);travel=Math.max(travel,drift)
+  if(sim.webBudget){
+   if(c.parked){
+    c.skipAge++;c.parked=false
+    if(sim.profile)sim.profile.local++
+   }else{
+    c.skipAge=0
+    c.quietTicks=c!==grab?.c&&velocity<.28&&drift<1.05&&flex<.05?Math.min(12,(c.quietTicks||0)+1):0
+   }
+  }
  }
  r.q??=new THREE.Quaternion()
  r.q.copy(d.frame.q)
@@ -1634,6 +1744,10 @@ function sampleRestIsland(){
  // disables the larger tolerance on the very next step.
  const posed=balanced&&r.slow>=12
  r.still=stable&&(speed<.21&&travel<.61||r.quiet>=12&&speed<(posed?.58:.4)&&travel<(posed?2.08:1))
+ if(sim.profile){
+  r.unsteady=!fixed?'trunk':!stable?'head':!r.still?'drift':'settling'
+  r.speed=speed;r.travel=travel
+ }
  r.mobility=s.mobility;r.motion=s.motion
  r.quiet=stable&&speed<1&&travel<(posed?2.72:2)?Math.min(20,r.quiet+1):0
  // Slow sliding on a rail still needs every contact iteration. Only
@@ -1787,7 +1901,7 @@ function letGo(g,coast){
  g.motion=g.trace=null
 }
 
-function simulate(idle=false){
+function simulate(idle=false,intermediate=false){
  const sim=simulation
  sim.turnover?.step()
  sim.postures?.advance()
@@ -1801,13 +1915,21 @@ function simulate(idle=false){
  // support heartbeat. independentDrag still checks the moving bounds
  // every fixed step, including the first step back into contact range.
  const remote=idle&&sim.touchDisplay&&r.still&&r.quiet>=16&&!dialog.open
- r.asleep=independent&&r.quiet>=8&&r.age<(quiet?16:remote?11:6)
+ r.asleep=independent&&!sim.predicted&&r.quiet>=8&&r.age<(quiet?16:remote?11:6)
  if(r.asleep){
   r.age++;r.steps++
   sim.props.tick()
   reaction.pull*=.88
+  sim.profile?.mark('settle')
   return
  }
+ // Only iterations *between* two presentations may use the shorter
+ // contact sweep. Always resolve a periodic support check in full.
+ const settlingDown=!grab&&r.slow>=4&&!neckJoint.mark&&!trunk.parts.length&&
+  !sim.props?.moving&&!sim.controls?.carrying&&!sim.bonds?.pins?.length&&!sim.field?.loaded
+ const compact=intermediate&&!independent&&!settlingDown&&!sim.hinge
+ sim.predicted=compact
+ if(compact)sim.compactSteps++
  // Interpolate large pointer events in simulation time. A fast motion
  // still follows the whole path instead of skipping intermediate contacts.
  const raw=grab
@@ -1847,7 +1969,10 @@ function simulate(idle=false){
  }
  sim.skin?.begin()
  if(sim.hinge)articulation.damp(sim.hinge)
+ if(idle&&sim.webBudget&&s.physicsSleep!==false&&(grab||sim.coasting&&r.slow<4))parkRemoteChains(sim,r)
  for(const c of sim.dynamic){
+  if(c.parked)continue
+  if(sim.webBudget)c.externalLoad=false
   predict(c);contractThigh(c)
   if(c.guide)sim.postures.prepare(c)
   else {guideElbow(c);relaxJoint(c)}
@@ -1855,32 +1980,50 @@ function simulate(idle=false){
  sim.bonds?.step()
  sim.field?.step()
  const transfer=sim.postures?.active?.tone<1
- for(let i=0;i<(grab?16:12);i++){
+ sim.profile?.mark('integrate')
+ const linked=sim.bonds?.mask&1
+ const short=compact&&!linked
+ const iterations=short?(grab&&grab.c!==spine||transfer?7:4):grab?16:12
+ const digits=short?iterations-2:5
+ const pace=idle&&sim.webLoad&&!settlingDown&&!linked&&!sim.hinge&&!transfer
+ for(let i=0;i<iterations;i++){
   if(i<7)solveGrab(i===0)
   if(sim.hinge&&i<4)articulation.torque(sim.hinge)
   else if(i<12&&grab?.edge&&grab.line?.weight)alignGripLine(grab)
   if((sim.bonds?.mask&1)&&!(i%2))sim.bonds.project(1,grab?.125:1/6)
-  for(const c of sim.dynamic){if(transfer&&c.guide)sim.postures.drive(c,i);solveChain(c);limitTravel(c)}
-  if(i===5)advanceDigits('exact')
-  if(i%2===0||i>=7)collisionPass(i!==0&&i!==6)
+  for(const c of sim.dynamic){
+   if(c.parked)continue
+   if(transfer&&c.guide)sim.postures.drive(c,i)
+   solveChain(c);limitTravel(c)
+  }
+  if(i===digits)advanceDigits('exact')
+  if(short){
+   // Test the predicted pose and the new finger/toe pads. Retain an
+   // additional sweep in the middle of a grip or a motor transition.
+   if(!i||i===iterations-1||i===3&&iterations>4)collisionPass(i===3&&iterations>4)
+  }else if(i%2===0||i>=7&&(!pace||i===iterations-1)){
+   collisionPass(i!==0&&i!==6)
+  }
  }
- for(const c of sim.dynamic){limitTravel(c);if(c.bearing?.grip)groundFriction(c);fixLength(c)}
+ for(const c of sim.dynamic)if(!c.parked){limitTravel(c);if(c.bearing?.grip)groundFriction(c);fixLength(c)}
  // Restoring lengths can reintroduce a small penetration after a fast
  // pull. Reproject active contacts only, stopping as soon as they clear.
  if(sim.contacts){
-  for(let p=0;p<5;p++){
+  for(let p=0;p<(compact?1:5);p++){
    const depth=collisionPass('exact')
-   for(const c of sim.dynamic)finishContacts(c)
+   for(const c of sim.dynamic)if(!c.parked)finishContacts(c)
    if(depth<.04)break
   }
  }
+ sim.profile?.mark('constraints')
  contactBounds('exact')
  if(sim.skin)for(let i=0;i<sim.limbCount;i++){
   const g=sim.groups[i]
-  if(!g.e.foot)continue
+  if(!g.e.foot||g.c.parked)continue
   footLoad(g)
  }
  for(const c of sim.dynamic){
+  if(c.parked)continue
   if(c.settle&&grab?.c!==c){
    // A contact projection at a newly opened joint is not an impulse.
    // Fade in the ordinary velocity solver while preserving gravity.
@@ -1956,7 +2099,7 @@ function simulate(idle=false){
  if(sim.skullContact){
   for(let i=0;i<3;i++){
    const depth=collisionPass(i>0&&'exact')
-   for(const c of sim.dynamic)finishContacts(c)
+   for(const c of sim.dynamic)if(!c.parked)finishContacts(c)
    if(depth<.04)break
   }
   contactBounds('exact')
@@ -1972,6 +2115,46 @@ function simulate(idle=false){
  if(!r.asleep)r.epoch++
  if(raw?.motion)sampleGrip(raw)
  grab=raw
+ sim.profile?.mark('settle')
+}
+// Integrate gravity, velocities, motors and input at the original 60 Hz.
+// A CPU budget chooses the number of intermediate contact refinements,
+// never the rate of the simulation. Keep a full solve at the presentation
+// boundary. Bound very long foreground stalls separately from ordinary
+// catch-up and account for the whole gap (including time beyond 100 ms).
+function advanceWeb(t,sim,step){
+ const dt=sim.last?Math.max(0,t-sim.last):step
+ sim.last=t
+ const total=sim.lag+dt
+ const due=Math.floor(total/step+1e-9)
+ const ticks=Math.min(12,due)
+ sim.lag=Math.max(0,total-due*step)
+ sim.steps=ticks;sim.compactSteps=0
+ if(due>ticks)sim.dropped=(sim.dropped||0)+due-ticks
+ // Keep the released limb fully live while its supported neighbours
+ // finish coasting. New grabs, topology changes and a settled carrier
+ // immediately end the local optimization. No velocity is clamped.
+ if(s.physicsSleep===false)sim.coasting=null
+ else if(grab){
+  sim.coasting=grab.c?.id&&!grab.c.free?grab.c:null
+  sim.localUntil=t+1200
+ }else if(sim.coasting&&(t>sim.localUntil||restIsland.still||!sim.dynamic.includes(sim.coasting))){
+  sim.coasting=null
+ }
+ let cost=sim.solveCost||0
+ for(let remaining=ticks;remaining>0;remaining--){
+  const compact=remaining>1&&(sim.webLoad||cost*ticks>sim.webBudget||!cost&&ticks>2)
+  const start=performance.now(),sleep=restIsland.steps
+  simulate(true,compact)
+  if(sim.profile&&sleep===restIsland.steps)sim.profile.peak=Math.max(sim.profile.peak,sim.contacts)
+  if(!sim.predicted&&sleep===restIsland.steps){
+   const elapsed=Math.min(70,performance.now()-start)
+   cost=cost?cost+.24*(elapsed-cost):elapsed
+  }
+ }
+ sim.solveCost=cost
+ if(sim.profile)sim.profile.reason=restIsland.asleep?'sleep':sleepBlocker(true)||'settling'
+ updateExpression(t,Math.min(dt,200))
 }
 // Contact springs were tuned for 60 Hz. Never combine steps into a
 // longer integration. At 30/60 Hz or on fast devices process the usual
@@ -1979,20 +2162,21 @@ function simulate(idle=false){
 // six expensive contact solves *before* each next pointer/display frame.
 function advance(t){
  const sim=simulation,step=1000/60
+ if(sim.webBudget)return advanceWeb(t,sim,step)
  const dt=sim.last?clamp(t-sim.last,0,100):16.67
  sim.last=t;sim.lag+=dt
  const adaptive=s.far!==false
- const catching=(sim.webBudget||adaptive)&&sim.lag>=2*step
+ const catching=adaptive&&sim.lag>=2*step
  const start=catching?performance.now():0
  let done=0
  while(sim.lag>=step){
-  simulate(adaptive||!!sim.webBudget)
+  simulate(adaptive)
   sim.lag-=step;done++
   if(!catching||sim.lag<step)continue
   // Leave room for skinning and rendering. Ignore cheap sleeping
   // steps. A single ordinary missed vsync still gets both full steps.
   const spent=performance.now()-start
-  if(spent>step||done>1&&spent*(1+.85/done)>(sim.webBudget||22)){
+  if(spent>step||done>1&&spent*(1+.85/done)>22){
    const stale=Math.floor(sim.lag/step)
    sim.dropped=(sim.dropped||0)+stale
    sim.lag-=stale*step

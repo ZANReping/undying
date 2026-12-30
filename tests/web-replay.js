@@ -1,0 +1,112 @@
+// PERF_INPUT=... node tests/continuity.cjs --web-replay
+// Read intervals, phase labels, camera distance and the sleep preference.
+// Reports contain no input coordinates, so use a repeatable trajectory.
+// Stub renderer. CPU profile and simulation correctness, not device FPS.
+var roomFrame={width:360,height:696,span:526,stretch:1.375,view:c=>c}
+{
+ avatar=a
+ const sim=simulation,r=restIsland,d=trunk.upper,U=a.controls.postures
+ const input=process.env.PERF_INPUT&&JSON.parse(fs.readFileSync(process.env.PERF_INPUT,'utf8'))
+ const trace=input?.trace
+ if(trace)assert(trace.columns.includes('ms')&&trace.columns.includes('phase')&&trace.frames.length)
+ const sequence=trace?trace.frames.map(row=>[row[trace.columns.indexOf('ms')],row[trace.columns.indexOf('phase')]]):
+  Array.from({length:180},(_,i)=>[[67.1,68.6,73,66.4,50.3,79.4][i%6],i<36?'baseline':i<88?'drag':i<136?'release':'recovery'])
+ const path=process.env.MOVE||'wrist',pose=process.env.POSE||''
+ const floor=process.env.FLOOR!=='0'
+ Object.assign(s,{far:false,motion:true,fastFrames:true,quality:'sharp',pain:0,coma:false,marks:[],loose:{},
+  outfit:process.env.LOOK||'gym',footwear:barePair(),roomHidden:{bed:floor}})
+ s.locations={active:'whitebox',owned:['whitebox'],decor:{whitebox:{}}}
+ markRevision++;a.ward.syncEquipment()
+ for(const id of ids)delete rig[id]
+ resetCarrier();rebuildRig(true)
+ let t=5100
+ a.controls.state.distance=input?.settings?.cameraDistance||604
+ a.render(t)
+ if(pose)assert(U.start(pose))
+ if(process.env.DROP){d.frame.released=true;d.x=335;d.y=66;d.z=12;refreshFrame(d)}
+ sim.last=t;sim.lag=0;sim.webBudget=18
+ const sleep=process.env.SLEEP==null?input?.settings?.physicsSleep!==false:process.env.SLEEP!=='0'
+ setPhysicsSleep(sleep)
+ faceState.started=-1e4;faceState.next=Infinity
+ const report={},p=sim.profile=webTrace(),timing={},pac=createFrameBudget(true)
+ const t0=t
+ let steps=0,done=0,grabs=0,highest=-Infinity,missing=0,maxError=0,after=0
+ const start=d.z
+ for(const [dt,phase] of sequence){
+  assert(dt>0&&Number.isFinite(dt))
+  if(phase==='drag'){
+   if(!grab){
+    grabs++
+    if(path==='lift'){
+     const q=bodyPoint(new THREE.Vector3(),d,314,243,0)
+     grab={n:d,c:spine,spatial:true,x:d.x,y:d.y,startX:d.x,startY:d.y,zero:d.z,roll:0,height:d.z,world:new THREE.Vector3(q.x,-q.y,q.z)}
+    }else{
+     const c=rig[2].main,edge=c.edges.at(-1),n=edge.a
+     grab={c,edge,n,k:0,x:n.x,y:n.y,raise:0,startX:n.x,startY:n.y,roll:0}
+    }
+   }
+   if(path==='lift'){
+    grab.x=grab.startX+86*Math.sin(t*.0023);grab.y=grab.startY+35*Math.cos(t*.0031)
+    grab.height=118+48*Math.cos(t*.0026)
+   }else{
+    grab.x=330+d.x+62*Math.sin(t*.0035);grab.y=205+d.y+56*Math.cos(t*.0046)
+    grab.raise=48+20*Math.sin(t*.0034);grab.roll=.38*Math.sin(t*.0029)
+   }
+  }else grab=null
+  if(phase==='orbit'||phase==='view')a.controls.state.turn=.58*Math.sin((t-t0-3000)*Math.PI/3000)
+  const prior=r.steps,dropped=sim.dropped||0
+  t+=dt
+  pac.due(t,t-dt,false,!!grab||phase==='orbit',r.still,false,false,false,true)
+  a.cadence(dt,pac)
+  renderFigure(t,false,timing)
+  const end=performance.now()
+  pac.sample(end-timing.start,timing)
+  assert.equal(timing.width,1047,'unexpected viewport width')
+  assert.equal(timing.height,2024,'unexpected viewport height')
+  const sum=Object.values(p.values).reduce((u,v)=>u+v,0)
+  assert(Math.abs(sum-(timing.posed-timing.start))<1e-4,'unaccounted CPU time')
+  assert(Object.values(p.values).every(n=>n>=0))
+  steps+=sim.steps;missing+=(sim.dropped||0)-dropped
+  assert(Math.abs((steps+missing)*1000/60+sim.lag-(t-t0))<1e-5)
+  if(dt<=200)assert.equal(sim.dropped||0,dropped)
+  if(grab&&sim.steps)assert(!r.asleep&&!p.cached)
+  if(sim.steps)assert(!sim.predicted,'unfinished contact sweep')
+  if(!sleep)assert(!r.asleep&&r.steps===prior&&!p.local&&!p.cached&&p.reason==='disabled','disabled sleep bypassed work')
+  assert(sim.compactSteps+r.steps-prior<=sim.steps,'miscounted budgeted work')
+  assert(!sim.dynamic.some(c=>c.parked),'stale parked chain')
+  if(phase==='release')after++
+  highest=Math.max(highest,d.z)
+  const b=report[phase]??={frames:0,physics:0,pose:0,max:0,steps:0,compact:0,asleep:0,cached:0,local:0,reused:0,wake:{},profile:{}}
+  b.frames++;b.steps+=sim.steps;b.compact+=sim.compactSteps;b.asleep+=r.steps-prior;b.local+=p.local;b.cached+=p.cached;b.reused+=p.reused
+  b.physics+=timing.stepped-timing.start;b.pose+=timing.posed-timing.stepped
+  b.max=Math.max(b.max,timing.posed-timing.start)
+  b.wake[p.reason]=(b.wake[p.reason]||0)+1
+  for(const k in p.values)b.profile[k]=(b.profile[k]||0)+p.values[k]
+  for(const c of sim.dynamic)for(const e of c.edges){
+   const length=Math.hypot(e.b.x-e.a.x,e.b.y-e.a.y,nodeHeight(c.id,e.b)-nodeHeight(c.id,e.a))
+   assert(Number.isFinite(length)&&length>0)
+   maxError=Math.max(maxError,Math.abs(length-e.len)/e.len)
+  }
+  if((++done%31)===0)assert(position.array.every(Number.isFinite)&&normal.array.every(Number.isFinite))
+ }
+ assert(maxError<.05,'bone length drift '+maxError)
+ const round=x=>Math.round(x*100)/100
+ for(const b of Object.values(report)){
+  b.physics=round(b.physics/b.frames);b.pose=round(b.pose/b.frames);b.max=round(b.max)
+  for(const k in b.profile)b.profile[k]=round(b.profile[k]/b.frames)
+ }
+ console.log(JSON.stringify({frames:done,steps,missing,maxError:round(maxError),highest:round(highest),end:round(d.z),report}))
+ if(path==='lift'&&!pose&&after>=30&&grabs&&sequence.at(-1)[1]!=='drag'){
+  assert(highest>start+44,'lift missed')
+  assert(d.z<highest-35,'suspended after release')
+ }
+ assert(position.array.every(Number.isFinite)&&normal.array.every(Number.isFinite))
+ if(sleep&&!trace&&!pose&&!process.env.DROP){
+  assert(report.baseline.asleep>22,'stationary rig did not sleep')
+  if(path==='wrist'&&floor&&!process.env.LOOK){
+   assert(report.drag.local>50&&report.drag.reused>10,'remote limbs stayed fully active')
+   assert(report.recovery.asleep>20,'failed to recover from drag')
+  }
+ }
+ grab=null;sim.profile=null
+}

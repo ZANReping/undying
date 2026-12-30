@@ -360,7 +360,10 @@ function renderFigure(t,initial=false,clock){
  if(dirty)rebuildRig()
  updateRegrowth(t)
  if(clock){clock.start=performance.now();clock.prior=simulation.dropped||0}
+ simulation.profile?.reset(clock.start)
  advance(t)
  if(clock)clock.stepped=performance.now()
+ simulation.profile?.mark('expression',clock.stepped)
  avatar.render(t,initial,clock)
+ if(simulation.profile)simulation.profile.mark('otherPose',clock.posed)
 }

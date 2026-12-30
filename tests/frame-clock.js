@@ -4,6 +4,15 @@
  s.pain=0;s.far=s.motion=true;faceState.next=Infinity
  markRevision++;rebuildRig()
  const sim=simulation,step=1000/60
+ // At a hard stop a spring can retain velocity while the joint itself
+ // has stopped. Only an actual change of angle should count as travel.
+ const digit={bend:.16,v:.05},row=[digit],chain={id:5,edges:[{digits:[row]}]}
+ digitTravel(chain)
+ assert.equal(digitTravel(chain),0)
+ digit.bend+=.12
+ assert(digitTravel(chain)>.8)
+ row.splay=.06
+ assert(digitTravel(chain)>.4)
  // Phone portraits stay above their CSS pixel footprint. The enlarged
  // inspection shot is independent of this budget.
  assert.deepEqual(wardTargets(false,false,2,true,false),{inset:420,shadow:2048})
@@ -58,6 +67,14 @@
   run(2,90)
   assert(!pacer.limited&&run(2,120)===120)
   assert.equal(run(24,188,false),188)
+  assert(pacer.sustained&&!pacer.limited,'measure sustained CPU load with adaptive quality disabled')
+  run(4,130,false)
+  assert(!pacer.sustained,'secondary work must recover after the load stops')
+  run(50,1,false)
+  assert(!pacer.sustained,'one spike is not a sustained workload')
+  run(25,142,true,true)
+  assert(pacer.sustained&&!pacer.limited)
+  run(4,130,true,true)
   assert(!pacer.limited)
  }
  // A 90 Hz panel used to present 45 Hz regardless of render cost.
@@ -95,6 +112,7 @@
    assert.equal(sim.steps,expected)
    assert.equal((sim.dropped||0)-lost,discarded)
    assert(Math.abs(sim.lag-2)<.00001,'lost fractional time')
+   if(sim.webBudget)assert(sim.compactSteps<sim.steps,'missing final contact solve')
   }
   draw(1,1);draw(2,2);draw(6,6)
   cost=11;draw(2,2);draw(6,2,4)
@@ -103,11 +121,25 @@
   sim.webBudget=18
   for(const far of [true,false]){
    s.far=far
-   cost=25;draw(6,1,5)
-   cost=10;draw(6,2,4)
-   cost=7;draw(6,2,4)
+   cost=25;draw(6,6)
+   cost=10;draw(6,6)
+   cost=7;draw(6,6)
    cost=1;draw(6,6)
    cost=8;draw(2,2);draw(1,1)
+   draw(12,12)
+   draw(30,12,18)
+   // Replay a low and uneven refresh rate. Thermal slowdown changes
+   // solve cost but cannot change elapsed gravity or animation time.
+   sim.lag=0
+   const begin=wall,dropped=sim.dropped
+   let ticks=0
+   for(let i=0;i<175;i++){
+    cost=i%3?26:8
+    advance(wall+=[66.4,67.1,77.6,33,132.8,50.6,16.2][i%7])
+    ticks+=sim.steps
+    assert.equal(sim.dropped,dropped)
+    assert(Math.abs(ticks*step+sim.lag-(wall-begin))<1e-6,'physical time drift')
+   }
   }
   s.far=false;cost=2;draw(1,1)
  }finally{
@@ -126,6 +158,22 @@
  a.render(wall)
  settle()
  assert(!s.far&&restIsland.asleep,"full resolution display must allow sleep")
+ // A live switch wakes the rig immediately, without rewinding the
+ // current position, accumulated fractional time or saved display mode.
+ const restCount=restIsland.steps,lag=sim.lag,location=trunk.upper.z
+ setPhysicsSleep(false)
+ assert(!restIsland.asleep&&!restIsland.still&&!sim.coasting)
+ assert.equal(sim.lag,lag)
+ assert.equal(trunk.upper.z,location)
+ assert.equal(sleepBlocker(true),'disabled')
+ for(let i=0;i<38;i++){
+  tick()
+  assert(!restIsland.asleep)
+ }
+ assert.equal(restIsland.steps,restCount,'continued sleeping after switch off')
+ setPhysicsSleep(true)
+ assert(!restIsland.asleep,'slept before checking support')
+ settle()
  const before=restIsland.steps
  for(let i=0;i<45;i++){
   tick()

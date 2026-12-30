@@ -4,6 +4,8 @@
 // The flexible hem uses the same projection as the visible skirt.
 function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepare,rows,deform,face,headOffset,footwear,hair,pool,nativeRows,interior,oral,sway){
  const {region,tris,patches}=scan
+ let projector=null
+ function flush(){projector?.flush()}
  const X=194,Y=96,W=241,H=277,empty=-48
  const depth=pool.take(Float32Array,W*H),pos=pool.take(Float32Array,3*scan.n)
  const body=[]
@@ -563,6 +565,7 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
   high=Math.max(43,raster(lower,waist));envelope(surface,waist)
  }
  function begin(){
+  flush()
   tick++
   if(current!==s.outfit||currentPattern!==patternTag(dressFit(s.outfit)))bindOutfit()
   turn=Math.atan2(spine.neck.x-314,230-spine.neck.y)
@@ -585,6 +588,7 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
  // retaining only a piece-local height map for subsequent contacts.
  let turnedVersion=-1,turnFaces=[]
  function capture(geo,sections,source){
+  flush()
   const G=source?.triangles||geo.index.array,P=geo.attributes.position.array,r=sections.regionAt
   const version=source?.version??geo.index.version
   if(turnedVersion!==version){
@@ -645,7 +649,19 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
    if(!grid.grid||grid.grid.length<length)grid.grid=new Float32Array(Math.ceil(length/2048)*2048)
    if(!grid.bottom||grid.bottom.length<length)grid.bottom=new Float32Array(grid.grid.length)
    grid.zOffset=160-d.z
-   grid.top=raster(t,0,grid,P)-160;grid.low=bottom-d.z
+   grid.low=bottom-d.z
+   // The turned support field feeds the next physics tick. Start it
+   // before drawing the room; no live vertex buffer is transferred.
+   // Always handle edits, separate bands and interaction synchronously.
+   let queued=false
+   if(pool.ops&&simulation.webLoad&&simulation.webBudget&&trunk.bands.length===1&&
+      !dialog.open&&!sections.pieces.length&&!simulation.props?.moving&&
+      !simulation.bonds?.mask&&!simulation.field?.loaded&&typeof makeContactProjector==='function'){
+    projector??=makeContactProjector()
+    queued=projector.submit(turnFaces[j],grid,r.length,()=>{grid.top=raster(t,0,grid,P)-160})
+    if(queued)frontChart=peaksChart=null
+   }
+   if(!queued)grid.top=raster(t,0,grid,P)-160
    grid.stride=0
    grid.dx=d.x;grid.dy=d.y;grid.q.copy(f.q)
    grid.tick=tick;grid.version=turnedVersion;grid.last=last
@@ -657,6 +673,7 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
  // can legitimately be far below it when a carrier is on the floor.
  function projected(d){return articulated(d)||d.z< -3}
  function usesProjection(d){
+  flush()
   const f=d.frame,grid=f.surface
   return projected(d)&&grid?.grid&&grid.version===turnedVersion&&Math.abs(grid.q.dot(f.q))>.998
  }
@@ -693,6 +710,7 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
  // Resolve a squeeze sideways only when a downwards correction would
  // actually take a sample through the floor.
  function underside(x,y,z,r){
+  flush()
   let low=Infinity
   for(let i=0;i<trunk.bands.length;i++){
    const d=trunk.bands[i],grid=d.frame.surface
@@ -1515,11 +1533,13 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
   return set
  }
  function contactHeight(){
+  flush()
   let lift=trunk.upper.z
   for(const p of trunk.parts)lift=Math.max(lift,p.z)
   let ceiling=high+lift
   for(const d of trunk.bands)if(projected(d))ceiling=Math.max(ceiling,d.z+(d.frame.surface?.top??d.frame.top))
   return ceiling
  }
- return {begin,interior,capture,projected,usesProjection,at,underside,test,pad,skullPad,headRest,sole,cutFloor,gripSensors,bootLoad,shoeOn,toeContact:feet.separate,get height(){return contactHeight()}}
+ return {begin,interior,capture,projected,usesProjection,at,underside,test,pad,skullPad,headRest,sole,cutFloor,gripSensors,bootLoad,shoeOn,toeContact:feet.separate,
+  flush,get worker(){return projector?.stats},get height(){return contactHeight()}}
 }

@@ -1,14 +1,34 @@
 'use strict'
+// Sequential spans on the main thread. Keep the collectors detached
+// outside a run. No per-vertex, per-triangle or per-pair timers.
+const webSpans=['integrate','constraints','settle','expression','body','limbs','face','hair','clothing','wounds','projection','otherPose']
+const webSpanNames=['运动积分','碰撞与约束','接触收尾','表情驱动','身体表面','四肢与指趾','面部','头发','衣物鞋袜','伤口与内部','接触面投影','其他形变']
+function webTrace(){
+ const values=Object.fromEntries(webSpans.map(key=>[key,0]))
+ return {values,at:0,cached:0,reason:'',
+  reset(t){
+   for(const key of webSpans)values[key]=0
+   this.at=t;this.cached=0;this.reason=''
+   this.local=0;this.reused=0;this.passes=0;this.peak=0
+  },
+  mark(key,t=performance.now()){
+   values[key]+=t-this.at;this.at=t
+  }
+ }
+}
 // One record per presented game frame. Attribute the interval until the
 // next frame to the work that preceded it, even across phase changes.
 function webBenchStats(rows){
  if(!rows.length)return null
  const dt=rows.map(r=>r.ms).sort((a,b)=>a-b)
  const round=x=>Math.round(x*100)/100
- const sum=key=>rows.reduce((n,r)=>n+r[key],0)
+ const sum=key=>rows.reduce((n,r)=>n+(r[key]||0),0)
  const mean=key=>round(sum(key)/rows.length)
  const percentile=q=>round(dt[Math.ceil(q*dt.length)-1])
  const duration=sum('ms')
+ const steps=sum('steps'),total=steps+sum('dropped')
+ const wake={}
+ for(const r of rows)wake[r.wake]=(wake[r.wake]||0)+1
  const sizes=rows.map(r=>[r.width,r.height]).sort((a,b)=>a[0]*a[1]-b[0]*b[1])
  return {frames:rows.length,durationMs:round(duration),fps:round(rows.length*1000/duration),
   p50Ms:percentile(.5),p95Ms:percentile(.95),p99Ms:percentile(.99),maxMs:percentile(1),
@@ -17,7 +37,13 @@ function webBenchStats(rows){
   minRender:sizes[0],maxRender:sizes[sizes.length-1],
   solvesPerFrame:mean('solves'),maxSolves:Math.max(...rows.map(r=>r.solves)),
   stepsPerFrame:mean('steps'),droppedSteps:sum('dropped'),peakContacts:Math.max(...rows.map(r=>r.contacts)),
-  quietFrames:sum('quiet'),limitedFrames:sum('limited'),sleepFrames:sum('sleep')}
+  quietFrames:sum('quiet'),limitedFrames:sum('limited'),sleepFrames:sum('sleep'),
+  simulatedMs:round(steps*1000/60),timeCoveragePct:total?round(100*steps/total):null,
+  fullSteps:sum('solves')-sum('compact'),compactSteps:sum('compact'),restSteps:steps-sum('solves'),
+  cachedPoseFrames:sum('cached'),sustainedFrames:sum('sustained'),collisionPasses:sum('passes'),
+  localChains:sum('local'),reusedLimbs:sum('reused'),wake,
+  worker:{state:rows.at(-1).workerState,sent:sum('queued'),completed:sum('completed'),late:sum('late')},
+  partsMs:Object.fromEntries(webSpans.map(k=>[k,mean(k)]))}
 }
 function webBenchReport(session,reason){
  const rows=session.rows,phases={},timeline=[]
@@ -33,13 +59,16 @@ function webBenchReport(session,reason){
  }
  for(const [second,frames] of seconds)timeline.push({second,...webBenchStats(frames)})
  const columns=Object.keys(rows[0])
- return {schema:'undying.web.performance.v1',...session.meta,reason,summary:webBenchStats(rows),
+ return {schema:'undying.web.performance.v2',...session.meta,reason,summary:webBenchStats(rows),
   phases,withContacts:webBenchStats(rows.filter(r=>r.contacts>0)),timeline,
   slowest:[...rows].sort((a,b)=>b.ms-a.ms).slice(0,8),
   trace:{columns,frames:rows.map(r=>columns.map(k=>r[k]))}}
 }
 function createWebBenchmark(){
  const labels={baseline:'静置',orbit:'转动镜头',recovery:'回稳',drag:'拖动',release:'松手后 3 秒',tool:'使用工具',view:'视角操作',free:'其他时间'}
+ const causes={grip:'拖动或转动关节',motor:'姿势调整',layout:'模型或场景变化',reflex:'动作反应',constraint:'约束或外力',
+  separate:'独立部件运动',tool:'工具操作',trunk:'躯干移动',limb:'肢体移动',gaze:'视线变化',head:'头部移动',
+  drift:'关节仍在移动',settling:'等待接触稳定',accessory:'服饰移动',fixture:'附近设备移动',prop:'附近物品移动'}
  const clock={}
  let run=null,last=null,badge=null
  const round=v=>Math.round(v*100)/100
@@ -56,7 +85,8 @@ function createWebBenchmark(){
   return {scene:s.locations?.active||'ward',quality:s.quality,rate:s.economy?'save':s.fastFrames?'fast':'auto',
    adaptive:s.far!==false,motion:!!s.motion,pixel:!!s.pixel,liveMeter:!!frameMeter,
    physicsBudgetMs:simulation.webBudget||null,meshWasm:!!avatar.patient.accelerated,
-   cameraDistance:Math.round(avatar.controls.state.distance)}
+   cameraDistance:Math.round(avatar.controls.state.distance),bed:!s.roomHidden?.bed,
+   posture:simulation.postures?.kind||null,physicsSleep:s.physicsSleep!==false}
  }
  function menu(){
   openPanel('快速性能测试','<p>使用当前场景和画质。请保持页面在前台，切换应用或打开菜单会提前结束。</p>')
@@ -77,6 +107,9 @@ function createWebBenchmark(){
   run={auto,limit:auto?12000:20000,begin:null,phase:'',previous:null,rows:[],held:false,until:-1,
    origin:{turn:state.turn,tilt:state.tilt},meta:{mode,version:document.documentElement.dataset.version,
     createdAt:new Date().toISOString(),device:device(),settings:options()}}
+  simulation.profile=webTrace()
+  simulation.profile.reset(performance.now())
+  run.worker={...simulation.skin?.worker}
   badge=document.createElement('div')
   badge.id='benchRun'
   badge.innerHTML='<span>准备中</span><button type="button">结束</button><i></i>'
@@ -93,6 +126,7 @@ function createWebBenchmark(){
   if(!run)return
   const done=run
   run=null
+  simulation.profile=null
   if(done.auto){
    for(const event of ['pointerdown','wheel','keydown'])document.removeEventListener(event,interrupt,true)
    Object.assign(avatar.controls.state,done.origin)
@@ -147,12 +181,23 @@ function createWebBenchmark(){
    finish('complete',a.auto||!(a.held||avatar.controls.moving||actions.active||avatar.workshop?.active))
    return
   }
-  a.previous={at:round(at),ms:0,phase:a.phase,physics:round(timing.stepped-timing.start),
+  const p=simulation.profile
+  const row=a.previous={at:round(at),ms:0,phase:a.phase,physics:round(timing.stepped-timing.start),
    deform:round(timing.posed-timing.stepped),draw:round(end-timing.posed),
    width:timing.width,height:timing.height,tool:a.phase==='tool'?s.selected:null,
-   contacts:simulation.contacts||0,steps:simulation.steps||0,
+   contacts:Math.max(p.peak,simulation.contacts||0),steps:simulation.steps||0,
    solves:Math.max(0,(simulation.steps||0)-((restIsland.steps||0)-a.sleepChecks)),
-   dropped:(simulation.dropped||0)-timing.prior,quiet:+frameBudget.quiet,limited:+frameBudget.limited,sleep:+!!restIsland.asleep}
+   dropped:(simulation.dropped||0)-timing.prior,quiet:+frameBudget.quiet,limited:+frameBudget.limited,sleep:+!!restIsland.asleep,
+   compact:simulation.compactSteps||0,wake:p.reason||'none',cached:p.cached,sustained:+!!simulation.webLoad,
+   speed:round(restIsland.speed||0),travel:round(restIsland.travel||0),passes:p.passes,local:p.local,reused:p.reused}
+  for(const key of webSpans)row[key]=round(p.values[key])
+  const worker=simulation.skin?.worker
+  row.workerState=worker?.state||'idle'
+  for(const key of ['sent','completed','late']){
+   const now=worker?.[key]||0
+   row[key==='sent'?'queued':key]=Math.max(0,now-(a.worker[key]||0))
+   a.worker[key]=now
+  }
   const second=Math.floor(at/1000)
   if(a.second!==second||a.label!==a.phase){
    a.second=second;a.label=a.phase
@@ -168,10 +213,19 @@ function createWebBenchmark(){
   const name={auto:'均衡',light:'轻量',sharp:'高清'}[config.quality]||'默认'
   const title=tag+' · '+name+' · '+(m.durationMs/1000).toFixed(1)+' 秒'+(report.reason==='complete'?'':' · 提前结束')
   const size=m.minRender.join('×')+(m.minRender.join()===m.maxRender.join()?'':' 至 '+m.maxRender.join('×'))
+  const parts=webSpans.map((k,i)=>[webSpanNames[i],m.partsMs[k]]).sort((a,b)=>b[1]-a[1])
+  const top=parts.filter(p=>p[1]>=.01).slice(0,4).map(([k,v])=>k+' '+v.toFixed(2)+' ms').join('、')
+  const calm=phases.recovery||phases.release||phases.free
+  const why=calm&&Object.keys(calm.wake).filter(k=>causes[k]).sort((a,b)=>calm.wake[b]-calm.wake[a])[0]
+  const stage=phases.recovery?'回稳':phases.release?'松手后':'其他时间'
   openPanel('性能报告','<section id="benchReport"><p>'+title+'</p>'+
    '<div class="benchStats"><div>平均 FPS<b>'+m.fps.toFixed(1)+'</b></div><div>P95 帧时<b>'+Math.round(m.p95Ms)+' ms</b></div><div>接触峰值<b>'+m.peakContacts+'</b></div></div>'+
    '<table aria-label="分阶段性能，时间单位毫秒"><thead><tr><th>阶段</th><th>FPS</th><th>P95</th><th>物理</th><th>形变</th></tr></thead><tbody>'+details+'</tbody></table>'+
-   '<p>渲染尺寸 '+size+'。时间单位为毫秒。P95 表示 95% 的帧间隔不超过该值。平均绘制提交 '+m.drawSubmitMs.toFixed(1)+' 毫秒，平均每帧 '+m.stepsPerFrame+' 步，其中完整物理求解 '+m.solvesPerFrame+' 次，累计丢步 '+m.droppedSteps+'。</p>'+
+   '<p>物理时间覆盖率 '+(m.timeCoveragePct==null?'暂无数据':m.timeCoveragePct+'%')+'，累计丢步 '+m.droppedSteps+'。完整求解 '+m.fullSteps+' 步，帧间简化求解 '+m.compactSteps+' 步，休眠 '+m.restSteps+' 步。</p>'+
+   (config.physicsSleep===false?'<p>本次测试已关闭角色物理休眠。</p>':
+    calm?'<p>'+stage+'阶段有 '+calm.sleepFrames+' / '+calm.frames+' 帧处于休眠'+(why?'，未休眠的常见原因是'+causes[why]:'')+'。</p>':'')+
+   (top?'<p>每帧主要耗时为'+top+'。</p>':'')+
+   '<p>渲染尺寸 '+size+'。时间单位为毫秒。P95 表示 95% 的帧间隔不超过该值。平均绘制提交 '+m.drawSubmitMs.toFixed(1)+' 毫秒，复用形变 '+m.cachedPoseFrames+' 帧。</p>'+
    (m.quietFrames?'<p>有 '+m.quietFrames+' 帧处于静止降频，建议对比操作阶段。</p>':'')+
    (report.mode==='manual'&&!phases.release?'<p>未采集到松手阶段。可再测一次，拖动角色后松手并等待 3 秒。</p>':'')+
    '<p role="status">下载 JSON 发到对话，或复制报告粘贴。数据只在本机生成。</p></section>')

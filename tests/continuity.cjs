@@ -6,15 +6,16 @@ const ctx=new Proxy({canvas:{width:500,height:500}}, {get:(o,k)=>o[k]||function(
 global.Path2D=class{}
 const document={getElementById:()=>({getContext:()=>ctx}),createElement:()=>({getContext:()=>ctx})}
 const clamp=(n,a=0,b=100)=>Math.min(b,Math.max(a,n))
-const phone=process.argv.includes('--mobile-view')
+const replay=process.argv.includes('--web-replay')
+const phone=replay||process.argv.includes('--mobile-view')
 // Picking tests the zipper in CSS pixels before selecting the object.
 // Match the canvas to the simulated viewport even in headless cases.
 globalThis.target={get clientWidth(){return globalThis.renderArea?.clientWidth||(phone?390:627)}}
 if(phone){
- globalThis.devicePixelRatio=3
- globalThis.window={devicePixelRatio:3,matchMedia:()=>({matches:true}),addEventListener(){}}
+ globalThis.devicePixelRatio=replay?4:3
+ globalThis.window={devicePixelRatio,matchMedia:()=>({matches:true}),addEventListener(){}}
 }
-const el=()=>phone?{classList:{remove(){}}}:{},s={outfit:'sailor',marks:[],health:100,mind:100,motion:true}
+const el=()=>phone?{classList:{remove(){},toggle(){}}}:{},s={outfit:'sailor',marks:[],health:100,mind:100,motion:true}
 const cut=p=>s.marks.find(m=>m.id==p)
 const hitAt=-5000,heal=false,flashPoint=[0,0]
 let markRevision=0
@@ -27,7 +28,9 @@ const a=createAvatar()
 
 const g=a.patient.mesh.geometry
 const {position,rest,normal}=g.attributes,idsByPosition=new Map(),seams=[]
-`+(process.argv.includes('--mesh-safety')?fs.readFileSync(require('node:path').join(__dirname,'mesh-safety.js'),'utf8'):
+`+(process.argv.includes('--web-projection')?fs.readFileSync(require('node:path').join(__dirname,'../projection-worker.js'),'utf8')+'\n'+fs.readFileSync(require('node:path').join(__dirname,'web-projection.js'),'utf8'):
+ replay?fs.readFileSync(require('node:path').join(__dirname,'../benchmark.js'),'utf8')+'\n'+fs.readFileSync(require('node:path').join(__dirname,'web-replay.js'),'utf8'):
+ process.argv.includes('--mesh-safety')?fs.readFileSync(require('node:path').join(__dirname,'mesh-safety.js'),'utf8'):
  process.argv.includes('--frame-clock')?fs.readFileSync(require('node:path').join(__dirname,'frame-clock.js'),'utf8'):
  process.argv.includes('--frame-cost')?fs.readFileSync(require('node:path').join(__dirname,'frame-cost.js'),'utf8'):
  process.argv.includes('--manicure')?fs.readFileSync(require('node:path').join(__dirname,'manicure.js'),'utf8'):

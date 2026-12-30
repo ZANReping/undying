@@ -905,18 +905,24 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
   kernels.push(c)
  }
  const warp=new Float32Array(12)
+ // Normals and hem filtering are sequential. Use the same short-lived
+ // Wasm transfer area for both, without growing the mesh heap.
+ const hemCourses=pool.vector?.hemCourses
+ const loom=hemCourses&&new Float32Array(pool.transfer.buffer,pool.transfer.byteOffset,pool.transfer.length)
  const paths=cuffs.map(({id,n,start:row,from,last})=>{
   const span=last-(row-from)/n,step=3*n,start=3*(base+row)
-  const spans=new Float32Array(span*2*step),weights=new Float32Array(2*span*n)
+  const length=span*2*step
+  const batch=loom&&p.buffer===loom.buffer&&length+24*span<=loom.length
+  const spans=batch?loom.subarray(0,length):new Float32Array(length),weights=new Float32Array(2*span*n)
   for(let i=0,k=start-span*step;i<weights.length;i++,k+=3){
    weights[i]=smooth(263,279,rest[k+1])*smooth(4,14,abs(rest[k]))
   }
-  return {id,n,span,step,start,spans,weights}
+  return {id,n,span,step,start,spans,weights,batch}
  })
  function softenHem(frames,pattern){
   const style=pattern.visibleBottom,denim=style==='denim'
   if(!denim&&style!=='biker'&&style!=='classic'&&style!=='gym')return
-  for(const {id,n,span,step,start,spans,weights} of paths){
+  for(const {id,n,span,step,start,spans,weights,batch} of paths){
    if(rig[id].cuts.some(m=>m.y<=324))continue
    const r=frames[id][278]
    // Leave the small creases visible when the garment is unloaded.
@@ -933,12 +939,18 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
      for(let a=0;a<=width;a++)warp[a]=lerp(a<=4?k[a]:0,c[a],amount)
      c=warp
     }
+    if(batch){
+     loom.set(c,spans.length+(j+span)*12)
+     continue
+    }
     for(let i=0,k=start+j*step,h=(j+span)*step;i<step;i++,h++,k++){
      let v=p[k]*c[0]
      for(let a=1,t=step;a<=width;a++,t+=step)v+=c[a]*(p[k-t]+p[k+t])
      spans[h]=v
     }
    }
+   if(batch)hemCourses(p.byteOffset+4*(start-span*step),spans.byteOffset,
+    spans.byteOffset+spans.byteLength,step,span,radius)
    for(let i=n,k=start-(span-1)*step;i<weights.length;i++,k+=3){
     // The narrow elastic on running shorts holds the edge length.
     const band=style==='gym'?lerp(.025,1,smooth(303,291,rest[k+1])):1
@@ -1971,11 +1983,11 @@ function makeFixedFit(id,style,rest,bind,region,base,end,weights,firstRow,pool,p
   // A translation of the carrier cancels in every lattice constraint.
   // Compare relative motion, and share at most one neighbouring frame
   // for a gently moving panel. Refit immediately on release or rotation.
-  const hauling=holdsBody(grab)&&s.far!==false&&!trunk.cuts.length
+  const hauling=holdsBody(grab)&&(s.far!==false||simulation.webLoad)&&!trunk.cuts.length
   if(abs(last-ease)<.005){
    let changed=false
    const first=from[0],dx=p[first]-input[0],dy=p[first+1]-input[1],dz=p[first+2]-input[2]
-   const tolerance=hauling&&!shared?1.35:.066
+   const tolerance=hauling&&!shared?(s.far===false?.32:1.35):.066
    for(let i=0,j=0;i<from.length;i++,j+=3){
     const k=from[i]
     if(abs(p[k]-input[j]-dx)>tolerance||abs(p[k+1]-input[j+1]-dy)>tolerance||abs(p[k+2]-input[j+2]-dz)>tolerance){

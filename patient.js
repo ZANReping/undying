@@ -1327,7 +1327,16 @@ function* bindPatient(T,parent,skull){
     let i=0
     // Float32 joint translations can jitter by several units in
     // the last place at rest. Never cache a grabbed or cut limb.
-    if((!arm||rotating)&&grab?.c?.id>0&&s.far!==false&&!legReflex.level&&!trunk.parts.length){
+    const tolerance=remoteSkinTolerance(chain)
+    if(tolerance){
+     const start=11*(to-from+1)
+     for(;i<k;i++){
+      const a=i%11
+      const weight=i>=start?((i-start)%digitStride<3?.62:.014):
+       a<3?1:a<6?.018:a===6||a===10?.023:.33
+      if(Math.abs(current[i]-saved[i])>=tolerance*weight)break
+     }
+    }else if((!arm||rotating)&&grab?.c?.id>0&&s.far!==false&&!legReflex.level&&!trunk.parts.length){
      // The leg cache is gated by the ankle cache. Keep angular and
      // pressure tolerances below the translation tolerance. Appended
      // finger rows use their own local tangent and offset layout.
@@ -1739,6 +1748,9 @@ function* bindPatient(T,parent,skull){
   return lerp(old,floor+.5*(gap+Math.sqrt(gap*gap+.044)),smooth(518,528,by))
  }
  function update(t,full,lidPreview=null,inside=null,bitePreview=false){
+  const profile=simulation.profile
+  profile?.mark('otherPose')
+  simulation.skin?.flush?.()
   dyes.refresh()
   if(cutVersion!==dyes.cutVersion)fitCrown(visor,ribbon,silk)
   footwear?.restore()
@@ -1762,17 +1774,21 @@ function* bindPatient(T,parent,skull){
    revision=markRevision;heatStamp=hot
    stamp.needsUpdate=true
   }
+  profile?.mark('clothing')
   for(const c of simulation.chains)prepare(c)
+  profile?.mark('limbs')
   const f=faceState
   precision.step(t)
   eyes.update(inside);cranial.update(inside)
   face.update(lidPreview,bitePreview);eyes.poseRim(inside);dentition.pose(inside)
+  profile?.mark('face')
   const frames=segmentPose.frames(rows),turning=frames!==rows
   const turnedHips=turning&&articulated(pelvisShift())
   const still=feet.unchanged(frames,rows),rFoot=feet.still(5),lFoot=feet.still(6)
   const turnedArms=turning&&articulated(trunk.upper)
   const rLeg=rightLeg.unchanged(rFoot,frames,turnedHips),lLeg=leftLeg.unchanged(lFoot,frames,turnedHips)
   const rRest=rightArm.unchanged(true,frames,turnedArms),lRest=leftArm.unchanged(true,frames,turnedArms)
+  if(profile)profile.reused=+rRest+ +lRest+ +rLeg+ +lLeg
   // Local geometry may be reusable while its world transform is moving.
   // In that case still update contacts, accessories, BVHs and GPU ranges.
   const legRest=rLeg&&lLeg&&!turnedHips,armRest=rRest&&lRest&&!turnedArms
@@ -1804,11 +1820,15 @@ function* bindPatient(T,parent,skull){
   // path in project() only copies the pre-fitted reference.
   const drape=fit.skirt
   if(drape)skirt.prepare(skirtL,skirtR)
+  profile?.mark('limbs')
   const lag=clamp(f.hair-f.orientation,-.25,.25)
   hair.advance(t,skull.matrix.elements,loose)
+  profile?.mark('hair')
   poseSkull(M,lag,loose)
   ears.pose(M)
+  profile?.mark('face')
   if(full||fit.hybrid)poseCloth(tc,ts,f.breath,drape)
+  profile?.mark('clothing')
   let batched=0
   for(let run=0;run<ranges.length;run+=3){
    const type=ranges[run],end=ranges[run+2]
@@ -1844,8 +1864,10 @@ function* bindPatient(T,parent,skull){
      const next=Math.min(end,feet.start)
      const turned=turning&&articulated(limbBase(id)),bit=1<<id
      if(!(batched&bit)){
+      if(profile&&pool.ops)profile.mark('body')
       if(pool.ops&&batch(id,frames[id],fit.skirt,turned))batched|=bit
       else poseShaft(start,next,frames[id],id<3,fit.skirt,turned)
+      if(profile&&pool.ops)profile.mark('limbs')
      }
      start=next
     }
@@ -1938,10 +1960,12 @@ function* bindPatient(T,parent,skull){
   creaseLoad.value.set(foldShade(5,creaseR,deepR),foldShade(6,creaseL,deepL))
   if(!rLeg)foldLeg(5,turnedHips)
   if(!lLeg)foldLeg(6,turnedHips)
-  if(drape)skirt.project()
+  profile?.mark('body')
+  if(drape){skirt.project();profile?.mark('clothing')}
   if(!fingersRest)hands.normals(pos,norm,activeHand)
   if(!legRest)feet.normals(pos,norm)
   rightArm.apply(rRest);leftArm.apply(lRest)
+  profile?.mark('limbs')
   // Fair the uncut armhole in the shoulder frame. Offsets of bands
   // below it must not enter the neighbour average across an open edge.
   const carrier=trunk.upper
@@ -1952,6 +1976,7 @@ function* bindPatient(T,parent,skull){
   if(fit.blouse||fit.skirt)tailor.tissueMotion(pos,true,fit)
   if(fit.blouse)yoke(tc,ts,frames)
   if(full)tailor.steady(frames,s.outfit)
+  profile?.mark('clothing')
   // A leg's stencil reads only that side of the original scan. Cache
   // the finished knee and inner thigh, before join and garment loads.
   relax(pos,norm,fit.blouse,fit.skirt,rLeg,lLeg,surfaceIndex.version)
@@ -1973,8 +1998,10 @@ function* bindPatient(T,parent,skull){
    if(z> -91&&overEdge(pos[k],pos[k+1])<0)pos[k+2]=-24-4.65*Math.tanh((-24-z)/4.65)
    else if(z<wardFloorZ+3)pos[k+2]=floorContactZ(z)
   }
+  profile?.mark('body')
   if(!full)tailor.pose(frames,tc,ts,f.breath,legRest)
   bottoms.pose(fit,frames,tc,ts)
+  profile?.mark('clothing')
   neckSurface(M,tc,ts)
   for(const id of ids)if(growing[id]&&!rig[id].mark)regrow(id,growing[id].endY,full,frames)
   sections.pose(frames,topFrame,baseFrame)
@@ -1983,31 +2010,41 @@ function* bindPatient(T,parent,skull){
   if(!turning&&!fit.skirt&&seatContact.stats.points)tailor.releaseCuffs(fit)
   // The digit capsules are in world space, including during a turn.
   if(!still)feet.shade(pos,norm,geo.attributes.finger,footR.value,footL.value)
+  profile?.mark('body')
   const flowMoved=fabric.pose(t,fit)
   const pulled=precision.apply()
   const bonded=simulation.bonds?.pose(inside)
   const pinched=simulation.field?.pose(inside)||bonded||pulled||restored
   const weltMoved=footwear?.pressCuffs(norm,rows)
   footwear?.pose(t,rows,legRest&&!pinched&&!weltMoved)
+  profile?.mark('clothing')
   if(sections.pieces.length)sections.follow(pinched,typeof actions==='undefined'?null:actions.grip,!!precision.current?.q.cap)
   fragments.pose(rows)
+  profile?.mark('wounds')
   nails?.update()
+  profile?.mark('limbs')
   hair.pose(skull.matrix.elements,inside||neckJoint.body.gone,pinched,lag)
   shadeScalp(hair,!!pinched)
+  profile?.mark('hair')
   brows.pose(inside||neckJoint.body.gone)
   skull.visible=!neckJoint.body.gone||!!inside
+  profile?.mark('face')
   if(turning||trunk.bands.some(simulation.skin.projected))simulation.skin.capture(geo,sections,surfaceIndex)
+  profile?.mark('projection')
   sections.windows.pose(inside)
   throat.update(inside)
   surfaceIndex.moved(armRest&&!pinched&&!flowMoved,legRest&&!pinched&&!weltMoved&&!flowMoved)
+  profile?.mark('body')
   trims?.pose(fit)
   facings.pose(fit)
   tights?.pose(fit)
+  profile?.mark('clothing')
   tissue.update(rows,markRevision,t)
   if(trims)tissue.clipFittings(trims.mesh.geometry,trims.anchors)
   tissue.clipFittings(facings.mesh.geometry,facings.pins,true)
   organs.update(t,tilt,inside,tissue.stats.windows,tissue.stats.portals)
   if(!inside)interior.refresh()
+  profile?.mark('wounds')
   // The reserve for new section caps and the unused dress should not
   // consume bus bandwidth until the first triangle starts using them.
   const used=sections.stats.used?n+sections.stats.used:full?scanned:n

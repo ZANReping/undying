@@ -598,8 +598,9 @@ function makeFeatures(T,scan,source,stamp,locks){
   // During a long pull the tension spring can change a lid by less
   // than 0.015 model units. Retain subpixel changes until the next
   // bucket. Never coarsen a blink, inspection or facial interaction.
-  const scale=grab&&s.far!==false&&!held&&!bite&&!f.blink&&f.flinch<.18&&
-   !waking.active&&lidPreview==null&&grab.n!==spine.head&&grab.n!==spine.neck&&
+  const scale=(grab&&s.far!==false||simulation.webLoad&&!dialog.open&&!face.pinCount)&&
+   !held&&!bite&&!f.blink&&f.flinch<.18&&
+   !waking.active&&lidPreview==null&&grab?.n!==spine.head&&grab?.n!==spine.neck&&
    (simulation.controls?.state.distance??1000)>530?512:8192
   if(scale!==resolution){prevMouth=prevEyes='';resolution=scale}
   eyelids();oral()

@@ -29,7 +29,7 @@ const tools=[
  ['橡皮擦','清除','轻点移除固定物，按住滑动擦去刺青和颜料。可调范围和擦除对象。',0,0,0,0,0]
 ]
 const clamp=(n,a=0,b=100)=>Math.min(b,Math.max(a,n))
-const initial=()=>({solvent:false,nailLoss:[],tweezerDrag:false,clinic:{},roomHidden:{},coins:0,power:0,training:baseTraining(),folded:false,faceFolded:false,speechFolded:false,pain:0,mind:100,health:100,unlocked:[],pinned:[],marks:[],log:[],total:0,combo:0,last:-1,level:0,taps:0,ending:0,selected:0,sound:true,hurtVoice:true,economy:false,fastFrames:false,quality:'auto',showPerf:false,motion:true,detail:true,coma:false,cycles:0,far:true,pixel:false,softness:100,mobility:100,outfit:'sailor',palette:0,designs:{},tights:0,footwear:barePair(),lookbook:[],blade:0,loose:{}})
+const initial=()=>({solvent:false,nailLoss:[],tweezerDrag:false,clinic:{},roomHidden:{},coins:0,power:0,training:baseTraining(),folded:false,faceFolded:false,speechFolded:false,pain:0,mind:100,health:100,unlocked:[],pinned:[],marks:[],log:[],total:0,combo:0,last:-1,level:0,taps:0,ending:0,selected:0,sound:true,hurtVoice:true,economy:false,fastFrames:false,quality:'auto',showPerf:false,physicsSleep:true,motion:true,detail:true,coma:false,cycles:0,far:true,pixel:false,softness:100,mobility:100,outfit:'sailor',palette:0,designs:{},tights:0,footwear:barePair(),lookbook:[],blade:0,loose:{}})
 const key='undying-v2'
 // Optional test session for the release link. Do not read, overwrite
 // or reset normal progress, including when the player changes equipment.
@@ -961,7 +961,7 @@ function animate(t){
  const settled=restIsland.still&&restIsland.quiet>=8&&!avatar.loose.moving&&!simulation.props?.moving&&
   !avatar.coats?.moving&&!avatar.patient.footwear?.moving&&!avatar.workshop?.bath?.moving&&!Object.keys(growing).length
  const blink=s.motion&&(t-faceState.started<224||Math.abs(t-faceState.next)<54)
- if(!frameBudget.due(t,lastFrame,dialog.open,busy,settled,blink,s.far!==false,!!s.economy,!!s.fastFrames))return
+ if(!frameBudget.due(t,lastFrame,dialog.open,busy,settled&&s.physicsSleep!==false,blink,s.far!==false,!!s.economy,!!s.fastFrames))return
  const reduce=coarseScreen&&s.far!==false&&!dialog.open&&(!settled||busy||frameBudget.cool&&!frameBudget.quiet)
  if(reduce!==lightPanels){
   lightPanels=reduce;el('game').classList.toggle('activeScene',reduce)
@@ -1080,12 +1080,19 @@ function displaySettings(){
   '<p aria-live="polite"></p>'
  panel.append(box)
  const meter=box.querySelector('#showMeter')
+ let sleep
  function sync(){
   const rate=s.economy?'save':s.fastFrames?'fast':'auto'
   const resolution=['light','sharp'].includes(s.quality)?s.quality:'auto'
   for(const b of box.querySelectorAll('[data-res]'))b.setAttribute('aria-pressed',b.dataset.res===resolution)
   for(const b of box.querySelectorAll('[data-rate]'))b.setAttribute('aria-pressed',b.dataset.rate===rate)
   meter.setAttribute('aria-pressed',!!frameMeter)
+  if(sleep){
+   const enabled=s.physicsSleep!==false
+   sleep.setAttribute('aria-checked',enabled)
+   sleep.querySelector('b').textContent=enabled?'开启':'关闭'
+   sleep.querySelector('small').textContent=enabled?'静止的身体和肢体可休眠，触碰时唤醒。':'角色持续参与物理计算，可能增加耗电和发热。'
+  }
   const quality=resolution==='sharp'?'高清保持渲染精度，耗电较高。':resolution==='light'?'轻量降低像素和阴影开销。':s.far===false?'已关闭动态分辨率。':'均衡会在持续掉帧时适当降低分辨率。'
   const speed=s.economy?'操作时最高 30 帧。':s.fastFrames||s.far===false?'操作时以 60 帧为目标，实际帧率取决于设备。':'操作时以 60 帧为目标，持续高负载时自动限帧。'
   box.querySelector('p').textContent=s.pixel?'场景像素后期会降低清晰度，选「高清」可自动关闭。':quality+speed
@@ -1105,6 +1112,21 @@ function displaySettings(){
    }
   }
   sfx(-1);hud();save();sync()
+ }
+ if(simulation.webBudget){
+  sleep=document.createElement('button')
+  sleep.type='button';sleep.id='physicsSleep'
+  sleep.setAttribute('role','switch')
+  sleep.setAttribute('aria-label','角色物理休眠')
+  sleep.setAttribute('aria-describedby','sleepHint')
+  sleep.innerHTML='<span><strong>角色物理休眠</strong><small id="sleepHint"></small></span><b aria-hidden="true"></b>'
+  sleep.onclick=()=>{
+   setPhysicsSleep(s.physicsSleep===false)
+   sync();sfx(-1);save()
+   frameMeter?.reset()
+   frameBudget.request(performance.now(),true)
+  }
+  box.append(sleep)
  }
  if(webBenchmark){
   const test=document.createElement('button')

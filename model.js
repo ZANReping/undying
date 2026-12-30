@@ -6,11 +6,19 @@ let avatar=null
 function createFrameBudget(touch){
  let input=-Infinity,lastActive=-Infinity,activeSince=-1,immediate=false
  let cost=0,loaded=false,deadline=-1,previous=-1
+ let pressureMs=0,lastGap=0
  // Active work and time waiting for vsync are different measurements.
  // Use the former to reduce secondary work before limiting presentation.
- const clock={period:0,cool:false,quiet:false,elapsed:0,limited:false,renderBound:false,
+ const clock={period:0,cool:false,quiet:false,elapsed:0,limited:false,renderBound:false,sustained:false,
  sample(ms,scene){
   if(!touch||!Number.isFinite(ms))return
+  // Estimate sustained main-thread occupancy, not device temperature.
+  // Waiting for vsync, an isolated compilation or a background tab must
+  // not activate this. Keep measuring even when the user locks quality.
+  const span=clamp(lastGap,1000/60,150)
+  const busy=ms>=16&&ms>span*.67
+  pressureMs=clamp(pressureMs+(busy?span:-1.45*span),0,3200)
+  clock.sustained=pressureMs>(clock.sustained?640:1800)
   cost+=.067*(clamp(ms,0,42)-cost)
   loaded=cost>(loaded?16.5:23.5)
   if(scene){
@@ -22,6 +30,7 @@ function createFrameBudget(touch){
   input=t;immediate=immediate||urgent
  },due(t,last,panel,focus,settled,blink,auto,save,fast=false){
   const delta=t-last,reset=last<0||delta>480
+  if(reset||panel){pressureMs=0;clock.sustained=false}
   if(reset||panel||!auto){
    cost=0;loaded=false;activeSince=-1
    clock.renderBound=false
@@ -48,6 +57,7 @@ function createFrameBudget(touch){
   if(!reset&&!immediate&&t+.01<target-1.55)return false
   deadline=(immediate||reset||t-target>span*.88||target>t+2?t:target)+span
   previous=period
+  lastGap=reset?0:delta
   clock.elapsed=reset||panel?0:
    clock.period>15?Math.max(16.667,clock.limited?cost:0,delta-(clock.period-15)):delta
   clock.period=period;clock.cool=cool;clock.quiet=quiet;clock.limited=limited
@@ -289,7 +299,10 @@ function* assembleAvatar(stage=makeWardScene()){
    poseBlink=face.blink;poseBite=face.clench;poseJaw=face.jaw
    poseRoll=f.roll;poseTilt=f.tilt;poseTurn=f.turn
   }else patient.face.trackGaze()
+  const profile=simulation.profile
+  if(profile){profile.cached=+!!reuse;profile.mark('otherPose')}
   coats?.update(t,studio,inside,reuse)
+  profile?.mark('clothing')
   remnants.separate()
   loose.update(t,!!inside)
   workshop?.follow(t,!!inside)
@@ -343,6 +356,7 @@ function* assembleAvatar(stage=makeWardScene()){
    shadowRevision===markRevision&&shadowGear===gear?.revision
   if(layout&&t>=lastShadow&&!renderer.shadowMap.needsUpdate){
    const steady=shadowProps===ward.props.revision&&!dialog.open&&ward.room.visible
+   if(steady&&simulation.webLoad&&t-lastShadow<(moving?94:284))return
    if(steady&&quietView&&t-lastShadow<(economy?490:315))return
    if(!moving&&shadowProps===ward.props.revision&&t-lastShadow<(software?450:economy?220:82))return
    if(!dialog.open&&ward.room.visible){
@@ -525,6 +539,7 @@ function* assembleAvatar(stage=makeWardScene()){
   const mobile=touch&&s.far!==false
   // Cap readbacks independently of room presentation. Never delay a
   // changed status or topology. Keep at least two samples per blink.
+  if(simulation.webLoad&&!change&&!express&&age>=0&&age<(move>.022?121:292))return
   if(mobile&&!change&&age>=0&&age<(loaded||economy?76:49))return
   const due=distant?360:move>.022?(loaded?122:hauling||economy?96:software?83:mobile?68:32):
    quietView?600:software?510:economy?320:loaded?252:164
@@ -603,6 +618,7 @@ function* assembleAvatar(stage=makeWardScene()){
    s.selected===7&&typeof actions!=='undefined'&&actions.active?.i===7
  }
  function cadence(dt,pacer){
+  simulation.webLoad=!!(simulation.webBudget&&touch&&pacer?.sustained&&!dialog.open)
   economy=!!pacer?.cool
   quietView=!!pacer?.quiet
   simulation.idleBudget=quietView

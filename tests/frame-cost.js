@@ -135,7 +135,7 @@
   faceState.started=-1e4;faceState.next=Infinity
   simulation.lag=0;simulation.last=t
  }
- let contacts=0,draws=0,pressure=0,ticks=0,dropped=0,headContacts=0
+ let contacts=0,draws=0,pressure=0,ticks=0,dropped=0,compact=0,headContacts=0
  function measure(){
   for(let i=-30;i<frames;i++){
    drag(i)
@@ -153,8 +153,9 @@
     steps.push(mid-start);meshes.push(end-mid);times.push(end-start)
     if(display){
      const missing=(simulation.dropped||0)-before
-     const elapsed=Math.round((Math.min(display,100)+lag-simulation.lag)*.06)
+     const elapsed=Math.round(((simulation.webBudget?display:Math.min(display,100))+lag-simulation.lag)*.06)
      ticks+=elapsed-missing;dropped+=missing
+     compact+=simulation.compactSteps||0
      if(simulation.steps!=null)assert.equal(simulation.steps,elapsed-missing)
     }
     contacts+=simulation.contacts;pressure+=simulation.compressed
@@ -193,7 +194,7 @@
  times.sort((x,y)=>x-y)
  const pct=p=>round(times[Math.ceil(frames*p)-1])
  if(display)assert(ticks>0&&(!dropped||s.far||simulation.webBudget))
- const clock=display?{display,adaptive:s.far,ticks,dropped}:{}
+ const clock=display?{display,adaptive:s.far,ticks,dropped,compact}:{}
  console.log(JSON.stringify({scenario,outfit:s.outfit,frames,...clock,accelerated:a.patient.accelerated,buffer:a.patient.meshBytes,physics:avg(steps),mesh:avg(meshes),mean:avg(times),
   p50:pct(.5),p95:pct(.95),p99:pct(.99),over33:times.filter(n=>n>100/3).length,contacts,pressure:round(pressure),draws}))
  if(scenario==='vial')props.release()

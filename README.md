@@ -2,7 +2,7 @@
 
 中文单人 3D 游戏，提供网页版和原生客户端。角色弥生为虚构的成年不死人。含非色情的虚构血腥表现，可在设置里关闭血腥细节、音效和命中闪光。人体结构用于游戏演示。
 
-## 原生客户端 30.20.5 与网页版 3019.11
+## 原生客户端 30.20.5 与网页版 3019.12
 
 [在线游玩](https://undying-zan.zanreping.chatgpt.site)　·　[安装与迁移指南](native/INSTALL.md)　·　[原生工程与构建方法](native/README.md)　·　[校验文件](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.5/SHA256SUMS.txt)
 
@@ -15,11 +15,13 @@
 
 客户端包含游戏资源，安装后可离线启动。游戏采用 Godot、C++ 和内嵌 V8，保留原有 Three.js 场景和 JS 玩法。应用各自保存进度。
 
-网页版 3019.11 将固定物理步的补算预算和静止休眠与画质设置分开。关闭「远景与拖动性能优化」也能使用这两项。卡顿时会舍弃积压的整步，保留不足一步的时间，持续过载时动作可能变慢。高清渲染尺寸维持原有规则。
+网页版 3019.12 在慢帧时继续按每秒 60 步模拟重力、拖动和惯性。遇到积压时会减少帧间重复的碰撞计算，在绘制前完成最后一次接触求解。单帧最多推进 12 步，超过约 200 毫秒的长停顿仍可能丢步。切回前台会重置时钟。高清渲染尺寸沿用原有规则。
 
-网页版的「设置 → 画面与性能 → 快速性能测试」可在本机测试当前场景。自动测试用 12 秒静置、转动镜头并回稳。实操测试持续 20 秒，建议切到拖动，抬起后松手并等待至少 3 秒。实操期间游戏操作正常生效。切换应用或打开菜单会提前结束，回到测试页可查看上次报告。
+在「设置 → 画面与性能 → 角色物理休眠」可切换休眠。新旧存档默认开启，修改后随进度保存。关闭会立即唤醒角色，让整身和各肢体持续参与求解，可能增加耗电和发热。画质、帧率偏好、道具静置和后台暂停仍由各自的设置或逻辑控制。
 
-可将完整 JSON 附到对话或粘贴精简报告。完整报告还含逐帧记录，时间单位为毫秒。「步」包括轻量休眠检查，「完整物理求解」只统计实际运行的完整物理步。绘制为主线程提交耗时，不代表 GPU 完成时间。静止降频会影响整体 FPS。报告只保留到刷新页面或下一次测试，不自动上传。
+网页版的「设置 → 画面与性能 → 快速性能测试」可在本机测试当前场景。自动测试用 12 秒静置、转动镜头并回稳。实操测试持续 20 秒，建议切到拖动，抬起后松手并等待至少 3 秒。实操期间游戏操作正常生效。切换应用或打开菜单会提前结束，回到测试页可查看上次报告。报告的 `settings.physicsSleep` 会记录测试开始时的开关状态。
+
+可将完整 JSON 附到对话或粘贴精简报告。完整报告还含逐帧记录，时间单位为毫秒。物理时间覆盖率为已推进步数占应处理步数的百分比，其中包括休眠检查。报告分开记录完整求解、帧间简化求解、休眠、局部复用、阻止休眠的原因，以及碰撞、身体、四肢、衣物、面部和头发等分项耗时。绘制为主线程提交耗时，不代表 GPU 完成时间。静止降频会影响整体 FPS。报告只保留到刷新页面或下一次测试，不自动上传。
 
 30.20.5 优化了安卓松手落地和持续碰撞时的物理调度。即使关掉「远景与拖动性能优化」，落稳后仍可复用静止姿态。性能面板新增每帧平均物理步数。存档格式与 30.20.4 相同。
 
@@ -29,7 +31,7 @@
 
 ### 网页版和模型下载
 
-[下载离线 HTML](https://github.com/ZANReping/undying/raw/backup-r30-3019.11/play/Undying.html) · [轻量包](https://github.com/ZANReping/undying/raw/backup-r30-3019.11/play/Undying-R30-lite.zip) · [模型及全部发布文件的还原说明](https://github.com/ZANReping/undying/tree/backup-r30-3019.11)
+[下载离线 HTML](https://github.com/ZANReping/undying/raw/backup-r30-3019.12/play/Undying.html) · [轻量包](https://github.com/ZANReping/undying/raw/backup-r30-3019.12/play/Undying-R30-lite.zip) · [模型及全部发布文件的还原说明](https://github.com/ZANReping/undying/tree/backup-r30-3019.12)
 
 在本地开发服务器打开 [实机指南](changes-r30.html)，可以先看动作和造型，再进入独立的试用存档。下载后游玩请直接打开 `Undying.html`。原来的角色、进度和衣橱搭配均可继续使用。
 
@@ -143,7 +145,7 @@ python3 tests/portable30.py dist --browser
 工程源码在 `main`，可用 `git clone --single-branch --branch main https://github.com/ZANReping/undying.git` 单独下载。发布文件在 `backups`。每次完成更新，先验证本地发布文件，再提交和推送源码及同名版本标签。执行下列命令时把版本号换成新版本，保留前一版标签。最后一步需要有该仓库写权限的 GitHub CLI 登录状态。它只上传选定的发布目录，校验远端内容并创建对应的 `backup-版本号` 标签。
 
 ```sh
-version=r30-3019.11
+version=r30-3019.12
 python3 tools/backup/release.py "$version" dist --verify-local
 git tag "$version"
 git push origin main "refs/tags/$version"
@@ -166,7 +168,9 @@ python3 tools/backup/release.py "$version" dist
 
 「设置」中的「远景与拖动性能优化」默认启用。运动负载持续偏高时，主画面会调节远景三角面数与分辨率，阴影、头像按各自节奏刷新。近景观察、表情变化、遮挡和物理接触仍使用对应的详细数据。操作结束且场景稳定后恢复。分阶段加载时，移动用索引会在首帧后下载，缺失或损坏时可沿用已有索引。
 
-物理积分保持每步 1/60 秒。连续慢帧可能积压多个待算步，超过预算时会丢弃过期的整步并保留小数余量。重负载下动作相对实际时间可能稍慢。关闭上述选项可以比较完整追帧和原始远景精度。返回后台再切回会重置计时。
+网页版的物理补算与休眠独立于上述画质开关。拖动单个肢体时，其他有支撑、姿态稳定且不受力的肢体可短时复用，仍保留碰撞检测。接触、靠近、支撑变化或抓取时恢复求解。整身抬起时所有肢体继续运动。
+
+触屏设备持续繁忙时，减少小头像、阴影等次要画面的重复刷新。负载来自主线程耗时和帧间隔，无法获知设备温度。兼容的多核浏览器可用一个 Worker 计算完整躯干的接触面，额外使用 4 MiB 的 WebAssembly 工作区和可复用的传输缓冲区。线程不可用、上一帧尚未算完或玩家提前触碰时，主线程就地计算。连续三次结果未及时返回会停用该线程。
 
 - 碰撞支撑面、关节和衣料计算按相同输入复用中间结果。拟合服装的有效面列表只在裁片或切分状态变化时重新筛选。长袖与短袖切换时同步更新前臂的绘制和接触坐标。切分网格按属性宽度插值，保留原始数据布局。静止后保留接触唤醒，减少拖动独立物件时的重复更新。
 - 移位与落地分别覆盖床面和世界坐标下的支撑面。手臂接触同一投影时复用高度图，按实际位置计算接触和压力。足底采样较多时成批计算，足弓或脚趾变化后重新读取局部坐标。裙褶法线复用形变缓冲区，枕头只重算可压缩区域的位移。
@@ -181,6 +185,9 @@ python3 tools/backup/release.py "$version" dist
 
 ```sh
 node tests/continuity.cjs --frame-clock
+node tests/web-benchmark.cjs
+node tests/continuity.cjs --web-projection
+node tests/continuity.cjs --web-replay
 node tests/continuity.cjs --surfaces
 python3 tests/mesh-equivalence.py --frames 64
 CASE=stack FRAMES=180 node tests/continuity.cjs --frame-cost
@@ -194,6 +201,8 @@ python3 tests/streaming.py
 ```
 
 `CASE` 可选 `stack` 叠臂拖动、`split` 分离后拖动、`lift` 抬起躯干、`wrist` 床上位移后拖腕、`floor` 落到地面后拖腕、`ties` 多点约束、`pinch` 额外拉扯衣料、`crown` 双手交替接触头发、`sleeves` 受力时切换长短袖、`vial` 落地后移动药瓶、`idle` 静置。可加 `LOOK=gym` 换装。每次先预热 30 帧，默认每个样本只算一个固定步和一次姿态更新，便于同工作量比较。设置 `STEP_MS` 才会走实际的补步与调节逻辑，可加 `ADAPT=0` 关闭自适应。浏览器版的相应参数为 `--clock` 和 `--no-adapt`。
+
+用 `PERF_INPUT=报告路径 MOVE=lift FLOOR=0 node tests/continuity.cjs --web-replay` 重放报告的帧间隔、阶段标签、初始镜头距离和物理休眠设置。默认用地面拖腕轨迹，`MOVE=lift` 改成整身抬起，`FLOOR=0` 保留病床，`POSE=cross` 从跷二郎腿开始，`SLEEP=0` 强制关闭角色休眠。报告没有触摸坐标，动作使用测试轨迹，输出用于检查物理时间、唤醒和网格。用 `ADAPT=0 WEB_MS=18 STEP_MS=68.1 CASE=lift node tests/continuity.cjs --frame-cost` 单独测试慢帧下的网页求解器。
 
 `--frame-cost` 不计 GPU 绘制，报告物理、网格、总耗时和分位数，单位为毫秒。加 `TRACE=文件名 EXTRA_TRACE=1` 可记录关节、网格、法线、着色属性、索引、足底间隙与载荷、枕头和甲片的逐帧校验值。浏览器版默认每帧读回一个像素以计入 GPU 等待，`--cpu` 则在采样期跳过光栅化。两者的起止帧都实际绘制。比较版本时应使用相同帧数、场景和启动参数，交替运行，避免把云端软件渲染时间当作手机帧率。
 

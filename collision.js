@@ -466,7 +466,7 @@ function sameContacts(c,again){
  // only when the sampled coordinates match exactly.
  // A two-pointer twist changes the cross section even on a fixed axis.
  if(again&&c.mountWeight===c.contactMounted){
-  const eps=again==='exact'?0:.00008
+  const eps=again==='exact'?0:simulation.webLoad ? .001 : .00008
   let equal=true
   for(let i=0,k=0;i<c.nodes.length;i++,k+=4){
    const n=c.nodes[i],spin=i?c.edges[i-1].roll:c.roll
@@ -493,6 +493,7 @@ function reuseCollider(g,again,a,b,c,d,e,f,h,j,k,l){
 function contactBounds(again=false){
  const sim=simulation,fit=dressFit(s.outfit),full=fit.blouse,light=fit.up>=3
  for(const c of sim.chains){
+  if(c.parked){c.sameVolume=true;continue}
   mountRoll(c,true)
   c.sameVolume=sameContacts(c,again)
   if(c.sameVolume)continue
@@ -1227,10 +1228,13 @@ function narrowPair(A,B,hit){
 function collisionPass(again=false){
  let peak=0
  const sim=simulation
+ if(sim.profile)sim.profile.passes++
+ const epoch=sim.passEpoch=(sim.passEpoch||0)+1
+ const reuse=again===true&&sim.webBudget&&!sim.bonds?.mask&&!sim.hinge
  contactBounds(again)
  for(let i=0;i<sim.limbCount;i++){
   const g=sim.groups[i]
-  if(g.c.socket)continue
+  if(g.c.socket||g.c.parked)continue
   bedSupport(g)
   if(sim.fixtures)peak=Math.max(peak,sim.fixtures.solve(g))
  }
@@ -1239,9 +1243,25 @@ function collisionPass(again=false){
   const pair=sim.pairs[i],A=pair[0],B=pair[1]
   // The two proximal spans have medial padding outside their bed bounds.
   if(A.off||B.off||disjoint(A,B)&&!(A.thigh&&B.thigh))continue
+  if(A.e&&A.c.parked&&B.c?.parked)continue
+  // Only a negative test between unchanged limb volumes is reusable.
+  // Keep all positive contacts, moving pivots, the first/after-digit
+  // sweeps and the final projection live.
+  if(reuse&&pair.clear===epoch-1&&A.e&&B.e&&A.c.sameVolume&&B.c.sameVolume){
+   pair.clear=epoch
+   continue
+  }
   contact.depth=0;contact.layer=null;contact.sensor=null;contact.fromSkin=false
   narrowPair(A,B,contact)
-  if(contact.depth>.002)applyContact(A,B,contact)
+  if(contact.depth>.002){
+   // A new narrow-phase contact is authoritative, even if the input
+   // crossed an entire conservative wake margin within this projection.
+   if(sim.webBudget){
+    if(A.e){A.c.parked=false;A.c.externalLoad=true}
+    if(B.e){B.c.parked=false;B.c.externalLoad=true}
+   }
+   applyContact(A,B,contact)
+  }else if(sim.webBudget)pair.clear=epoch
   peak=Math.max(peak,contact.depth)
  }
  return peak

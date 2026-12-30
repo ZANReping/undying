@@ -853,9 +853,17 @@ function makeFootSkin(scan,local,pigment,bind,pool){
    }
    if(part.chain===c&&part.rotating===rotating){
     let j=0
+    const tolerance=remoteSkinTolerance(c)
     const remote=!rotating&&!trunk.parts.length&&grab?.c?.id!==id&&grab?.c?.id>0&&
      s.far!==false&&!legReflex.level&&!c.free&&!c.after
-    if(rotating||trunk.parts.length||remote){
+    if(tolerance){
+     for(;j<k;j++){
+      const row=j<matrix?j%11:rotating&&j>=k-6?j-(k-6):-1
+      const weight=row>=0?row<3?1:row<6?.018:row===6||row===8?.023:.33:
+       j<pressure?(j-matrix)%4===3?.54:.015:.45
+      if(Math.abs(now[j]-prev[j])>=tolerance*weight)break
+     }
+    }else if(rotating||trunk.parts.length||remote){
      // Compare with the last rendered rows, not the previous tick.
      // Allow sub-pixel support jitter, but keep tighter bounds on
      // radians and the linear terms in the toe rotation matrices.
