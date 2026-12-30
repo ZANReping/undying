@@ -874,23 +874,23 @@ dialog:not([open])::backdrop{opacity:0;pointer-events:none}
 }
 
 /* Character sleep preference */
-#panel .displaySettings #physicsSleep{
+#panel .displaySettings :is(#physicsSleep,#sectionOrgans){
  display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;
  padding:9px 10px;min-height:48px;white-space:normal;text-align:left;color:#eef5ff;
  background:#020c2047;border:1px solid #e8f2ff17;border-radius:13px
 }
-#physicsSleep>span{display:grid;gap:3px;min-width:0}
-#physicsSleep strong{font-size:14px;font-weight:600}
-#physicsSleep small{color:#c6d5e9;font-size:12px;line-height:1.45}
-#physicsSleep>b{display:flex;align-items:center;gap:6px;font-weight:500;white-space:nowrap;flex:none}
-#physicsSleep>b::after{
+:is(#physicsSleep,#sectionOrgans)>span{display:grid;gap:3px;min-width:0}
+:is(#physicsSleep,#sectionOrgans) strong{font-size:14px;font-weight:600}
+:is(#physicsSleep,#sectionOrgans) small{color:#c6d5e9;font-size:12px;line-height:1.45}
+:is(#physicsSleep,#sectionOrgans)>b{display:flex;align-items:center;gap:6px;font-weight:500;white-space:nowrap;flex:none}
+:is(#physicsSleep,#sectionOrgans)>b::after{
  content:"";width:34px;height:20px;border-radius:12px;box-shadow:inset 0 0 0 1px #e8f2ff30;
  background:radial-gradient(circle,#f3f7ff 6px,transparent 7px) left 3px center/14px 14px no-repeat #a5b8d047;
  transition:background-color .18s ease,background-position .18s ease
 }
-#physicsSleep[aria-checked=true]>b{color:var(--ice)}
-#physicsSleep[aria-checked=true]>b::after{background-color:#298579;background-position:left 17px center}
-@media(prefers-reduced-motion:reduce){#physicsSleep>b::after{transition:none}}
+:is(#physicsSleep,#sectionOrgans)[aria-checked=true]>b{color:var(--ice)}
+:is(#physicsSleep,#sectionOrgans)[aria-checked=true]>b::after{background-color:#298579;background-position:left 17px center}
+@media(prefers-reduced-motion:reduce){:is(#physicsSleep,#sectionOrgans)>b::after{transition:none}}
 /* Local performance test */
 #panel #quickBench{
  display:flex;align-items:center;justify-content:space-between;gap:6px;white-space:normal;
@@ -916,6 +916,6 @@ dialog:not([open])::backdrop{opacity:0;pointer-events:none}
 #benchReport table{width:100%;border-collapse:collapse;margin:10px 0;font-size:14px;text-align:right}
 #benchReport :is(th,td){padding:8px 2px;border-bottom:1px solid #cdf3ff20;font-weight:500;text-align:right}
 #benchReport thead{color:#adc4e0}
-#benchReport th:first-child{text-align:left}
+#benchReport :is(th,td):first-child{text-align:left}
 #benchCopyText{width:100%;min-height:86px;font-size:16px;user-select:text;-webkit-user-select:text}
 @media(max-width:370px){#benchReport table{font-size:12px}#panel #quickBench{padding:8px 6px}}

@@ -22,9 +22,20 @@ var roomFrame={width:360,height:696,span:526,stretch:1.375,view:c=>c}
  let t=5100
  a.controls.state.distance=input?.settings?.cameraDistance||604
  a.render(t)
+ if(process.env.SPLIT){
+  s.detail=true
+  s.sectionOrgans=process.env.ORGANS!=='0'
+  s.marks=process.env.SPLIT.split(',').map(y=>({...trunkSite({region:3,y:+y}),p:4,i:7,cut:true}))
+  markRevision++;rebuildRig()
+  for(let i=0;i<105;i++)simulate()
+  a.render(t)
+ }
  if(pose)assert(U.start(pose))
  if(process.env.DROP){d.frame.released=true;d.x=335;d.y=66;d.z=12;refreshFrame(d)}
- sim.last=t;sim.lag=0;sim.webBudget=18
+ // Keep the synthetic pose assertions independent of host CPU load.
+ // Report replays always run at the real web budget. frame-clock.js
+ // exercises the cutoffs with deterministic, injected wall times.
+ sim.last=t;sim.lag=0;sim.webBudget=trace?18:1000000
  const sleep=process.env.SLEEP==null?input?.settings?.physicsSleep!==false:process.env.SLEEP!=='0'
  setPhysicsSleep(sleep)
  faceState.started=-1e4;faceState.next=Infinity
@@ -68,7 +79,11 @@ var roomFrame={width:360,height:696,span:526,stretch:1.375,view:c=>c}
   assert(Object.values(p.values).every(n=>n>=0))
   steps+=sim.steps;missing+=(sim.dropped||0)-dropped
   assert(Math.abs((steps+missing)*1000/60+sim.lag-(t-t0))<1e-5)
-  if(dt<=200)assert.equal(sim.dropped||0,dropped)
+  assert.equal(sim.budgetDrops+sim.stallDrops,(sim.dropped||0)-dropped)
+  assert(sim.steps-(r.steps-prior)<=6&&sim.steps<=12)
+  assert(Object.values(p.collisions).every(x=>x>=0&&Number.isFinite(x)))
+  assert(Object.values(p.collisions).reduce((u,v)=>u+v,0)<=timing.stepped-timing.start+.0001,'overlapping timers')
+  assert(p.headPasses<=sim.steps*3)
   if(grab&&sim.steps)assert(!r.asleep&&!p.cached)
   if(sim.steps)assert(!sim.predicted,'unfinished contact sweep')
   if(!sleep)assert(!r.asleep&&r.steps===prior&&!p.local&&!p.cached&&p.reason==='disabled','disabled sleep bypassed work')
@@ -77,6 +92,9 @@ var roomFrame={width:360,height:696,span:526,stretch:1.375,view:c=>c}
   if(phase==='release')after++
   highest=Math.max(highest,d.z)
   const b=report[phase]??={frames:0,physics:0,pose:0,max:0,steps:0,compact:0,asleep:0,cached:0,local:0,reused:0,wake:{},profile:{}}
+  b.collision??={}
+  for(const k in p.collisions)b.collision[k]=(b.collision[k]||0)+p.collisions[k]
+  for(const k of ['passes',...workKeys])b[k]=(b[k]||0)+p[k]
   b.frames++;b.steps+=sim.steps;b.compact+=sim.compactSteps;b.asleep+=r.steps-prior;b.local+=p.local;b.cached+=p.cached;b.reused+=p.reused
   b.physics+=timing.stepped-timing.start;b.pose+=timing.posed-timing.stepped
   b.max=Math.max(b.max,timing.posed-timing.start)
@@ -93,6 +111,7 @@ var roomFrame={width:360,height:696,span:526,stretch:1.375,view:c=>c}
  const round=x=>Math.round(x*100)/100
  for(const b of Object.values(report)){
   b.physics=round(b.physics/b.frames);b.pose=round(b.pose/b.frames);b.max=round(b.max)
+  for(const k in b.collision)b.collision[k]=round(b.collision[k]/b.frames)
   for(const k in b.profile)b.profile[k]=round(b.profile[k]/b.frames)
  }
  console.log(JSON.stringify({frames:done,steps,missing,maxError:round(maxError),highest:round(highest),end:round(d.z),report}))
@@ -101,7 +120,7 @@ var roomFrame={width:360,height:696,span:526,stretch:1.375,view:c=>c}
   assert(d.z<highest-35,'suspended after release')
  }
  assert(position.array.every(Number.isFinite)&&normal.array.every(Number.isFinite))
- if(sleep&&!trace&&!pose&&!process.env.DROP){
+ if(sleep&&!trace&&!pose&&!process.env.DROP&&!process.env.SPLIT){
   assert(report.baseline.asleep>22,'stationary rig did not sleep')
   if(path==='wrist'&&floor&&!process.env.LOOK){
    assert(report.drag.local>50&&report.drag.reused>10,'remote limbs stayed fully active')

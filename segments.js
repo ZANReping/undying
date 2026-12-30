@@ -679,6 +679,31 @@ function curveInterior(mesh,d,x,y,z){
  const {local,inverse,carried,back,na,nb,centre,q,probe,shape}=pool
  pool.h=h
  local.compose(centre.set(x-314,y,z),mesh.quaternion,mesh.scale)
+ // All coordinates here are carrier-local. A rigid move does not
+ // require bending every vertex again. Compare all 127 spline rows,
+ // including the end tangents used when extrapolating to long bones.
+ if(simulation.webBudget){
+  const cache=pool.spline??={rows:new Float64Array(127*4),matrix:new Float64Array(16)}
+  let same=cache.p===attr.position.version&&cache.n===attr.normal?.version&&
+   cache.x===h.nx&&cache.z===h.nz
+  if(same)for(let j=0;j<16;j++)if(cache.matrix[j]!==local.elements[j]){same=false;break}
+  if(same){
+   let j=0
+   for(const r of h.rows)if(cache.rows[j++]!==r.u||cache.rows[j++]!==r.v||
+    cache.rows[j++]!==r.c||cache.rows[j++]!==r.s){same=false;break}
+  }
+  if(same){
+   mesh.geometry=shape
+   if(simulation.profile)simulation.profile.cacheOrgans++
+   return
+  }
+  cache.matrix.set(local.elements);cache.p=attr.position.version;cache.n=attr.normal?.version
+  cache.x=h.nx;cache.z=h.nz
+  let j=0
+  for(const r of h.rows){
+   cache.rows[j++]=r.u;cache.rows[j++]=r.v;cache.rows[j++]=r.c;cache.rows[j++]=r.s
+  }
+ }
  inverse.copy(local).invert()
  arcMap(centre,h,arcAt(h,y),x-314,y,z)
  q.copy(mesh.quaternion)

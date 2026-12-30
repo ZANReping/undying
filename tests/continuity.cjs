@@ -6,7 +6,8 @@ const ctx=new Proxy({canvas:{width:500,height:500}}, {get:(o,k)=>o[k]||function(
 global.Path2D=class{}
 const document={getElementById:()=>({getContext:()=>ctx}),createElement:()=>({getContext:()=>ctx})}
 const clamp=(n,a=0,b=100)=>Math.min(b,Math.max(a,n))
-const replay=process.argv.includes('--web-replay')
+const regions=process.argv.includes('--web-regions')
+const replay=regions||process.argv.includes('--web-replay')
 const phone=replay||process.argv.includes('--mobile-view')
 // Picking tests the zipper in CSS pixels before selecting the object.
 // Match the canvas to the simulated viewport even in headless cases.
@@ -29,7 +30,7 @@ const a=createAvatar()
 const g=a.patient.mesh.geometry
 const {position,rest,normal}=g.attributes,idsByPosition=new Map(),seams=[]
 `+(process.argv.includes('--web-projection')?fs.readFileSync(require('node:path').join(__dirname,'../projection-worker.js'),'utf8')+'\n'+fs.readFileSync(require('node:path').join(__dirname,'web-projection.js'),'utf8'):
- replay?fs.readFileSync(require('node:path').join(__dirname,'../benchmark.js'),'utf8')+'\n'+fs.readFileSync(require('node:path').join(__dirname,'web-replay.js'),'utf8'):
+ replay?fs.readFileSync(require('node:path').join(__dirname,'../benchmark.js'),'utf8')+'\n'+fs.readFileSync(require('node:path').join(__dirname,regions?'web-regions.js':'web-replay.js'),'utf8'):
  process.argv.includes('--mesh-safety')?fs.readFileSync(require('node:path').join(__dirname,'mesh-safety.js'),'utf8'):
  process.argv.includes('--frame-clock')?fs.readFileSync(require('node:path').join(__dirname,'frame-clock.js'),'utf8'):
  process.argv.includes('--frame-cost')?fs.readFileSync(require('node:path').join(__dirname,'frame-cost.js'),'utf8'):

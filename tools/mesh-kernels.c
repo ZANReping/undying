@@ -7,6 +7,33 @@ typedef unsigned char u8;
 static inline double lo(double a,double b){return a<b?a:b;}
 static inline double hi(double a,double b){return a>b?a:b;}
 
+static inline __attribute__((always_inline)) double drawTri(
+ float *depth,float *bottom,int width,int hair,double peak,int xa,int xb,int ya,int yb,
+ double x,double ax,double bx,double y,double ay,double by,double z,double za,double zb){
+  double dx=ax-x,dy=ay-y,ex=bx-x,ey=by-y,det=dx*ey-dy*ex;
+  if(__builtin_fabs(det)<1e-8)return peak;
+  double du=ey/det,dv=-dy/det;
+  double upper=hi(z,hi(za,zb));
+  peak=hi(peak,upper);
+  // Two barycentric weights may each reach -1e-5 at a seam. Include
+  // the full extrapolation margin plus rounding before rejecting a
+  // sample hidden under a higher hair layer.
+  double bound=upper+.00003*(upper-lo(z,lo(za,zb)))+1e-7;
+  for(int j=ya;j<=yb;j++){
+   double u=(xa-x)*du-(j-y)*ex/det,v=(xa-x)*dv+(j-y)*dx/det;
+   for(int k=j*width+xa,end=j*width+xb;k<=end;k++,u+=du,v+=dv){
+    if(hair){
+     if(depth[k]>bound)continue;
+     if((u<-.00001)|(v<-.00001)|(u+v>1.00001))continue;
+    }else if(u<-.00001||v<-.00001||u+v>1.00001)continue;
+    double value=z+u*(za-z)+v*(zb-z);
+    if(value>depth[k])depth[k]=(float)value;
+    if(bottom&&value<bottom[k])bottom[k]=(float)value;
+   }
+  }
+ return peak;
+}
+
 // Same ordered, clipped barycentric walk as makeSupport.raster(). Front
 // and underside grids share the edge rules, including the half-unit map.
 static inline __attribute__((always_inline)) double fillMap(const u32 *tri,u32 count,const float *p,u32 length,
@@ -34,27 +61,7 @@ static inline __attribute__((always_inline)) double fillMap(const u32 *tri,u32 c
   double last=lo(height-1,hi(y,hi(ay,by)));
   if(ya>last)continue;
   int xb=(int)right,yb=(int)last;
-  double dx=ax-x,dy=ay-y,ex=bx-x,ey=by-y,det=dx*ey-dy*ex;
-  if(__builtin_fabs(det)<1e-8)continue;
-  double du=ey/det,dv=-dy/det;
-  double upper=hi(z,hi(za,zb));
-  peak=hi(peak,upper);
-  // Two barycentric weights may each reach -1e-5 at a seam. Include
-  // the full extrapolation margin plus rounding before rejecting a
-  // sample hidden under a higher hair layer.
-  double bound=upper+.00003*(upper-lo(z,lo(za,zb)))+1e-7;
-  for(int j=ya;j<=yb;j++){
-   double u=(xa-x)*du-(j-y)*ex/det,v=(xa-x)*dv+(j-y)*dx/det;
-   for(int k=j*width+xa,end=j*width+xb;k<=end;k++,u+=du,v+=dv){
-    if(hair){
-     if(depth[k]>bound)continue;
-     if((u<-.00001)|(v<-.00001)|(u+v>1.00001))continue;
-    }else if(u<-.00001||v<-.00001||u+v>1.00001)continue;
-    double value=z+u*(za-z)+v*(zb-z);
-    if(value>depth[k])depth[k]=(float)value;
-    if(bottom&&value<bottom[k])bottom[k]=(float)value;
-   }
-  }
+  peak=drawTri(depth,bottom,width,hair,peak,xa,xb,ya,yb,x,ax,bx,y,ay,by,z,za,zb);
  }
  return peak;
 }
@@ -469,11 +476,46 @@ void panelFit(float *p,const u32 *from,int count,const u32 *offset,
 __attribute__((import_module("math"),import_name("tanh")))
 extern double hostTanh(double);
 
+// A 241 x 241 hair map fits both integer sample limits into bytes.
+// Store ceil(lower), floor(upper)+1 for each axis. A vertex outside
+// the padded clip can never supply that extreme of an accepted
+// triangle. Sentinels 0 and 241 reject only wholly clipped triangles.
+typedef unsigned short u16;
+static inline int mn(int a,int b){return a<b?a:b;}
+static inline int mx(int a,int b){return a>b?a:b;}
+static inline void pixels(u8 *b,double coord,double lower,double upper){
+ double u=lo(241,hi(0,coord*2+120));
+ int q=(int)u;
+ b[0]=coord>upper?241:q+(u>q);
+ b[1]=(q+1)*((q<241)&(coord>=lower));
+}
+EXPORTED(headGrid)
+double headGrid(const u16 *tri,u32 count,const float *p,float *depth){
+ double peak=-48;
+ const int width=241,hair=1;
+ float *bottom=0;
+ for(u32 i=0;i+2<count;i+=3){
+  int a=4*tri[i],b=4*tri[i+1],c=4*tri[i+2];
+  const u8 *u=(const u8*)(p+a+3),*v=(const u8*)(p+b+3),*w=(const u8*)(p+c+3);
+  int xa=mn(u[0],mn(v[0],w[0])),xb=mx(u[1],mx(v[1],w[1]))-1;
+  int ya=mn(u[2],mn(v[2],w[2])),yb=mx(u[3],mx(v[3],w[3]))-1;
+  if((xa>xb)|(ya>yb))continue;
+  double z=p[a+2],za=p[b+2],zb=p[c+2];
+  if(z< -48&&za< -48&&zb< -48)continue;
+  double x=p[a]*2.+120,ax=p[b]*2.+120,bx=p[c]*2.+120;
+  double y=p[a+1]*2.+120,ay=p[b+1]*2.+120,by=p[c+1]*2.+120;
+  peak=drawTri(depth,bottom,width,hair,peak,xa,xb,ya,yb,x,ax,bx,y,ay,by,z,za,zb);
+ }
+ return peak;
+}
+
 // Contact charts rotate around the origin. This is the headOffset
 // transform with a single Float32 store per final coordinate.
 EXPORTED(projectHead)
 void projectHead(float *p,const float *t,int count,const float *flow,u32 flowLength,
- double a,double b,double d,double e,double h,double k,double u,double st,double v,double lag,double open){
+ double a,double b,double d,double e,double h,double k,double u,double st,double v,double lag,double open,
+ float *packed,const double *clip){
+ double left=clip?clip[0]-1:-60,right=clip?clip[1]+1:60,top=clip?clip[2]-1:-60,bottom=clip?clip[3]+1:60;
  for(int j=0;j<count;j++,t+=9){
   u32 i=(u32)t[0];
   double x0=t[1],swing=t[4]*lag,jaw=t[5]*open;
@@ -481,9 +523,17 @@ void projectHead(float *p,const float *t,int count,const float *flow,u32 flowLen
   double y=(t[2]-52.+t[7])*.955+swing*x0*.16+jaw*1.88;
   double z=((double)t[3]+t[8])*.935-jaw*.86;
   if(i+2<flowLength){x+=flow[i];y+=flow[i+1];z+=flow[i+2];}
-  p[i]=a*x+b*y+d*z;
-  p[i+1]=e*x+h*y+k*z;
-  p[i+2]=u*x+st*y+v*z;
+  // Four output slots replace nine already consumed input slots.
+  // Round coordinates to Float32 before quantising their footprint.
+  float *q=packed?packed+4*j:p+i;
+  q[0]=a*x+b*y+d*z;
+  q[1]=e*x+h*y+k*z;
+  q[2]=u*x+st*y+v*z;
+  if(packed){
+   u8 *box=(u8 *)(q+3);
+   pixels(box,q[0],left,right);
+   pixels(box+2,q[1],top,bottom);
+  }
  }
 }
 
@@ -930,6 +980,55 @@ int armContact(double *out,const Candidate *active,int count,const ArmProbe *pro
  out[3]=retained;out[4]=radius;
  return winner;
 }
+// A split torso can place several flat charts under a single hand.
+// Pack only potentially winning probes and aperture candidates back
+// into the shared scratch buffer. Curved walls stay in the JS solver.
+// Keep the original probe order for ties and use double coordinates.
+EXPORTED(armBands)
+int armBands(double *out,const double *input,int count,const ArmProbe *probes,
+             const SkinRow *rows,const float *placed,const double *matrix,int dir,
+             const float *grid,int width,int height,double left,double top,
+             const float *levels,const float *swivel,double turn,double cs,double sn,
+             double breath,int full,double za,double zb,double ceiling,double best,
+             const double *bands,int pieces,const double *ports,int holes){
+ int retained=0;
+ for(int i=0;i<count;i++,input+=3){
+  const ArmProbe *v=probes+(int)input[0];
+  ProbePoint p=armPoint(v,rows,placed,matrix,dir);
+  if(p.z>ceiling-best)continue;
+  double from=blend(za,zb,input[1]),gap=-__builtin_inf();
+  int mask=0;
+  for(int j=0;j<pieces;j++){
+   const double *d=bands+5*j;
+   if(from<d[2]||p.y<d[3]||p.y>d[4])continue;
+   double x=p.x-d[0],y=p.y-d[1];
+   if(y<top-10||y>=top+height-1||x<left-10||x>left+width+10)continue;
+   double w=swivel[(int)hi(0,y-top)];
+   if(w&&__builtin_fabs(turn)>.00001){
+    double dx=x-314,dy=y-230;
+    x+=w*((cs-1)*dx+sn*dy);y+=w*((cs-1)*dy-sn*dx);
+   }
+   x-=left;y-=top;
+   double z=contactLevel(grid,width,height,x,y,FABRIC);
+   if(z<=-48)continue;
+   double level=z+d[2]+breath*levels[(int)y]*(full?.89+.0255*z:.95+.021*z);
+   gap=hi(gap,level-p.z);
+  }
+  for(int j=0;j<holes;j++){
+   const double *b=ports+6*j;
+   if(p.x<b[0]||p.x>b[1]||p.y<b[2]||p.y>b[3])continue;
+   if(p.z>=b[4]&&p.z<=b[5])mask|=1;
+   if(from>=b[4]&&from<=b[5])mask|=2;
+  }
+  if(!mask){
+   if(gap<=best)continue;
+   best=gap;
+  }
+  double *q=out+6*retained++;
+  q[0]=input[2];q[1]=p.x;q[2]=p.y;q[3]=p.z;q[4]=gap;q[5]=mask;
+ }
+ return retained;
+}
 // The tailored blocks share the same garment courses in every frame.
 // All dynamic input comes from the current pressure curves and transported
 // limb frames. The reference silhouette, cuts and regrowth stay in JS.
@@ -949,7 +1048,7 @@ void dress(float *out,int count,const Course *course,const ClothAxes *fit,const 
            const float *fan,const float *transport,const double *bridge,
            const GarmentRow *frames,int stride,const double *roots,
            const float *pads,int samples,double tc,double ts,double breath,
-           int moving,double sx,double sy,double sz,int reuse){
+           int moving,double sx,double sy,double sz,int reuse,const u8 *owners,const double *offsets){
  double band=-1,st=0,ct=1,overhead=0,cx=0,cy=0,cz=0;
  int limb=0;
  for(int i=0;i<count;i++,course++,fit++,shape+=3,out+=3,relief+=3){
@@ -976,7 +1075,10 @@ void dress(float *out,int count,const Course *course,const ClothAxes *fit,const 
    Y+=f*(bridge[3]+bridge[4]*h+bridge[5]*d);
    Z+=f*(bridge[6]+bridge[7]*h+bridge[8]*d);
   }
-  if(moving){X+=sx;Y+=sy;Z+=sz;}
+  if(owners){
+   const double *shift=offsets+3*owners[i];
+   X+=shift[0];Y+=shift[1];Z+=shift[2];
+  }else if(moving){X+=sx;Y+=sy;Z+=sz;}
   if(hint){
    const GarmentRow *r=frames+hint*stride+(int)y;
    const double *origin=roots+4*hint;

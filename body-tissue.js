@@ -98,7 +98,37 @@ function makeBodyTissue(){
   const base=belowBed(p.x,p.y,p.z)?wardFloorZ:footBed(p.x,p.y)
   return simulation.fixtures?.deckHeight?.(p.x,p.y,p.z+4,base)??base
  }
+ // Regional spring sleep is independent of the pose cache. Only a
+ // converged layer on a stationary carrier can skip an integration.
+ // Loads are collected first, so a touch is never delayed by the cache.
+ const wallState={}
+ function atRest(m,nodes,wallLayer,soft,load){
+  if(!simulation.webBudget||s.physicsSleep===false||m.quiet<4||!m.quiet||m.skips>=5||
+     m.room!==simulation.fixtures?.revision||m.bed!==bedPresent()||m.soft!==soft||
+     m.style!==s.outfit||m.motion!==s.motion||m.mounts!==trunk.bands||
+     m.value!==load||grab?.pad)return false
+  for(const n of nodes){
+   const d=n.body
+   if(!d||articulated(d)||d.x!==n.homeX||d.y!==n.homeY||d.z!==n.homeZ||
+      (wallLayer?n.drive:n.pressure))return false
+  }
+  m.skips++
+  if(simulation.profile)simulation.profile.cacheSoft++
+  return true
+ }
+ function remember(m,nodes,soft,load,quiet){
+  m.skips=0
+  m.quiet=quiet?Math.min(5,(m.quiet||0)+1):0
+  if(!quiet)return
+  m.room=simulation.fixtures?.revision;m.bed=bedPresent();m.soft=soft
+  m.style=s.outfit;m.motion=s.motion;m.mounts=trunk.bands;m.value=load
+  for(const n of nodes){
+   n.homeX=n.body.x;n.homeY=n.body.y;n.homeZ=n.body.z
+  }
+ }
  function advanceWall(soft){
+  if(atRest(wallState,cells,true,soft,0))return
+  let stable=true
   for(let j=0;j<cells.length;j++){
    const n=cells[j],d=bodyShift(n.y),f=n.fascia,r=n.skin
    const p=bodyPoint(contactPoint,d,314+n.x,n.y,n.z)
@@ -140,6 +170,7 @@ function makeBodyTissue(){
    t.z=.68*(t.z+.23*(.25*az-f.z)+.062*(r.z-f.z))
   }
   for(const n of cells){
+   if(stable&&(n.load>.0001||n.velocity.lengthSq()+n.v.lengthSq()+n.vf.lengthSq()>1e-10))stable=false
    n.skin.add(n.v).clampLength(0,4.2);n.fascia.add(n.vf).clampLength(0,1.84)
   }
   for(let j=0;j<cells.length;j++){
@@ -158,6 +189,7 @@ function makeBodyTissue(){
    wall[k+1]=n.skin.y+.152*y
    wall[k+2]=n.skin.z-.18*x*n.nx+.09*r*n.nz
   }
+  if(simulation.webBudget)remember(wallState,cells,soft,0,stable)
  }
  function pressureAt(x,y){
   let load=0
@@ -182,8 +214,28 @@ function makeBodyTissue(){
   list.push(k,(row*9+col)*3,.5*(.5-a)**2,.75-a*a,.5*(.5+a)**2,
    .5*fade*(.5-b)**2,fade*(.75-b*b),.5*fade*(.5+b)**2)
  }
- function displaceWall(pos,rows,scan){
-  const w=scan?.71:1
+ // Cache the displacement field, never the final skin position. A
+ // different carrier pose can use the same pressure without accumulating
+ // offsets. Compare against the last evaluated coefficients exactly.
+ function sameField(layer,source){
+  const memo=layer.field
+  let same=!!memo
+  if(same)for(let j=0;j<source.length;j++)if(memo[j]!==source[j]){same=false;break}
+  if(!same){
+   if(memo)memo.set(source)
+   else layer.field=source.slice()
+  }else if(simulation.profile)simulation.profile.cacheOffsets++
+  return same
+ }
+ function displaceWall(pos,layer,scan){
+  const {rows,delta}=layer,w=scan?.71:1
+  if(sameField(layer,wall)){
+   for(let i=0,j=0;i<rows.length;i+=8,j+=3){
+    const k=rows[i]
+    pos[k]+=delta[j];pos[k+1]+=delta[j+1];pos[k+2]+=delta[j+2]
+   }
+   return
+  }
   for(let i=0;i<rows.length;i+=8){
    const k=rows[i],j=rows[i+1],a=rows[i+2],b=rows[i+3],c=rows[i+4]
    for(let axis=0;axis<3;axis++){
@@ -191,7 +243,9 @@ function makeBodyTissue(){
     const top=wall[h]*a+wall[h+3]*b+wall[h+6]*c
     const mid=wall[h+27]*a+wall[h+30]*b+wall[h+33]*c
     const low=wall[h+54]*a+wall[h+57]*b+wall[h+60]*c
-    pos[k+axis]+=w*(rows[i+5]*top+rows[i+6]*mid+rows[i+7]*low)
+    const offset=w*(rows[i+5]*top+rows[i+6]*mid+rows[i+7]*low)
+    delta[(i>>3)*3+axis]=offset
+    pos[k+axis]+=offset
    }
   }
  }
@@ -258,11 +312,11 @@ function makeBodyTissue(){
  function reset(){
   sagging=false
   startLoads()
-  wall.fill(0)
+  wall.fill(0);wallState.quiet=0
   for(const n of cells){n.body=null;n.load=n.drive=0}
   for(const d of trunk.bands||[])lumbar.delete(d)
   for(const p of patches){
-   p.load=0;p.deep.fill(0);p.surface.fill(0)
+   p.load=p.quiet=0;p.deep.fill(0);p.surface.fill(0)
    for(const n of p.nodes){
     n.body=null;n.pressure=0;n.speed.set(0,0,0);n.disp.set(0,0,0)
    }
@@ -299,6 +353,8 @@ function makeBodyTissue(){
    const style=rear?fit.down:fit.up
    const give=soft*(rear?.76:style===3?.63:style===4?1:style===2?.77:.68)
    const localLoad=rear?0:samplePad(trunkPadding,sign,(151-109)/116)
+   if(atRest(patch,nodes,false,soft,localLoad))continue
+   let stable=true
    let sum=0
    for(let index=0;index<18;index++){
     const n=nodes[index],{i,j,l,disp,speed,next}=n
@@ -364,8 +420,11 @@ function makeBodyTissue(){
    for(let k=0;k<18;k++){
     const n=nodes[k],p=n.next,inner=nodes[k<9?k+9:k-9]
     const strain=(rear?-1:1)*(p.z-(k<9?0:inner.next.z))
-    n.disp.set(p.x-sign*n.i*strain*.16,p.y-n.j*strain*.124,p.z)
+    const x=p.x-sign*n.i*strain*.16,y=p.y-n.j*strain*.124
+    if(stable&&(n.v.lengthSq()>1e-9||Math.abs(n.disp.x-x)+Math.abs(n.disp.y-y)+Math.abs(n.disp.z-p.z)>.00001))stable=false
+    n.disp.set(x,y,p.z)
    }
+   if(simulation.webBudget)remember(patch,nodes,soft,localLoad,stable)
    patch.load=sum/18
    bake(nodes,0,patch.deep);bake(nodes,9,patch.surface)
   }
@@ -386,7 +445,7 @@ function makeBodyTissue(){
  }
  function mount(rest,bind,region,base,n){
   const backs=[[],[]],abdomen=[[],[]]
-  const fitted=[],native=[],bell=x=>Math.exp(-x*x),ease=footSoft
+  const groups=Array.from({length:8},()=>[]),bell=x=>Math.exp(-x*x),ease=footSoft
   for(let i=0;i<n;i++){
    const id=region[i],k=i*3,scan=i<base
    if(id!==3&&id<5)continue
@@ -409,12 +468,13 @@ function makeBodyTissue(){
     weight*=bell((w-20.2)/21.9)*bell((y-261)/25.9)
    }
    if(weight<.00001)continue
-   const list=scan?native:fitted
-   const u=patchU(x,rear),v=patchV(y,rear)
-   list.push(k,u,v,weight,(rear?2:0)+(x>=0?1:0),id,y)
+   if(scan&&id!==3)continue
+   const q=(rear?2:0)+(x>=0?1:0)
+   groups[q+(scan?4:0)].push(k,patchU(x,rear),patchV(y,rear),weight,id,y)
   }
-  const front=Float32Array.from(fitted),source=Float32Array.from(native)
-  const rows=backs.map(list=>Float32Array.from(list)),belly=abdomen.map(list=>Float32Array.from(list))
+  const layers=groups.map(list=>({rows:Float32Array.from(list),delta:new Float64Array(list.length/2)}))
+  const rows=backs.map(list=>Float32Array.from(list))
+  const belly=abdomen.map(list=>({rows:Float32Array.from(list),delta:new Float64Array(list.length/8*3)}))
   return function apply(pos,scan,fit){
    if(sagging){
     const data=rows[+scan],single=trunk.parts.length?null:lumbar.get(trunk.upper)
@@ -427,16 +487,26 @@ function makeBodyTissue(){
     }
    }
    displaceWall(pos,belly[+scan],scan)
-   const list=scan?source:front
-   for(let i=0;i<list.length;i+=7){
-    const k=list[i],u=list[i+1],v=list[i+2],w=list[i+3],q=list[i+4],id=list[i+5],y=list[i+6],rear=q>=2
-    if(scan&&!(rear?fit.skirt:fit.blouse)||!scan&&(rear?fit.skirt:fit.blouse))continue
-    if(id!==3&&(scan||rig[id].mark&&y>=rig[id].mark.y))continue
-    const f=w*(scan?(rear?.54:.77):1)
+   for(let q=0;q<4;q++){
+    const rear=q>=2
+    if(!!scan!==!!(rear?fit.skirt:fit.blouse))continue
+    const layer=layers[q+(scan?4:0)],{rows:list,delta}=layer
+    if(!list.length)continue
     const m=patches[q].surface
-    pos[k]+=f*evalPatch(m,0,u,v)
-    pos[k+1]+=f*evalPatch(m,9,u,v)
-    pos[k+2]+=f*evalPatch(m,18,u,v)
+    if(!sameField(layer,m)){
+     const scale=scan?(rear?.54:.77):1
+     for(let i=0,j=0;i<list.length;i+=6,j+=3){
+      const u=list[i+1],v=list[i+2],f=list[i+3]*scale
+      delta[j]=f*evalPatch(m,0,u,v)
+      delta[j+1]=f*evalPatch(m,9,u,v)
+      delta[j+2]=f*evalPatch(m,18,u,v)
+     }
+    }
+    for(let i=0,j=0;i<list.length;i+=6,j+=3){
+     const k=list[i],id=list[i+4]
+     if(id!==3&&rig[id].mark&&list[i+5]>=rig[id].mark.y)continue
+     pos[k]+=delta[j];pos[k+1]+=delta[j+1];pos[k+2]+=delta[j+2]
+    }
    }
   }
  }

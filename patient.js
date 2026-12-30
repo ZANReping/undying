@@ -2004,7 +2004,9 @@ function* bindPatient(T,parent,skull){
   profile?.mark('clothing')
   neckSurface(M,tc,ts)
   for(const id of ids)if(growing[id]&&!rig[id].mark)regrow(id,growing[id].endY,full,frames)
+  profile?.mark('body')
   sections.pose(frames,topFrame,baseFrame)
+  profile?.mark('sections')
   if(turning)segmentPose.finish()
   seatContact.settle(fit.skirt)
   if(!turning&&!fit.skirt&&seatContact.stats.points)tailor.releaseCuffs(fit)
@@ -2020,7 +2022,7 @@ function* bindPatient(T,parent,skull){
   profile?.mark('clothing')
   if(sections.pieces.length)sections.follow(pinched,typeof actions==='undefined'?null:actions.grip,!!precision.current?.q.cap)
   fragments.pose(rows)
-  profile?.mark('wounds')
+  profile?.mark('sections')
   nails?.update()
   profile?.mark('limbs')
   hair.pose(skull.matrix.elements,inside||neckJoint.body.gone,pinched,lag)
@@ -2042,9 +2044,11 @@ function* bindPatient(T,parent,skull){
   tissue.update(rows,markRevision,t)
   if(trims)tissue.clipFittings(trims.mesh.geometry,trims.anchors)
   tissue.clipFittings(facings.mesh.geometry,facings.pins,true)
-  organs.update(t,tilt,inside,tissue.stats.windows,tissue.stats.portals)
-  if(!inside)interior.refresh()
   profile?.mark('wounds')
+  organs.update(t,tilt,inside,tissue.stats.windows,tissue.stats.portals)
+  profile?.mark('organPose')
+  if(!inside)interior.refresh()
+  profile?.mark('cavityMap')
   // The reserve for new section caps and the unused dress should not
   // consume bus bandwidth until the first triangle starts using them.
   const used=sections.stats.used?n+sections.stats.used:full?scanned:n

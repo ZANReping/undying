@@ -987,6 +987,58 @@ function makeTissue(T,mesh,geo,index,organs,locks,hairFrame){
   }
   markChanged(working.lesion,count*4)
  }
+ // Wound triangles share many source vertices. Inspect each distinct
+ // parent once, including the welded normal used for depth. The last
+ // uploaded patch remains resident until a source, frame or tool changes.
+ let woundMemo=null
+ function stablePatch(rows){
+  const P=source.position.array,N=source.normal.array
+  let m=woundMemo
+  if(!m){
+   const set=new Set(),frames=new Map(),B=working.bindPoint.array
+   for(let j=0;j<count;j++){
+    const k=3*j
+    for(let i=k;i<k+3;i++){
+     set.add(parent[i])
+     if(weld[parent[i]]>=0)set.add(weld[parent[i]])
+    }
+    if(stations[j]&&shift[j]){
+     const id=stations[j].row,y=Math.floor(B[k+1])
+     frames.set(id+'/'+y,{id,y})
+     frames.set(id+'/'+(y+1),{id,y:y+1})
+    }
+   }
+   const slots=Int32Array.from(set,i=>3*i)
+   m=woundMemo={slots,frames:[...frames.values()],points:new Float32Array(slots.length*6)}
+  }
+  let same=!!m.ready
+  for(const f of m.frames){
+   const r=rows[f.id]?.[f.y]
+   if(!r){if(f.present)same=false;f.present=false;continue}
+   if(!f.present||f.c!==r.c||f.s!==r.s||f.ct!==r.ct||f.st!==r.st||f.cp!==r.cp||f.sp!==r.sp){
+    same=false;f.present=true;f.c=r.c;f.s=r.s;f.ct=r.ct;f.st=r.st;f.cp=r.cp;f.sp=r.sp
+   }
+  }
+  const data=m.points
+  if(same){
+   let i=0
+   for(const k of m.slots){
+    if(Math.abs(data[i++]-P[k])+Math.abs(data[i++]-P[k+1])+Math.abs(data[i++]-P[k+2])>.009||
+       Math.abs(data[i++]-N[k])+Math.abs(data[i++]-N[k+1])+Math.abs(data[i++]-N[k+2])>.0003){
+     same=false;break
+    }
+   }
+  }
+  if(!same){
+   let i=0
+   for(const k of m.slots){
+    data[i++]=P[k];data[i++]=P[k+1];data[i++]=P[k+2]
+    data[i++]=N[k];data[i++]=N[k+1];data[i++]=N[k+2]
+   }
+   m.ready=true
+  }
+  return same
+ }
  let settledHeat=0,thermalPatch=false,lastCinch=-1
  function update(rows,revision,t){
   frameTime=t??performance.now()
@@ -998,6 +1050,7 @@ function makeTissue(T,mesh,geo,index,organs,locks,hairFrame){
   const key=index.version+'/'+openings.revision+'/'+revision+'/'+Number(s.detail)+'/'+(transient?actions.revision:0)
   const rebuild=key!==last
   if(rebuild){
+   woundMemo=null
    last=key
    if(transient&&preview.some(m=>m.i===7&&m.plane&&m.region===3&&m.y>111&&m.y<pelvicEnd))organs.primeSaw()
    build(transient?s.marks.concat(preview):s.marks,transient?preview.length:0)
@@ -1019,10 +1072,17 @@ function makeTissue(T,mesh,geo,index,organs,locks,hairFrame){
    settle(frameTime)
    if(stats.windows)contactRevision++
   }
-  if(openings.update(working,shift,axis,stations,stats,live))contactRevision++
+  const altered=openings.update(working,shift,axis,stations,stats,live)
+  if(altered)contactRevision++
+  const stretch=hasActions?actions.tension:null
+  if(!simulation.webBudget||live||animating||altered||stretch||stats.hair||preview?.length||
+     hasActions&&actions.grip||trunk.bands.some(articulated)||count>160000)woundMemo=null
+  else if(stablePatch(rows)){
+   if(simulation.profile)simulation.profile.cacheWounds++
+   return
+  }
   copyField('normal');copyField('position')
   const P=working.position.array,B=working.bindPoint.array
-  const stretch=hasActions?actions.tension:null
   stats.stretch=stretch?Math.hypot(stretch.x,stretch.y,stretch.z):0
   for(let j=0;j<count;j++){
    if(stretch&&pinch[j]){

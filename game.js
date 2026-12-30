@@ -29,7 +29,7 @@ const tools=[
  ['橡皮擦','清除','轻点移除固定物，按住滑动擦去刺青和颜料。可调范围和擦除对象。',0,0,0,0,0]
 ]
 const clamp=(n,a=0,b=100)=>Math.min(b,Math.max(a,n))
-const initial=()=>({solvent:false,nailLoss:[],tweezerDrag:false,clinic:{},roomHidden:{},coins:0,power:0,training:baseTraining(),folded:false,faceFolded:false,speechFolded:false,pain:0,mind:100,health:100,unlocked:[],pinned:[],marks:[],log:[],total:0,combo:0,last:-1,level:0,taps:0,ending:0,selected:0,sound:true,hurtVoice:true,economy:false,fastFrames:false,quality:'auto',showPerf:false,physicsSleep:true,motion:true,detail:true,coma:false,cycles:0,far:true,pixel:false,softness:100,mobility:100,outfit:'sailor',palette:0,designs:{},tights:0,footwear:barePair(),lookbook:[],blade:0,loose:{}})
+const initial=()=>({solvent:false,nailLoss:[],tweezerDrag:false,clinic:{},roomHidden:{},coins:0,power:0,training:baseTraining(),folded:false,faceFolded:false,speechFolded:false,pain:0,mind:100,health:100,unlocked:[],pinned:[],marks:[],log:[],total:0,combo:0,last:-1,level:0,taps:0,ending:0,selected:0,sound:true,hurtVoice:true,economy:false,fastFrames:false,quality:'auto',showPerf:false,physicsSleep:true,sectionOrgans:true,motion:true,detail:true,coma:false,cycles:0,far:true,pixel:false,softness:100,mobility:100,outfit:'sailor',palette:0,designs:{},tights:0,footwear:barePair(),lookbook:[],blade:0,loose:{}})
 const key='undying-v2'
 // Optional test session for the release link. Do not read, overwrite
 // or reset normal progress, including when the player changes equipment.
@@ -1080,7 +1080,7 @@ function displaySettings(){
   '<p aria-live="polite"></p>'
  panel.append(box)
  const meter=box.querySelector('#showMeter')
- let sleep
+ let sleep,organs
  function sync(){
   const rate=s.economy?'save':s.fastFrames?'fast':'auto'
   const resolution=['light','sharp'].includes(s.quality)?s.quality:'auto'
@@ -1092,6 +1092,12 @@ function displaySettings(){
    sleep.setAttribute('aria-checked',enabled)
    sleep.querySelector('b').textContent=enabled?'开启':'关闭'
    sleep.querySelector('small').textContent=enabled?'静止的身体和肢体可休眠，触碰时唤醒。':'角色持续参与物理计算，可能增加耗电和发热。'
+  }
+  if(organs){
+   const show=s.sectionOrgans!==false
+   organs.setAttribute('aria-checked',show)
+   organs.querySelector('b').textContent=show?'开启':'关闭'
+   organs.querySelector('small').textContent=show?'切断躯干时，按当前细节设置显示断面内的器官。':'隐藏断面内的器官，保留腔壁、碰撞和器官检视。'
   }
   const quality=resolution==='sharp'?'高清保持渲染精度，耗电较高。':resolution==='light'?'轻量降低像素和阴影开销。':s.far===false?'已关闭动态分辨率。':'均衡会在持续掉帧时适当降低分辨率。'
   const speed=s.economy?'操作时最高 30 帧。':s.fastFrames||s.far===false?'操作时以 60 帧为目标，实际帧率取决于设备。':'操作时以 60 帧为目标，持续高负载时自动限帧。'
@@ -1127,6 +1133,19 @@ function displaySettings(){
    frameBudget.request(performance.now(),true)
   }
   box.append(sleep)
+  organs=document.createElement('button')
+  organs.type='button';organs.id='sectionOrgans'
+  organs.setAttribute('role','switch')
+  organs.setAttribute('aria-label','断面显示腔内器官')
+  organs.setAttribute('aria-describedby','sectionHint')
+  organs.innerHTML='<span><strong>断面显示腔内器官</strong><small id="sectionHint"></small></span><b aria-hidden="true"></b>'
+  organs.onclick=()=>{
+   s.sectionOrgans=s.sectionOrgans===false
+   sync();sfx(-1);save()
+   frameMeter?.reset()
+   frameBudget.request(performance.now(),true)
+  }
+  box.append(organs)
  }
  if(webBenchmark){
   const test=document.createElement('button')

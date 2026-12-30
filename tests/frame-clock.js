@@ -119,17 +119,22 @@
   cost=25;draw(6,1,5)
   s.far=false;draw(6,6)
   sim.webBudget=18
+  setPhysicsSleep(false)
   for(const far of [true,false]){
    s.far=far
-   cost=25;draw(6,6)
-   cost=10;draw(6,6)
-   cost=7;draw(6,6)
-   cost=1;draw(6,6)
-   cost=8;draw(2,2);draw(1,1)
-   draw(12,12)
-   draw(30,12,18)
-   // Replay a low and uneven refresh rate. Thermal slowdown changes
-   // solve cost but cannot change elapsed gravity or animation time.
+   function atCost(ms){
+    cost=ms;sim.solveCost=sim.shortCost=0;draw(1,1)
+   }
+   atCost(25);draw(6,1,5)
+   atCost(10);draw(6,1,5)
+   atCost(7);draw(6,2,4)
+   atCost(1);draw(6,6)
+   draw(12,6,6)
+   draw(30,6,24)
+   assert.equal(sim.stallDrops,18);assert.equal(sim.budgetDrops,6)
+   // A single cheap frame after a stall must not inherit a backlog.
+   draw(1,1)
+   atCost(8);draw(2,2);draw(1,1)
    sim.lag=0
    const begin=wall,dropped=sim.dropped
    let ticks=0
@@ -137,10 +142,14 @@
     cost=i%3?26:8
     advance(wall+=[66.4,67.1,77.6,33,132.8,50.6,16.2][i%7])
     ticks+=sim.steps
-    assert.equal(sim.dropped,dropped)
-    assert(Math.abs(ticks*step+sim.lag-(wall-begin))<1e-6,'physical time drift')
+    assert(sim.steps>=0&&sim.steps<=3&&!sim.predicted)
+    assert(sim.lag>=0&&sim.lag<step)
+    assert(Math.abs((ticks+sim.dropped-dropped)*step+sim.lag-(wall-begin))<1e-6,'lost time accounting')
    }
+   assert(sim.dropped>dropped)
+   atCost(1);draw(4,4)
   }
+  setPhysicsSleep(true)
   s.far=false;cost=2;draw(1,1)
  }finally{
   if(descriptor)Object.defineProperty(performance,'now',descriptor)
@@ -198,7 +207,7 @@
  assert(n.y<245,'wrist did not follow the grab')
  a.render(wall)
  assert(position.array.every(Number.isFinite)&&normal.array.every(Number.isFinite))
- console.log('Frame budget, unthrottled catch-up, fractional ticks, sleep, wake and wrist drag OK',restIsland.steps)
+ console.log('Frame budget, bounded catch-up, fractional ticks, sleep, wake and wrist drag OK',restIsland.steps)
  // Mock the renderer's consumption of a shadow update. Keep camera,
  // pose, pressure and inset scheduling on the real paths.
  const r=a.renderer

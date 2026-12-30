@@ -32,6 +32,7 @@ const program=[
  }
  let s=reload(),canSave=true
  assert.equal(s.physicsSleep,true)
+ assert.equal(s.sectionOrgans,true)
  // An old save lacks the new key and should keep its existing progress.
  localStorage.setItem(key,JSON.stringify({marks:['PRIVATE'],coins:19}))
  s=reload()
@@ -47,6 +48,8 @@ const program=[
    p.reset(0);p.mark('integrate',2);p.mark('constraints',90.7)
    p.mark('face',94.8);p.mark('clothing',110);p.mark('body',131.5)
    p.reason=!s.physicsSleep?'disabled':grab?'grip':'drift';p.local=s.physicsSleep?2:0;p.passes=12
+   p.collisions.head=1.25;p.collisions.limbs=6.75;p.testedPairs=20;p.budgetDrops=1
+   p.cacheCaps=7;p.cacheOrgans=3;p.headPasses=2
    if(!grab)p.peak=18
    simulation.skin??={worker:{state:'ready',sent:0,completed:0,late:0}}
    simulation.skin.worker.sent++;simulation.skin.worker.completed++
@@ -82,6 +85,8 @@ const program=[
  assert.equal(auto.summary.wake.drift,auto.summary.frames)
  assert.equal(auto.summary.partsMs.face,4.1)
  assert.equal(auto.summary.partsMs.clothing,15.2)
+ for(const key of ['sections','organPose','cavityMap'])assert.equal(auto.summary.partsMs[key],0)
+ assert('sole' in auto.summary.collisionMs)
  assert.equal(auto.summary.partsMs.body,21.5)
  assert.equal(auto.summary.timeCoveragePct,66.67)
  assert.equal(auto.summary.restSteps,auto.summary.frames)
@@ -90,6 +95,16 @@ const program=[
  assert.deepEqual(Object.keys(auto.phases),['baseline','orbit','recovery'])
  assert.equal(auto.settings.physicsBudgetMs,18)
  assert.equal(auto.settings.physicsSleep,true)
+ assert.equal(auto.settings.sectionOrgans,true)
+ assert.equal(auto.summary.collisionMs.head,1.25)
+ assert.equal(auto.summary.collisionP95Ms.head,1.25)
+ assert.equal(auto.timeline[0].collisionP95Ms.limbs,6.75)
+ assert.equal(auto.phases.orbit.collisionMs.limbs,6.75)
+ assert.equal(auto.summary.work.testedPairs,auto.summary.frames*20)
+ assert.equal(auto.summary.work.budgetDrops,auto.summary.droppedSteps)
+ assert.equal(auto.summary.work.headPasses,auto.summary.frames*2)
+ assert.equal(auto.summary.work.cacheOrgans,auto.summary.frames*3)
+ assert.equal(auto.trace.frames[1][auto.trace.columns.indexOf('ms_head')],1.25)
  assert.equal(auto.summary.solvesPerFrame,1)
  assert.equal(auto.summary.physicsMs,90.7)
  assert.equal(auto.summary.deformMs,40.8)
@@ -145,6 +160,13 @@ const program=[
  el('quickBench').click();el('benchPrevious').click();el('benchDownload').click()
  assert.equal(JSON.parse(await getBlob().text()).reason,'menu')
  settings()
+ const bodySwitch=el('sectionOrgans')
+ assert.equal(bodySwitch.getAttribute('role'),'switch')
+ assert.equal(bodySwitch.getAttribute('aria-checked'),'true')
+ bodySwitch.click()
+ assert.equal(bodySwitch.getAttribute('aria-checked'),'false')
+ assert.equal(reload().sectionOrgans,false)
+ assert.equal(s.physicsSleep,true)
  const buttonSleep=el('physicsSleep')
  assert.equal(buttonSleep.getAttribute('role'),'switch')
  assert.equal(buttonSleep.getAttribute('aria-checked'),'true')
@@ -166,12 +188,16 @@ const program=[
  el('benchDownload').click()
  const awake=JSON.parse(await getBlob().text())
  assert.equal(awake.settings.physicsSleep,false)
+ assert.equal(awake.settings.sectionOrgans,false)
  assert.equal(awake.summary.wake.disabled,awake.summary.frames)
  assert.equal(awake.summary.restSteps,0)
  assert.equal(awake.summary.localChains,0)
  settings();el('physicsSleep').click()
  assert.equal(el('physicsSleep').getAttribute('aria-checked'),'true')
  assert.equal(reload().physicsSleep,true)
+ assert.equal(reload().sectionOrgans,false)
+ el('sectionOrgans').click()
+ assert.equal(reload().sectionOrgans,true)
  console.log('PASS web benchmark, sleep preference, reload, auto camera, live release, JSON, copy, visibility, menu and meter')
  })()`
 ].join(';\n')

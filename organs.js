@@ -552,10 +552,13 @@ function makeOrgans(T,parent,sections,skin,envelope){
  function update(t,tilt,focus,opening,portals=0){
   sync()
   const view=!!focus
+  const sectionsVisible=!!s.detail&&s.sectionOrgans!==false
+  // Keep the atlas for physical occupancy and the independent inspector.
+  // Only the cut-plane meshes are optional. Surface openings use their own stencil.
   if(view||trunk.cuts.length)ensure()
   const show=!!(opening&&(s.detail||portals)&&source?.visible&&state.ready)
-  if(!view&&(show||s.detail&&trunk.cuts.length))envelope?.refresh()
-  cavities.update(parts,!view&&!!s.detail,!view&&show&&stencil)
+  if(!view&&(show||sectionsVisible&&trunk.cuts.length))envelope?.refresh()
+  cavities.update(parts,!view&&sectionsVisible,!view&&show&&stencil)
   if(mask){mask.visible=!view&&show&&stencil;mask.geometry=source.geometry}
   group.visible=view||show
   const alive=!isDown(),motion=alive&&s.motion

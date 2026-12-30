@@ -152,6 +152,37 @@ function makeCavities(T,parent,getPart,makeMaterial,windows,envelope){
   o.position.copy(m.position);o.quaternion.copy(m.quaternion);o.scale.copy(m.scale)
   o.material.color.copy(m.material.color);o.material.emissive.copy(m.material.emissive)
  }
+ function available(part){
+  const d=part.slice
+  if(bodyShift((d.lo+d.hi)*.5).gone||part.held||outsideBody(d.root)||outsideBody(part.key))return false
+  // A later cut may subdivide an interval already lifted out.
+  for(const k in s.loose){
+   const old=s.loose[k].slice
+   if(old?.root===d.root&&old.lo<=d.lo&&old.hi>=d.hi)return false
+  }
+  return true
+ }
+ function poseSlice(part){
+  const {mesh,center:c,slice:d}=part
+  const shift=bodyShift((d.lo+d.hi)*.5)
+  const scale=(d.hi-d.lo-2.8)/(d.hi-d.lo),mid=(d.lo+d.hi)*.5
+  const top=footSoft(225,112,c.y),turn=Math.atan2(spine.neck.x-314,230-spine.neck.y)*top
+  mesh.rotation.set(0,0,turn);mesh.scale.set(.73,scale,.77)
+  const x=314+c.x*.73-(c.y-230)*Math.sin(turn),y=mid+(c.y-mid)*scale,z=3+c.z*.77
+  envelope?.release(mesh)
+  envelope?.fit(mesh,shift,x,y,z,1.8)
+  poseInsideMesh(mesh,shift,x,y,z)
+  mesh.material.color.setScalar(.84);mesh.material.emissive.setHex(0x140507)
+  organEtching(part)
+  part.flags.set(0,0,s.detail?1:0,0)
+ }
+ // Capture a retained part even if the player has hidden this layer.
+ // Fit only once at archival time, without exposing the mesh or portal.
+ function capture(part){
+  if(!available(part))return false
+  if(!part.mesh.visible)poseSlice(part)
+  return true
+ }
  function update(parts,show,open=false){
   const signature=trunk.cuts.map(m=>m.y).join('/')
   if(layout!==signature){
@@ -186,31 +217,15 @@ function makeCavities(T,parent,getPart,makeMaterial,windows,envelope){
    }
   }
   for(const part of visible){
-   const {mesh,center:c,slice:d}=part
-   mesh.visible=(show||open&&split.has(d.root))&&!bodyShift((d.lo+d.hi)*.5).gone&&!part.held&&!outsideBody(d.root)&&!outsideBody(part.key)
-   // A later cut may subdivide an interval whose contents have
-   // already been removed. Do not instantiate that organ a second time.
-   if(mesh.visible)for(const k in s.loose){
-    const old=s.loose[k].slice
-    if(old?.root===d.root&&old.lo<=d.lo&&old.hi>=d.hi){mesh.visible=false;break}
-   }
+   const {mesh,slice:d}=part
+   mesh.visible=(show||open&&split.has(d.root))&&available(part)
    if(!mesh.visible){if(part.portal)part.portal.visible=false;continue}
-   const shift=bodyShift((d.lo+d.hi)*.5)
-   const scale=(d.hi-d.lo-2.8)/(d.hi-d.lo),mid=(d.lo+d.hi)*.5
-   const top=footSoft(225,112,c.y),turn=Math.atan2(spine.neck.x-314,230-spine.neck.y)*top
-   mesh.rotation.set(0,0,turn);mesh.scale.set(.73,scale,.77)
-   const x=314+c.x*.73-(c.y-230)*Math.sin(turn),y=mid+(c.y-mid)*scale,z=3+c.z*.77
-   envelope?.release(mesh)
-   envelope?.fit(mesh,shift,x,y,z,1.8)
-   poseInsideMesh(mesh,shift,x,y,z)
-   mesh.material.color.setScalar(.84);mesh.material.emissive.setHex(0x140507)
-   organEtching(part)
-   part.flags.set(0,0,s.detail?1:0,0)
+   poseSlice(part)
    aperture(part,open)
    mesh.visible=show
   }
  }
- return {update,build,visible,split,keyOf,setHeadSource(fn){headSource=fn}}
+ return {update,build,capture,visible,split,keyOf,setHeadSource(fn){headSource=fn}}
 }
 
 // Saw coordinates remain local to the selected object during its fall.

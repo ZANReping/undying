@@ -177,6 +177,7 @@ function makeSections(scan,geo,local,bind,pos,norm,hair,pattern){
     point.rings.push({v,t,h});colour(v,px*t,pz*t,t)
    }
   }
+  piece.stop=count
  }
  function finish(out){
   for(const side of sides.values()){
@@ -223,6 +224,41 @@ function makeSections(scan,geo,local,bind,pos,norm,hair,pattern){
   const n=loop.length
   return {origin:{x:x/n,y:y/n,z:z/n},c:1,s:0,cp:1,sp:0,twist:0}
  }
+ // Cap vertices are allocated contiguously. A later turn, pin or
+ // cloth pass can modify them in place, so retain the pre-transform
+ // range and restore it before those passes, never the mounted result.
+ function reusableCap(piece,end,h,row,host){
+  const cache=piece.poseCache
+  if(!cache||cache.detail!==s.detail||cache.bed!==bedPresent()||cache.host!==host||
+     cache.turned!==turned(host)||cache.revision!==markRevision)return false
+  if(Math.abs(cache.x-end.x)+Math.abs(cache.y-end.y)+Math.abs(cache.z-h)>.008||
+     (Math.abs(cache.c-row.c)+Math.abs(cache.s-row.s)+Math.abs(cache.cp-row.cp)+
+      Math.abs(cache.sp-row.sp)+Math.abs(cache.twist-row.twist))*Math.max(1,piece.rx,piece.rz)>.008)return false
+  if(cache.outline){
+   if(Math.abs(cache.base-host.z)>.008)return false
+   let k=0
+   for(const v of piece.loop){
+    if(Math.abs(cache.outline[k++]-v.X)+Math.abs(cache.outline[k++]-v.Y)+Math.abs(cache.outline[k++]-v.Z)>.008)return false
+   }
+  }
+  pos.set(cache.p,3*piece.centre);norm.set(cache.n,3*piece.centre)
+  if(simulation.profile)simulation.profile.cacheCaps++
+  return true
+ }
+ function storeCap(piece,end,h,row,host){
+  const start=3*piece.centre,stop=3*piece.stop
+  const cache=piece.poseCache??={p:new Float32Array(stop-start),n:new Float32Array(stop-start),
+   outline:piece.side.id===3?new Float32Array(3*piece.loop.length):null}
+  cache.p.set(pos.subarray(start,stop));cache.n.set(norm.subarray(start,stop))
+  cache.x=end.x;cache.y=end.y;cache.z=h;cache.c=row.c;cache.s=row.s;cache.cp=row.cp;cache.sp=row.sp
+  cache.twist=row.twist;cache.detail=s.detail;cache.host=host;cache.turned=turned(host)
+  cache.bed=bedPresent();cache.revision=markRevision
+  if(cache.outline){
+   cache.base=host.z
+   let k=0
+   for(const v of piece.loop){cache.outline[k++]=v.X;cache.outline[k++]=v.Y;cache.outline[k++]=v.Z}
+  }
+ }
  function pose(rows,headFrame,collarFrame){
   const grip=typeof actions==='undefined'?null:actions.grip
   const cap=grip?.origin.cap
@@ -249,6 +285,9 @@ function makeSections(scan,geo,local,bind,pos,norm,hair,pattern){
    const pull=pulling?localMount(host)?bodyVector({},host,grip.offset.x,-grip.offset.y,grip.offset.z,true,id===3?y:id<3?128:278):
     {x:grip.offset.x,y:-grip.offset.y,z:grip.offset.z}:null
    const worldArm=(id===1||id===2)&&!articulated(host)
+   const keep=simulation.webBudget&&!pulling&&!grip&&!growing[id]
+   const cached=keep&&reusableCap(piece,end,h,row,host)
+   if(!keep)piece.poseCache=null
    const point=(v,x,z,lift,radial)=>{
     const u=x*ct-z*st,w=x*st+z*ct,k=v*3
     const nx=c*u+sn*sp*w,ny=sn*u-c*sp*w,nz=cp*w
@@ -280,7 +319,8 @@ function makeSections(scan,geo,local,bind,pos,norm,hair,pattern){
    piece.recenter=recenter
    point(centre,id===3?0:cx,id===3?recenter:cz,-.029*r-well,0)
    for(const p of loop){
-    for(let i=0;i<p.rings.length;i++){
+    // Always weld the rim to this frame's skin, even on cache hits.
+    for(let i=0;i<(cached?1:p.rings.length);i++){
      const {v,t,h}=p.rings[i]
      const radial=i===0?.69:i===1?.25:i===2?-.19:-.077
      if(id===3){
@@ -301,6 +341,7 @@ function makeSections(scan,geo,local,bind,pos,norm,hair,pattern){
      }
     }
    }
+   if(keep&&!cached)storeCap(piece,end,h,row,host)
   }
  }
  // Resolve after the precision tool. A seam can have several UV copies

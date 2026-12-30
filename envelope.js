@@ -8,6 +8,9 @@ function makeTorsoEnvelope(T,geo,sections,surface){
  for(let j=0;j<cols;j++){cos[j]=Math.cos(j/phase);sin[j]=Math.sin(j/phase)}
  const table=new Float32Array(cols*bands),smooth=new Float32Array(table.length),inner=new Float32Array(bands)
  let version=-1,stamp=0,tri,rows,points
+ // A change to one cut band must not invalidate fitted geometry in all
+ // other bands. Track the most recent change of each radial profile.
+ const changedAt=new Float64Array(bands)
  const {position,bindPoint,section}=geo.attributes,P=position.array,B=bindPoint.array,C=section.array
  const region=sections.regionAt,q={}
  function topology(){
@@ -88,7 +91,9 @@ function makeTorsoEnvelope(T,geo,sections,surface){
    const c=table[i?k-cols:k],d=table[i<bands-1?k+cols:k]
    // An inward fold at a waistband can be narrower than the grid.
    // Limit interpolation across it to the local fitting clearance.
-   smooth[k]=Math.min(table[k],.52*table[k]+.12*(a+b+c+d),Math.min(a,b,c,d)+.54)
+   const corrected=Math.fround(Math.min(table[k],.52*table[k]+.12*(a+b+c+d),Math.min(a,b,c,d)+.54))
+   if(smooth[k]!==corrected)changedAt[i]=stamp+1
+   smooth[k]=corrected
    inner[i]=Math.min(inner[i],smooth[k])
   }
   // Bilinear interpolation cannot undershoot either ring's minimum.
@@ -144,16 +149,24 @@ function makeTorsoEnvelope(T,geo,sections,surface){
   }
   const m=matrix.compose(center.set(x-314,y,z),mesh.quaternion,mesh.scale).elements
   const lo=d.frame.lo<=101?-Infinity:d.frame.lo+.26,hi=d.frame.hi===286?Infinity:d.frame.hi-.26
-  if(block.version===stamp&&block.lo===lo&&block.hi===hi&&block.source===A.version){
+  let stable=block.version===stamp
+  if(simulation.webBudget&&!stable&&block.version>=0&&block.topology===version){
+   stable=true
+   for(let i=block.first;i<=block.last;i++)if(changedAt[i]>block.version){stable=false;break}
+  }
+  if(stable&&block.lo===lo&&block.hi===hi&&block.source===A.version&&block.gap===gap){
    const s=block.signature
    let delta=0
    for(let j=0;j<15;j++)delta+=Math.abs(s[j]-m[j])*(j<12?70:1)
-   if(delta<.00001||!block.changed&&delta<Math.min(.48,block.spare*.27)){
+   if(delta<(simulation.webBudget ? .018 : .00001)||!block.changed&&delta<Math.min(.48,block.spare*.27)){
+    if(simulation.profile)simulation.profile.cacheOrgans++
     if(block.changed)mesh.geometry=block.live
     return
    }
   }
   block.version=stamp;block.source=A.version;block.lo=lo;block.hi=hi
+  block.topology=version;block.gap=gap
+  let minY=Infinity,maxY=-Infinity
   block.signature.set(m)
   const p=A.array,R=inverse.copy(matrix).invert().elements
   let dst,spare=1000
@@ -162,6 +175,8 @@ function makeTorsoEnvelope(T,geo,sections,surface){
    const u=m[0]*a+m[4]*b+m[8]*c+m[12],v=m[1]*a+m[5]*b+m[9]*c+m[13]
    const w=m[2]*a+m[6]*b+m[10]*c+m[14],h=clamp(v,lo,hi)
    const r=Math.sqrt(u*u+w*w)
+   if(h<minY)minY=h
+   if(h>maxY)maxY=h
    // Deep vertices need no polar lookup. Keep the same reserve used by
    // the matrix cache, and always evaluate the stops at cut boundaries.
    if(h===v&&h>=start&&h<=end&&r+gap+3.35<inner[(h-start)/dy|0]){
@@ -194,6 +209,8 @@ function makeTorsoEnvelope(T,geo,sections,surface){
    dst[i+1]=R[1]*dx+R[5]*h+R[9]*dz+R[13]
    dst[i+2]=R[2]*dx+R[6]*h+R[10]*dz+R[14]
   }
+  block.first=Math.max(0,Math.floor((minY-start)/dy)-1)
+  block.last=Math.min(bands-1,Math.ceil((maxY-start)/dy)+1)
   block.changed=!!dst;block.spare=spare
   if(!dst)return
   mesh.geometry=block.live

@@ -499,6 +499,39 @@ function makeChestWall(T,parent,root,sections,skin){
    const {deep,surface}=bodyTissue.patches[side],field=blended[side]
    for(let q=0;q<27;q++)field[q]=lerp(deep[q],surface[q],outer[i])
   }
+  // Check the two material fields and the complete rim on this side.
+  // Compare with the last real update so subpixel changes cannot accumulate.
+  if(simulation.webBudget){
+   const memo=slice.memo??={field:new Float64Array(54),rim:new Float32Array(piece.loop.length*3)}
+   let same=memo.piece===piece&&memo.revision===markRevision&&
+    Math.abs(memo.breath-breath)<.009&&Math.abs(memo.cx-cx)+Math.abs(memo.cy-cy)+Math.abs(memo.cz-cz)<.012&&
+    Math.abs(memo.ax-axis.x)+Math.abs(memo.ay-axis.y)+Math.abs(memo.az-axis.z)<.0001&&
+    Math.abs(memo.ex-e[0])+Math.abs(memo.ey-e[1])+Math.abs(memo.ez-e[2])<.0001&&
+    Math.abs(memo.shift-piece.recenter)<.009
+   if(same){
+    let drift=0
+    for(let j=0;j<54;j++)drift+=Math.abs(memo.field[j]-blended[+(j>=27)][j%27])
+    same=drift<.018
+   }
+   if(same){
+    let j=0
+    for(const v of piece.loop){
+     const a=v.rings[0].v*3
+     if(Math.abs(skin[a]-memo.rim[j++])+Math.abs(skin[a+1]-memo.rim[j++])+Math.abs(skin[a+2]-memo.rim[j++])>.014){same=false;break}
+    }
+   }
+   if(same){if(simulation.profile)simulation.profile.cacheCaps++;return}
+   if(memo.rim.length!==piece.loop.length*3)memo.rim=new Float32Array(piece.loop.length*3)
+   memo.piece=piece;memo.revision=markRevision;memo.breath=breath
+   memo.cx=cx;memo.cy=cy;memo.cz=cz;memo.ax=axis.x;memo.ay=axis.y;memo.az=axis.z
+   memo.ex=e[0];memo.ey=e[1];memo.ez=e[2];memo.shift=piece.recenter
+   memo.field.set(blended[0]);memo.field.set(blended[1],27)
+   let j=0
+   for(const v of piece.loop){
+    const a=v.rings[0].v*3
+    memo.rim[j++]=skin[a];memo.rim[j++]=skin[a+1];memo.rim[j++]=skin[a+2]
+   }
+  }
   const evalPatch=bodyTissue.evalPatch
   for(let k=0,j=0,q=0;k<home.length;k+=3,j+=4,q+=6){
    const a=L[j],b=L[j+1],t=L[j+2],r=L[j+3]

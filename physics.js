@@ -121,11 +121,12 @@ function integrateTrunk(){
   const p=rig[id]?.main?.bearing
   if(p){p.grip=0;p.layer=false;p.seated=false}
  }
- for(const d of trunk.bands)if(!d.gone)advanceBodyTurn(d,grab?.n===d)
+ for(const d of trunk.bands)if(!d.gone&&!d.parked)advanceBodyTurn(d,grab?.n===d)
  let prev=null
  for(let i=-1;i<trunk.parts.length;i++){
   const p=i<0?trunk.upper:trunk.parts[i],held=grab?.n===p
   if(p.gone){prev=null;continue}
+  if(p.parked){prev=p;continue}
   const rotated=turned(p),cy=p.frame.cy
   const lo=free?313-carrierRange-cy:-18,hi=free?313+carrierRange-cy:48
   const x=held?clamp(grab.x,free?-carrierRange:-66,free?carrierRange:66):p.x
@@ -180,6 +181,7 @@ function integrateTrunk(){
   const sampling=rotated||!bedPresent()||nearMargin&&!loaded
   let floor=sampling?carrierBounds(p):Math.abs(p.x)>=lip||!across()?wardFloorZ+(i<0?36:32):0
   if(!sampling){p.frame.support=0;p.frame.trunkFloor=floor;p.frame.skullFloor=-Infinity}
+  const supportPlane=floor
   const start=(p.mark?.y??10)+p.y,end=(trunk.cuts[i+1]?.y??286)+p.y
   for(let j=-1;j<trunk.parts.length;j++){
    const q=j<0?trunk.upper:trunk.parts[j]
@@ -199,6 +201,7 @@ function integrateTrunk(){
   }
   p.z=clamp(p.z+p.vz,floor,Math.max(free?wardCeilingZ:184,floor))
   p.frame.restZ=floor
+  p.frame.stacked=floor>supportPlane
   p.frame.grounded=p.z<=floor+.001
   if(p.z<=floor){
    p.vz=p.vz< -6&&!held?-p.vz*.074:0
@@ -218,12 +221,12 @@ function integrateTrunk(){
  if(trunk.parts.length&&trunk.bands.some(localMount))collideBands()
 }
 function integrateSpine(){
- for(const d of trunk.bands)if(!d.gone)advanceBow(d,grab?.n===d)
+ for(const d of trunk.bands)if(!d.gone&&!d.parked)advanceBow(d,grab?.n===d)
  let anchor=spine.base,parent=0
  const pulling=grab?.c&&!grab.c.free&&grab.c.id<3
  const load=pulling?clamp((grab.x-grab.n.x)*.135,-8,8):0
  for(const n of [spine.neck,spine.head]){
-  if(neckJoint.mark&&n===spine.head){if(!neckJoint.body.gone)stepHead();break}
+  if(neckJoint.mark&&n===spine.head){if(!neckJoint.body.gone&&!n.parked)stepHead();break}
   const neck=n===spine.neck,L=neck?119:55,limit=neck?.145:.39
   if(!neck){
    const g=grab?.n===n&&grab.spatial?grab:null
@@ -1531,18 +1534,21 @@ function setPhysicsSleep(enabled){
  r.still=r.asleep=false
  r.epoch++
  simulation.coasting=null
+ if(typeof trunk!=='undefined')for(const d of [...trunk.bands,spine.head]){
+  d.parked=false;d.zone=null
+ }
  for(const c of simulation.dynamic){
   c.parked=false
   c.quietTicks=c.skipAge=0
  }
 }
+function reachesItem(g,p,margin){
+ return !(g.off||g.x1+margin<p.x0||g.x0-margin>p.x1||
+  g.y1+margin<p.y0||g.y0-margin>p.y1||
+  g.z1+margin<p.z0||g.z0-margin>p.z1)
+}
 function distantItem(p,margin){
- for(const g of simulation.groups){
-  if(g.off||g.x1+margin<p.x0||g.x0-margin>p.x1||
-     g.y1+margin<p.y0||g.y0-margin>p.y1||
-     g.z1+margin<p.z0||g.z0-margin>p.z1)continue
-  return false
- }
+ for(const g of simulation.groups)if(reachesItem(g,p,margin))return false
  return true
 }
 // An assisted stance can be quiet away from the floor. Both the
@@ -1615,13 +1621,18 @@ function sleepBlocker(idle){
     r.outfit!==s.outfit||r.revision!==markRevision||!r.q)return 'layout'
  if(waking.active||legReflex.level>.001||legReflex.hold)return 'reflex'
  if(sim.bonds?.mask||sim.bonds?.pins?.length||sim.field?.loaded)return 'constraint'
- if(Object.keys(growing).length||neckJoint.mark||trunk.parts.length||d.gone)return 'separate'
+ if(Object.keys(growing).length)return 'separate'
+ if(neckJoint.mark||trunk.parts.length||d.gone){
+  if(!sim.webBudget||!idle||neckJoint.mark&&!neckJoint.body.gone&&!readySegment(spine.head,true)||
+     trunk.bands.some(b=>!b.gone&&!readySegment(b)))return 'separate'
+ }
  if(typeof actions!=='undefined'&&actions.active)return 'tool'
- if((!balanced&&(d.vx||d.vy||d.vz||d.z&&!d.frame.grounded))||
+ if(!d.gone&&((!balanced&&(d.vx||d.vy||d.vz||d.z&&!d.frame.grounded))||
     (balanced?Math.abs(d.x-r.x)+Math.abs(d.y-r.y)+Math.abs(d.z-r.z)>.08:
      d.x!==r.x||d.y!==r.y||d.z!==r.z)||Math.abs(d.frame.q.dot(r.q))<.9999999||
-    d.frame.omega.lengthSq()>.000001)return 'trunk'
- if(sim.dynamic.some(c=>c.settle||Math.abs(c.rollV)>.004||c.free&&!restingChain(c,r,idle)))return 'limb'
+    d.frame.omega.lengthSq()>.000001))return 'trunk'
+ if(sim.dynamic.some(c=>c.settle||Math.abs(c.rollV)>.004||c.free&&!restingChain(c,r,idle)||
+    idle&&sim.webBudget&&shiftedChain(c,r)))return 'limb'
  // The gaze rotates the head against the floor. Small shifts of
  // the pressure centre can wait for the periodic support check.
  if(r.floor&&(Math.abs(gaze.x-r.gazeX)>.29||Math.abs(gaze.y-r.gazeY)>.45))return 'gaze'
@@ -1644,31 +1655,108 @@ function sleepBlocker(idle){
  for(const p of sim.props.active)if(!distantItem(p,22+p.radius))return 'prop'
  return null
 }
-// A live hand need not wake a supported foot. Only park intact chains
-// on a stationary carrier during a local drag or its release. Keep their bounds in the
-// broad phase and use the SAME sampled bone state as the rendered mesh.
+// A live hand need not wake a supported foot. Keep supported limbs in
+// the broad phase at the same coordinates as their rendered geometry.
 // A moving body, a new fixture, a load from another body, or a change of
 // grip bypasses this fast path before the first constraint projection.
+function canParkRegions(sim,r){
+ return sim.webBudget&&s.physicsSleep!==false&&!dialog.open&&!sim.postures?.active&&!sim.hinge&&
+  !dirty&&!waking.active&&!Object.keys(growing).length&&legReflex.level<=.001&&!legReflex.hold&&sim.last-hitAt>=550&&
+  !sim.bonds?.mask&&!sim.bonds?.pins?.length&&!sim.field?.loaded&&
+  (!sim.controls?.carrying||sim.controls.carrying.mobile)&&sim.fixtures?.revision===r.room&&sim.groups===r.layout&&
+  r.revision===markRevision&&r.outfit===s.outfit&&r.motion===s.motion&&r.mobility===s.mobility&&
+  r.softness===s.softness&&!(typeof actions!=='undefined'&&actions.active)&&
+  !(typeof avatar!=='undefined'&&avatar&&(avatar.loose?.moving||avatar.loose?.held||
+    avatar.patient.footwear?.moving||avatar.patient.footwear?.hold||avatar.patient.nails?.pulling||avatar.patient.precision.current))
+}
+// A supported piece must remain inside the same *cumulative* tolerance
+// before it can skip integration. Inspect live velocities every tick so
+// a small impulse or lost support never waits for the periodic recheck.
+function stillSegment(d,head=false){
+ const f=d.frame,z=d.zone
+ if(!f||!z||z.layout!==simulation.groups||z.revision!==markRevision||
+    grab?.n===d||f.omega.lengthSq()>1e-8||Math.abs(d.vz)>.003||
+    Math.abs(z.x-d.x)+Math.abs(z.y-d.y)+Math.abs(z.z-d.z)>.056||
+    Math.abs(f.q.dot(z.q))<.99999997)return false
+ if(head)return d.supported&&!d.settle&&!d.bearing?.weight&&Math.abs(d.spin)<.0003&&
+   Math.abs(d.x-d.px)+Math.abs(d.y-d.py)<.003
+ return f.grounded&&!f.bearings&&!f.bow?.rotation&&Math.abs(d.vx)+Math.abs(d.vy)<.004&&
+  Math.abs((f.bow?.angle||0)-z.bend)<.0003&&Math.abs((f.bow?.lift||0)-z.lift)<.025
+}
+function trackSegment(d,head=false){
+ const z=d.zone??={q:new THREE.Quaternion()}
+ if(!stillSegment(d,head)){
+  z.quiet=0;z.x=d.x;z.y=d.y;z.z=d.z;z.q.copy(d.frame.q)
+  z.bend=d.frame.bow?.angle||0;z.lift=d.frame.bow?.lift||0
+  z.layout=simulation.groups;z.revision=markRevision
+ }else if(!d.parked)z.quiet=Math.min(16,z.quiet+1)
+ if(d.parked&&simulation.profile)simulation.profile[head?'sleepHeads':'sleepBands']++
+ z.age=d.parked?(z.age||0)+1:0
+ d.parked=false
+}
+function readySegment(d,head=false){
+ return d.zone?.quiet>=10&&stillSegment(d,head)
+}
+// Held and falling props have swept padding for their next translation
+// and rotation. Wake just the volumes they approach. Layout edits are
+// handled separately and invalidate every previous support.
+function wakeNearProps(sim,segments=false){
+ if(!sim.props?.moving)return
+ for(const p of sim.props.active){
+  const margin=22+p.radius
+  const end=segments?sim.groups.length:sim.limbCount
+  for(let i=segments?sim.limbCount:0;i<end;i++){
+   const g=sim.groups[i]
+   if(!reachesItem(g,p,margin))continue
+   if(g.e)g.c.parked=false
+   else if(g.tag==='head')spine.head.parked=false
+   else if(g.tag==='trunk'){
+    for(const v of g.spans)if(v.r&&reachesItem(v,p,margin))bodyShift(v.start.v).parked=false
+   }else if(g.tag==='skirt')pelvisShift().parked=false
+  }
+ }
+}
+function parkSegments(sim,allowed){
+ // Coarse sleep is safe only for independently supported flat pieces.
+ // Keep every surface registered, including the support of a live limb.
+ const split=trunk.parts.length>0
+ const h=spine.head
+ h.parked=!!(allowed&&neckJoint.mark&&!neckJoint.body.gone&&readySegment(h,true)&&h.zone.age<6)
+ for(const d of trunk.bands){
+  d.parked=!!(allowed&&split&&!d.gone&&!articulated(d)&&readySegment(d)&&d.zone.age<6&&
+   !d.frame.stacked&&Math.abs(d.z-d.frame.restZ)<.002&&
+   !(grab?.c?.id&&!grab.c.free&&limbBase(grab.c.id)===d))
+ }
+}
+// Measurements are sampled at the end of the last solve. A direct
+// edit or an impulse between ticks invalidates local and group sleep.
+function shiftedChain(c,r){
+ const i=(r.cursor+21)%24
+ for(const n of c.nodes){
+  const a=n.quietPath
+  if(!a||Math.abs(n.x-a[i])+Math.abs(n.y-a[i+1])+Math.abs(nodeHeight(c.id,n)-a[i+2])>.025||
+     Math.abs(n.x-n.px)+Math.abs(n.y-n.py)>.35||Math.abs(n.liftV||0)>.44)return true
+ }
+ return false
+}
 function parkRemoteChains(sim,r){
- const held=grab?.c||sim.coasting,d=trunk.upper
- if(!held||held===spine||!held.id||held.free||sim.postures?.active||sim.hinge||
-    dirty||waking.active||legReflex.level>.001||legReflex.hold||sim.last-hitAt<550||
-    sim.bonds?.mask||sim.bonds?.pins?.length||sim.field?.loaded||sim.props?.moving||
-    sim.controls?.carrying||sim.fixtures?.revision!==r.room||sim.groups!==r.layout||
-    neckJoint.mark||trunk.parts.length||d.gone||Object.keys(growing).length||
-    r.revision!==markRevision||s.outfit!==r.outfit||s.mobility!==r.mobility||
-    s.softness!==r.softness||s.motion!==r.motion||d.vx||d.vy||d.vz||
-    d.z&&!d.frame.grounded||d.frame.omega.lengthSq()>.000001||!r.q||
-    Math.abs(d.frame.q.dot(r.q))<.9999999||d.x!==r.x||d.y!==r.y||Math.abs(d.z-r.z)>.19||
-    sim.dynamic.some(c=>c.free||c.after||c.gone||c.settle)||
-    typeof avatar!=='undefined'&&avatar&&(avatar.loose?.moving||avatar.patient.footwear?.moving||
-    avatar.patient.footwear?.hold||avatar.patient.precision.current))return
+ const held=grab?.c||sim.coasting
  for(const c of sim.dynamic){
-  if(c===held||!(c.quietTicks>=6)||c.skipAge>=5||c.externalLoad||c.resting?.slide||
-     c.edges.at(-1)?.pincer||
-     Math.abs(c.rollV)>.002||Math.abs(c.axial||0)>.002)continue
-  // Bound cumulative root motion, even across several small shifts of
-  // the neck, and do not cache the apex of a lifting or falling leg.
+  if(c===held||c.gone||c.settle||growing[c.id]||!(c.quietTicks>=6)||c.skipAge>=5||
+     c.externalLoad||c.resting?.slide||c.edges.at(-1)?.pincer||
+     Math.abs(c.rollV)>.002||Math.abs(c.axial||0)>.002||shiftedChain(c,r))continue
+  if(c.free){
+   let supports=0,stable=true
+   for(const n of c.nodes){
+    if(n.supported)supports++
+    if(Math.abs(n.x-n.px)+Math.abs(n.y-n.py)>.065||Math.abs(n.liftV||0)>.29)stable=false
+   }
+   if(stable&&supports>=2)c.parked=true
+   continue
+  }
+  const d=limbBase(c.id)
+  if(d.gone||d.vx||d.vy||d.vz||d.z&&!d.frame.grounded||d.frame.omega.lengthSq()>.000001||
+     grab?.n===d||trunk.parts.length&&!readySegment(d))continue
   const n=c.nodes[0],sway=c.id<3?spine.neck.x-314:0
   bodyPoint(anchorPoint,d,n.bx+sway*.91,n.by+sway*side(c.id)*.36,bindHeight(c.id,n))
   if(Math.abs(n.x-anchorPoint.x)+Math.abs(n.y-anchorPoint.y)+
@@ -1676,6 +1764,7 @@ function parkRemoteChains(sim,r){
   if(!c.nodes.some(v=>v.invMass&&(v.supported||v.floorLoad>0||!c.overhang&&v.lift<1)))continue
   c.parked=true
  }
+ if(!held)return
  // Wake neighbours along the live drag first. An AABB overlap alone
  // must not propagate through both proximal thighs and both forearms.
  // Actual transferred loads still wake a parked chain in collisionPass.
@@ -1704,6 +1793,10 @@ function sampleRestIsland(){
   r.revision===markRevision&&r.outfit===s.outfit&&!grab
  // Fixed contacts (floor and bed rails) can oscillate about equilibrium.
  // Check both the single-tick motion and net travel over eight solves.
+ if(sim.webBudget&&(trunk.parts.length||neckJoint.mark)){
+  for(const b of trunk.bands)if(!b.gone)trackSegment(b)
+  if(neckJoint.mark&&!neckJoint.body.gone)trackSegment(spine.head,true)
+ }
  const frame=r.cursor
  r.cursor=(frame+3)%24
  let speed=0,travel=0
@@ -1902,7 +1995,8 @@ function letGo(g,coast){
 }
 
 function simulate(idle=false,intermediate=false){
- const sim=simulation
+ const sim=simulation,profiler=sim.profile
+ let stamp=0
  sim.turnover?.step()
  sim.postures?.advance()
  const r=restIsland
@@ -1918,7 +2012,9 @@ function simulate(idle=false,intermediate=false){
  r.asleep=independent&&!sim.predicted&&r.quiet>=8&&r.age<(quiet?16:remote?11:6)
  if(r.asleep){
   r.age++;r.steps++
+  if(profiler)stamp=performance.now()
   sim.props.tick()
+  if(profiler)profiler.timed('props',stamp)
   reaction.pull*=.88
   sim.profile?.mark('settle')
   return
@@ -1957,11 +2053,18 @@ function simulate(idle=false,intermediate=false){
   if(k<1)grab={...raw,x:raw.handleX,y:raw.handleY,height:raw.handleHeight}
   if(sim.bonds?.mask&1)grab=sim.bonds.limitGrip(grab)
  }
+ const zones=idle&&canParkRegions(sim,r)
+ if(sim.webBudget&&(trunk.parts.length||neckJoint.mark)){
+  parkSegments(sim,zones)
+  if(zones)wakeNearProps(sim,true)
+ }
+ if(profiler)stamp=performance.now()
  if(sim.postures?.active||!bedPresent()||trunk.parts.length||neckJoint.mark||grab?.n===trunk.upper||trunk.upper.z||trunk.upper.vz||trunk.upper.vx||trunk.upper.vy||turned(trunk.upper))integrateTrunk()
  sim.compressed=0;sim.contacts=0;sim.roomContacts=0;sim.skullContact=false
  bodyTissue.startLoads()
  integrateSpine()
  if(trunk.parts.length||trunk.upper.z< -3||turned(trunk.upper)||Math.abs(trunk.upper.x)>46||trunk.upper.y< -2||trunk.upper.y>75)sim.fixtures?.carriers()
+ if(profiler)profiler.timed('carriers',stamp)
  stepLegReflex()
  for(const c of sim.chains)if(c.socket){
   poseSocket(c)
@@ -1969,7 +2072,10 @@ function simulate(idle=false,intermediate=false){
  }
  sim.skin?.begin()
  if(sim.hinge)articulation.damp(sim.hinge)
- if(idle&&sim.webBudget&&s.physicsSleep!==false&&(grab||sim.coasting&&r.slow<4))parkRemoteChains(sim,r)
+ if(zones){
+  parkRemoteChains(sim,r)
+  wakeNearProps(sim)
+ }
  for(const c of sim.dynamic){
   if(c.parked)continue
   if(sim.webBudget)c.externalLoad=false
@@ -1981,6 +2087,8 @@ function simulate(idle=false,intermediate=false){
  sim.field?.step()
  const transfer=sim.postures?.active?.tone<1
  sim.profile?.mark('integrate')
+ sim.sweep=(sim.sweep||0)+1
+ sim.sweeping=!!sim.webBudget
  const linked=sim.bonds?.mask&1
  const short=compact&&!linked
  const iterations=short?(grab&&grab.c!==spine||transfer?7:4):grab?16:12
@@ -1996,7 +2104,11 @@ function simulate(idle=false,intermediate=false){
    if(transfer&&c.guide)sim.postures.drive(c,i)
    solveChain(c);limitTravel(c)
   }
-  if(i===digits)advanceDigits('exact')
+  if(i===digits){
+   if(profiler)stamp=performance.now()
+   advanceDigits('exact')
+   if(profiler)profiler.timed('digits',stamp)
+  }
   if(short){
    // Test the predicted pose and the new finger/toe pads. Retain an
    // additional sweep in the middle of a grip or a motor transition.
@@ -2016,12 +2128,15 @@ function simulate(idle=false,intermediate=false){
   }
  }
  sim.profile?.mark('constraints')
+ if(profiler)stamp=performance.now()
  contactBounds('exact')
+ if(profiler)stamp=profiler.timed('bounds',stamp)
  if(sim.skin)for(let i=0;i<sim.limbCount;i++){
   const g=sim.groups[i]
   if(!g.e.foot||g.c.parked)continue
   footLoad(g)
  }
+ if(profiler)profiler.timed('sole',stamp)
  for(const c of sim.dynamic){
   if(c.parked)continue
   if(c.settle&&grab?.c!==c){
@@ -2090,21 +2205,28 @@ function simulate(idle=false,intermediate=false){
   h.vz=Math.min(0,h.vz);h.spin*=.33;h.settle--
  }
  if(grab?.c===spine&&grab.n===spine.neck)press(trunkPadding,grab.x-314,grab.u,4.5)
+ if(profiler)stamp=performance.now()
  bodyTissue.resolveLoads()
  stepPadding(trunkPadding,34,(spine.neck.px-spine.neck.x)*.65)
  bodyTissue.advance()
+ if(profiler)profiler.timed('soft',stamp)
  // The silhouette of a lock or the chin may cross the underside of a
  // compressible arm after the padding springs have advanced. Resolve
  // that contact with the final skin before displaying the frame.
  if(sim.skullContact){
-  for(let i=0;i<3;i++){
-   const depth=collisionPass(i>0&&'exact')
-   for(const c of sim.dynamic)if(!c.parked)finishContacts(c)
+  for(let i=0;i<(compact?1:3);i++){
+   const depth=collisionPass('exact',true)
+   for(const c of sim.dynamic)if(c.headSweep===sim.sweep&&!c.parked)finishContacts(c)
    if(depth<.04)break
   }
+  if(profiler)stamp=performance.now()
   contactBounds('exact')
+  if(profiler)profiler.timed('bounds',stamp)
  }
+ sim.sweeping=false
+ if(profiler)stamp=performance.now()
  simulation.props?.tick()
+ if(profiler)profiler.timed('props',stamp)
  const load=connectedGrip(grab)?clamp(Math.hypot(grab.x-grab.n.x,grab.y-grab.n.y)/110,0,1):
   typeof actions!=='undefined'&&actions.handles.current?actions.handles.tension():0
  reaction.pull+=(load-reaction.pull)*.12
@@ -2117,11 +2239,10 @@ function simulate(idle=false,intermediate=false){
  grab=raw
  sim.profile?.mark('settle')
 }
-// Integrate gravity, velocities, motors and input at the original 60 Hz.
-// A CPU budget chooses the number of intermediate contact refinements,
-// never the rate of the simulation. Keep a full solve at the presentation
-// boundary. Bound very long foreground stalls separately from ordinary
-// catch-up and account for the whole gap (including time beyond 100 ms).
+// Spend only this frame's physics budget. Preserve fractional time, not
+// whole overdue ticks. Springs always get 1/60 s, even after a long stall.
+// A full contact solve on the last live tick is mandatory. Sleeping polls
+// are cheap and have a separate ceiling so idle frames don't run in slow motion.
 function advanceWeb(t,sim,step){
  const dt=sim.last?Math.max(0,t-sim.last):step
  sim.last=t
@@ -2129,8 +2250,8 @@ function advanceWeb(t,sim,step){
  const due=Math.floor(total/step+1e-9)
  const ticks=Math.min(12,due)
  sim.lag=Math.max(0,total-due*step)
- sim.steps=ticks;sim.compactSteps=0
- if(due>ticks)sim.dropped=(sim.dropped||0)+due-ticks
+ sim.steps=sim.compactSteps=0
+ sim.stallDrops=due-ticks
  // Keep the released limb fully live while its supported neighbours
  // finish coasting. New grabs, topology changes and a settled carrier
  // immediately end the local optimization. No velocity is clamped.
@@ -2141,18 +2262,37 @@ function advanceWeb(t,sim,step){
  }else if(sim.coasting&&(t>sim.localUntil||restIsland.still||!sim.dynamic.includes(sim.coasting))){
   sim.coasting=null
  }
- let cost=sim.solveCost||0
- for(let remaining=ticks;remaining>0;remaining--){
-  const compact=remaining>1&&(sim.webLoad||cost*ticks>sim.webBudget||!cost&&ticks>2)
-  const start=performance.now(),sleep=restIsland.steps
+ let full=sim.solveCost||0,partial=sim.shortCost||0,live=0,spent=0
+ const budget=sim.webBudget
+ let start=performance.now()
+ while(sim.steps<ticks){
+  const polls=restIsland.steps
+  const left=ticks-sim.steps
+  // Recheck the real elapsed time after each step. A new impact may
+  // suddenly be much more expensive than the preceding quiet frame.
+  const reserve=Math.max(.2,full)
+  const next=Math.max(.1,Math.min(partial||reserve,reserve))
+  const final=left===1||live>=5||spent+reserve+next>budget
+  const compact=!final&&(sim.webLoad||spent+reserve*left>budget||!full&&left>2)
   simulate(true,compact)
-  if(sim.profile&&sleep===restIsland.steps)sim.profile.peak=Math.max(sim.profile.peak,sim.contacts)
-  if(!sim.predicted&&sleep===restIsland.steps){
-   const elapsed=Math.min(70,performance.now()-start)
-   cost=cost?cost+.24*(elapsed-cost):elapsed
-  }
+  sim.steps++
+  const now=performance.now(),cost=Math.max(0,now-start)
+  start=now;spent+=cost
+  if(polls===restIsland.steps){
+   live++
+   if(sim.profile)sim.profile.peak=Math.max(sim.profile.peak,sim.contacts)
+   const sample=Math.min(budget*2,Math.max(.05,cost))
+   if(sim.predicted)partial=partial?partial+.38*(sample-partial):sample
+   else full=full?full+.38*(sample-full):sample
+   if(!sim.predicted&&(final||live>=6||spent+full>budget))break
+  }else if(spent>=budget)break
  }
- sim.solveCost=cost
+ sim.solveCost=full;sim.shortCost=partial
+ sim.budgetDrops=ticks-sim.steps
+ if(due>sim.steps)sim.dropped=(sim.dropped||0)+due-sim.steps
+ if(sim.profile){
+  sim.profile.budgetDrops=sim.budgetDrops;sim.profile.stallDrops=sim.stallDrops
+ }
  if(sim.profile)sim.profile.reason=restIsland.asleep?'sleep':sleepBlocker(true)||'settling'
  updateExpression(t,Math.min(dt,200))
 }

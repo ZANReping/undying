@@ -299,9 +299,10 @@ function makeRemnants(T,model,patient,loose,props){
   }
   // The cross section can contain several clipped organs. They travel
   // with their original carrier, except those already lifted out.
+  if(patient.organs.cavities.visible.length&&s.sectionOrgans===false)patient.organs.envelope?.refresh()
   for(const part of patient.organs.cavities.visible){
    const d=part.slice,p=pieces.get(bodyShift((d.lo+d.hi)*.5))
-   if(p&&part.mesh.visible)addMesh(p,part.mesh,{type:'organ',response:part.response})
+   if(p&&(part.mesh.visible||s.detail&&s.sectionOrgans===false&&patient.organs.cavities.capture(part)))addMesh(p,part.mesh,{type:'organ',response:part.response})
   }
  }
  // Save only the non-empty stamp blocks, shared by all faces on the
@@ -946,9 +947,10 @@ function makeRemnants(T,model,patient,loose,props){
   props.sync(p)
  }
  function restore(data,row,local=false){
-  if(!local)restoreLegacy(data,row)
+  if(!local){refresh();restoreLegacy(data,row)}
   data.batch??=row.id
   const group=new T.Group(),clean=[],detail=[]
+  const tissue=data.meshes.some(entry=>entry.style.type==='skin')
   for(const entry of data.meshes){
    const geo=new T.BufferGeometry(),mat=finish(entry.style,data,clean,detail)
    for(const [name,{array,n,unit}] of Object.entries(entry.attrs))geo.setAttribute(name,new T.BufferAttribute(array,n,unit))
@@ -956,6 +958,7 @@ function makeRemnants(T,model,patient,loose,props){
    geo.setIndex(new T.BufferAttribute(entry.indices,1))
    geo.computeBoundingBox();geo.computeBoundingSphere()
    const o=new T.Mesh(geo,mat)
+   if(tissue&&entry.style.type==='organ')detail.push(on=>{o.visible=!!on&&s.sectionOrgans!==false})
    o.matrix.fromArray(entry.frame);o.matrixAutoUpdate=false
    o.name=row.label;o.receiveShadow=o.castShadow=true
    group.add(o);clean.push(geo,mat)
@@ -966,8 +969,7 @@ function makeRemnants(T,model,patient,loose,props){
   const p=props.add(row.id,(local?'':'保留 · ')+row.label,group,{kind:local?'fragment':'remnant',record:false,shapes,mass:data.digit?.mass||clamp(data.mass,.6,12)})
   // Only independent organ records qualify. Tissue stored inside a
   // retained torso remains part of its original articulated assembly.
-  p.organRecord=['eye','brain','organ'].includes(data.meshes[0]?.style.type)&&
-   !data.meshes.some(entry=>entry.style.type==='skin')
+  p.organRecord=['eye','brain','organ'].includes(data.meshes[0]?.style.type)&&!tissue
   if(data.digit){
    p.digit=data.digit
    digitContacts(p,group.children[0])
@@ -1259,10 +1261,10 @@ function makeRemnants(T,model,patient,loose,props){
   s.remnants=[]
   if(keys.length)track(wardArchive.forget(keys))
  }
- let detail=s.detail
+ let detail=s.detail,sectionOrgans=s.sectionOrgans
  function refresh(){
-  if(s.detail!==detail){
-   detail=s.detail
+  if(s.detail!==detail||s.sectionOrgans!==sectionOrgans){
+   detail=s.detail;sectionOrgans=s.sectionOrgans
    for(const p of items.values())for(const fn of p.detail)fn(detail)
   }
  }

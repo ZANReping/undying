@@ -536,6 +536,12 @@ function contactBounds(again=false){
   // still participates, with its previous world-space bounds and spans.
   // Refit articulated torso bands whenever one might have turned.
   if(!e){
+   // The carrier transforms and section cuts cannot change inside a
+   // constraint sweep. An attachment that can move a carrier opts out.
+   if(tag==='trunk'&&sim.sweeping&&!(sim.bonds?.mask&1)){
+    if(g.fittedAt===sim.sweep)continue
+    g.fittedAt=sim.sweep
+   }
    const reuse=again&&!g.off
    if(tag==='head'){
     if(!neckJoint.body.gone&&reuseCollider(g,reuse,frame.x,frame.y,frame.z,frame.tilt,frame.turn,frame.roll,frame.lag,faceState.jaw,0,0))continue
@@ -1164,7 +1170,8 @@ function narrowPair(A,B,hit){
  // Retain actual abdominal / gluteal contacts on the fitted body spans.
  const inside=A.c?.id>=5&&!A.c.free&&B.tag==='trunk'&&dressFit(s.outfit).skirt
  const top=head||bearing||skin&&A.e&&!inside&&(A.c.free||A.i>0)&&(B.tag==='trunk'||B.tag==='skirt')
- if(head)simulation.skullContact=true
+ // A broad-phase candidate is not a contact. Only the resolved depth
+ // below can schedule a post-padding correction.
  const out=top?flank:hit
  out.depth=hit.depth
  // Cull the second group once for this pair. A palm high on the
@@ -1225,44 +1232,68 @@ function narrowPair(A,B,hit){
   }
  }
 }
-function collisionPass(again=false){
+function collisionPass(again=false,headOnly=false){
  let peak=0
- const sim=simulation
- if(sim.profile)sim.profile.passes++
+ const sim=simulation,p=sim.profile
  const epoch=sim.passEpoch=(sim.passEpoch||0)+1
- const reuse=again===true&&sim.webBudget&&!sim.bonds?.mask&&!sim.hinge
+ const reuse=again&&sim.webBudget&&!sim.bonds?.mask&&!sim.hinge
+ let at=p?performance.now():0
+ if(p){p.passes++;if(headOnly)p.headPasses++}
  contactBounds(again)
+ if(p)at=p.timed('bounds',at)
  for(let i=0;i<sim.limbCount;i++){
   const g=sim.groups[i]
-  if(g.c.socket||g.c.parked)continue
+  if(g.c.socket||g.c.parked||headOnly&&g.c.headSweep!==sim.sweep)continue
   bedSupport(g)
-  if(sim.fixtures)peak=Math.max(peak,sim.fixtures.solve(g))
+  if(p)at=p.timed(g.e.foot?'sole':'bed',at)
+  if(sim.fixtures){
+   peak=Math.max(peak,sim.fixtures.solve(g))
+   if(p)at=p.timed('fixtures',at)
+  }
  }
- if(neckJoint.mark&&sim.fixtures)peak=Math.max(peak,sim.fixtures.solve(neckJoint.volume))
+ if(neckJoint.mark&&sim.fixtures&&!headOnly){
+  peak=Math.max(peak,sim.fixtures.solve(neckJoint.volume))
+  if(p)p.timed('fixtures',at)
+ }
  for(let i=0;i<sim.pairs.length;i++){
   const pair=sim.pairs[i],A=pair[0],B=pair[1]
-  // The two proximal spans have medial padding outside their bed bounds.
+  if(headOnly&&A.c?.headSweep!==sim.sweep&&B.c?.headSweep!==sim.sweep)continue
   if(A.off||B.off||disjoint(A,B)&&!(A.thigh&&B.thigh))continue
+  // Keep sleeping volumes in the broad phase. Live neighbours always
+  // test them, including a newly dropped head or a rapidly moving hand.
   if(A.e&&A.c.parked&&B.c?.parked)continue
-  // Only a negative test between unchanged limb volumes is reusable.
-  // Keep all positive contacts, moving pivots, the first/after-digit
-  // sweeps and the final projection live.
-  if(reuse&&pair.clear===epoch-1&&A.e&&B.e&&A.c.sameVolume&&B.c.sameVolume){
+  // Cache only a negative result between consecutive projections.
+  // A split trunk is immutable during this sweep. The post-padding
+  // correction, rotating supports and edited contacts invalidate it.
+  if(reuse&&pair.clear===epoch-1&&A.e&&A.c.sameVolume&&
+     (B.e&&B.c.sameVolume||B.tag==='trunk'&&!headOnly&&sim.sweeping&&
+      B.fittedAt===sim.sweep&&A.c.id<3&&!A.c.free&&!A.c.after&&trunk.parts.length)){
    pair.clear=epoch
+   if(p)p.reusedPairs++
    continue
   }
+  if(p){at=performance.now();p.testedPairs++}
   contact.depth=0;contact.layer=null;contact.sensor=null;contact.fromSkin=false
   narrowPair(A,B,contact)
   if(contact.depth>.002){
-   // A new narrow-phase contact is authoritative, even if the input
-   // crossed an entire conservative wake margin within this projection.
    if(sim.webBudget){
     if(A.e){A.c.parked=false;A.c.externalLoad=true}
     if(B.e){B.c.parked=false;B.c.externalLoad=true}
    }
+   // Padding only changes the attached head contact. Recheck that
+   // chain and any actual load path from it, not every other island.
+   if(A.e&&B.tag==='head'&&!neckJoint.mark&&sim.skin){
+    sim.skullContact=true;A.c.headSweep=sim.sweep
+   }
+   if(headOnly){
+    if(A.e)A.c.headSweep=sim.sweep
+    if(B.e)B.c.headSweep=sim.sweep
+   }
    applyContact(A,B,contact)
   }else if(sim.webBudget)pair.clear=epoch
-  peak=Math.max(peak,contact.depth)
+  if(p)p.timed(A.tag==='head'||B.tag==='head'?'head':B.tag==='trunk'?'torso':B.tag==='skirt'?'skirt':'limbs',at)
+  // An unrelated overlap must not keep a head recheck running.
+  if(!headOnly||B.tag==='head')peak=Math.max(peak,contact.depth)
  }
  return peak
 }

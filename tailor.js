@@ -1297,8 +1297,8 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
   for(let id=1;id<=2;id++)if(raised[id])join.round(id,raised[id],true)
  }
  // The same rows drive many thousands of vertices. Transfer only the
- // courses that touch a moving bone. Keep cut charts in the general
- // solver, where adjacent vertices may have different owners.
+ // courses that touch a moving bone. Split torso panels keep their
+ // per-vertex owner. Cut limbs still use the individual chain tables.
  function fittedBlock(){
   const stride=400,table=pool.take(Float64Array,7*stride*13)
   const lo=new Int32Array(7).fill(stride),hi=new Int32Array(7)
@@ -1310,8 +1310,13 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
    if(y<0||y+1>=stride)return null
    lo[id]=Math.min(lo[id],y);hi[id]=Math.max(hi[id],y+1)
   }
+  // Temporary indices share the existing synchronous transfer buffer.
+  // Nothing retains these views after the skinning call.
+  let mounts,owners,style
   function dress(frames,tc,ts,breath,reuse){
-   if(trunk.cuts.length)return false
+   let index=0,offsets=0
+   const pieces=trunk.bands
+   if(trunk.cuts.length&&(!simulation.webBudget||pieces.length>255))return false
    for(const id of ids){
     if(rig[id].mark||growing[id])return false
     const links=frames[id],pivot=links[joints[id][0]]
@@ -1327,12 +1332,32 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
     }
    }
    pads.set(trunkPadding.left.d);pads.set(trunkPadding.right.d,samples+1)
+   if(trunk.cuts.length){
+    const buffer=pool.transfer,bytes=(rows.length+7)&~7
+    if(bytes+24*pieces.length>buffer.byteLength)return false
+    if(mounts!==pieces||style!==s.outfit){
+     owners??=new Uint8Array(rows.length)
+     for(let j=0,k=3*base;j<owners.length;j++,k+=3){
+      const i=armCarrier(partId[j],blend[8*j])?0:pieces.indexOf(bodyShift(bind[k+1]))
+      if(i<0){mounts=null;return false}
+      owners[j]=i
+     }
+     mounts=pieces;style=s.outfit
+    }
+    index=buffer.byteOffset;offsets=index+bytes
+    new Uint8Array(buffer.buffer,index,rows.length).set(owners)
+    const v=new Float64Array(buffer.buffer,offsets,3*pieces.length)
+    for(let j=0,k=0;j<pieces.length;j++){
+     const d=pieces[j]
+     v[k++]=d.x;v[k++]=d.y;v[k++]=d.z
+    }
+   }
    if(reuse)for(const pair of lower)pair.live.set(pair.saved)
    const d=trunk.upper
    pool.ops.dress(p.byteOffset+12*base,rows.length,blend.byteOffset,clothAxes.byteOffset,shape.byteOffset,
     partId.byteOffset,driver.byteOffset,relief.byteOffset,girdle.byteOffset,fan.byteOffset,transport.byteOffset,
     bridge.byteOffset,table.byteOffset,stride,pivots.byteOffset,pads.byteOffset,samples,tc,ts,breath,
-    +!!(d.x||d.y||d.z),d.x,d.y,d.z,+reuse)
+    +!!(d.x||d.y||d.z),d.x,d.y,d.z,+reuse,index,offsets)
    return true
   }
   return {shape,dress}

@@ -826,12 +826,24 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
  // Sparse expression edits and a dense hair field share the same local
  // transform. The two raster maps can stage its input immediately before
  // raster() refills them. No extra storage on the fixed Wasm heap.
- function skullProjection(verts){
+ function skullProjection(verts,tri){
   const count=verts.length,flow=hair?.offset,ops=pool.ops
   if(!ops||!flow||flow.buffer!==ops.memory.buffer||!sway||!oral||
      9*count>front.length+backMap.length||front.byteOffset+front.byteLength!==backMap.byteOffset)return null
   const table=new Float32Array(9*count),changes=[]
   const input=new Float32Array(front.buffer,front.byteOffset,table.length)
+  // Remap the sparse head vertices once. The projected coordinates
+  // and four coverage bytes overwrite the consumed staging rows.
+  // The second map holds the compact index and the temporary grid.
+  const size=241*241
+  let packed=null,indices=null
+  if(ops.headGrid&&count<=65536&&4*count<=front.length&&size+Math.ceil(tri.length/2)<=backMap.length){
+   const keys=new Uint16Array(scan.n)
+   for(let j=0;j<count;j++)keys[verts[j]]=j
+   packed=new Uint16Array(tri.length)
+   for(let j=0;j<tri.length;j++)packed[j]=keys[tri[j]/3]
+   indices=new Uint16Array(backMap.buffer,backMap.byteOffset+size*4,tri.length)
+  }
   for(let i=0,j=0;i<count;i++,j+=9){
    const id=verts[i],k=id*3
    table[j]=k;table[j+1]=rest[k];table[j+2]=rest[k+1];table[j+3]=rest[k+2]
@@ -840,7 +852,7 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
    if(face.motion[id])changes.push(j)
   }
   let eyes=face.eyeRevision,mouth=face.mouthRevision
-  return (a,b,d,e,h,k,u,st,v,lag)=>{
+  return (a,b,d,e,h,k,u,st,v,lag,l)=>{
    if(eyes!==face.eyeRevision||mouth!==face.mouthRevision){
     for(let i=0;i<changes.length;i++){
      const j=changes[i],id=table[j]/3
@@ -851,7 +863,13 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
    frontChart=peaksChart=null
    input.set(table)
    ops.projectHead(pos.byteOffset,input.byteOffset,count,flow.byteOffset,flow.length,
-    a,b,d,e,h,k,u,st,v,lag,face.jaw||0)
+    a,b,d,e,h,k,u,st,v,lag,face.jaw||0,packed?input.byteOffset:0,l.clip?.byteOffset||0)
+   if(!packed)return false
+   indices.set(packed)
+   backMap.fill(empty,0,size)
+   l.high=ops.headGrid(indices.byteOffset,indices.length,input.byteOffset,backMap.byteOffset)
+   l.grid.set(backMap.subarray(0,size))
+   return true
   }
  }
  function headSurface(f,probe=null){
@@ -859,7 +877,7 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
    const {tri,verts}=charts[1]
    // Half-unit spacing resolves the edges of bangs next to the eyes.
    const scale=2,w=120*scale+1
-   skull={tri,verts,scale,project:skullProjection(verts),area:pool.ops&&pool.take(Float64Array,4),x:-60*scale,y:-60*scale,W:w,H:w,grid:new Float32Array(w*w)}
+   skull={tri,verts,scale,project:skullProjection(verts,tri),area:pool.ops&&pool.take(Float64Array,4),x:-60*scale,y:-60*scale,W:w,H:w,grid:new Float32Array(w*w)}
   }
   const l=skull,open=face.open,[left,right]=face.eyes
   if((probe||!l.clip)&&(l.time===tick||l.fibres===hair?.revision&&Math.abs(l.turn-f.turn)+Math.abs(l.tilt-f.tilt)+Math.abs(l.roll-f.roll)+
@@ -884,14 +902,15 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
   const a=c*cr-s*st*sr,b=-s*ct,d=c*sr+s*st*cr
   const e=s*cr+c*st*sr,h=c*ct,k=s*sr-c*st*cr
   const u=-ct*sr,v=ct*cr
-  if(pool.ops&&l.project)l.project(a,b,d,e,h,k,u,st,v,lag)
-  else for(let i=0;i<l.verts.length;i++){
+  const accelerated=pool.ops&&l.project
+  const ready=accelerated&&l.project(a,b,d,e,h,k,u,st,v,lag,l)
+  if(!accelerated)for(let i=0;i<l.verts.length;i++){
    const id=l.verts[i],j=id*3
    headOffset(point,id,rest[j],rest[j+1],rest[j+2],lag)
    const {x,y,z}=point
    pos[j]=a*x+b*y+d*z;pos[j+1]=e*x+h*y+k*z;pos[j+2]=u*x+st*y+v*z
   }
-  l.high=raster(l.tri,0,l)
+  if(!ready)l.high=raster(l.tri,0,l)
   if(l.clip)l.high=Infinity
   return l
  }
@@ -1259,7 +1278,7 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
    const low=projectedGrid?d.z+grid.low:d.z
    if(from<low||!projectedGrid&&turned(d))continue
    const b=bandBounds[count++]??={}
-   b.low=low
+   b.low=low;b.owner=d;b.projected=projectedGrid
    if(!trunk.parts.length&&!projected(d)){
     b.x0=d.x+X-10;b.x1=d.x+X+W+10
     b.y0=d.y+Y-10;b.y1=d.y+surface.hemY
@@ -1321,6 +1340,70 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
       y1+radius>=b.y0&&y0-radius<=b.y1)return true
   }
   return false
+ }
+ function runExtent(r,e,points){
+  if(r.patch&&(r.track==null||r.track!==e.tracking)){
+   let extent=0
+   for(let j=r.first;j<r.end;j++){
+    const m=points[j],a=hands.placed,p=3*m.at
+    if(p<0)continue
+    const y=263+a[p+1]-(m.digit?283:m.by)
+    extent=Math.max(extent,a[p]*a[p]+y*y+a[p+2]*a[p+2])
+   }
+   r.placed=Math.sqrt(extent);r.track=e.tracking
+  }
+ }
+ // For a flat split carrier, batch the same rows against every
+ // reachable material interval. The broad phase can only reject a
+ // hole, never resolve one. Preserve exact cavity queries at both
+ // sample height and bone height when either lies inside the box.
+ function bandBatch(c,e,set,table,groups,count,za,zb,ceiling,best,hollow){
+  const {pack,buffer,blouses}=nativeRows
+  const {points,lo,hi}=set
+  const list=6*points.length,base=list+3*points.length,ports=base+5*count
+  if(ports+6*interior.stats.body>selection.length)return -2
+  for(let i=0,j=base;i<count;i++){
+   const b=bandBounds[i],d=b.owner
+   if(b.projected)return -2
+   selection[j++]=d.x;selection[j++]=d.y;selection[j++]=d.z
+   selection[j++]=b.y0;selection[j++]=b.y1
+  }
+  let holes=0
+  for(const p of interior.ports)if(!p.head){
+   const j=ports+6*holes++
+   selection[j]=p.x0;selection[j+1]=p.x1;selection[j+2]=p.y0
+   selection[j+3]=p.y1;selection[j+4]=p.z0;selection[j+5]=p.z1
+  }
+  let n=list
+  for(const r of groups){
+   runExtent(r,e,points)
+   if(!reachesBand(r,table,count,za,zb,best))continue
+   for(let j=r.first;j<r.end;j++){
+    const m=points[j]
+    selection[n++]=m.ordinal;selection[n++]=m.k;selection[n++]=j
+   }
+  }
+  if(n===list)return -1
+  if(armStyles[c.id]!==blouses.sleeve){
+   packArm(c.id,armSamples[c.id]);armStyles[c.id]=blouses.sleeve
+  }
+  const start=selection.byteOffset,matrix=pack(table,lo,hi,null)
+  const retained=pool.ops.armBands(start,start+list*8,(n-list)/3,armSamples[c.id].byteOffset,
+   buffer.byteOffset,hands.placed.byteOffset,matrix,side(c.id),depth.byteOffset,W,H,X,Y,
+   levels.byteOffset,swivel.byteOffset,turn,cs,sn,breath,+full,za,zb,ceiling,best,
+   start+base*8,count,start+ports*8,holes)
+  let winner=-1,dx,dy
+  for(let i=0;i<retained*6;i+=6){
+   const j=selection[i],x=selection[i+1],y=selection[i+2],z=selection[i+3],mask=selection[i+5]
+   if(z>ceiling-best)continue
+   let h
+   if(hollow&&(mask&1))h=interior.height(x,y,z,0,false)
+   if(h==null&&(mask&2))h=interior.height(x,y,lerp(za,zb,points[j].k),0,false)
+   const gap=h==null?selection[i+4]:h-z
+   if(gap>best){winner=j;best=gap;dx=x;dy=y}
+  }
+  if(winner>=0){selection[0]=best;selection[1]=dx;selection[2]=dy}
+  return winner
  }
  function test(g,h,hit,stack=false,reverse=false){
   const {e,c}=g,id=c.id
@@ -1387,10 +1470,20 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
   const nativeBody=cache&&((flat||projection)&&!support.gone||stack)
   const hollow=!stack&&interior.near(g,head)
   const folded=id>=5&&c.arcs?.[1]?.knee?.loaded&&lo<488&&hi>296
-  const batch=!folded&&!hollow&&pool.ops&&(nativeHead||nativeBody)&&!limits&&points.length>=40&&
+  let batch=!folded&&!hollow&&pool.ops&&(nativeHead||nativeBody)&&!limits&&points.length>=40&&
    lo>=0&&hi<=580&&3*set.points.length+5<=selection.length&&(!chart||chart.W*chart.H<=front.length)
+  if(!whole&&simulation.webBudget&&split&&id<3&&!c.after&&!c.free&&!growing[id]&&
+     !limits&&pool.ops?.armBands&&points.length>=40&&lo>=0&&hi<=580){
+   prepare(c,lo,hi,null,tick);table=rows[c.row]
+   const j=bandBatch(c,e,set,table,groups,count,za,zb,ceiling,best,hollow)
+   if(j===-1)return
+   if(j>=0){
+    batch=true
+    best=selection[0];dx=selection[1];dy=selection[2];k=points[j].k;sample=points[j].sensor
+   }
+  }
   if(!batch&&head&&plane.clip)ceiling=f.z+headSurface(f).high
-  if(batch){
+  if(batch&&!split){
    if(!table){
     prepare(c,lo,hi,build?null:cache?.rows,tick)
     table=rows[c.row]
@@ -1409,16 +1502,7 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
      prepare(c,lo,hi,null,tick)
      table=rows[c.row]
     }
-    if(r.patch&&(r.track==null||r.track!==e.tracking)){
-     let extent=0
-     for(let j=r.first;j<r.end;j++){
-      const m=points[j],a=hands.placed,p=3*m.at
-      if(p<0)continue
-      const y=263+a[p+1]-(m.digit?283:m.by)
-      extent=Math.max(extent,a[p]*a[p]+y*y+a[p+2]*a[p+2])
-     }
-     r.placed=Math.sqrt(extent);r.track=e.tracking
-    }
+    runExtent(r,e,points)
     if(!reachesBand(r,table,count,za,zb,best)){i=through-1;continue}
    }
    const m=points[i]
