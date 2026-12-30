@@ -628,6 +628,7 @@ function makeInteriorContacts(T,P,N,sections,skull,face,eyes,cranial,tissue,orga
   return sample(x,y,z,r,head)
  }
  function height(x,y,z,r,head){
+  if(simulation.profile)simulation.profile.interiorProbes++
   const h=sample(x,y,z,r,head)
   if(!h)return
   const p=h.port,n=p.n.z

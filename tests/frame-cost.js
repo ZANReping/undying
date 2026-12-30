@@ -77,6 +77,30 @@
    grab.roll=.35*Math.sin(.111*i)
    if(pinch)pinch(i)
   }
+ }else if(scenario==='panels'){
+  // Check split panels and their seams through a change of outfit,
+  // a second cut on the same controller and a complete repair.
+  Object.assign(s,{loose:{},detail:true,sectionOrgans:true})
+  const piece=(id,y)=>({p:id,id,i:7,cut:true,...cutSite(id,y)})
+  s.marks=[{...trunkSite({region:3,y:199}),p:4,i:7,cut:true},
+   piece(1,137.5),piece(5,292.5),piece(6,333.4)]
+  markRevision++;rebuildRig();settle(12)
+  assert(rig[1].parts[1].free&&rig[5].parts[1].free&&trunk.parts.length)
+  move(1,320,121,35)
+  const original=s.outfit
+  drag=i=>{
+   if(i===0||i===(frames>>2)||i===(frames>>1)||i===Math.floor(.75*frames)){
+    grab=null
+    if(i===0)s.marks.push(piece(1,164.2))
+    else if(i===(frames>>2))s.outfit=layerKey('tee','denim','none','none')
+    else if(i===(frames>>1))s.outfit=original
+    else s.marks=[]
+    markRevision++;rebuildRig()
+    move(1,320,121,35)
+   }
+   grab.x=315+31*Math.sin(i*.146);grab.y=124+37*Math.cos(i*.094)
+   grab.raise=30+11*Math.cos(i*.132);grab.roll=.37*Math.sin(i*.109)
+  }
  }else if(scenario==='crown'){
   // Move each palm over the fringe, alternate pressure, then let the
   // fingers rest on the moving surface and test re-grip from both sides.
@@ -88,9 +112,12 @@
    const j=i<half?i:i-half,dir=i<half?1:-1
    if(i>=0&&j===Math.floor(half*.75))grab=null
    if(grab){
-    grab.x=314+dir*(25*Math.sin(j*.147)-3)
-    grab.y=62+19*Math.cos(j*.087)
-    grab.raise=62+16*Math.sin(j*.137)
+    // Horizontal dragging also lifts the wrist. A fixed high target
+    // can clear the whole crown without a single measured contact.
+    const h=headPose()
+    grab.x=h.x+dir*(25*Math.sin(j*.147)-3)
+    grab.y=h.y+6+19*Math.cos(j*.087)
+    grab.raise=18+13*Math.sin(j*.137)
     grab.roll=.56*Math.sin(j*.091)
    }
    gaze.x=.65*Math.sin(.064*i);gaze.y=.53*Math.cos(.075*i)
@@ -128,10 +155,10 @@
  }else throw Error('Unknown CASE '+scenario)
  const steps=[],meshes=[],times=[],rows=[]
  const display=Number(process.env.STEP_MS||0)
+ if(process.env.WEB_MS)simulation.webBudget=Number(process.env.WEB_MS)
  if(display){
   assert(display>=16&&display<=500)
   s.far=process.env.ADAPT!=='0'
-  if(process.env.WEB_MS)simulation.webBudget=Number(process.env.WEB_MS)
   faceState.started=-1e4;faceState.next=Infinity
   simulation.lag=0;simulation.last=t
  }

@@ -12,7 +12,7 @@ var roomFrame={width:360,height:696,span:526,stretch:1.375,view:c=>c}
  const sequence=trace?trace.frames.map(row=>[row[trace.columns.indexOf('ms')],row[trace.columns.indexOf('phase')]]):
   Array.from({length:180},(_,i)=>[[67.1,68.6,73,66.4,50.3,79.4][i%6],i<36?'baseline':i<88?'drag':i<136?'release':'recovery'])
  const path=process.env.MOVE||'wrist',pose=process.env.POSE||''
- const floor=process.env.FLOOR!=='0'
+ const floor=process.env.FLOOR==null?!input?.settings?.bed:process.env.FLOOR!=='0'
  Object.assign(s,{far:false,motion:true,fastFrames:true,quality:'sharp',pain:0,coma:false,marks:[],loose:{},
   outfit:process.env.LOOK||'gym',footwear:barePair(),roomHidden:{bed:floor}})
  s.locations={active:'whitebox',owned:['whitebox'],decor:{whitebox:{}}}
@@ -24,11 +24,25 @@ var roomFrame={width:360,height:696,span:526,stretch:1.375,view:c=>c}
  a.render(t)
  if(process.env.SPLIT){
   s.detail=true
-  s.sectionOrgans=process.env.ORGANS!=='0'
+  s.sectionOrgans=process.env.ORGANS==null?input?.settings?.sectionOrgans!==false:process.env.ORGANS!=='0'
   s.marks=process.env.SPLIT.split(',').map(y=>({...trunkSite({region:3,y:+y}),p:4,i:7,cut:true}))
   markRevision++;rebuildRig()
   for(let i=0;i<105;i++)simulate()
   a.render(t)
+ }
+ // Optional mixed load. The report supplies the frame intervals and
+ // phase boundaries, not this arrangement or any touch coordinates.
+ if(path==='contact'){
+  sim.webBudget=18
+  setPhysicsSleep(input?.settings?.physicsSleep!==false)
+  for(const [id,y,z] of [[1,61,90],[2,163,70]]){
+   const c=rig[id].main,edge=c.edges.at(-1),n=edge.a
+   grab={c,edge,n,x:314,y,raise:z,k:0,roll:0,startX:n.x,startY:n.y}
+   for(let i=0;i<35;i++)simulate()
+   grab=null
+   for(let i=0;i<12;i++)simulate()
+   a.render(t+=17)
+  }
  }
  if(pose)assert(U.start(pose))
  if(process.env.DROP){d.frame.released=true;d.x=335;d.y=66;d.z=12;refreshFrame(d)}
@@ -59,6 +73,9 @@ var roomFrame={width:360,height:696,span:526,stretch:1.375,view:c=>c}
    if(path==='lift'){
     grab.x=grab.startX+86*Math.sin(t*.0023);grab.y=grab.startY+35*Math.cos(t*.0031)
     grab.height=118+48*Math.cos(t*.0026)
+   }else if(path==='contact'){
+    grab.x=310+d.x+34*Math.sin(t*.0031);grab.y=122+d.y+57*Math.cos(t*.0027)
+    grab.raise=52+19*Math.cos(t*.0025);grab.roll=.45*Math.sin(t*.0021)
    }else{
     grab.x=330+d.x+62*Math.sin(t*.0035);grab.y=205+d.y+56*Math.cos(t*.0046)
     grab.raise=48+20*Math.sin(t*.0034);grab.roll=.38*Math.sin(t*.0029)
@@ -82,6 +99,10 @@ var roomFrame={width:360,height:696,span:526,stretch:1.375,view:c=>c}
   assert.equal(sim.budgetDrops+sim.stallDrops,(sim.dropped||0)-dropped)
   assert(sim.steps-(r.steps-prior)<=6&&sim.steps<=12)
   assert(Object.values(p.collisions).every(x=>x>=0&&Number.isFinite(x)))
+  assert(Object.values(p.surfaces).every(x=>x>=0&&Number.isFinite(x)))
+  assert(Object.values(p.surfaces).reduce((u,v)=>u+v,0)<=timing.posed-timing.start+.0001,'overlapping surface timers')
+  assert(p.headExpanded<=p.headFull&&p.regionCalls<=p.batchCalls)
+  for(const k of workKeys)assert(Number.isSafeInteger(p[k])&&p[k]>=0,'invalid counter '+k)
   assert(Object.values(p.collisions).reduce((u,v)=>u+v,0)<=timing.stepped-timing.start+.0001,'overlapping timers')
   assert(p.headPasses<=sim.steps*3)
   if(grab&&sim.steps)assert(!r.asleep&&!p.cached)
@@ -93,6 +114,8 @@ var roomFrame={width:360,height:696,span:526,stretch:1.375,view:c=>c}
   highest=Math.max(highest,d.z)
   const b=report[phase]??={frames:0,physics:0,pose:0,max:0,steps:0,compact:0,asleep:0,cached:0,local:0,reused:0,wake:{},profile:{}}
   b.collision??={}
+  b.surface??={}
+  for(const k in p.surfaces)b.surface[k]=(b.surface[k]||0)+p.surfaces[k]
   for(const k in p.collisions)b.collision[k]=(b.collision[k]||0)+p.collisions[k]
   for(const k of ['passes',...workKeys])b[k]=(b[k]||0)+p[k]
   b.frames++;b.steps+=sim.steps;b.compact+=sim.compactSteps;b.asleep+=r.steps-prior;b.local+=p.local;b.cached+=p.cached;b.reused+=p.reused
@@ -112,6 +135,7 @@ var roomFrame={width:360,height:696,span:526,stretch:1.375,view:c=>c}
  for(const b of Object.values(report)){
   b.physics=round(b.physics/b.frames);b.pose=round(b.pose/b.frames);b.max=round(b.max)
   for(const k in b.collision)b.collision[k]=round(b.collision[k]/b.frames)
+  for(const k in b.surface)b.surface[k]=round(b.surface[k]/b.frames)
   for(const k in b.profile)b.profile[k]=round(b.profile[k]/b.frames)
  }
  console.log(JSON.stringify({frames:done,steps,missing,maxError:round(maxError),highest:round(highest),end:round(d.z),report}))
@@ -120,7 +144,7 @@ var roomFrame={width:360,height:696,span:526,stretch:1.375,view:c=>c}
   assert(d.z<highest-35,'suspended after release')
  }
  assert(position.array.every(Number.isFinite)&&normal.array.every(Number.isFinite))
- if(sleep&&!trace&&!pose&&!process.env.DROP&&!process.env.SPLIT){
+ if(sleep&&!trace&&!pose&&!process.env.DROP&&!process.env.SPLIT&&path!=='contact'){
   assert(report.baseline.asleep>22,'stationary rig did not sleep')
   if(path==='wrist'&&floor&&!process.env.LOOK){
    assert(report.drag.local>50&&report.drag.reused>10,'remote limbs stayed fully active')

@@ -10,30 +10,37 @@ function liftShoulderCap(r,d){
  const effort=footSoft(.34,-.55,y)*footSoft(.08,.72,x*d)
  if(effort+forward<.0001)return null
  const span=Math.hypot(x,z),dx=x/span,dz=z/span,steep=clamp(-y/span,0,1.12)
+ const reachForward=forward*(1-effort)
  return (px,py,pz)=>{
   const X=px-r.x,Z=pz-r.z
   const along=dx*X+dz*Z,across=dz*X-dx*Z
-  const v=py-r.y+Math.max(0,along)*steep
-  const side=footSoft(-20,16,v)
-  const a=(along-4.1)/8.6,b=(along-11)/14.5,c=(along-16.6)/17.3
-  const cap=5.02*Math.exp(-a*a)+2.08*Math.exp(-b*b)
-  const axilla=6.48*Math.exp(-c*c)
-  let dy=lerp(cap,axilla,side)
-  // The outer crest spans two separately weighted rows of the pattern.
-  // Blend their upper tangents toward one common arc. Cap the correction
-  // so the underside and the ends of the deltoid retain their volume.
-  if(py<r.y-6&&Math.abs(along-3)<14&&Math.abs(across)<13){
-   const reach=footSoft(14,4,Math.abs(along-3))*footSoft(13,4,Math.abs(across))
-   const crest=16.8+2.1*steep+(.12+.55*steep)*along
-   dy+=1.52*reach*footSoft(-6,-11,py-r.y)*Math.tanh((py-r.y+crest-dy)/1.8)
+  // Only evaluate the three exponentials for lateral lift. The
+  // forward term has finite support in the elevation plane.
+  let lift=0
+  if(effort){
+   const v=py-r.y+Math.max(0,along)*steep
+   const side=footSoft(-20,16,v)
+   const a=(along-4.1)/8.6,b=(along-11)/14.5,c=(along-16.6)/17.3
+   const cap=5.02*Math.exp(-a*a)+2.08*Math.exp(-b*b)
+   const axilla=6.48*Math.exp(-c*c)
+   let dy=lerp(cap,axilla,side)
+   // The outer crest spans two separately weighted rows of the pattern.
+   // Blend their upper tangents toward one common arc. Cap the correction
+   // so the underside and the ends of the deltoid retain their volume.
+   if(py<r.y-6&&Math.abs(along-3)<14&&Math.abs(across)<13){
+    const reach=footSoft(14,4,Math.abs(along-3))*footSoft(13,4,Math.abs(across))
+    const crest=16.8+2.1*steep+(.12+.55*steep)*along
+    dy+=1.52*reach*footSoft(-6,-11,py-r.y)*Math.tanh((py-r.y+crest-dy)/1.8)
+   }
+   lift=effort*dy*(1-.21*footSoft(9,21,Math.abs(across)))
   }
   // Under forward flexion the sleeve climbs towards the scapula.
   // Support its upper surface between the two caps in the local
   // elevation plane. The correction vanishes at the cuff and chest.
+  if(!reachForward||along<=1||along>=33||across<=-11||across>=24||py-r.y>=16||py-r.y<=-14)return lift
   const bridge=footSoft(1,17,along)*footSoft(33,21,along)*
    footSoft(-11,-1,across)*footSoft(24,12,across)*footSoft(16,-5,py-r.y)
-  return effort*dy*(1-.21*footSoft(9,21,Math.abs(across)))+
-   forward*(1-effort)*bridge*10.9*Math.tanh(Math.max(0,py-r.y+14)/8.2)
+  return lift+reachForward*bridge*10.9*Math.tanh((py-r.y+14)/8.2)
  }
 }
 // Weight measured on the unposed surface. The two charts share a
@@ -1223,7 +1230,7 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
     const k=strip[j],a=x*strip[j+1]+z*strip[j+2]
     const move=strip[j+3]*lift*lerp(.24,1,smooth(-8,7,a))
     p[k]+=x*move;p[k+2]+=z*move
-    if(cap)p[k+1]-=strip[j+4]*cap(p[k],p[k+1],p[k+2])
+    if(cap&&strip[j+4])p[k+1]-=strip[j+4]*cap(p[k],p[k+1],p[k+2])
    }
   }
   const pattern=dressFit(s.outfit)
@@ -1298,11 +1305,12 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
  }
  // The same rows drive many thousands of vertices. Transfer only the
  // courses that touch a moving bone. Split torso panels keep their
- // per-vertex owner. Cut limbs still use the individual chain tables.
+ // per-vertex owner. After a limb cut, pack only the extra pairs of
+ // rows that are actually referenced by the graded sleeve or trouser.
  function fittedBlock(){
   const stride=400,table=pool.take(Float64Array,7*stride*13)
   const lo=new Int32Array(7).fill(stride),hi=new Int32Array(7)
-  const pivots=pool.take(Float64Array,28),pads=pool.take(Float32Array,2*(samples+1))
+  const pivots=pool.take(Float64Array,35),pads=pool.take(Float32Array,2*(samples+1))
   const shape=pool.take(Float32Array,rows.length*3)
   for(let i=0;i<rows.length;i++){
    const id=driver[i],y=Math.floor(rows[i].y)
@@ -1312,23 +1320,41 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
   }
   // Temporary indices share the existing synchronous transfer buffer.
   // Nothing retains these views after the skinning call.
-  let mounts,owners,style
+  let mounts,owners,style,split
+  function packedRow(dst,k,r){
+   dst[k]=r.x;dst[k+1]=r.y;dst[k+2]=r.z
+   dst[k+3]=r.c;dst[k+4]=r.s;dst[k+5]=r.cp;dst[k+6]=r.sp
+   dst[k+7]=r.ct;dst[k+8]=r.st;dst[k+9]=r.left;dst[k+10]=r.right
+   dst[k+11]=r.squeeze;dst[k+12]=r.sag
+  }
+  function splitCourses(){
+   const pairs=new Map(),slots=new Uint16Array(rows.length)
+   for(let j=0,k=3*base;j<rows.length;j++,k+=3){
+    const id=driver[j],y=bind[k+1]
+    if(!id||partId[j]===3||!rig[id].mark||y<rig[id].mark.y)continue
+    const key=segmentAt(id,y).row*stride+Math.floor(blend[j*8])
+    // Zero selects the attached chain. Nonzero slots are one-based
+    // offsets to adjacent rows, even at a fractional section plane.
+    if(!pairs.has(key))pairs.set(key,1+2*pairs.size)
+    slots[j]=pairs.get(key)
+   }
+   return {cuts:ids.map(id=>rig[id].cuts),keys:Int32Array.from(pairs.keys()),slots}
+  }
   function dress(frames,tc,ts,breath,reuse){
-   let index=0,offsets=0
+   let index=0,offsets=0,slots=0,extra=0,cut=false
    const pieces=trunk.bands
    if(trunk.cuts.length&&(!simulation.webBudget||pieces.length>255))return false
    for(const id of ids){
-    if(rig[id].mark||growing[id])return false
+    if(growing[id]||rig[id].mark&&!simulation.webBudget)return false
+    if(rig[id].mark)cut=true
+    pivots[28+id]=rig[id].mark?.y||0
     const links=frames[id],pivot=links[joints[id][0]]
     pivots[4*id]=pivot.x;pivots[4*id+1]=pivot.y;pivots[4*id+2]=pivot.z
     pivots[4*id+3]=rootRoll[id]
-    for(let h=lo[id],k=13*(id*stride+h);h<=hi[id];h++){
+    for(let h=lo[id],k=13*(id*stride+h);h<=hi[id];h++,k+=13){
      const r=links[h]
      if(!r)return false
-     table[k++]=r.x;table[k++]=r.y;table[k++]=r.z
-     table[k++]=r.c;table[k++]=r.s;table[k++]=r.cp;table[k++]=r.sp
-     table[k++]=r.ct;table[k++]=r.st;table[k++]=r.left;table[k++]=r.right
-     table[k++]=r.squeeze;table[k++]=r.sag
+     packedRow(table,k,r)
     }
    }
    pads.set(trunkPadding.left.d);pads.set(trunkPadding.right.d,samples+1)
@@ -1352,12 +1378,30 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
      v[k++]=d.x;v[k++]=d.y;v[k++]=d.z
     }
    }
+   if(cut){
+    if(!split||ids.some((id,i)=>split.cuts[i]!==rig[id].cuts))split=splitCourses()
+    const {keys}=split
+    if(keys.length){
+     const buffer=pool.transfer
+     slots=offsets?offsets+24*pieces.length:buffer.byteOffset
+     extra=slots+((split.slots.byteLength+7)&~7)
+     if(keys.length>32767||extra+208*keys.length>buffer.byteOffset+buffer.byteLength)return false
+     new Uint16Array(buffer.buffer,slots,rows.length).set(split.slots)
+     const dst=new Float64Array(buffer.buffer,extra,26*keys.length)
+     for(let j=0;j<keys.length;j++){
+      const key=keys[j],source=frames[Math.floor(key/stride)],h=key%stride
+      if(!source?.[h]||!source[h+1])return false
+      packedRow(dst,26*j,source[h])
+      packedRow(dst,26*j+13,source[h+1])
+     }
+    }
+   }else split=null
    if(reuse)for(const pair of lower)pair.live.set(pair.saved)
    const d=trunk.upper
    pool.ops.dress(p.byteOffset+12*base,rows.length,blend.byteOffset,clothAxes.byteOffset,shape.byteOffset,
     partId.byteOffset,driver.byteOffset,relief.byteOffset,girdle.byteOffset,fan.byteOffset,transport.byteOffset,
     bridge.byteOffset,table.byteOffset,stride,pivots.byteOffset,pads.byteOffset,samples,tc,ts,breath,
-    +!!(d.x||d.y||d.z),d.x,d.y,d.z,+reuse,index,offsets)
+    +!!(d.x||d.y||d.z),d.x,d.y,d.z,+reuse,index,offsets,slots,extra)
    return true
   }
   return {shape,dress}
@@ -1661,23 +1705,29 @@ function makeTailorSeams(pattern,bind,rest,p,N,region,pool){
  // A reused lower panel has exactly the same inputs: the saved lower
  // skin and both scanned legs restored from their completed stencils.
  // Keep the output in scratch until a leg, cut or style invalidates it.
- let intact=false
+ let intact=false,mask=null
  function relax(parked){
   const fit=dressFit(s.outfit)
   const whole=!fit.hybrid&&!neckJoint.mark&&!rig[1].mark&&!rig[2].mark&&!rig[5].mark&&!rig[6].mark
   const reuse=parked&&whole&&intact&&independent
   const limit=reuse?upperFit:count,jump=reuse?upperScan:-1
   if(whole){
-   if(!intact)enabled.fill(1)
+   if(!intact){enabled.fill(1);mask=null}
    for(let j=0,v=count*3;j<edge.length;j++,v+=3){
     const k=edge[j]
     scratch[v]=interim[v]=p[k];scratch[v+1]=interim[v+1]=p[k+1];scratch[v+2]=interim[v+2]=p[k+2]
    }
   }
-  else for(let i=0;i<count;i++){
-   const n=id[i],mark=rig[n]?.mark
-   if(fit.hybrid&&(n===3?row[i]<193.55:n<=2)===fit.blouse){enabled[i]=0;continue}
-   enabled[i]=!(neckJoint.mark&&n===0)&&(!mark||rig[n].cuts.every(m=>Math.abs(m.y-row[i])>13))
+  else if(!mask||mask.hybrid!==fit.hybrid||mask.blouse!==fit.blouse||mask.neck!==!!neckJoint.mark||
+     ids.some((n,i)=>mask.cuts[i]!==rig[n].cuts)){
+   // Only cuts and the two garment layers affect seam eligibility.
+   // A new cut or repair replaces the affected chain in rebuildRig().
+   mask={hybrid:fit.hybrid,blouse:fit.blouse,neck:!!neckJoint.mark,cuts:ids.map(n=>rig[n].cuts)}
+   for(let i=0;i<count;i++){
+    const n=id[i],mark=rig[n]?.mark
+    if(fit.hybrid&&(n===3?row[i]<193.55:n<=2)===fit.blouse){enabled[i]=0;continue}
+    enabled[i]=!(neckJoint.mark&&n===0)&&(!mark||rig[n].cuts.every(m=>Math.abs(m.y-row[i])>13))
+   }
   }
   intact=whole
   if(pool.ops){

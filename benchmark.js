@@ -7,14 +7,21 @@ const webSpanNames=['运动积分','碰撞与约束','接触收尾','表情驱�
 // allocated only for an explicit test. No timers inside a mesh/span loop.
 const collisionKeys=['bounds','bed','sole','fixtures','head','torso','limbs','skirt','digits','soft','props','carriers']
 const collisionLabels=['碰撞体更新','床面与地面','足底支撑','设备与栏杆','头部接触','躯干接触','肢体互撞','裙摆接触','指趾支撑','软组织响应','物件运动与碰撞','躯干支撑与分段']
-const workKeys=['headPasses','testedPairs','reusedPairs','sleepBands','sleepHeads','cacheWounds','cacheCaps','cacheOrgans','cacheSoft','cacheOffsets','budgetDrops','stallDrops']
+// A second view into the same work, never added to physics or collisionMs.
+// For instance the digit and object solvers can also request a skull map.
+const surfaceKeys=['headGrid','headSamples','torsoSamples','limbSamples']
+const surfaceLabels=['生成头部接触面','头部表面采样','躯干表面采样','肢体间表面采样']
+const workKeys=['headPasses','testedPairs','reusedPairs','sleepBands','sleepHeads','cacheWounds','cacheCaps','cacheOrgans','cacheSoft','cacheOffsets','budgetDrops','stallDrops',
+ 'headWindows','headFull','headExpanded','batchCalls','regionCalls','batchPoints','scalarPoints','prunedPoints','interiorProbes']
 function webTrace(){
  const collisions=Object.fromEntries(collisionKeys.map(key=>[key,0]))
+ const surfaces=Object.fromEntries(surfaceKeys.map(key=>[key,0]))
  const values=Object.fromEntries(webSpans.map(key=>[key,0]))
- return {values,collisions,at:0,cached:0,reason:'',
+ return {values,collisions,surfaces,at:0,cached:0,reason:'',
   reset(t){
    for(const key of webSpans)values[key]=0
    for(const key of collisionKeys)collisions[key]=0
+   for(const key of surfaceKeys)surfaces[key]=0
    for(const key of workKeys)this[key]=0
    this.at=t;this.cached=0;this.reason=''
    this.local=0;this.reused=0;this.passes=0;this.peak=0
@@ -38,6 +45,11 @@ function webBenchStats(rows){
  const sum=key=>rows.reduce((n,r)=>n+(r[key]||0),0)
  const mean=key=>round(sum(key)/rows.length)
  const percentile=q=>round(dt[Math.ceil(q*dt.length)-1])
+ const averages=keys=>Object.fromEntries(keys.map(k=>[k,mean('ms_'+k)]))
+ const peaks=keys=>Object.fromEntries(keys.map(k=>{
+  const samples=rows.map(row=>row['ms_'+k]||0).sort((a,b)=>a-b)
+  return [k,samples[Math.ceil(.95*samples.length)-1]]
+ }))
  const duration=sum('ms')
  const steps=sum('steps'),total=steps+sum('dropped')
  const wake={}
@@ -56,11 +68,8 @@ function webBenchStats(rows){
   cachedPoseFrames:sum('cached'),sustainedFrames:sum('sustained'),collisionPasses:sum('passes'),
   localChains:sum('local'),reusedLimbs:sum('reused'),wake,
   worker:{state:rows.at(-1).workerState,sent:sum('queued'),completed:sum('completed'),late:sum('late')},
-  collisionMs:Object.fromEntries(collisionKeys.map(k=>[k,mean('ms_'+k)])),
-  collisionP95Ms:Object.fromEntries(collisionKeys.map(k=>{
-   const samples=rows.map(row=>row['ms_'+k]||0).sort((a,b)=>a-b)
-   return [k,samples[Math.ceil(.95*samples.length)-1]]
-  })),
+  collisionMs:averages(collisionKeys),collisionP95Ms:peaks(collisionKeys),
+  surfaceMs:averages(surfaceKeys),surfaceP95Ms:peaks(surfaceKeys),
   work:Object.fromEntries(workKeys.map(k=>[k,sum(k)])),
   partsMs:Object.fromEntries(webSpans.map(k=>[k,mean(k)]))}
 }
@@ -105,7 +114,8 @@ function createWebBenchmark(){
    adaptive:s.far!==false,motion:!!s.motion,pixel:!!s.pixel,liveMeter:!!frameMeter,
    physicsBudgetMs:simulation.webBudget||null,meshWasm:!!avatar.patient.accelerated,
    cameraDistance:Math.round(avatar.controls.state.distance),bed:!s.roomHidden?.bed,
-   posture:simulation.postures?.kind||null,physicsSleep:s.physicsSleep!==false,sectionOrgans:s.sectionOrgans!==false}
+   posture:simulation.postures?.kind||null,physicsSleep:s.physicsSleep!==false,sectionOrgans:s.sectionOrgans!==false,
+   freeChains:simulation.dynamic.filter(c=>c.free).length,bodyBands:typeof trunk==='undefined'?null:trunk.bands.length}
  }
  function menu(){
   openPanel('快速性能测试','<p>使用当前场景和画质。请保持页面在前台，切换应用或打开菜单会提前结束。</p>')
@@ -212,6 +222,7 @@ function createWebBenchmark(){
    speed:round(restIsland.speed||0),travel:round(restIsland.travel||0),passes:p.passes,local:p.local,reused:p.reused}
   for(const key of webSpans)row[key]=round(p.values[key])
   for(const key of collisionKeys)row['ms_'+key]=round(p.collisions[key])
+  for(const key of surfaceKeys)row['ms_'+key]=round(p.surfaces[key])
   for(const key of workKeys)row[key]=p[key]||0
   const worker=simulation.skin?.worker
   row.workerState=worker?.state||'idle'
@@ -237,8 +248,13 @@ function createWebBenchmark(){
   const size=m.minRender.join('×')+(m.minRender.join()===m.maxRender.join()?'':' 至 '+m.maxRender.join('×'))
   const parts=webSpans.map((k,i)=>[webSpanNames[i],m.partsMs[k]]).sort((a,b)=>b[1]-a[1])
   const top=parts.filter(p=>p[1]>=.01).slice(0,4).map(([k,v])=>k+' '+v.toFixed(2)+' ms').join('、')
-  const costs=collisionKeys.map((k,i)=>[collisionLabels[i],m.collisionMs[k],m.collisionP95Ms[k]]).filter(v=>v[1]||v[2]).sort((a,b)=>b[1]-a[1])
-  const breakdown=costs.map(([label,v,p95])=>'<tr><td>'+label+'</td><td>'+v.toFixed(2)+'</td><td>'+p95.toFixed(2)+'</td></tr>').join('')
+  function costs(keys,labels,mean,peak){
+   return keys.map((k,i)=>[labels[i],mean[k],peak[k]]).filter(v=>v[1]||v[2]).sort((a,b)=>b[1]-a[1])
+    .map(([label,v,p95])=>'<tr><td>'+label+'</td><td>'+v.toFixed(2)+'</td><td>'+p95.toFixed(2)+'</td></tr>').join('')
+  }
+  const breakdown=costs(collisionKeys,collisionLabels,m.collisionMs,m.collisionP95Ms)
+  const surfaces=costs(surfaceKeys,surfaceLabels,m.surfaceMs,m.surfaceP95Ms)
+  const w=m.work
   const calm=phases.recovery||phases.release||phases.free
   const why=calm&&Object.keys(calm.wake).filter(k=>causes[k]).sort((a,b)=>calm.wake[b]-calm.wake[a])[0]
   const stage=phases.recovery?'回稳':phases.release?'松手后':'其他时间'
@@ -251,6 +267,9 @@ function createWebBenchmark(){
    (m.droppedSteps?'<p>超出计算预算 '+m.work.budgetDrops+' 步，长帧超限 '+m.work.stallDrops+' 步。跳过的步数会使模拟时间变慢。</p>':'')+
    (config.physicsSleep!==false?'<p>累计分区休眠步数为四肢 '+m.localChains+'、躯干分段 '+m.work.sleepBands+'、头部 '+m.work.sleepHeads+'。</p>':'')+
    (breakdown?'<details><summary>碰撞耗时明细 · 每帧毫秒</summary><table><thead><tr><th>类别</th><th>平均</th><th>P95</th></tr></thead><tbody>'+breakdown+'</tbody></table><p>这些耗时已包含在物理时间内。共检测 '+m.work.testedPairs+' 对，局部头部复查 '+m.work.headPasses+' 轮。</p></details>':'')+
+   (surfaces?'<details><summary>接触面计算明细 · 每帧毫秒</summary><table><thead><tr><th>类别</th><th>平均</th><th>P95</th></tr></thead><tbody>'+surfaces+'</tbody></table>'+
+    '<p>以上耗时已计入各阶段，无需与碰撞耗时相加。头部局部生成 '+w.headWindows+' 次，完整生成 '+w.headFull+' 次，其中越界补全 '+w.headExpanded+' 次。</p>'+
+    '<p>批量提交 '+w.batchPoints+' 个采样点，逐点路径收到 '+w.scalarPoints+' 个，提前排除 '+w.prunedPoints+' 个。重复提交按次计数。</p></details>':'')+
    (top?'<p>每帧主要耗时为'+top+'。</p>':'')+
    '<p>渲染尺寸 '+size+'。时间单位为毫秒。P95 表示 95% 的帧间隔不超过该值。平均绘制提交 '+m.drawSubmitMs.toFixed(1)+' 毫秒，复用形变 '+m.cachedPoseFrames+' 帧。</p>'+
    (m.quietFrames?'<p>有 '+m.quietFrames+' 帧处于静止降频，建议对比操作阶段。</p>':'')+

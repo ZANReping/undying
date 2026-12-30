@@ -1,6 +1,7 @@
 """Check the optional Wasm path against JS on the same fixed trajectories.
 
 python3 tests/mesh-equivalence.py --frames 80
+python3 tests/mesh-equivalence.py --web --case panels
 The comparison is bitwise on every simulated frame. These tests do not
 interpret machine-specific performance as a pass/fail threshold.
 """
@@ -17,7 +18,7 @@ SCENES = [('stack', 'sailor'), ('split', 'sailor'), ('lift', 'sailor'), ('wrist'
           ('stack', 'gym'), ('split', 'gym'), ('lift', 'classic'), ('stack', 'tee.denim.none.none'),
           ('ties', 'sailor'), ('pinch', 'sailor'), ('sleeves', 'storm.gym.none.none'),
           ('lift', 'gym'), ('wrist', 'tee.denim.none.none'), ('floor', 'sailor'),
-          ('crown', 'sailor'), ('crown', 'gym')]
+          ('crown', 'sailor'), ('crown', 'gym'), ('panels', 'gym')]
 
 
 def run(native, task, **params):
@@ -32,12 +33,13 @@ def run(native, task, **params):
     return result.stdout.strip().splitlines()[-1]
 
 
-def compare(directory, case, outfit, frames):
+def compare(directory, case, outfit, frames, web=False):
     seen = []
     for native in [True, False]:
         name = directory / ('fast' if native else 'plain')
         info = json.loads(run(native, '--frame-cost', TRACE=str(name), CASE=case,
-                              LOOK=outfit, FRAMES=str(frames), EXTRA_TRACE='1'))
+                              LOOK=outfit, FRAMES=str(frames), EXTRA_TRACE='1',
+                              WEB_MS='18' if web else ''))
         assert info['accelerated'] == native
         seen.append(name.read_text().splitlines())
     actual, expected = seen
@@ -52,6 +54,8 @@ if __name__ == '__main__':
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--frames', type=int, default=60)
     ap.add_argument('--case')
+    ap.add_argument('--web', action='store_true',
+                    help='Use web contact and deformation paths, one fixed simulation step per frame')
     args = ap.parse_args()
     if args.case and args.case not in {key for key, _ in SCENES}:
         ap.error('unknown trajectory')
@@ -62,4 +66,4 @@ if __name__ == '__main__':
         for scenario, style in SCENES:
             if args.case and scenario != args.case:
                 continue
-            compare(Path(tmp), scenario, style, args.frames)
+            compare(Path(tmp), scenario, style, args.frames, args.web)

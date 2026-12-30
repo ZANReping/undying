@@ -567,10 +567,10 @@ static inline void addNormal(float *n,double x,double y,double z){
  n[0]+=x;n[1]+=y;n[2]+=z;
 }
 static inline void accumulateFaces(const float *p,float *n,const u32 *faces,int length,
-                                    const u8 *open,const u8 *write){
+                                    const u8 *open,const u8 *write,int scale){
  for(int j=0;j<length;j+=3){
   if(open&&open[j/3])continue;
-  int a=faces[j],b=faces[j+1],c=faces[j+2];
+  int a=scale*faces[j],b=scale*faces[j+1],c=scale*faces[j+2];
   double ax=p[a],ay=p[a+1],az=p[a+2];
   double x=p[b]-ax,y=p[b+1]-ay,z=p[b+2]-az;
   double u=p[c]-ax,v=p[c+1]-ay,w=p[c+2]-az;
@@ -608,7 +608,7 @@ void palmNormals(float *p,float *n,float *scratch,int start,int end,
   }
  }
  __builtin_memset(n+start,0,(end-start)*sizeof(float));
- accumulateFaces(p,n,faces,length,open,write);
+ accumulateFaces(p,n,faces,length,open,write,1);
 }
 EXPORTED(footNormals)
 void footNormals(const float *p,float *n,float *out,const u32 *vertices,int count,
@@ -619,7 +619,7 @@ void footNormals(const float *p,float *n,float *out,const u32 *vertices,int coun
  for(int j=0;j<count;j++){
   int k=vertices[j];n[k]=n[k+1]=n[k+2]=0;
  }
- accumulateFaces(p,n,faces,length,0,0);
+ accumulateFaces(p,n,faces,length,0,0,1);
  for(int j=0;j<count;j++){
   int k=vertices[j];
   double x=n[k],y=n[k+1],z=n[k+2],len=root(x*x+y*y+z*z),scale=len?1/len:1;
@@ -674,6 +674,167 @@ extern double hostAtan2(double,double);
 __attribute__((import_module("surface"),import_name("bed")))
 extern double hostBed(double,double);
 static const double pi=3.14159265358979323846;
+
+// Finish only changed fits. The index can span several batches; accumulate
+// into Float32 in source order and normalize once after the last batch.
+EXPORTED(volumeNormals)
+void volumeNormals(const float *p,float *n,const u32 *faces,int count,int length,double *bounds){
+ accumulateFaces(p,n,faces,count,0,0,3);
+ if(!length)return;
+ double x=__builtin_inf(),y=x,z=x,X=-x,Y=-x,Z=-x;
+ for(int i=0;i<length;i+=3){
+  double a=n[i],b=n[i+1],c=n[i+2],q=a*a+b*b+c*c;
+  double inv=1/__builtin_sqrt(q?q:1);
+  n[i]=a*inv;n[i+1]=b*inv;n[i+2]=c*inv;
+  x=lo(x,p[i]);X=hi(X,p[i]);
+  y=lo(y,p[i+1]);Y=hi(Y,p[i+1]);
+  z=lo(z,p[i+2]);Z=hi(Z,p[i+2]);
+ }
+ bounds[0]=x;bounds[1]=y;bounds[2]=z;
+ bounds[3]=X;bounds[4]=Y;bounds[5]=Z;
+}
+
+// Remove each carrier's rigid transform before taking radial slices.
+// A bent spine uses the iterative closest-arc solver in JS instead.
+EXPORTED(unwrapTorso)
+void unwrapTorso(float *dest,const float *pos,const u32 *keys,int count,const double *frames){
+ for(int i=0;i<count;i++,dest+=3){
+  u32 key=keys[i],k=key&0xffffff;
+  const double *d=frames+14*(key>>24);
+  if(d[4]){
+   double x=pos[k]-d[0]-314,y=pos[k+1]-d[1]-d[3],z=pos[k+2]-d[2];
+   dest[0]=(d[5]*x+d[6]*y+d[7]*z+314)-314;
+   dest[1]=d[8]*x+d[9]*y+d[10]*z+d[3];
+   dest[2]=d[11]*x+d[12]*y+d[13]*z;
+  }else{
+   dest[0]=pos[k]-314.-d[0];dest[1]=pos[k+1]-d[1];dest[2]=pos[k+2]-d[2];
+  }
+ }
+}
+
+// A five-degree sector is only a hint. Certify it with both bounding
+// rays. Axes, near-collinear and ambiguous cases use the host angles.
+static inline int sector(double x,double z,const double *cosine,const double *sine){
+ double a=__builtin_fabs(x),b=__builtin_fabs(z),m=hi(a,b);
+ if(m<1e-12)return -1;
+ double s=lo(a,b)/m,t=s*(9+3.1*(1-s));
+ if(b>a)t=18-t;
+ if(x<0)t=36-t;
+ if(z<0)t=72-t;
+ int j=(int)t,k=j==71?0:j+1;
+ double eps=1e-12*m;
+ if(j>=72||cosine[j]*z-sine[j]*x<=eps||sine[k]*x-cosine[k]*z<=eps)return -1;
+ return j;
+}
+
+// Keep the outermost ray intersection in the same order as the
+// unaccelerated envelope. No silhouette simplification at a cut.
+// A triangle wholly inside one angular sector cannot hit a sample ray.
+// A small fan only crosses the rays between its two extreme sectors.
+EXPORTED(sectorTable)
+void sectorTable(u8 *sectorId,const float *p,int count,const double *cosine,const double *sine){
+ for(int i=0;i<count;i++)sectorId[i]=sector(p[3*i],p[3*i+2],cosine,sine);
+}
+EXPORTED(sliceTorso)
+void sliceTorso(float *radii,const float *p,const u32 *tri,int length,
+                const double *cosine,const double *sine,double start,double end,double step,int bands,int cols,const u8 *sectorId){
+ const double phase=cols/(2*pi);
+ for(int i=0;i<length;i+=3){
+  int a=tri[i],b=tri[i+1],c=tri[i+2],swap;
+  int base=sectorId[a/3],left=sectorId[b/3],right=sectorId[c/3];
+  if((base==left)&(left==right)&(base!=255))continue;
+  int upper=mx(mx(base,left),right);
+  int fan=upper<72&&upper-mn(mn(base,left),right)==1?upper:0;
+  if(p[a+1]>p[b+1]){swap=a;a=b;b=swap;}
+  if(p[b+1]>p[c+1]){swap=b;b=c;c=swap;}
+  if(p[a+1]>p[b+1]){swap=a;a=b;b=swap;}
+  double low=p[a+1],high=p[c+1];
+  if(high-low<1e-5||high<start||low>end)continue;
+  for(int k=(int)hi(0,__builtin_ceil((low-start)/step));k<bands;k++){
+   double y=start+k*step;
+   if(y>=high)break;
+   double h=(y-low)/(high-low);
+   int l=p[b+1]>y?a:b,r=l==a?b:c;
+   double t=(y-p[l+1])/((double)p[r+1]-p[l+1]);
+   double x=blend(p[a],p[c],h),z=blend(p[a+2],p[c+2],h);
+   double u=blend(p[l],p[r],t),v=blend(p[l+2],p[r+2],t);
+   if(fan){
+    double ca=cosine[fan],sa=sine[fan];
+    double w=z*ca-x*sa,g=v*ca-u*sa;
+    if(__builtin_fabs(w)>1e-9&&__builtin_fabs(g)>1e-9){
+     if((w<0)!=(g<0)){
+      double dist=(x*v-z*u)/((v-z)*ca-(u-x)*sa);
+      if(dist>radii[k*cols+fan]&&dist<77)radii[k*cols+fan]=dist;
+     }
+     continue;
+    }
+   }
+   int first=cols==72?sector(x,z,cosine,sine):-1,last=cols==72?sector(u,v,cosine,sine):-1;
+   if(first>=0&&last>=0&&first-last!=36&&last-first!=36){
+    if(first==last)continue;
+    if(last-first>36)last-=72;
+    if(first-last>36)last+=72;
+    if(first>last){int tmp=first;first=last;last=tmp;}
+    first++;
+   }else{
+    double from=hostAtan2(z,x)*phase,to=hostAtan2(v,u)*phase;
+    if(to-from>cols*.5)to-=cols;
+    else if(from-to>cols*.5)to+=cols;
+    first=(int)__builtin_ceil(lo(from,to));last=(int)__builtin_floor(hi(from,to));
+   }
+   double dx=u-x,dz=v-z,cross=x*v-z*u;
+   for(int m=first;m<=last;m++){
+    int j=(m+cols)%cols;
+    double dist=cross/(dz*cosine[j]-dx*sine[j]);
+    if(dist>radii[k*cols+j]&&dist<77)radii[k*cols+j]=dist;
+   }
+  }
+ }
+}
+
+// The fit is in place in the shared staging buffer, never in the atlas.
+// Margin and affected row interval drive the JS cache even on a miss.
+EXPORTED(fitVolume)
+int fitVolume(float *p,int length,const float *radii,const float *inner,
+              double start,double end,double step,int bands,int cols,
+              const double *m,const double *inv,double low,double high,double gap,double *out){
+ int changed=0;
+ double minY=__builtin_inf(),maxY=-__builtin_inf(),spare=1000;
+ const double phase=cols/(2*pi);
+ for(int i=0;i<length;i+=3){
+  double a=p[i],b=p[i+1],c=p[i+2];
+  double x=m[0]*a+m[4]*b+m[8]*c+m[12],y=m[1]*a+m[5]*b+m[9]*c+m[13];
+  double z=m[2]*a+m[6]*b+m[10]*c+m[14],h=lo(hi(y,low),high);
+  double r=__builtin_sqrt(x*x+z*z),limit=__builtin_inf();
+  minY=lo(minY,h);maxY=hi(maxY,h);
+  if(h>=start&&h<=end){
+   double t=(h-start)/step;
+   if(h==y&&r+gap+3.35<inner[(int)t]){
+    spare=lo(spare,lo(2,lo(y-low,high-y)));
+    continue;
+   }
+   t=lo(t,bands-1.000001);
+   int k=(int)t;
+   double angle=hostAtan2(z,x)*phase;
+   if(angle<0)angle+=cols;
+   int col=mn(cols-1,(int)angle),j=k*cols+col,next=col==cols-1?j+1-cols:j+1;
+   double u=angle-col;
+   double bound=blend(blend(radii[j],radii[next],u),blend(radii[j+cols],radii[next+cols],u),t-k);
+   limit=hi(2,bound-gap);
+  }
+  double slack=lo(limit-r-1.35,lo(y-low,high-y));
+  spare=lo(spare,slack);
+  if(slack>=0)continue;
+  double scale=r>limit-1.35?(limit-1.35/(1+(r-limit+1.35)/1.35))/hi(1e-6,r):1;
+  double dx=x*scale,dz=z*scale;
+  p[i]=inv[0]*dx+inv[4]*h+inv[8]*dz+inv[12];
+  p[i+1]=inv[1]*dx+inv[5]*h+inv[9]*dz+inv[13];
+  p[i+2]=inv[2]*dx+inv[6]*h+inv[10]*dz+inv[14];
+  changed=1;
+ }
+ out[0]=minY;out[1]=maxY;out[2]=spare;
+ return changed;
+}
 
 typedef struct {
  double x,y,z,yaw,pitch,twist,c,s,cp,sp,ct,st,vol,left,right,squeeze,sag,heel,outer;
@@ -833,24 +994,27 @@ typedef struct {double index,k;} Candidate;
 
 static inline ProbePoint armPoint(const ArmProbe *v,const SkinRow *table,const float *placed,
                                   const double *matrix,int dir){
- int digit=(int)v->digit,h=digit?283:(int)v->by;
+ if(v->digit){
+  // Digit matrices, pressure and metacarpal offsets are already baked
+  // into the placed pad. Every fingertip uses the same terminal basis.
+  const float *p=placed+(int)v->at;
+  const SkinRow *r=table+283;
+  double dx=p[0]*r->ct-p[2]*r->st,dz=p[0]*r->st+p[2]*r->ct,dy=263.+p[1]-283;
+  double tilt=r->sp*dz-r->cp*dy;
+  return (ProbePoint){r->x+r->c*dx+r->s*tilt,r->y+r->s*dx-r->c*tilt,r->z+r->cp*dz+r->sp*dy};
+ }
+ int h=(int)v->by;
  const SkinRow *a=table+h,*b=a+1;
- double by=v->by,u=digit?0:by-h;
+ double by=v->by,u=by-h;
  Section r=sectionAt(a,b,u,h>=168&&h<=277);
  double lx=v->lx,lz=v->lz,dy=0;
- if(!digit){
-  double pad=(lx<0?r.left:r.right)*lo(1,__builtin_fabs(lx)/10);
-  lx=(lx*r.vol+(lx<0?-pad:(lx>0?pad:0)))*(1+r.squeeze*.38);
-  lz=lz*(r.vol-r.squeeze-.025*pad)+r.sag;
- }
+ double pad=(lx<0?r.left:r.right)*lo(1,__builtin_fabs(lx)/10);
+ lx=(lx*r.vol+(lx<0?-pad:(lx>0?pad:0)))*(1+r.squeeze*.38);
+ lz=lz*(r.vol-r.squeeze-.025*pad)+r.sag;
  if(v->at>=0){
   const float *p=placed+(int)v->at;
-  if(digit){
-   lx=p[0];lz=p[2];dy=263+(double)p[1]-283;
-  }else{
-   double t=soft(269,278,by);
-   lx=blend(lx,p[0],t);lz=blend(lz,p[2],t);dy=t*(263+(double)p[1]-by);
-  }
+  double t=soft(269,278,by);
+  lx=blend(lx,p[0],t);lz=blend(lz,p[2],t);dy=t*(263+(double)p[1]-by);
  }
  if(matrix&&v->amount){
   const double *m=matrix+(int)v->base;
@@ -862,9 +1026,9 @@ static inline ProbePoint armPoint(const ArmProbe *v,const SkinRow *table,const f
  }
  double dx=lx*r.ct-lz*r.st,dz=lx*r.st+lz*r.ct,tilt=r.sp*dz-r.cp*dy;
  return (ProbePoint){
-  (digit?a->x:blend(a->x,b->x,u))+r.c*dx+r.s*tilt,
-  (digit?a->y:blend(a->y,b->y,u))+r.s*dx-r.c*tilt,
-  (digit?a->z:blend(a->z,b->z,u))+r.cp*dz+r.sp*dy
+  blend(a->x,b->x,u)+r.c*dx+r.s*tilt,
+  blend(a->y,b->y,u)+r.s*dx-r.c*tilt,
+  blend(a->z,b->z,u)+r.cp*dz+r.sp*dy
  };
 }
 
@@ -896,6 +1060,15 @@ static inline double contactLevel(const float *grid,int w,int h,double x,double 
  return blend(z,upper,weight);
 }
 
+static inline int needsFullChart(double x,double y,const double *clip,double *visited){
+ if(x< -60||x>=60||y< -60||y>=60)return 0;
+ if(visited){
+  visited[0]=lo(visited[0],x);visited[1]=hi(visited[1],x);
+  visited[2]=lo(visited[2],y);visited[3]=hi(visited[3],y);
+ }
+ return clip&&(x<clip[0]||x>clip[1]||y<clip[2]||y>clip[3]);
+}
+
 EXPORTED(armContact)
 int armContact(double *out,const Candidate *active,int count,const ArmProbe *probes,
               const SkinRow *rows,const float *placed,const double *matrix,int dir,
@@ -904,7 +1077,7 @@ int armContact(double *out,const Candidate *active,int count,const ArmProbe *pro
               double turn,double cs,double sn,double breath,int full,
               double za,double zb,double barrier,double ceiling,double best,
               const float *peaks,int stride,int sweep,
-              int projected,double offset,double bottom,int head,const double *clip){
+              int projected,double offset,double bottom,int head,const double *clip,double *visited){
  int winner=-1,retained=0;
  double radius=0;
  for(int i=0;i<count;i++){
@@ -921,9 +1094,21 @@ int armContact(double *out,const Candidate *active,int count,const ArmProbe *pro
     radius=hi(radius,a*a+b*b+d*d);
    }
    if(p.z>=ceiling+2.5)continue;
-   // The skull can move under a hand during a solver tick. Only its
-   // global ceiling is conservative across passes.
-   if(!head){
+   // A fixed skull supports a short swept neighbourhood as long as
+   // the basis and origin stay identical. Cells at the cropped edge
+   // are deliberately retained. Filter the next list only: this
+   // query still visits the complete current skin in material order.
+   if(head&&sweep==2){
+    double x=p.x-ox,y=p.y-oy;
+    int keep=1;
+    if(blend(za,zb,active[i].k)<barrier-1.5||x< -61.5||x>61.5||y< -61.5||y>61.5)keep=0;
+    else if(!clip||(x>=clip[0]+1.5&&x<=clip[1]-1.5&&y>=clip[2]+1.5&&y<=clip[3]-1.5)){
+     int a=(int)lo(width-1,hi(0,2*x-left)),b=(int)lo(height-1,hi(0,2*y-top));
+     double z=peaks[(b>>2)*stride+(a>>2)];
+     if(z<=-48||p.z>oz+z+1.5)keep=0;
+    }
+    if(keep)out[5+retained++]=i;
+   }else if(!head){
     double x=p.x-ox,y=p.y-oy;
     if(levels&&__builtin_fabs(turn)>.00001){
      double w=swivel[(int)lo(height-1,hi(0,y-top))],dx=x-314,dy=y-230;
@@ -940,7 +1125,7 @@ int armContact(double *out,const Candidate *active,int count,const ArmProbe *pro
     double high=projected?z-offset+oz+offset-160:z+oz;
     if(p.z>=high+2.5)continue;
    }
-   out[5+retained++]=i;
+   if(sweep!=2)out[5+retained++]=i;
   }
   if(below||p.z>ceiling-best)continue;
   double x=p.x-ox,y=p.y-oy,level;
@@ -966,8 +1151,7 @@ int armContact(double *out,const Candidate *active,int count,const ArmProbe *pro
    // The broad phase is only a hint. If an exact skin probe escaped
    // its predicted box, discard this tentative result and request a
    // complete chart. No impulses have been applied at this point.
-   if(clip&&(x<clip[0]||x>clip[1]||y<clip[2]||y>clip[3])&&
-      x>=-60&&x<60&&y>=-60&&y<60)return -2;
+   if(head&&needsFullChart(x,y,clip,visited))return -2;
    level=head?contactLevel(grid,width,height,2*x-left,2*y-top,head==2&&v->digit?HAIR_TIP:HAIR)
              :contactLevel(grid,width,height,x-left,y-top,SURFACE);
    if(level<=-48)continue;
@@ -980,28 +1164,123 @@ int armContact(double *out,const Candidate *active,int count,const ArmProbe *pro
  out[3]=retained;out[4]=radius;
  return winner;
 }
-// A split torso can place several flat charts under a single hand.
-// Pack only potentially winning probes and aperture candidates back
-// into the shared scratch buffer. Curved walls stay in the JS solver.
-// Keep the original probe order for ties and use double coordinates.
-EXPORTED(armBands)
-int armBands(double *out,const double *input,int count,const ArmProbe *probes,
-             const SkinRow *rows,const float *placed,const double *matrix,int dir,
-             const float *grid,int width,int height,double left,double top,
-             const float *levels,const float *swivel,double turn,double cs,double sn,
-             double breath,int full,double za,double zb,double ceiling,double best,
-             const double *bands,int pieces,const double *ports,int holes){
- int retained=0;
+// Detached limbs, turned bands, and probes over an opening all use the
+// regular skin. Only the short list intersecting a passage needs its
+// curved wall, contents and contact normal resolved on the JS side.
+static inline ProbePoint legPoint(const double *v,const SkinRow *rows,int dir,int skirt){
+ double by=v[0],x=v[2],z=v[3],keep=v[7],dy=v[5];
+ int h=(int)by;
+ double u=by-h;
+ const SkinRow *a=rows+h,*b=a+1;
+ Section r=sectionAt(a,b,u,h>=494||(h>=320&&h<464));
+ double lx,lz;
+ if(!keep){lx=v[4];lz=v[6];}
+ else{
+  double pad=(x<0?r.left:r.right)*lo(1,__builtin_fabs(x)/17);
+  lx=(x*r.vol+(x<0?-pad:x>0?pad:0))*(1+r.squeeze*.38);
+  lz=z*(r.vol-r.squeeze-.025*pad)+r.sag;
+  if(skirt){
+   double tuck=.94+.06*soft(297,327,by);
+   lx*=tuck;lz*=tuck;
+  }
+  if(by<551&&lz< -4&&a->heel==a->heel){
+   double weight=blend(a->heel,a->outer,soft(-3,3,dir*lx));
+   double w=soft(522,534,by)*soft(551,542,by)*soft(-4,-11,lz);
+   lx*=1+.021*weight*w;
+  }
+  if(keep>0){lx=v[4]+keep*(lx-x);lz=v[6]+keep*(lz-z);}
+  else{lx+=v[4];lz+=v[6];}
+ }
+ double dx=lx*r.ct-lz*r.st,dz=lx*r.st+lz*r.ct,tilt=r.sp*dz-r.cp*dy;
+ return (ProbePoint){blend(a->x,b->x,u)+r.c*dx+r.s*tilt,
+                     blend(a->y,b->y,u)+r.s*dx-r.c*tilt,
+                     blend(a->z,b->z,u)+r.cp*dz+r.sp*dy};
+}
+enum ContactMode { BANDS, FLAT_SKIN, TURNED_SKIN, HEAD_SKIN, HEAD_PADS };
+typedef struct {
+ double x,y,z,low,high,map,width,height,left,top,dx,dy;
+} ContactBand;
+
+// A short-lived neighbourhood for a limb over a split support. The
+// shared envelope contains the maximum of three by three four-unit bins.
+// Allow 1.6 units of material movement plus 1.5 for swivel and one
+// bilinear corner. Never reject a point near an aperture in this pass.
+static inline int canReach(ProbePoint p,const ContactBand *bands,int pieces,
+                           const float *peaks,int width,int height,double left,double top,
+                           double breath,const double *ports,int holes){
+ const double margin=1.6;
+ for(int j=0;j<holes;j++){
+  const double *b=ports+6*j;
+  if(p.x>=b[0]-margin&&p.x<=b[1]+margin&&p.y>=b[2]-margin&&p.y<=b[3]+margin)return 1;
+ }
+ for(int j=0;j<pieces;j++){
+  const ContactBand *d=bands+j;
+  double x=p.x-d->x-left,y=p.y-d->y;
+  if(y<d->low-margin||y>d->high+margin)continue;
+  y-=top;
+  if(x< -3.5||x>width+3||y< -3.5||y>height+3)continue;
+  int a=(int)lo(width-1,hi(0,x)),b=(int)lo(height-1,hi(0,y));
+  double h=peaks[(b>>2)*((width+3)>>2)+(a>>2)];
+  if(h<=-48)continue;
+  if(breath>0)h+=breath*(1+.026*hi(0,h));
+  if(p.z<=d->z+h+margin)return 1;
+ }
+ return 0;
+}
+
+EXPORTED(regionContact)
+int regionContact(double *out,const double *input,int count,const ArmProbe *probes,
+                  const SkinRow *rows,const float *placed,const double *matrix,int dir,
+                  const float *grid,int width,int height,double left,double top,
+                  const float *levels,const float *swivel,double turn,double cs,double sn,
+                  double breath,int full,double za,double zb,double ceiling,double best,
+                  const ContactBand *bands,int pieces,const double *ports,int holes,
+                  int leg,enum ContactMode mode,const float *peaks,double *next,
+                  const double *clip,double *visited){
+ int retained=0,head=mode>=HEAD_SKIN;
+ int carried=0;
+ double radius=0;
  for(int i=0;i<count;i++,input+=3){
+  double from=blend(za,zb,input[1]);
+  if(head&&from<bands->z)continue;
+  if(mode==FLAT_SKIN&&from<bands->z+.5)continue;
   const ArmProbe *v=probes+(int)input[0];
-  ProbePoint p=armPoint(v,rows,placed,matrix,dir);
+  ProbePoint p=leg?legPoint((const double *)v,rows,dir,full):armPoint(v,rows,placed,matrix,dir);
+  if(next){
+   const SkinRow *r=rows+(v->digit?283:(int)v->by);
+   double a=p.x-r->x,b=p.y-r->y,c=p.z-r->z;
+   radius=hi(radius,a*a+b*b+c*c);
+   if(canReach(p,bands,pieces,peaks,width,height,left,top,breath,ports,holes)){
+    double *u=next+2+carried*3;
+    u[0]=input[0];u[1]=input[1];u[2]=input[2];carried++;
+   }
+  }
   if(p.z>ceiling-best)continue;
-  double from=blend(za,zb,input[1]),gap=-__builtin_inf();
-  int mask=0;
-  for(int j=0;j<pieces;j++){
-   const double *d=bands+5*j;
-   if(from<d[2]||p.y<d[3]||p.y>d[4])continue;
-   double x=p.x-d[0],y=p.y-d[1];
+  double gap=-__builtin_inf();
+  if(head){
+   double x=p.x-bands->x,y=p.y-bands->y;
+   if(needsFullChart(x,y,clip,visited))return -1;
+   double z=contactLevel(grid,width,height,2*x-left,2*y-top,
+                         mode==HEAD_PADS&&!leg&&v->digit?HAIR_TIP:HAIR);
+   if(z>-48)gap=z+bands->z-p.z;
+  }else for(int j=0;j<pieces;j++){
+   const ContactBand *d=bands+j;
+   if(d->map){
+    if(from<d->low)continue;
+    // A single turned carrier uses the fine edge filter. A split body
+    // has multiple supports, using the same transforms and order as at().
+    int one=mode==TURNED_SKIN;
+    double x=one?p.x-(d->x-d->dx):p.x-d->x+d->dx;
+    double y=one?p.y-(d->y-d->dy):p.y-d->y+d->dy;
+    double level=contactLevel((const float *)(u32)d->map,(int)d->width,(int)d->height,
+                               x-d->left,y-d->top,one?FABRIC:SURFACE);
+    if(level<=-48)continue;
+    double height=level-160+d->z;
+    if(from>=lo(d->z,height-17))gap=hi(gap,height-p.z);
+    continue;
+   }
+   double x=p.x-d->x,y=p.y-d->y;
+   if(mode==BANDS&&(from<d->z||y<d->low||y>d->high))continue;
    if(y<top-10||y>=top+height-1||x<left-10||x>left+width+10)continue;
    double w=swivel[(int)hi(0,y-top)];
    if(w&&__builtin_fabs(turn)>.00001){
@@ -1011,15 +1290,18 @@ int armBands(double *out,const double *input,int count,const ArmProbe *probes,
    x-=left;y-=top;
    double z=contactLevel(grid,width,height,x,y,FABRIC);
    if(z<=-48)continue;
-   double level=z+d[2]+breath*levels[(int)y]*(full?.89+.0255*z:.95+.021*z);
+   double level=z+d->z+breath*levels[(int)y]*(full?.89+.0255*z:.95+.021*z);
    gap=hi(gap,level-p.z);
   }
+  int mask=0;
   for(int j=0;j<holes;j++){
    const double *b=ports+6*j;
    if(p.x<b[0]||p.x>b[1]||p.y<b[2]||p.y>b[3])continue;
    if(p.z>=b[4]&&p.z<=b[5])mask|=1;
-   if(from>=b[4]&&from<=b[5])mask|=2;
+   if(mode==BANDS&&from>=b[4]&&from<=b[5])mask|=2;
   }
+  // Never use the uncut surface of a masked point as a lower bound.
+  // It may lie entirely inside a cavity. Keep the original tie order.
   if(!mask){
    if(gap<=best)continue;
    best=gap;
@@ -1027,6 +1309,7 @@ int armBands(double *out,const double *input,int count,const ArmProbe *probes,
   double *q=out+6*retained++;
   q[0]=input[2];q[1]=p.x;q[2]=p.y;q[3]=p.z;q[4]=gap;q[5]=mask;
  }
+ if(next){next[0]=carried;next[1]=radius;}
  return retained;
 }
 // The tailored blocks share the same garment courses in every frame.
@@ -1048,9 +1331,10 @@ void dress(float *out,int count,const Course *course,const ClothAxes *fit,const 
            const float *fan,const float *transport,const double *bridge,
            const GarmentRow *frames,int stride,const double *roots,
            const float *pads,int samples,double tc,double ts,double breath,
-           int moving,double sx,double sy,double sz,int reuse,const u8 *owners,const double *offsets){
+           int moving,double sx,double sy,double sz,int reuse,const u8 *owners,const double *offsets,
+           const u16 *slots,const GarmentRow *extra){
  double band=-1,st=0,ct=1,overhead=0,cx=0,cy=0,cz=0;
- int limb=0;
+ int limb=0,last=0;
  for(int i=0;i<count;i++,course++,fit++,shape+=3,out+=3,relief+=3){
   double y=course->y;
   if(reuse&&y>=249)continue;
@@ -1080,19 +1364,22 @@ void dress(float *out,int count,const Course *course,const ClothAxes *fit,const 
    X+=shift[0];Y+=shift[1];Z+=shift[2];
   }else if(moving){X+=sx;Y+=sy;Z+=sz;}
   if(hint){
-   const GarmentRow *r=frames+hint*stride+(int)y;
+   int slot=slots?slots[i]:0;
+   const GarmentRow *r=slot?extra+(slot-1):frames+hint*stride+(int)y;
    const double *origin=roots+4*hint;
-   if(hint!=limb||y!=band){
-    limb=hint;band=y;
+   double mark=roots[28+hint];
+   if(hint!=limb||y!=band||last!=slot){
+    limb=hint;band=y;last=slot;
     double f=course->fraction;
     cx=blend(r->x,r[1].x,f);cy=blend(r->y,r[1].y,f);cz=blend(r->z,r[1].z,f);
     st=r->st;ct=r->ct;
     double turn=origin[3]*transport[i];
-    if(__builtin_fabs(turn)>.00001){
+    if(!slot&&__builtin_fabs(turn)>.00001){
+     if(mark)turn*=soft(mark,mark-11,y);
      double c=hostCos(turn),s=hostSin(turn);
      st=r->st*c+r->ct*s;ct=r->ct*c-r->st*s;
     }
-    overhead=hint<3?soft(.58,-.57,r->c*r->cp):0;
+    overhead=hint<3&&!slot?soft(.58,-.57,r->c*r->cp)*(mark?soft(mark,mark-13,y):1):0;
    }
    double push=(fit->x<0?r->left:r->right)*fit->width,pad=fit->x<0?-push:push;
    double lx=(fit->x+push)*(1+r->squeeze*.38);
@@ -1102,6 +1389,7 @@ void dress(float *out,int count,const Course *course,const ClothAxes *fit,const 
    double ty=cy+r->s*dx-r->c*(r->sp*dz-r->cp*fit->y);
    double tz=cz+r->cp*dz+r->sp*fit->y;
    double f=fit->weight,lift=overhead*girdle[i];
+   if(mark&&id!=3)f=hi(f,soft(mark-9,mark,y));
    if(lift>0)f-=f*(1-f)*.75*lift*unit(.71+z*.045);
    if(f>=.99999){X=tx;Y=ty;Z=tz;}
    else{

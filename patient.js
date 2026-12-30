@@ -697,7 +697,7 @@ function* bindPatient(T,parent,skull){
  const surfaceIndex=makeSurface(T,mesh,geo,sections,pool)
  const neckSurface=makeNeckSurface(surfaceIndex,pattern,rest,bind,pos,norm,region,locks.field)
  const segmentPose=makeSegmentPose(T,sections,bind,rest,pos,norm,n,surfaceIndex,skinRow,pool)
- const envelope=makeTorsoEnvelope(T,geo,sections,surfaceIndex)
+ const envelope=makeTorsoEnvelope(T,geo,sections,surfaceIndex,pool)
  yield 'interior'
  const organs=makeOrgans(T,parent,sections,pos,envelope)
  const tissue=makeTissue(T,mesh,geo,surfaceIndex,organs,locks,hairFrame)

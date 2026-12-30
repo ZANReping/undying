@@ -68,6 +68,13 @@
     a.render(t+=17)
    }
    checkBounds()
+   // A cut can precede a complete wardrobe change. Rebuilding the
+   // internal envelope must not consume the remaining fixed Wasm heap.
+   const budget=simulation.webBudget,used=patient.meshBytes
+   simulation.webBudget=18
+   patient.organs.envelope.refresh(true)
+   simulation.webBudget=budget
+   assert.equal(patient.meshBytes,used,'new permanent envelope buffer')
    assert.equal(position.array.buffer,buffer)
    assert(position.array.every(Number.isFinite))
    assert(normal.array.every(Number.isFinite))

@@ -374,6 +374,10 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
  const front=pool.ops&&pool.take(Float32Array,460*460)
  const backMap=pool.ops&&pool.take(Float32Array,460*460)
  let tick=0,frontChart=null,peaksChart=null
+ // The envelope is rebuilt after physics, outside a raster or contact
+ // call. Let it borrow this map for that synchronous operation. A later
+ // query must reload its own grid before reading the shared storage.
+ if(front)pool.borrowProjection=()=>{frontChart=null;return front}
  function raster(tri,minY,plane=surface,position=pos){
   const {W,H,x:X,y:Y,grid:depth}=plane
   const low=plane===surface?0:empty,factor=plane.scale||1
@@ -852,8 +856,8 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
    if(face.motion[id])changes.push(j)
   }
   let eyes=face.eyeRevision,mouth=face.mouthRevision
-  return (a,b,d,e,h,k,u,st,v,lag,l)=>{
-   if(eyes!==face.eyeRevision||mouth!==face.mouthRevision){
+  return (a,b,d,e,h,k,u,st,v,lag,l,expand)=>{
+   if(!expand&&(eyes!==face.eyeRevision||mouth!==face.mouthRevision)){
     for(let i=0;i<changes.length;i++){
      const j=changes[i],id=table[j]/3
      table[j+6]=face.pull[2*id];table[j+7]=face.pull[2*id+1];table[j+8]=face.relief[id]
@@ -863,7 +867,7 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
    frontChart=peaksChart=null
    input.set(table)
    ops.projectHead(pos.byteOffset,input.byteOffset,count,flow.byteOffset,flow.length,
-    a,b,d,e,h,k,u,st,v,lag,face.jaw||0,packed?input.byteOffset:0,l.clip?.byteOffset||0)
+    a,b,d,e,h,k,u,st,v,lag,l.jaw,packed?input.byteOffset:0,l.clip?.byteOffset||0)
    if(!packed)return false
    indices.set(packed)
    backMap.fill(empty,0,size)
@@ -872,38 +876,75 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
    return true
   }
  }
+ const padProbe={}
  function headSurface(f,probe=null){
   if(!skull){
    const {tri,verts}=charts[1]
    // Half-unit spacing resolves the edges of bangs next to the eyes.
    const scale=2,w=120*scale+1
-   skull={tri,verts,scale,project:skullProjection(verts,tri),area:pool.ops&&pool.take(Float64Array,4),x:-60*scale,y:-60*scale,W:w,H:w,grid:new Float32Array(w*w)}
+   skull={tri,verts,scale,project:skullProjection(verts,tri),area:pool.ops&&pool.take(Float64Array,4),
+    visited:pool.ops&&pool.take(Float64Array,4),last:new Float64Array(4),x:-60*scale,y:-60*scale,W:w,H:w,grid:new Float32Array(w*w)}
   }
   const l=skull,open=face.open,[left,right]=face.eyes
-  if((probe||!l.clip)&&(l.time===tick||l.fibres===hair?.revision&&Math.abs(l.turn-f.turn)+Math.abs(l.tilt-f.tilt)+Math.abs(l.roll-f.roll)+
-     .36*Math.abs(l.lag-f.lag)+.05*Math.abs(l.open-open)+.05*Math.abs(l.bite-face.bite)+
-     .035*(Math.abs(l.left-left)+Math.abs(l.right-right))<.004))return l
-  // Limit the first chart to the nearby arm. A prop, scalar probe
-  // or an escaping batch always promotes it to a full chart.
-  // When two hands or another probe span the head, a narrow first
-  // chart often has to be replaced within the same solve. Remember
-  // that promotion briefly. A single arm returns to the cheaper clip.
-  if(!probe&&l.clip&&l.time===tick)l.wholeThrough=tick+8
-  l.clip=null
-  if(probe&&l.area&&!(tick<=l.wholeThrough)){
-   const box=l.clip=l.area
-   box[0]=probe.x0-f.x-9;box[1]=probe.x1-f.x+9
-   box[2]=probe.y0-f.y-9;box[3]=probe.y1-f.y+9
+  // Predict the next window from the actual footprint, in skull
+  // coordinates. Neither the previous height nor a winner is reused.
+  // The sphere path verifies the entire disk here, the arm kernel
+  // checks every bilinear query before committing its contact.
+  const track=simulation.webBudget&&pool.ops&&l.visited,pad=probe===padProbe
+  let escape=false
+  if(track){
+   if(l.windowTick!==tick){
+    l.predict=l.windowTick===tick-1&&track[1]>=track[0]&&track[3]>=track[2]
+    if(l.predict)l.last.set(track)
+    l.windowTick=tick
+    track[0]=track[2]=Infinity;track[1]=track[3]=-Infinity
+   }
+   if(pad){
+    const {x0,x1,y0,y1}=probe,b=l.clip
+    track[0]=Math.min(track[0],x0);track[1]=Math.max(track[1],x1)
+    track[2]=Math.min(track[2],y0);track[3]=Math.max(track[3],y1)
+    escape=b&&(x0<b[0]||x1>b[1]||y0<b[2]||y1>b[3])
+   }
   }
-  l.fibres=hair?.revision;l.time=tick;l.turn=f.turn;l.tilt=f.tilt;l.roll=f.roll;l.lag=f.lag;l.open=open;l.bite=face.bite;l.left=left;l.right=right
+  const current=l.time===tick||l.fibres===hair?.revision&&Math.abs(l.turn-f.turn)+Math.abs(l.tilt-f.tilt)+Math.abs(l.roll-f.roll)+
+     .36*Math.abs(l.lag-f.lag)+.05*Math.abs(l.open-open)+.05*Math.abs(l.bite-face.bite)+
+     .035*(Math.abs(l.left-left)+Math.abs(l.right-right))<.004
+  if(current&&(probe&&!escape||!l.clip))return l
+  const stats=simulation.profile,start=stats?.surfaces?performance.now():0
+  // Expanding a still-valid chart must keep the exact original basis,
+  // expression and jaw. Otherwise two fingers hitting the same cell can
+  // see different depths within the angular reuse tolerance.
+  const expand=!!(track&&current&&l.clip&&l.project&&l.fibres===hair?.revision)
+  const retry=l.clip&&(l.time===tick||expand)
+  if(retry&&!track)l.wholeThrough=tick+8
+  l.clip=null
+  if(probe&&l.area&&!retry&&(track||!(tick<=l.wholeThrough))){
+   const box=l.clip=l.area
+   if(track&&l.predict){
+    const a=l.last
+    box[0]=a[0]-8;box[1]=a[1]+8;box[2]=a[2]-8;box[3]=a[3]+8
+   }else if(!pad){
+    box[0]=probe.x0-f.x-9;box[1]=probe.x1-f.x+9
+    box[2]=probe.y0-f.y-9;box[3]=probe.y1-f.y+9
+   }else box.set(track)
+   if(pad){
+    box[0]=Math.min(box[0],probe.x0-12);box[1]=Math.max(box[1],probe.x1+12)
+    box[2]=Math.min(box[2],probe.y0-12);box[3]=Math.max(box[3],probe.y1+12)
+   }
+  }
+  if(!expand){
+   l.fibres=hair?.revision;l.time=tick;l.turn=f.turn;l.tilt=f.tilt;l.roll=f.roll;l.lag=f.lag
+   l.open=open;l.bite=face.bite;l.left=left;l.right=right;l.jaw=face.jaw||0
+   l.c=f.c;l.s=f.s;l.st=f.st;l.ct=f.ct;l.sr=f.sr;l.cr=f.cr
+  }
   // Rotate into the skull map without translating every point out
   // to room coordinates and back. Same ZXY basis as placeHeadPoint.
-  const {c,s,st,ct,sr,cr,lag}=f
+  const {c,s,st,ct,sr,cr,lag}=l
   const a=c*cr-s*st*sr,b=-s*ct,d=c*sr+s*st*cr
   const e=s*cr+c*st*sr,h=c*ct,k=s*sr-c*st*cr
   const u=-ct*sr,v=ct*cr
   const accelerated=pool.ops&&l.project
-  const ready=accelerated&&l.project(a,b,d,e,h,k,u,st,v,lag,l)
+  const ready=accelerated&&l.project(a,b,d,e,h,k,u,st,v,lag,l,expand)
   if(!accelerated)for(let i=0;i<l.verts.length;i++){
    const id=l.verts[i],j=id*3
    headOffset(point,id,rest[j],rest[j+1],rest[j+2],lag)
@@ -912,6 +953,12 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
   }
   if(!ready)l.high=raster(l.tri,0,l)
   if(l.clip)l.high=Infinity
+  l.generation=(l.generation||0)+1;l.stride=0
+  if(stats?.surfaces){
+   stats.surfaces.headGrid+=performance.now()-start
+   if(l.clip)stats.headWindows++
+   else{stats.headFull++;if(retry)stats.headExpanded++}
+  }
   return l
  }
  // Surface for a round, loose item passing the head. The ordinary
@@ -926,7 +973,11 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
   const f=headPose()
   x-=f.x;y-=f.y
   if(z<f.z-1.8*r||Math.abs(x)>53+r||Math.abs(y)>58+r)return -Infinity
-  const map=headSurface(f)
+  const clipped=simulation.webBudget&&pool.ops
+  if(clipped){
+   padProbe.x0=x-r;padProbe.x1=x+r;padProbe.y0=y-r;padProbe.y1=y+r
+  }
+  const map=headSurface(f,clipped?padProbe:null)
   const h=layerAt(map,x,y,true)
   let top=h>empty?h+r:-Infinity
   // Dilation by a hemisphere, in the raster's local frame. A sparse
@@ -1029,8 +1080,32 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
  // the sorted candidate list and winning contact, including on re-grip.
  const selection=pool.ops&&new Float64Array(facets.buffer,facets.byteOffset,facets.byteLength/8)
  function contactBatch(c,table,set,cache,plane,projection,za,zb,barrier,ceiling,best,head){
-  // A loose hand above moving hair must test its entire sample list.
-  // No sparse rows or saved candidates are used without a valid cache.
+  // Recompute only a verified neighbourhood on repeated sweeps of
+  // a fixed skull. The input rows are still the full current link.
+  const incoming=cache
+  let patch
+  if(!cache&&head&&!neckJoint.mark&&simulation.webBudget&&set.points.length>=300){
+   const arch=table[set.lo].arch
+   patch=cache=set.nearHead??={base:new Float64Array(7*(set.hi-set.lo+1)),
+    keys:new Uint32Array(set.points.length),lo:set.lo,hi:set.hi,points:[]}
+   patch.reuse=patch.sweep===tick&&patch.generation===plane.generation&&
+    patch.x===head.x&&patch.y===head.y&&patch.z===head.z&&
+    patch.fingers===set.edge.tracking&&patch.arch===arch?.revision&&
+    patch.active===arch?.active&&Math.abs(patch.za-za)<1.4&&Math.abs(patch.zb-zb)<1.4&&
+    swept(c,set,patch,1.38)
+   if(patch.reuse){
+    if(!patch.points.length){
+     if(simulation.profile)simulation.profile.prunedPoints+=set.points.length
+     return -1
+    }
+   }else{
+    patch.sweep=tick;patch.generation=plane.generation
+    patch.x=head.x;patch.y=head.y;patch.z=head.z;patch.za=za;patch.zb=zb
+    patch.fingers=set.edge.tracking;patch.arch=arch?.revision;patch.active=arch?.active
+    patch.points.length=0;patch.packed=false
+    if(!plane.stride)envelope(plane)
+   }
+  }
   const build=cache&&!cache.reuse,source=!cache||build?set:cache
   const {points,lo,hi}=source
   const {pack,buffer,blouses}=nativeRows
@@ -1060,31 +1135,39 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
    front.set(chart.grid.subarray(0,chart.W*chart.H))
    frontChart=chart
   }
-  if(build&&!head&&peaksChart!==chart){
+  if(build&&(!head||patch)&&peaksChart!==chart){
    backMap.set(chart.peaks)
    peaksChart=chart
+  }
+  const stats=simulation.profile
+  if(stats){
+   stats.batchCalls++;stats.batchPoints+=count
+   if(patch)stats.prunedPoints+=set.points.length-count
   }
   const winner=pool.ops.armContact(selection.byteOffset,selection.byteOffset+offset*8,count,armSamples[c.id].byteOffset,
    buffer.byteOffset,hands.placed.byteOffset,matrix,side(c.id),
    chart===surface?depth.byteOffset:front.byteOffset,chart.W,chart.H,chart.x,chart.y,
    head?head.x:projection?d.x-chart.dx:plane?0:d.x,head?head.y:projection?d.y-chart.dy:plane?0:d.y,
    head?head.z:plane?-plane.zOffset:d.z,chart===surface?levels.byteOffset:0,swivel.byteOffset,
-   turn,cs,sn,breath,+full,za,zb,barrier,ceiling,best,build?backMap.byteOffset:0,chart.stride,cache?.sweep?1:0,
-   projection?1:0,projection?chart.zOffset:0,projection?chart.low:0,head?c.resting?2:1:0,chart.clip?.byteOffset||0)
+   turn,cs,sn,breath,+full,za,zb,barrier,ceiling,best,build?backMap.byteOffset:0,chart.stride,patch?2:cache?.sweep?1:0,
+   projection?1:0,projection?chart.zOffset:0,projection?chart.low:0,head?c.resting?2:1:0,chart.clip?.byteOffset||0,
+   head&&simulation.webBudget&&chart.visited?chart.visited.byteOffset:0)
   if(winner===-2&&head&&chart.clip){
    headSurface(head)
-   return contactBatch(c,table,set,cache,plane,projection,za,zb,barrier,head.z+chart.high,best,head)
+   return contactBatch(c,table,set,incoming,plane,projection,za,zb,barrier,head.z+chart.high,best,head)
   }
   if(build){
    cache.rad=selection[4]
    for(let i=0;i<selection[3];i++){
     const m=points[selection[i+5]]
-    cache.points.push(m);cache.rows[m.h]=cache.rows[m.h+1]=1
+    cache.points.push(m)
+    if(patch){patch.keys[i]=selection[i+5];continue}
+    cache.rows[m.h]=cache.rows[m.h+1]=1
     cache.lo=Math.min(cache.lo,m.h);cache.hi=Math.max(cache.hi,m.h+1)
    }
    if(cache.sweep)remember(set,cache,table)
   }
-  return winner
+  return patch&&!build&&winner>=0?patch.keys[winner]:winner
  }
  function probes(g,head=false){
   const fine=head&&!!g.e.tracks
@@ -1110,7 +1193,7 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
    const k=m.index*3
    radial=Math.max(radial,1.1*Math.abs(local[k])+Math.abs(local[k+2]))
   }
-  return g[key]={lo,hi,points,radial,pairs:new Map(),stamp:0,nodes:new Float64Array(3*g.c.nodes.length)}
+  return g[key]={lo,hi,points,edge:g.e,radial,pairs:new Map(),stamp:0,nodes:new Float64Array(3*g.c.nodes.length)}
  }
  // A palm can land on a sleeve and the chest in the same sweep. Share
  // only its transformed points, never a surface height or contact. Pad
@@ -1137,7 +1220,7 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
  // The solver changes a chain many times within a fixed step. Test
  // the actual skin-row update against the previous broad phase instead
  // of treating every small roll as a wholly new contact search.
- function swept(c,set,p){
+ function swept(c,set,p,limit=2.35){
   // Per row, bound translation + arc length + local bulging.
   // Between rows the parameters interpolate linearly, so the larger
   // endpoint bound also contains every fractional skin sample. The
@@ -1151,7 +1234,7 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
    const a=Math.abs(r.yaw-base[i+3])+Math.abs(r.pitch-base[i+4])+Math.abs(r.twist-base[i+5])
    const d=Math.sqrt(x*x+y*y+z*z)+p.rad*a+set.radial*Math.abs(r.vol-base[i+6])
    // The existing candidate margin is 2.5, with four-unit bins.
-   if(!(d<=2.35))return false
+   if(!(d<=limit))return false
    // An interpolated angle took another branch around pi.
    if(j<set.hi){
     const b=table[j+1]
@@ -1278,7 +1361,7 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
    const low=projectedGrid?d.z+grid.low:d.z
    if(from<low||!projectedGrid&&turned(d))continue
    const b=bandBounds[count++]??={}
-   b.low=low;b.owner=d;b.projected=projectedGrid
+   b.low=low;b.owner=d;b.index=i;b.projected=projectedGrid
    if(!trunk.parts.length&&!projected(d)){
     b.x0=d.x+X-10;b.x1=d.x+X+W+10
     b.y0=d.y+Y-10;b.y1=d.y+surface.hemY
@@ -1353,51 +1436,190 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
    r.placed=Math.sqrt(extent);r.track=e.tracking
   }
  }
- // For a flat split carrier, batch the same rows against every
- // reachable material interval. The broad phase can only reject a
- // hole, never resolve one. Preserve exact cavity queries at both
- // sample height and bone height when either lies inside the box.
- function bandBatch(c,e,set,table,groups,count,za,zb,ceiling,best,hollow){
+ // Share the local foot and arch offsets only until the joints change.
+ // The live row transform, pad load and ankle angle still vary per pass.
+ function legOffsets(c,set,table){
+  const foot=c.edges.at(-1).foot,arch=table[set.lo].arch
+  const points=set.points,dir=side(c.id)
+  if(set.leg&&set.foot===foot&&(!foot||foot.revision&&set.toes===foot.revision)&&
+     set.arch===arch&&set.revision===arch?.revision&&set.active===arch?.active)return set.leg
+  const data=set.leg??=new Float64Array(8*points.length)
+  for(let i=0,j=0;i<points.length;i++,j+=8){
+   const m=points[i],k=m.index,r=table[m.h]
+   data[j]=m.by;data[j+2]=local[k*3];data[j+3]=local[k*3+2]
+   if(r.foot&&k>=feet.start&&k<feet.end){
+    feet.skin(point,k,r.foot)
+    data[j+4]=point.x;data[j+5]=point.y+518-m.by;data[j+6]=point.z
+    data[j+7]=1-footSoft(4.29,8.71,(point.y-43)*soleC+(point.z-19)*soleD+.34*point.x*dir+1.38*(c.id-5))
+   }else{
+    data[j+7]=-1
+    if(nativeRows.slot[k]&&r.arch?.active){
+     const n=nativeRows.rayShift(k,r.arch),f=nativeRows.field
+     data[j+4]=dir*f[n];data[j+5]=f[n+1];data[j+6]=f[n+2]
+    }else data[j+4]=data[j+5]=data[j+6]=0
+   }
+  }
+  set.foot=foot;set.toes=foot?.revision;set.arch=arch
+  set.revision=arch?.revision;set.active=arch?.active
+  return data
+ }
+ // Turned bands can overlap in the same query. Stage each depth grid at
+ // most once in the existing raster scratch. Any other writer invalidates
+ // peaksChart. A scene larger than the scratch falls back to at().
+ const turnedCharts={time:-1}
+ function stageBand(grid){
+  if(peaksChart!==turnedCharts||turnedCharts.time!==tick){
+   peaksChart=turnedCharts
+   turnedCharts.time=tick;turnedCharts.size=0;turnedCharts.serial=(turnedCharts.serial||0)+1
+  }
+  if(grid.serial!==turnedCharts.serial){
+   const offset=turnedCharts.size,n=grid.W*grid.H
+   if(offset+n>backMap.length)return 0
+   backMap.set(grid.grid.subarray(0,n),offset)
+   grid.serial=turnedCharts.serial;grid.offset=backMap.byteOffset+4*offset
+   turnedCharts.size+=n
+  }
+  return grid.offset
+ }
+ // Batch skin only. A suspected cavity may override the surface at the
+ // probe height and (for separate pieces) again at the bone height.
+ // Hand and leg tables have different local offsets but identical rows.
+ function regionBatch(c,e,set,table,groups,count,za,zb,ceiling,best,hollow,f,plane,projection,flat){
   const {pack,buffer,blouses}=nativeRows
-  const {points,lo,hi}=set
-  const list=6*points.length,base=list+3*points.length,ports=base+5*count
-  if(ports+6*interior.stats.body>selection.length)return -2
-  for(let i=0,j=base;i<count;i++){
-   const b=bandBounds[i],d=b.owner
-   if(b.projected)return -2
-   selection[j++]=d.x;selection[j++]=d.y;selection[j++]=d.z
-   selection[j++]=b.y0;selection[j++]=b.y1
+  const {points,lo,hi}=set,leg=c.id>=5,head=!!f
+  const mode=head?(c.resting?4:3):flat?1:projection?2:0
+  const size=points.length,list=6*size,base=list+3*size,ports=base+12*count
+  const local=ports+6*(head?interior.stats.head:interior.stats.body)
+  if(local+(leg?size*8:0)>selection.length)return -2
+  const chart=head?plane:surface
+  if(head&&frontChart!==plane){
+   front.set(plane.grid);frontChart=plane
+  }
+  let bands=0
+  for(let i=0,j=base;i<count;i++,j+=12){
+   const b=bandBounds[i],d=head?f:b.owner
+   selection[j]=d.x;selection[j+1]=d.y;selection[j+2]=d.z
+   if(head)break
+   const grid=b.projected&&d.frame.surface
+   if(grid||b.index>=30)bands=-1
+   else bands|=1<<b.index
+   selection[j+3]=grid?b.low:d.frame.lo
+   selection[j+4]=d.frame.hi+(d===pelvisShift()&&full?87:0)
+   selection[j+5]=grid?stageBand(grid):0
+   if(grid){
+    if(!selection[j+5])return -2
+    selection[j+6]=grid.W;selection[j+7]=grid.H
+    selection[j+8]=grid.x;selection[j+9]=grid.y
+    selection[j+10]=grid.dx;selection[j+11]=grid.dy
+   }
   }
   let holes=0
-  for(const p of interior.ports)if(!p.head){
+  if(hollow||!mode)for(const p of interior.ports)if(p.head===head){
    const j=ports+6*holes++
    selection[j]=p.x0;selection[j+1]=p.x1;selection[j+2]=p.y0
    selection[j+3]=p.y1;selection[j+4]=p.z0;selection[j+5]=p.z1
   }
-  let n=list
-  for(const r of groups){
-   runExtent(r,e,points)
-   if(!reachesBand(r,table,count,za,zb,best))continue
-   for(let j=r.first;j<r.end;j++){
-    const m=points[j]
-    selection[n++]=m.ordinal;selection[n++]=m.k;selection[n++]=j
+  if(!set.indices){
+   const a=set.indices=new Float64Array(3*size)
+   for(let i=0,j=0;i<size;i++){
+    const m=points[i]
+    a[j++]=leg?i:m.ordinal;a[j++]=m.k;a[j++]=i
    }
   }
-  if(n===list)return -1
-  if(armStyles[c.id]!==blouses.sleeve){
+  let n=list,mask=0
+  if(groups){
+   let from=-1,to=0
+   for(let i=0;i<groups.length;i++){
+    const r=groups[i]
+    runExtent(r,e,points)
+    if(!reachesBand(r,table,count,za,zb,best))continue
+    mask|=1<<i
+    if(from>=0&&r.first!==to){
+     selection.set(set.indices.subarray(from*3,to*3),n)
+     n+=(to-from)*3;from=-1
+    }
+    if(from<0)from=r.first
+    to=r.end
+   }
+   if(from<0){
+    if(simulation.profile)simulation.profile.prunedPoints+=size
+    return -1
+   }
+   selection.set(from||to!==size?set.indices.subarray(from*3,to*3):set.indices,n)
+   n+=(to-from)*3
+  }else{
+   selection.set(set.indices,n)
+   n+=3*size
+  }
+  // Only reuse the filtered material list. Keep all supports and the
+  // exact order of every retained query. The angle bound covers 1.5
+  // units of swivel over the full chart, independent of row weights.
+  let build=null
+  if(!leg&&!mode&&bands>0&&Math.abs(turn)<.009&&groups&&groups.length<30&&
+     n-list>=360&&local+2+3*size<=selection.length){
+   const arch=table[lo].arch
+   const p=set.retained??={base:new Float64Array(7*(hi-lo+1)),ids:new Float64Array(3*size),origins:new Float64Array(90)}
+   let same=p.sweep===tick&&p.bands===bands&&p.mask===mask&&p.ports===interior.stats.revision&&
+    p.holes===holes&&p.surface===surface.version
+   for(let i=0;same&&i<count;i++){
+    const d=bandBounds[i].owner,j=i*3
+    same=p.origins[j]===d.x&&p.origins[j+1]===d.y&&p.origins[j+2]===d.z
+   }
+   if(same&&p.fingers===e.tracking&&
+      p.arch===arch?.revision&&p.active===arch?.active&&swept(c,set,p,1.48)){
+    if(!p.list.length){
+     if(simulation.profile)simulation.profile.prunedPoints+=size
+     return -1
+    }
+    selection.set(p.list,list)
+    n=list+p.list.length
+   }else{
+    p.sweep=tick;p.bands=bands;p.mask=mask;p.fingers=e.tracking
+    p.ports=interior.stats.revision;p.holes=holes;p.surface=surface.version
+    for(let i=0;i<count;i++){
+     const d=bandBounds[i].owner,j=i*3
+     p.origins[j]=d.x;p.origins[j+1]=d.y;p.origins[j+2]=d.z
+    }
+    p.arch=arch?.revision;p.active=arch?.active
+    if(peaksChart!==surface){
+     backMap.set(surface.peaks)
+     peaksChart=surface
+    }
+    build=p
+   }
+  }
+  if(leg)selection.set(legOffsets(c,set,table),local)
+  else if(armStyles[c.id]!==blouses.sleeve){
    packArm(c.id,armSamples[c.id]);armStyles[c.id]=blouses.sleeve
   }
   const start=selection.byteOffset,matrix=pack(table,lo,hi,null)
-  const retained=pool.ops.armBands(start,start+list*8,(n-list)/3,armSamples[c.id].byteOffset,
-   buffer.byteOffset,hands.placed.byteOffset,matrix,side(c.id),depth.byteOffset,W,H,X,Y,
-   levels.byteOffset,swivel.byteOffset,turn,cs,sn,breath,+full,za,zb,ceiling,best,
-   start+base*8,count,start+ports*8,holes)
+  const stats=simulation.profile
+  if(stats){
+   stats.batchCalls++;stats.regionCalls++
+   stats.batchPoints+=(n-list)/3;stats.prunedPoints+=size-(n-list)/3
+  }
+  const retained=pool.ops.regionContact(start,start+list*8,(n-list)/3,leg?start+local*8:armSamples[c.id].byteOffset,
+   buffer.byteOffset,hands.placed.byteOffset,matrix,side(c.id),head?front.byteOffset:depth.byteOffset,
+   chart.W,chart.H,chart.x,chart.y,levels.byteOffset,swivel.byteOffset,turn,cs,sn,breath,+full,za,zb,ceiling,best,
+   start+base*8,count,start+ports*8,holes,+leg,mode,build?backMap.byteOffset:0,build?start+local*8:0,
+   head&&chart.clip?chart.clip.byteOffset:0,head&&chart.visited?chart.visited.byteOffset:0)
+  if(retained<0&&head&&chart.clip){
+   headSurface(f)
+   return regionBatch(c,e,set,table,groups,count,za,zb,f.z+chart.high,best,hollow,f,plane,projection,flat)
+  }
+  if(build){
+   const length=selection[local]*3
+   build.ids.set(selection.subarray(local+2,local+2+length))
+   build.list=build.ids.subarray(0,length)
+   build.rad=selection[local+1]
+   remember(set,build,table)
+  }
   let winner=-1,dx,dy
   for(let i=0;i<retained*6;i+=6){
    const j=selection[i],x=selection[i+1],y=selection[i+2],z=selection[i+3],mask=selection[i+5]
    if(z>ceiling-best)continue
    let h
-   if(hollow&&(mask&1))h=interior.height(x,y,z,0,false)
+   if(hollow&&(mask&1))h=interior.height(x,y,z,0,head)
    if(h==null&&(mask&2))h=interior.height(x,y,lerp(za,zb,points[j].k),0,false)
    const gap=h==null?selection[i+4]:h-z
    if(gap>best){winner=j;best=gap;dx=x;dy=y}
@@ -1406,6 +1628,16 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
   return winner
  }
  function test(g,h,hit,stack=false,reverse=false){
+  const data=simulation.profile?.surfaces
+  if(!data)return probeContact(g,h,hit,stack,reverse)
+  const start=performance.now(),grid=data.headGrid
+  probeContact(g,h,hit,stack,reverse)
+  // A map refresh can happen in the middle of a batch. Count it once,
+  // independently from the cost of preparing and testing the samples.
+  data[stack?'limbSamples':h.tag==='head'?'headSamples':'torsoSamples']+=
+   Math.max(0,performance.now()-start-(data.headGrid-grid))
+ }
+ function probeContact(g,h,hit,stack,reverse){
   const {e,c}=g,id=c.id
   const head=h.tag==='head'
   const support=trunk.upper,whole=!trunk.parts.length
@@ -1426,8 +1658,10 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
   const cache=enabled?neighbourhood(g,h,set):null
   const build=cache&&!cache.reuse
   const {lo,hi,points}=cache?.reuse?cache:set
+  if(simulation.profile)simulation.profile.prunedPoints+=set.points.length-points.length
   if(!points.length)return
-  const plane=stack?layer(h):head?headSurface(f,id<3?g:null):null
+  const hollow=!stack&&interior.near(g,head)
+  const plane=stack?layer(h):head?headSurface(f,id<3||simulation.webBudget?g:null):null
   let ceiling=head?f.z+plane.high:stack?plane.high:contactHeight()+2
   const limit=growing[id]?.endY??Infinity
   let table=stamp&&set.prepared===stamp?rows[c.row]:null
@@ -1467,23 +1701,29 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
   // or depth between iterations. Irregular surfaces keep the scalar path.
   const chart=plane||projection
   const nativeHead=head&&id<3&&!growing[id]&&plane.scale===2
-  const nativeBody=cache&&((flat||projection)&&!support.gone||stack)
-  const hollow=!stack&&interior.near(g,head)
+  // A second arm has its own immutable layer for this step even when
+  // its carrier has split. The layer needs no torso neighbourhood.
+  const nativeBody=cache&&((flat||projection)&&!support.gone||stack)||
+   simulation.webBudget&&stack&&id<3&&!growing[id]
   const folded=id>=5&&c.arcs?.[1]?.knee?.loaded&&lo<488&&hi>296
   let batch=!folded&&!hollow&&pool.ops&&(nativeHead||nativeBody)&&!limits&&points.length>=40&&
    lo>=0&&hi<=580&&3*set.points.length+5<=selection.length&&(!chart||chart.W*chart.H<=front.length)
-  if(!whole&&simulation.webBudget&&split&&id<3&&!c.after&&!c.free&&!growing[id]&&
-     !limits&&pool.ops?.armBands&&points.length>=40&&lo>=0&&hi<=580){
+  // An unfiltered scalar query can use the batch path even if only
+  // one point happens to fall inside the broad bounds of an opening.
+  // Keep knee crease correction, growth and partial fingers in JS.
+  const regional=!batch&&!cache&&simulation.webBudget&&!stack&&!folded&&!limits&&!growing[id]&&
+   pool.ops?.regionContact&&points.length>=40&&lo>=0&&hi<=580&&(head||!whole||flat&&!support.gone||projection)
+  if(regional){
+   const bands=head?1:split?count:possibleBands(Math.max(za,zb)+.000001)
+   if(!bands)return
    prepare(c,lo,hi,null,tick);table=rows[c.row]
-   const j=bandBatch(c,e,set,table,groups,count,za,zb,ceiling,best,hollow)
+   const j=regionBatch(c,e,set,table,groups,bands,za,zb,ceiling,best,hollow,f,plane,projection,flat)
    if(j===-1)return
    if(j>=0){
     batch=true
     best=selection[0];dx=selection[1];dy=selection[2];k=points[j].k;sample=points[j].sensor
    }
-  }
-  if(!batch&&head&&plane.clip)ceiling=f.z+headSurface(f).high
-  if(batch&&!split){
+  }else if(batch&&!split){
    if(!table){
     prepare(c,lo,hi,build?null:cache?.rows,tick)
     table=rows[c.row]
@@ -1494,6 +1734,8 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
    best=selection[0];dx=selection[1];dy=selection[2]
    k=points[j].k;sample=points[j].sensor
   }
+  if(!batch&&head&&plane.clip)ceiling=f.z+headSurface(f).high
+  if(!batch&&simulation.profile)simulation.profile.scalarPoints+=points.length
   for(let i=0;!batch&&i<points.length;i++){
    if(groups&&i===through){
     const r=groups[run++]

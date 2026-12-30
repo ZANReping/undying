@@ -2,12 +2,19 @@
 // facing. The chart lives before carrier rotation and bending, so camera
 // motion and a rigid flip do not force a new fit. No cap, organ, raised
 // arm or wound triangle is allowed to enlarge the envelope.
-function makeTorsoEnvelope(T,geo,sections,surface){
+function makeTorsoEnvelope(T,geo,sections,surface,pool){
  const start=105,end=pelvicEnd+1,cols=72,dy=1.5,bands=1+Math.floor((end-start)/dy)
- const cos=new Float64Array(cols),sin=new Float64Array(cols),phase=cols/(2*Math.PI)
+ const compareStride=13,stage=pool?.ops?.fitVolume&&pool.transfer
+ const floats=n=>stage?pool.take(Float32Array,n):new Float32Array(n)
+ const cos=stage?pool.take(Float64Array,cols):new Float64Array(cols)
+ const sin=stage?pool.take(Float64Array,cols):new Float64Array(cols),phase=cols/(2*Math.PI)
  for(let j=0;j<cols;j++){cos[j]=Math.cos(j/phase);sin[j]=Math.sin(j/phase)}
- const table=new Float32Array(cols*bands),smooth=new Float32Array(table.length),inner=new Float32Array(bands)
- let version=-1,stamp=0,tri,rows,points
+ const table=floats(cols*bands),smooth=floats(table.length),inner=floats(bands)
+ // The transfer buffer is only borrowed for one synchronous call.
+ // Keep one reusable point array for the next refresh comparison.
+ const vertices=stage&&new Float32Array(stage.buffer,stage.byteOffset,stage.length)
+ const params=stage&&pool.take(Float64Array,14*32)
+ let version=-1,stamp=0,tri,rows,points,sectors,keys,signature
  // A change to one cut band must not invalidate fitted geometry in all
  // other bands. Track the most recent change of each radial profile.
  const changedAt=new Float64Array(bands)
@@ -26,7 +33,34 @@ function makeTorsoEnvelope(T,geo,sections,surface){
   }
   tri=Int32Array.from(faces);rows=Int32Array.from(idx)
   points=new Float32Array(3*rows.length)
+  sectors=null
+  keys=null
   version=surface.version
+ }
+ function rigidRows(ops,p){
+  const parts=trunk.bands
+  if(!parts||parts.length>32||P.buffer!==stage.buffer||P.length>=0x1000000)return false
+  for(let i=0;i<parts.length;i++){
+   const d=parts[i],f=d.frame,j=i*14
+   if(spineCurve(d))return false
+   params[j]=d.x;params[j+1]=d.y;params[j+2]=d.z;params[j+3]=f?.cy||0
+   params[j+4]=+!!f?.turned
+   if(f?.turned)params.set(f.m.elements,j+5)
+  }
+  const layout=trunk.cuts.map(m=>m.y).join('/')
+  if(!keys||signature!==layout){
+   signature=layout
+   keys=new Uint32Array(rows.length)
+   for(let i=0;i<rows.length;i++){
+    const k=rows[i],y=B[k+1]
+    let b=trunk.cuts.length
+    while(b&&y<trunk.cuts[b-1].y)b--
+    keys[i]=k|(b<<24)
+   }
+  }
+  stage.set(keys)
+  ops.unwrapTorso(p.byteOffset,P.byteOffset,stage.byteOffset,rows.length,params.byteOffset)
+  return true
  }
  // Intersect each horizontal segment with all the rays it spans. Keep
  // the outside fold of two-ply fabric and the enclosing skin at seams.
@@ -44,8 +78,12 @@ function makeTorsoEnvelope(T,geo,sections,surface){
  }
  function rebuild(){
   if(version!==surface.version)topology()
-  const p=points
-  for(let j=0;j<rows.length;j++){
+  // Three coordinates and one sector byte per vertex. Reuse the
+  // projection map instead of reserving space permanently on each cut.
+  const scratch=simulation.webBudget&&stage&&pool.ops&&pool.borrowProjection?.()
+  const ops=scratch&&points.byteLength+rows.length<=scratch.byteLength&&rows.length<=stage.length&&pool.ops
+  const p=ops?scratch:points
+  if(!ops||!rigidRows(ops,p))for(let j=0;j<rows.length;j++){
    const k=rows[j],n=j*3,d=bodyShift(B[k+1])
    if(articulated(d)){
     undoBody(q,d,P[k],P[k+1],P[k+2])
@@ -55,7 +93,21 @@ function makeTorsoEnvelope(T,geo,sections,surface){
    }
   }
   table.fill(0)
-  for(let i=0;i<tri.length;i+=3){
+  if(ops){
+   // Only these points are read outside the temporary projection.
+   for(let j=0;j<points.length;j+=3*compareStride){
+    points[j]=p[j];points[j+1]=p[j+1];points[j+2]=p[j+2]
+   }
+   sectors??=new Uint8Array(p.buffer,p.byteOffset+points.byteLength,rows.length)
+   ops.sectorTable(sectors.byteOffset,p.byteOffset,rows.length,cos.byteOffset,sin.byteOffset)
+   // Keep complete triangles at batch boundaries.
+   for(let i=0;i<tri.length;i+=stage.length){
+    const faces=tri.subarray(i,i+stage.length)
+    stage.set(faces)
+    ops.sliceTorso(table.byteOffset,p.byteOffset,stage.byteOffset,faces.length,
+     cos.byteOffset,sin.byteOffset,start,end,dy,bands,cols,sectors.byteOffset)
+   }
+  }else for(let i=0;i<tri.length;i+=3){
    let a=tri[i],b=tri[i+1],c=tri[i+2],swap
    if(p[a+1]>p[b+1]){swap=a;a=b;b=swap}
    if(p[b+1]>p[c+1]){swap=b;b=c;c=swap}
@@ -111,7 +163,7 @@ function makeTorsoEnvelope(T,geo,sections,surface){
  function refresh(strong=false){
   if(!strong&&version===surface.version&&stamp){
    let changed=false
-   for(let j=0;j<rows.length;j+=13){
+   for(let j=0;j<rows.length;j+=compareStride){
     const k=rows[j],p=j*3,d=bodyShift(B[k+1])
     if(articulated(d))undoBody(q,d,P[k],P[k+1],P[k+2])
     else{q.x=P[k]-d.x;q.y=P[k+1]-d.y;q.z=P[k+2]-d.z}
@@ -137,6 +189,38 @@ function makeTorsoEnvelope(T,geo,sections,surface){
   const b=cache.get(mesh)
   if(b?.live)b.live.dispose()
   cache.delete(mesh)
+ }
+ function writable(block,g){
+  if(!block.live){
+   const out=block.live=new T.BufferGeometry()
+   out.setIndex(g.index)
+   for(const name in g.attributes){
+    const a=g.attributes[name]
+    out.setAttribute(name,name==='position'||name==='normal'?a.clone().setUsage(T.DynamicDrawUsage):a)
+   }
+   out.boundingBox=new T.Box3()
+   out.boundingSphere=new T.Sphere()
+  }
+  return block.live.attributes.position.array
+ }
+ function finishBatch(g){
+  const {position,normal}=g.attributes,n=position.array.length,f=g.index.array
+  const count=Math.min(f.length,g.drawRange.count),room=stage.length-2*n
+  // Positions from fitVolume still occupy the front of this buffer.
+  // Very large meshes use the ordinary indexed path instead.
+  if(room<3072||!count||count%3)return false
+  vertices.fill(0,n,2*n)
+  for(let i=0;i<count;i+=room){
+   const faces=f.subarray(i,Math.min(count,i+room))
+   stage.set(faces,2*n)
+   pool.ops.volumeNormals(stage.byteOffset,stage.byteOffset+4*n,stage.byteOffset+8*n,
+    faces.length,i+room>=count?n:0,params.byteOffset)
+  }
+  normal.array.set(vertices.subarray(n,2*n))
+  g.boundingBox.min.fromArray(params);g.boundingBox.max.fromArray(params,3)
+  g.boundingBox.getBoundingSphere(g.boundingSphere)
+  position.needsUpdate=normal.needsUpdate=true
+  return true
  }
  function fit(mesh,d,x,y,z,gap=1.46){
   if(!stamp)return
@@ -170,7 +254,17 @@ function makeTorsoEnvelope(T,geo,sections,surface){
   block.signature.set(m)
   const p=A.array,R=inverse.copy(matrix).invert().elements
   let dst,spare=1000
-  for(let i=0;i<p.length;i+=3){
+  const batch=simulation.webBudget&&stage&&pool.ops&&p instanceof Float32Array&&p.length<=vertices.length
+  if(batch){
+   vertices.set(p)
+   params.set(m);params.set(R,16)
+   if(pool.ops.fitVolume(vertices.byteOffset,p.length,smooth.byteOffset,inner.byteOffset,
+      start,end,dy,bands,cols,params.byteOffset,params.byteOffset+128,lo,hi,gap,params.byteOffset+256)){
+    dst=writable(block,g)
+    dst.set(vertices.subarray(0,p.length))
+   }
+   minY=params[32];maxY=params[33];spare=params[34]
+  }else for(let i=0;i<p.length;i+=3){
    const a=p[i],b=p[i+1],c=p[i+2]
    const u=m[0]*a+m[4]*b+m[8]*c+m[12],v=m[1]*a+m[5]*b+m[9]*c+m[13]
    const w=m[2]*a+m[6]*b+m[10]*c+m[14],h=clamp(v,lo,hi)
@@ -188,17 +282,7 @@ function makeTorsoEnvelope(T,geo,sections,surface){
    if(slack<spare)spare=slack
    if(slack>=0)continue
    if(!dst){
-    if(!block.live){
-     const out=block.live=new T.BufferGeometry()
-     out.setIndex(g.index)
-     for(const name in g.attributes){
-      const a=g.attributes[name]
-      out.setAttribute(name,name==='position'||name==='normal'?a.clone().setUsage(T.DynamicDrawUsage):a)
-     }
-     out.boundingBox=new T.Box3()
-     out.boundingSphere=new T.Sphere()
-    }
-    dst=block.live.attributes.position.array
+    dst=writable(block,g)
     dst.set(p)
    }
    // A smooth radial stop preserves the relative order of close layers
@@ -216,7 +300,7 @@ function makeTorsoEnvelope(T,geo,sections,surface){
   mesh.geometry=block.live
   // Refit the changed mesh and its conservative picking bounds in one
   // traversal. Static source buffers remain shared with the study view.
-  finishVisceralSkin(block.live)
+  if(!batch||!finishBatch(block.live))finishVisceralSkin(block.live)
  }
  return {radius,refresh,fit,discard,release,get version(){return stamp}}
 }

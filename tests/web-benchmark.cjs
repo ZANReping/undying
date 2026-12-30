@@ -49,6 +49,8 @@ const program=[
    p.mark('face',94.8);p.mark('clothing',110);p.mark('body',131.5)
    p.reason=!s.physicsSleep?'disabled':grab?'grip':'drift';p.local=s.physicsSleep?2:0;p.passes=12
    p.collisions.head=1.25;p.collisions.limbs=6.75;p.testedPairs=20;p.budgetDrops=1
+   p.surfaces.headGrid=.47;p.surfaces.headSamples=.52
+   p.headWindows++;p.batchCalls+=3;p.batchPoints+=125;p.prunedPoints+=79
    p.cacheCaps=7;p.cacheOrgans=3;p.headPasses=2
    if(!grab)p.peak=18
    simulation.skin??={worker:{state:'ready',sent:0,completed:0,late:0}}
@@ -98,6 +100,15 @@ const program=[
  assert.equal(auto.settings.sectionOrgans,true)
  assert.equal(auto.summary.collisionMs.head,1.25)
  assert.equal(auto.summary.collisionP95Ms.head,1.25)
+ assert.equal(auto.summary.surfaceMs.headGrid,.47)
+ assert.equal(auto.summary.surfaceP95Ms.headSamples,.52)
+ assert.equal(auto.phases.recovery.surfaceMs.torsoSamples,0)
+ assert.equal(auto.trace.frames[1][auto.trace.columns.indexOf('ms_headGrid')],.47)
+ assert.equal(auto.timeline[0].surfaceP95Ms.headGrid,.47)
+ assert.equal(auto.summary.work.headWindows,auto.summary.frames)
+ assert.equal(auto.summary.work.batchCalls,auto.summary.frames*3)
+ assert.equal(auto.summary.work.batchPoints,auto.summary.frames*125)
+ assert.equal(auto.summary.work.prunedPoints,auto.summary.frames*79)
  assert.equal(auto.timeline[0].collisionP95Ms.limbs,6.75)
  assert.equal(auto.phases.orbit.collisionMs.limbs,6.75)
  assert.equal(auto.summary.work.testedPairs,auto.summary.frames*20)
