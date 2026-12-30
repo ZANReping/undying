@@ -107,10 +107,49 @@
   if(!i){
    const top=h.rows[0]
    assert(Math.abs(top.tx)>.2&&Math.abs(top.tz)>.35,'vertical two-axis grip')
+   // Samples at the exact thoracic and lumbar supports have no blending
+   // or front pressure. At rest in free space they should both settle
+   // vertically even when their material axes are no longer parallel.
+   const back=new Float32Array([0,157,-18,0,203,-18])
+   const skinBack=bodyTissue.mount(back,back,[3,3],0,2,null)
+   const shifts=new Float64Array(back.length)
+   s.motion=false
+   bodyTissue.reset();bodyTissue.advance()
+   skinBack(shifts,false,dressFit(s.outfit))
+   for(const k of [0,3]){
+    const v=bodyVector(new V(),d,shifts[k],shifts[k+1],shifts[k+2],false,back[k+1])
+    assert(v.z<-.35&&Math.hypot(v.x,v.y)<1e-6,'back settled off vertical at '+[back[k+1],...v.toArray()])
+   }
+   s.motion=true
   }
  }
  const part=duplicateCarrier(d,{y:198})
  assert.notEqual(part.frame.bow.joints[0],d.frame.bow.joints[0])
  assert.notEqual(part.frame.bow.rows[0],d.frame.bow.rows[0])
- console.log({picks,stretch,error,lateral,forward,peak,engage,exit})
+ // Check the long front and back edges of a loose shirt as they
+ // turn under at the waistband. A welded edge can still invert.
+ let facets=0
+ function checkHem(){
+  const {regionAt}=a.patient.sections,F=g.index.array,P=position.array,N=normal.array,B=g.attributes.bindPoint.array
+  const v=new V(),ab=new V(),ac=new V(),out=new V()
+  const before=facets
+  for(let i=0;i<g.drawRange.count;i+=3){
+   const p=3*F[i],q=3*F[i+1],r=3*F[i+2]
+   if(regionAt[F[i]]!==3||B[p+1]<214||B[p+1]>222)continue
+   v.fromArray(P,p);ab.fromArray(P,q).sub(v);ac.fromArray(P,r).sub(v)
+   out.set(N[p]+N[q]+N[r],N[p+1]+N[q+1]+N[r+1],N[p+2]+N[q+2]+N[r+2])
+   assert(ab.cross(ac).dot(out)>0,'folded waist '+[s.outfit,B[p+1],F[i]])
+   facets++
+  }
+  assert(facets>before+500)
+ }
+ for(const [top,bottom,cup] of [['tee','denim','A'],['storm','gym','E']]){
+  grab=null;s.outfit=layerKey(top,bottom,'underwear','underwear');s.cup=cup
+  markRevision++;rebuildRig();take(142)
+  step(20);a.render(tick+=67);checkHem()
+  toggleTrunkBrace(grab);move(-63,120)
+  assert(check().bend>.7)
+  checkHem()
+ }
+ console.log({picks,stretch,error,lateral,forward,peak,engage,exit,facets})
 }

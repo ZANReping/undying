@@ -156,10 +156,14 @@ const cutwork=(()=>{
   out.x+=sa*(across+.45*slack+.56*spread)+d*cap
   out.z+=ca*(lerp(rear,long,S(-3,6,z))+.28*spread)+lerp(ca,1,.91*lane)*slack+ca*cap
   out.y+=tail-.58*cap
-  // An untucked hem turns under and shadows the layer below it.
+  // Keep the lowest point of an untucked hem above the shared waist
+  // course. Roll the allowance in over several rows so bending the
+  // waist cannot fold a single long triangle back across the belt.
   if(sport||style==='storm'){
    const edge=218.5-y
-   const lip=.62*G((edge-1.9)/1.13)-.36*G((edge-4.4)/1.31)
+   const roll=S(3.4,0,edge)*(sport?2.5:3.85)
+   const lip=.62*G((edge-1.9)/1.13)-.36*G((edge-4.4)/1.31)-roll
+   out.y-=S(199,218.5,y)*(sport?2.4:2.8)
    out.x+=sa*lip;out.z+=ca*lip
   }
  }

@@ -360,13 +360,14 @@ function makeBodyTissue(){
     support=[157,203].map(y=>({y,offset:new THREE.Vector3(),speed:new THREE.Vector3()}))
     lumbar.set(d,support)
    }
-   bodyVector(gravity,d,0,0,-1,true)
    for(const n of support){
     const y=clamp(n.y,f.lo,f.hi),u=n.offset,v=n.speed
+    // Displacements are applied before skinning. A bent thoracic
+    // section and the lumbar section see different local down axes.
+    bodyVector(gravity,d,0,0,-1,true,y)
     bodyPoint(pt,d,314,y,0)
-    const bed=belowBed(pt.x,pt.y,pt.z)?wardFloorZ:mattressZ
     const radius=Math.hypot(gravity.x*(n.y===157?37:32),gravity.z*(n.y===157?23:19))
-    const gap=pt.z-bed-radius
+    const gap=pt.z-level(pt)-radius
     const free=footSoft(9,26,gap),gain=free*(n.y===157?1.32:1.97)*(.6+.4*soft)
     const x=gain*gravity.x,b=gain*gravity.y,z=gain*gravity.z
     if(!s.motion){u.set(x,b,z);v.set(0,0,0)}
