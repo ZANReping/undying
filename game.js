@@ -938,6 +938,9 @@ const coarseScreen=!!window.matchMedia?.('(pointer:coarse)')?.matches
 let lightPanels=false
 let lastFrame=-1
 const frameBudget=createFrameBudget(coarseScreen)
+// Keep the live web clock independent of distance/quality settings.
+// Fixed-step tools and offline simulations do not opt into a wall budget.
+if(typeof window.requestAnimationFrame==='function')simulation.webBudget=coarseScreen?18:22
 const webBenchmark=typeof createWebBenchmark==='function'&&typeof window.Blob==='function'?createWebBenchmark():null
 for(const event of ['pointerdown','pointermove','pointerup','pointercancel','keydown','wheel','click']){
  const urgent=event!=='pointermove'&&event!=='wheel'

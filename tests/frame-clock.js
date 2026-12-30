@@ -100,7 +100,16 @@
   cost=11;draw(2,2);draw(6,2,4)
   cost=25;draw(6,1,5)
   s.far=false;draw(6,6)
-  s.far=true;cost=2;draw(1,1)
+  sim.webBudget=18
+  for(const far of [true,false]){
+   s.far=far
+   cost=25;draw(6,1,5)
+   cost=10;draw(6,2,4)
+   cost=7;draw(6,2,4)
+   cost=1;draw(6,6)
+   cost=8;draw(2,2);draw(1,1)
+  }
+  s.far=false;cost=2;draw(1,1)
  }finally{
   if(descriptor)Object.defineProperty(performance,'now',descriptor)
   else delete performance.now
@@ -116,6 +125,7 @@
  }
  a.render(wall)
  settle()
+ assert(!s.far&&restIsland.asleep,"full resolution display must allow sleep")
  const before=restIsland.steps
  for(let i=0;i<45;i++){
   tick()
@@ -151,6 +161,7 @@
   r.shadowMap.needsUpdate=false
  }
  const frame=(dt=40)=>{a.cadence(dt);a.render(wall+=dt)}
+ delete sim.webBudget
  s.far=false
  for(let i=0;i<8;i++)frame()
  const high=viewport

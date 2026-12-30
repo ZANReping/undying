@@ -2,7 +2,7 @@
 
 中文单人 3D 游戏，提供网页版和原生客户端。角色弥生为虚构的成年不死人。含非色情的虚构血腥表现，可在设置里关闭血腥细节、音效和命中闪光。人体结构用于游戏演示。
 
-## 原生客户端 30.20.5 与网页版 3019.10
+## 原生客户端 30.20.5 与网页版 3019.11
 
 [在线游玩](https://undying-zan.zanreping.chatgpt.site)　·　[安装与迁移指南](native/INSTALL.md)　·　[原生工程与构建方法](native/README.md)　·　[校验文件](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.5/SHA256SUMS.txt)
 
@@ -15,9 +15,11 @@
 
 客户端包含游戏资源，安装后可离线启动。游戏采用 Godot、C++ 和内嵌 V8，保留原有 Three.js 场景和 JS 玩法。应用各自保存进度。
 
+网页版 3019.11 将固定物理步的补算预算和静止休眠与画质设置分开。关闭「远景与拖动性能优化」也能使用这两项。卡顿时会舍弃积压的整步，保留不足一步的时间，持续过载时动作可能变慢。高清渲染尺寸维持原有规则。
+
 网页版的「设置 → 画面与性能 → 快速性能测试」可在本机测试当前场景。自动测试用 12 秒静置、转动镜头并回稳。实操测试持续 20 秒，建议切到拖动，抬起后松手并等待至少 3 秒。实操期间游戏操作正常生效。切换应用或打开菜单会提前结束，回到测试页可查看上次报告。
 
-可将完整 JSON 附到对话或粘贴精简报告。完整报告还含逐帧记录，时间单位为毫秒。绘制为主线程提交耗时，不代表 GPU 完成时间。静止降频会影响整体 FPS。报告只保留到刷新页面或下一次测试，不自动上传。
+可将完整 JSON 附到对话或粘贴精简报告。完整报告还含逐帧记录，时间单位为毫秒。「步」包括轻量休眠检查，「完整物理求解」只统计实际运行的完整物理步。绘制为主线程提交耗时，不代表 GPU 完成时间。静止降频会影响整体 FPS。报告只保留到刷新页面或下一次测试，不自动上传。
 
 30.20.5 优化了安卓松手落地和持续碰撞时的物理调度。即使关掉「远景与拖动性能优化」，落稳后仍可复用静止姿态。性能面板新增每帧平均物理步数。存档格式与 30.20.4 相同。
 
@@ -27,7 +29,7 @@
 
 ### 网页版和模型下载
 
-[下载离线 HTML](https://github.com/ZANReping/undying/raw/backup-r30-3019.10/play/Undying.html) · [轻量包](https://github.com/ZANReping/undying/raw/backup-r30-3019.10/play/Undying-R30-lite.zip) · [模型及全部发布文件的还原说明](https://github.com/ZANReping/undying/tree/backup-r30-3019.10)
+[下载离线 HTML](https://github.com/ZANReping/undying/raw/backup-r30-3019.11/play/Undying.html) · [轻量包](https://github.com/ZANReping/undying/raw/backup-r30-3019.11/play/Undying-R30-lite.zip) · [模型及全部发布文件的还原说明](https://github.com/ZANReping/undying/tree/backup-r30-3019.11)
 
 在本地开发服务器打开 [实机指南](changes-r30.html)，可以先看动作和造型，再进入独立的试用存档。下载后游玩请直接打开 `Undying.html`。原来的角色、进度和衣橱搭配均可继续使用。
 
@@ -141,7 +143,7 @@ python3 tests/portable30.py dist --browser
 工程源码在 `main`，可用 `git clone --single-branch --branch main https://github.com/ZANReping/undying.git` 单独下载。发布文件在 `backups`。每次完成更新，先验证本地发布文件，再提交和推送源码及同名版本标签。执行下列命令时把版本号换成新版本，保留前一版标签。最后一步需要有该仓库写权限的 GitHub CLI 登录状态。它只上传选定的发布目录，校验远端内容并创建对应的 `backup-版本号` 标签。
 
 ```sh
-version=r30-3019.10
+version=r30-3019.11
 python3 tools/backup/release.py "$version" dist --verify-local
 git tag "$version"
 git push origin main "refs/tags/$version"

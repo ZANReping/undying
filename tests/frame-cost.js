@@ -131,6 +131,7 @@
  if(display){
   assert(display>=16&&display<=500)
   s.far=process.env.ADAPT!=='0'
+  if(process.env.WEB_MS)simulation.webBudget=Number(process.env.WEB_MS)
   faceState.started=-1e4;faceState.next=Infinity
   simulation.lag=0;simulation.last=t
  }
@@ -191,7 +192,7 @@
  const avg=b=>round(b.reduce((x,y)=>x+y,0)/frames)
  times.sort((x,y)=>x-y)
  const pct=p=>round(times[Math.ceil(frames*p)-1])
- if(display)assert(ticks>0&&(!dropped||s.far))
+ if(display)assert(ticks>0&&(!dropped||s.far||simulation.webBudget))
  const clock=display?{display,adaptive:s.far,ticks,dropped}:{}
  console.log(JSON.stringify({scenario,outfit:s.outfit,frames,...clock,accelerated:a.patient.accelerated,buffer:a.patient.meshBytes,physics:avg(steps),mesh:avg(meshes),mean:avg(times),
   p50:pct(.5),p95:pct(.95),p99:pct(.99),over33:times.filter(n=>n>100/3).length,contacts,pressure:round(pressure),draws}))

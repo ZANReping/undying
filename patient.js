@@ -690,7 +690,7 @@ function* bindPatient(T,parent,skull){
  yield 'surface'
  const sections=makeSections(scan,geo,local,bind,pos,norm,locks.field,pattern)
  const fragments=makeFragments(T,geo,sections,hands,feet,n)
- const nails=typeof makeLacquer==='function'?makeLacquer(T,parent,mesh,scan,hands,feet,fragments):null
+ const nails=typeof makeLacquer==='function'?makeLacquer(T,parent,mesh,scan,hands,feet,fragments,pool):null
  sections.fragments=fragments
  sections.windows=makeSectionWindows(T,parent,sections,mesh)
  const throat=makeAirwayRims(T,parent,sections,geo)

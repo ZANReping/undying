@@ -1620,7 +1620,7 @@ const socketAlong={},socketAcross={}
 function thighWind(c,y){
  return c.axial&&!c.free&&y<370?c.axial*c.mountWeight*footSoft(370,266,y):0
 }
-function mountRoll(c){
+function mountRoll(c,recordAxes=false){
  // A raised femur crosses the pole of the bed-plane yaw even when
  // the pelvis itself lies flat. Its anatomical transverse direction
  // must reach the shin, ankle and collision pads in the same frame.
@@ -1641,9 +1641,13 @@ function mountRoll(c){
  c.mountWeight=gain
  let prevYaw,prevPitch,spin=0
  for(const e of c.edges){
-  const {a,b,id}=e,dx=b.x-a.x,dy=b.y-a.y,dz=nodeHeight(id,b)-nodeHeight(id,a)
+  const {a,b,id}=e,dx=b.x-a.x,dy=b.y-a.y,z=nodeHeight(id,a),dz=nodeHeight(id,b)-z
   const l=Math.max(.00001,Math.sqrt(dx*dx+dy*dy+dz*dz))
   const yaw=Math.atan2(-dx,dy),pitch=Math.atan2(dz,Math.hypot(dx,dy))
+  if(recordAxes){
+   e.axisHeight=z;e.axisRise=dz;e.axisPitch=pitch
+   e.axisYaw=dx?yaw:downAngle(a,b)
+  }
   if(prevYaw==null){
    const ct=Math.cos(e.rest),st=Math.sin(e.rest)
    const r=bodyVector(socketAlong,d,-st,ct,0,false,row),u=bodyVector(socketAcross,d,ct,st,0,false,row)

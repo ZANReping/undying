@@ -105,7 +105,7 @@ function nailFinish(T){
 // The geometry has separate top, free edge, and underside strips. Batch
 // the five plates of one extremity into one draw, retaining per-plate
 // pick IDs. Their attachments use original triangle barycentrics.
-function makeLacquer(T,parent,skin,scan,hands,feet,fragments){
+function makeLacquer(T,parent,skin,scan,hands,feet,fragments,pool){
  if(!s.lacquer)readLacquer()
  const A=skin.geometry.attributes,P=A.position.array,N=A.normal.array,R=scan.region
  const V=T.Vector3,meta=hands.metadata,field=feet.field
@@ -212,6 +212,18 @@ function makeLacquer(T,parent,skin,scan,hands,feet,fragments){
   geo.setIndex(indices)
   const per=indices.length/5
   const index=geo.index.array,all=index.slice()
+  // Borrow the existing scratch area synchronously. Permanent allocations
+  // here would crowd out the garment tables on the largest outfits.
+  const tmp=pool?.vector?.plateNormals&&pool.transfer
+  const shared=tmp&&pool.vector&&index instanceof Uint16Array&&2*pos.byteLength+index.byteLength<=tmp.byteLength
+  let points,normals,faces,blocks
+  if(shared){
+   geo.setAttribute('normal',new T.BufferAttribute(array(),3).setUsage(T.DynamicDrawUsage))
+   points=new Float32Array(tmp.buffer,tmp.byteOffset,pos.length)
+   normals=new Float32Array(tmp.buffer,tmp.byteOffset+pos.byteLength,pos.length)
+   faces=new Uint16Array(tmp.buffer,tmp.byteOffset+2*pos.byteLength,index.length)
+   blocks=records.map(r=>normals.subarray(3*r.f*block,3*(r.f+1)*block))
+  }
   mesh.name=id<3?'独立指甲':'独立趾甲';mesh.receiveShadow=true
   mesh.frustumCulled=false;parent.add(mesh)
   mesh.userData.lacquer=true
@@ -232,7 +244,7 @@ function makeLacquer(T,parent,skin,scan,hands,feet,fragments){
    const part=rig[id]?.parts.at(-1)
    const gone=covered||!part||part.gone||growing[id]&&growing[id].endY<(id>2?568:301)
    if(gone){mesh.visible=false;mask=-1;return}
-   let present=0,moved=change,style=change
+   let present=0,changed=0,style=change
    for(const r of records){
     if(rig[id].limits?.[r.f])continue
     const bit=1<<r.f
@@ -246,7 +258,7 @@ function makeLacquer(T,parent,skin,scan,hands,feet,fragments){
     U.copy(sample(v1,r.right)).sub(sample(v2,r.left))
     V0.copy(sample(v1,r.front)).sub(sample(v2,r.back))
     if(!local&&!locked&&!r.wasHeld&&F.distanceToSquared(r.center)<1e-8&&U.distanceToSquared(r.tangent)<1e-8&&V0.distanceToSquared(r.axis)<1e-8)continue
-    r.wasHeld=locked;moved=true
+    r.wasHeld=locked;changed|=bit
     r.center.copy(F);r.tangent.copy(U);r.axis.copy(V0)
     const width=U.length()/1.32,len=V0.length()/.88
     U.normalize();V0.addScaledVector(U,-V0.dot(U)).normalize()
@@ -311,6 +323,7 @@ function makeLacquer(T,parent,skin,scan,hands,feet,fragments){
     }
    }
    if(mask!==present){
+    changed|=mask<0?31:mask^present
     mask=present
     // Suppress only the plate owned by a missing distal digit. Preserve
     // the other four index offsets for raycasting and partial restores.
@@ -324,12 +337,20 @@ function makeLacquer(T,parent,skin,scan,hands,feet,fragments){
       }
      }else index.fill(r.f*block,lo,lo+per)
     }
-    geo.index.needsUpdate=moved=true
+    geo.index.needsUpdate=true
    }
    mesh.visible=!!present
-   if(moved){
+   if(changed){
     geo.attributes.position.needsUpdate=true
-    updateSurfaceNormals(geo);geo.computeBoundingSphere()
+    if(shared&&pool.vector){
+     const normal=geo.attributes.normal
+     points.set(pos);faces.set(index)
+     pool.vector.plateNormals(points.byteOffset,normals.byteOffset,faces.byteOffset,per,3*block,changed)
+     if(changed===31)normal.array.set(normals)
+     else for(let f=0;f<5;f++)if(changed&(1<<f))normal.array.set(blocks[f],3*f*block)
+     normal.needsUpdate=true
+    }else updateSurfaceNormals(geo)
+    geo.computeBoundingSphere()
    }
    if(style)geo.attributes.trim.needsUpdate=true
   }}

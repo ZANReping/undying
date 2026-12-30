@@ -493,13 +493,19 @@ function reuseCollider(g,again,a,b,c,d,e,f,h,j,k,l){
 function contactBounds(again=false){
  const sim=simulation,fit=dressFit(s.outfit),full=fit.blouse,light=fit.up>=3
  for(const c of sim.chains){
-  mountRoll(c)
+  mountRoll(c,true)
   c.sameVolume=sameContacts(c,again)
   if(c.sameVolume)continue
   for(let j=c.edges.length-1;j>=0;j--){
    const e=c.edges[j],v=e.volume??={},a=e.a,b=e.b
-   v.z=nodeHeight(c.id,a);v.dz=nodeHeight(c.id,b)-v.z
-   v.yaw=downAngle(a,b);v.pitch=Math.atan2(v.dz,dist(a,b))
+   // When the limb is mounted, its roll projection already needed the
+   // exact same frame. Do not rerun the height, hypot and atan2 calls.
+   if(c.mountWeight){
+    v.z=e.axisHeight;v.dz=e.axisRise;v.yaw=e.axisYaw;v.pitch=e.axisPitch
+   }else{
+    v.z=nodeHeight(c.id,a);v.dz=nodeHeight(c.id,b)-v.z
+    v.yaw=downAngle(a,b);v.pitch=Math.atan2(v.dz,dist(a,b))
+   }
    v.cy=Math.cos(v.yaw);v.sy=Math.sin(v.yaw);v.cp=Math.cos(v.pitch);v.sp=Math.sin(v.pitch)
    if(c.free){
     if(e.foot)transportFoot(e,v.yaw,v.pitch)
@@ -597,30 +603,40 @@ function contactBounds(again=false){
    }
   }
   let xa=Infinity,ya=Infinity,za=Infinity,xb=-Infinity,yb=-Infinity,zb=-Infinity
+  // Between two projections, positions change but the radius and
+  // endpoint bindings of intact limb capsules do not. Rebind on the
+  // first pass, after digit motion and on every public/exact refit.
+  const limits=e&&rig[e.id].limits
+  const reuseShape=again===true&&e&&!limits&&!partial
   for(const v of g.spans){
-   const {start,end,kind}=v
-   if(tag==='trunk'&&simulation.gone&&bodyShift(start.v).gone||kind==='tie'&&(!full||trunkPart(start.v)!==trunkPart(end.v))||kind==='rib'&&full||Math.min(start.k,end.k)>until){v.r=0;continue}
-   const limits=e&&rig[e.id].limits
-   const cut=limits&&(v.digit!=null?limits[v.digit]:v.toe!=null?limits[v.toe]:0)
-   if(cut&&(v.digit!=null?v.startAt>=cut:v.phalanx>0)){v.r=0;continue}
-   const ease=full?0:kind==='sleeve'&&!light?2.12:
-    kind==='flank'?(light?.76:fit.top==='gym'?2.74:2.1):0
-   const r=v.r=v.base+ease
-   v.a=start;v.b=end
-   // Trim the actual contact span (including its interpolation weight).
-   // Bed and digit support must observe exactly the same live endpoint.
-   if(cut){
-    const t=v.digit!=null?clamp((cut-v.startAt-r*.54)/v.length,.025,1):clamp((cut-r*.58)/10,.08,.97)
-    const tip=v.tip??={}
-    tip.x=lerp(start.x,end.x,t);tip.y=lerp(start.y,end.y,t);tip.z=lerp(start.z,end.z,t);tip.k=lerp(start.k,end.k,t)
-    tip.u=lerp(start.u,end.u,t);tip.v=lerp(start.v,end.v,t)
-    v.b=tip
-   }else if(until<Math.max(start.k,end.k)){
-    const t=(until-start.k)/(end.k-start.k),tip=v.tip??={}
-    tip.x=lerp(start.x,end.x,t);tip.y=lerp(start.y,end.y,t);tip.z=lerp(start.z,end.z,t);tip.k=until
-    if(start.k>until)v.a=tip
-    else v.b=tip
+   if(reuseShape){
+    if(!v.r)continue
+   }else{
+    const {start,end,kind}=v
+    if(tag==='trunk'&&simulation.gone&&bodyShift(start.v).gone||kind==='tie'&&(!full||trunkPart(start.v)!==trunkPart(end.v))||kind==='rib'&&full||Math.min(start.k,end.k)>until){v.r=0;continue}
+    const cut=limits&&(v.digit!=null?limits[v.digit]:v.toe!=null?limits[v.toe]:0)
+    if(cut&&(v.digit!=null?v.startAt>=cut:v.phalanx>0)){v.r=0;continue}
+    const ease=full?0:kind==='sleeve'&&!light?2.12:
+     kind==='flank'?(light?.76:fit.top==='gym'?2.74:2.1):0
+    v.r=v.base+ease
+    const r=v.r
+    v.a=start;v.b=end
+    // Trim the actual contact span (including its interpolation weight).
+    // Bed and digit support must observe exactly the same live endpoint.
+    if(cut){
+     const t=v.digit!=null?clamp((cut-v.startAt-r*.54)/v.length,.025,1):clamp((cut-r*.58)/10,.08,.97)
+     const tip=v.tip??={}
+     tip.x=lerp(start.x,end.x,t);tip.y=lerp(start.y,end.y,t);tip.z=lerp(start.z,end.z,t);tip.k=lerp(start.k,end.k,t)
+     tip.u=lerp(start.u,end.u,t);tip.v=lerp(start.v,end.v,t)
+     v.b=tip
+    }else if(until<Math.max(start.k,end.k)){
+     const t=(until-start.k)/(end.k-start.k),tip=v.tip??={}
+     tip.x=lerp(start.x,end.x,t);tip.y=lerp(start.y,end.y,t);tip.z=lerp(start.z,end.z,t);tip.k=until
+     if(start.k>until)v.a=tip
+     else v.b=tip
+    }
    }
+   const r=v.r
    const {a,b}=v
    const dx=v.x=b.x-a.x,dy=v.y=b.y-a.y,dz=v.z=b.z-a.z
    v.l2=dx*dx+dy*dy+dz*dz

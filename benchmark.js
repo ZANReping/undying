@@ -15,6 +15,7 @@ function webBenchStats(rows){
   over50:dt.filter(v=>v>50).length,over100:dt.filter(v=>v>100).length,
   physicsMs:mean('physics'),deformMs:mean('deform'),drawSubmitMs:mean('draw'),
   minRender:sizes[0],maxRender:sizes[sizes.length-1],
+  solvesPerFrame:mean('solves'),maxSolves:Math.max(...rows.map(r=>r.solves)),
   stepsPerFrame:mean('steps'),droppedSteps:sum('dropped'),peakContacts:Math.max(...rows.map(r=>r.contacts)),
   quietFrames:sum('quiet'),limitedFrames:sum('limited'),sleepFrames:sum('sleep')}
 }
@@ -54,6 +55,7 @@ function createWebBenchmark(){
  function options(){
   return {scene:s.locations?.active||'ward',quality:s.quality,rate:s.economy?'save':s.fastFrames?'fast':'auto',
    adaptive:s.far!==false,motion:!!s.motion,pixel:!!s.pixel,liveMeter:!!frameMeter,
+   physicsBudgetMs:simulation.webBudget||null,meshWasm:!!avatar.patient.accelerated,
    cameraDistance:Math.round(avatar.controls.state.distance)}
  }
  function menu(){
@@ -115,6 +117,7 @@ function createWebBenchmark(){
  function before(t){
   if(!run)return false
   if(dialog.open){finish('menu',false);return false}
+  run.sleepChecks=restIsland.steps||0
   const elapsed=t-(run.begin??t)
   if(run.auto){
    const sweep=elapsed>=3000&&elapsed<9000
@@ -148,6 +151,7 @@ function createWebBenchmark(){
    deform:round(timing.posed-timing.stepped),draw:round(end-timing.posed),
    width:timing.width,height:timing.height,tool:a.phase==='tool'?s.selected:null,
    contacts:simulation.contacts||0,steps:simulation.steps||0,
+   solves:Math.max(0,(simulation.steps||0)-((restIsland.steps||0)-a.sleepChecks)),
    dropped:(simulation.dropped||0)-timing.prior,quiet:+frameBudget.quiet,limited:+frameBudget.limited,sleep:+!!restIsland.asleep}
   const second=Math.floor(at/1000)
   if(a.second!==second||a.label!==a.phase){
@@ -167,7 +171,7 @@ function createWebBenchmark(){
   openPanel('性能报告','<section id="benchReport"><p>'+title+'</p>'+
    '<div class="benchStats"><div>平均 FPS<b>'+m.fps.toFixed(1)+'</b></div><div>P95 帧时<b>'+Math.round(m.p95Ms)+' ms</b></div><div>接触峰值<b>'+m.peakContacts+'</b></div></div>'+
    '<table aria-label="分阶段性能，时间单位毫秒"><thead><tr><th>阶段</th><th>FPS</th><th>P95</th><th>物理</th><th>形变</th></tr></thead><tbody>'+details+'</tbody></table>'+
-   '<p>渲染尺寸 '+size+'。时间单位为毫秒。P95 表示 95% 的帧间隔不超过该值。平均绘制提交 '+m.drawSubmitMs.toFixed(1)+' 毫秒，平均每帧 '+m.stepsPerFrame+' 步，累计丢步 '+m.droppedSteps+'。</p>'+
+   '<p>渲染尺寸 '+size+'。时间单位为毫秒。P95 表示 95% 的帧间隔不超过该值。平均绘制提交 '+m.drawSubmitMs.toFixed(1)+' 毫秒，平均每帧 '+m.stepsPerFrame+' 步，其中完整物理求解 '+m.solvesPerFrame+' 次，累计丢步 '+m.droppedSteps+'。</p>'+
    (m.quietFrames?'<p>有 '+m.quietFrames+' 帧处于静止降频，建议对比操作阶段。</p>':'')+
    (report.mode==='manual'&&!phases.release?'<p>未采集到松手阶段。可再测一次，拖动角色后松手并等待 3 秒。</p>':'')+
    '<p role="status">下载 JSON 发到对话，或复制报告粘贴。数据只在本机生成。</p></section>')

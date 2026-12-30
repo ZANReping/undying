@@ -273,11 +273,11 @@ function* assembleAvatar(stage=makeWardScene()){
   // in their own velocities or head orientation needs a full upload.
   const strands=patient.hair.extra.motion,cloth=patient.fabric.stats
   const remote=touch&&s.far!==false&&restIsland.asleep&&restIsland.still&&restIsland.quiet>=16
-  const calm=quietView||remote
+  const calm=quietView||remote||simulation.webBudget&&touch&&restIsland.asleep&&restIsland.still&&restIsland.quiet>=16
   const flowing=strands?.moving&&strands.gap>(remote?.008:.0049)||
    patient.fabric.moving&&(cloth.speed>(calm?.24:.115)||cloth.velocity>(calm?.055:.039))
   const drift=Math.abs(poseRoll-f.roll)+Math.abs(poseTilt-f.tilt)+Math.abs(poseTurn-f.turn)
-  const wait=flowing?0:restIsland.quiet<8?32:s.motion?quietView?204:remote?177:economy?148:110:244
+  const wait=flowing?0:restIsland.quiet<8?32:s.motion?quietView?204:calm?177:economy?148:110:244
   const reuse=restIsland.asleep&&poseEpoch===restIsland.epoch&&stamp===poseStamp&&
    !dialog.open&&!inside&&!grab&&drift<.014&&!loose.moving&&!loose.held&&!patient.precision.current&&
    !patient.nails?.pulling&&!patient.footwear?.moving&&!patient.footwear?.hold&&!waking.active&&

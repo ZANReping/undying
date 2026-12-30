@@ -1982,17 +1982,17 @@ function advance(t){
  const dt=sim.last?clamp(t-sim.last,0,100):16.67
  sim.last=t;sim.lag+=dt
  const adaptive=s.far!==false
- const catching=adaptive&&sim.lag>=2*step
+ const catching=(sim.webBudget||adaptive)&&sim.lag>=2*step
  const start=catching?performance.now():0
  let done=0
  while(sim.lag>=step){
-  simulate(adaptive)
+  simulate(adaptive||!!sim.webBudget)
   sim.lag-=step;done++
   if(!catching||sim.lag<step)continue
   // Leave room for skinning and rendering. Ignore cheap sleeping
   // steps. A single ordinary missed vsync still gets both full steps.
   const spent=performance.now()-start
-  if(spent>step||done>1&&spent*(1+.85/done)>22){
+  if(spent>step||done>1&&spent*(1+.85/done)>(sim.webBudget||22)){
    const stale=Math.floor(sim.lag/step)
    sim.dropped=(sim.dropped||0)+stale
    sim.lag-=stale*step

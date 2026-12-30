@@ -13,7 +13,7 @@ const program=[
  read('native/gameplay/widgets.js'),read('benchmark.js'),
  part(model,'function createFrameBudget','function wardBuffer'),
  `
- window.Blob=Blob
+ window.Blob=Blob;window.requestAnimationFrame=requestAnimationFrame
  Widget.prototype.select=function(){this.selected=true}
  Widget.prototype.after=function(w){this.parentNode.insertBefore(w,this.nextElementSibling)}
  const clamp=(v,a,b)=>Math.max(a,Math.min(v,b)),el=id=>document.getElementById(id)
@@ -21,12 +21,13 @@ const program=[
  document.dataset.version='test'
  const bay=el('bay'),s={quality:'auto',far:true,selected:0,motion:true,marks:['PRIVATE']},actions={cancel(){},tick(){}},
   overlay={close(){}},reticle={style:{}},icon=()=>'',ready=true,waking={},atlasOpening=false,dirty=false,heal=false,
-  hitAt=-1000,restIsland={quiet:0,asleep:false},faceState={started:-1000,next:Infinity},
+  hitAt=-1000,restIsland={steps:0,quiet:0,asleep:false},faceState={started:-1000,next:Infinity},
   avatar={controls:{state:{turn:.1,tilt:.2,distance:1234},place(){},cancel(){}},cadence(){},loose:{},patient:{footwear:{}}},
   growing={},simulation={dropped:0,steps:2,contacts:14},showTurns=()=>{},waveform=()=>{},sfx=()=>{},hud=()=>{},save=()=>{}
  let grab=null
  function renderFigure(t,i,clock){
   if(clock)Object.assign(clock,{start:0,stepped:90.7,posed:131.5,width:981,height:2158,prior:simulation.dropped})
+  if(!grab)restIsland.steps++
   simulation.dropped++
  }
  function settings(){openPanel('设置','');displaySettings()}
@@ -48,6 +49,8 @@ const program=[
  const auto=JSON.parse(await getBlob().text())
  assert.equal(auto.reason,'complete')
  assert.deepEqual(Object.keys(auto.phases),['baseline','orbit','recovery'])
+ assert.equal(auto.settings.physicsBudgetMs,18)
+ assert.equal(auto.summary.solvesPerFrame,1)
  assert.equal(auto.summary.physicsMs,90.7)
  assert.equal(auto.summary.deformMs,40.8)
  assert.equal(auto.summary.drawSubmitMs,10.2)
@@ -65,6 +68,8 @@ const program=[
  el('benchRun').firstElementChild.click()
  el('benchDownload').click()
  const live=JSON.parse(await getBlob().text())
+ assert.equal(live.phases.drag.solvesPerFrame,2)
+ assert.equal(live.phases.release.solvesPerFrame,1)
  assert.equal(live.phases.release.durationMs,3000)
  assert.equal(live.phases.release.fps,6.67)
  assert.equal(live.summary.p95Ms,150)
