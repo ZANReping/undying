@@ -698,6 +698,19 @@ function disjoint(a,b){
 // contact solver. This catches an elevated palm before it touches cloth.
 // Ignore the shoulder / hip attachment and spans entirely above the limb.
 function overSupport(c){
+ // Dry friction also acts between a placed knee and the mattress
+ // during side contact. Release if the surface or its neighbour
+ // moves away, including when the pelvis rolls off the bed.
+ if(c.id>=5&&!c.free&&!c.overhang&&bedPresent()){
+  const e=c.edges[0],m=rig[11-c.id]?.main?.edges[0]
+  if(m&&e.b.by===392&&m.b.by===392&&overEdge(e.b.x,e.b.y)<0&&
+     Math.max(e.b.lift,m.b.lift)<3.4&&!localMount(pelvisShift())){
+   const k=.42
+   const x=lerp(e.a.x-m.a.x,e.b.x-m.b.x,k),y=lerp(e.a.y-m.a.y,e.b.y-m.b.y,k)
+   const z=lerp(e.a.lift-m.a.lift,e.b.lift-m.b.lift,k)
+   if(x*x+y*y+z*z<44*44)return true
+  }
+ }
  for(const [g,h] of simulation.pairs){
   const a=g.c===c?g:h.c===c?h:null
   if(!a||a.off||!a.i&&!c.free&&!a.thigh)continue
@@ -765,14 +778,22 @@ function closestContact(A,B,hit,padding=0){
    return
   }
  }
- // Only the extra medial pad yields to the muscle, by the local
- // travel at each lever. The bone capsules and vertical support for
- // crossed thighs retain their full size throughout the pulse.
- if(padding&&legReflex.level&&A.g.thigh&&B.g.thigh){
+ // The medial rim is compliant in side contact. Keep that compliance
+ // on release: restoring two full round end caps at a short lever
+ // converted a small indentation into a large kick at both knees.
+ if(A.g.thigh&&B.g.thigh){
+  const left=A.g.e.a,right=B.g.e.a
+  const x=left.x-right.x,y=left.y-right.y,z=nodeHeight(A.g.c.id,left)-nodeHeight(B.g.c.id,right)
+  const lateral=Math.abs(x*dx+y*dy+z*dz)/Math.max(.01,distance*Math.sqrt(x*x+y*y+z*z))
+  const side=footSoft(.66,.97,lateral)*footSoft(1,.49,Math.max(k,h))
+  let yieldDepth=side*(padding+.072*(A.r+B.r))
   const r=legReflex
-  const across=Math.abs(r.lateral.x*dx+r.lateral.y*dy+r.lateral.z*dz)/Math.max(.001,distance)
-  const travel=A.g.e.len*k*(A.g.c.id===5?r.left:r.right)+B.g.e.len*h*(B.g.c.id===5?r.left:r.right)
-  depth-=Math.min(padding,r.level*travel*across)
+  if(padding&&r.level){
+   const across=Math.abs(r.lateral.x*dx+r.lateral.y*dy+r.lateral.z*dz)/Math.max(.001,distance)
+   const travel=A.g.e.len*k*(A.g.c.id===5?r.left:r.right)+B.g.e.len*h*(B.g.c.id===5?r.left:r.right)
+   yieldDepth=Math.max(yieldDepth,Math.min(padding,r.level*travel*across))
+  }
+  depth-=yieldDepth
   if(depth<=hit.depth)return
  }
  // The shoulder and armhole are one continuous surface. Increase the
@@ -1087,7 +1108,12 @@ function layerContact(upper,lower,hit,reverse){
     u=clamp(u,0,1)
     const z2=r*r-(x-b.x*u)**2-(y-b.y*u)**2
     if(z2<=0)continue
-    const gap=b.a.z+b.z*u+Math.sqrt(z2)-(a.a.z+a.z*k)
+    // A grazing side contact compresses the two soft rims before it
+    // carries a vertical load. A bare square root here lifts a knee
+    // several units on its first sub-pixel of horizontal overlap.
+    const soft=hips?.31:upper.thigh||lower.thigh?.22:0
+    const rise=Math.sqrt(z2)*(soft?footSoft(0,soft,z2/(r*r)):1)
+    const gap=b.a.z+b.z*u+rise-(a.a.z+a.z*k)
     if(gap<=hit.depth)continue
     const p=lerp(a.a.k,a.b.k,k),q=lerp(b.a.k,b.b.k,u)
     hit.depth=gap;hit.x=hit.y=0;hit.z=reverse?-1:1

@@ -998,13 +998,20 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
  // Resolve their contact in the current hip frame so either leg can
  // slide above the other. Never separate the skeleton or pin a knee.
  const innerCourses=[],saddle=[]
+ function innerCourse(k,id,u,y,z){
+  if((id!==5&&id!==6)||y<=262||y>=368||u>=22)return
+  const w=smooth(262,269,y)*smooth(0,1.1,u)*smooth(368,335,y)*smooth(22,11,u)
+  // Fade in below the shared row. Continue across the fitted/scan
+  // boundary to avoid an annular ridge at the end of the panel.
+  const belly=1-smooth(302,281,y)*smooth(2,13,abs(z+3))
+  if(w)innerCourses.push(k,id===5?-w:w,smooth(280.4,296,y)*smooth(368,328,y)*belly)
+ }
  for(let j=0;j<rows.length;j++){
   const {x,y,id}=rows[j],k=3*(base+j),u=abs(x)
   if(id===3&&u<.001&&y>269.61&&y<=281)saddle.push(k)
-  if(id<5||y<=262||y>=328||u>=22)continue
-  const w=smooth(262,269,y)*smooth(0,1.1,u)*smooth(328,315,y)*smooth(22,14,u)
-  if(w)innerCourses.push(k,id===5?-w:w)
+  innerCourse(k,id,u,y,rows[j].z)
  }
+ for(let i=0;i<base;i++)if(bind[3*i+1]>303)innerCourse(3*i,region[i],abs(bind[3*i]-314),bind[3*i+1],bind[3*i+2])
  saddle.sort((a,b)=>bind[a+2]-bind[b+2])
  const medial=Float32Array.from(innerCourses)
  function settleInseam(frames){
@@ -1015,14 +1022,17 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
   const hip=sqrt(hx*hx+hy*hy+hz*hz)
   if(hip<1)return
   const gain=smooth(.75,6,Math.max(hx*dx+hy*dy+hz*dz,-hx*ex-hy*ey-hz*ez)/hip)
-  if(!gain)return
   const ia=1/Math.max(1,dx*dx+dy*dy+dz*dz),ib=1/Math.max(1,ex*ex+ey*ey+ez*ez)
-  for(let j=0;j<medial.length;j+=2){
+  const parallel=smooth(.74,.96,(dx*ex+dy*ey+dz*ez)*sqrt(ia*ib))
+  const span=Math.hypot(f.x-g.x,f.y-g.y,f.z-g.z)
+  const muscle=parallel*smooth(60,49,span)*(1.48+.62*smooth(50,43,span))
+  if(!gain&&!muscle)return
+  for(let j=0;j<medial.length;j+=3){
    const k=medial[j],load=medial[j+1],d=load<0?-1:1
    const x=p[k],y=p[k+1],z=p[k+2]
    // Signed distance to the local bisector of the two swept axes.
-   const t=clamp(((x-a.x)*dx+(y-a.y)*dy+(z-a.z)*dz)*ia,0,1)
-   const u=clamp(((x-b.x)*ex+(y-b.y)*ey+(z-b.z)*ez)*ib,0,1)
+   const t=clamp(((x-a.x)*dx+(y-a.y)*dy+(z-a.z)*dz)*ia,0,1.65)
+   const u=clamp(((x-b.x)*ex+(y-b.y)*ey+(z-b.z)*ez)*ib,0,1.65)
    const ax=a.x+t*dx,ay=a.y+t*dy,az=a.z+t*dz
    let nx=b.x+u*ex-ax,ny=b.y+u*ey-ay,nz=b.z+u*ez-az
    const sep2=nx*nx+ny*ny+nz*nz
@@ -1044,13 +1054,18 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
    }
    const blend=1-offset
    const gap=d*(offset*(x-anchor)*len+blend*((x-ax)*nx+(y-ay)*ny+(z-az)*nz-.5*sep2))
-   const over=.33*len-gap,soft=.82*len
-   if(over<=-soft)continue
+   // The adductors round out towards one another. Absorb the added
+   // volume at the common tangent, leaving the longitudinal and
+   // circumferential components free to slide.
+   const volume=muscle*medial[j+2]*len
+   const over=.016*len+volume-gap,soft=.4*len+.26*volume
+   if(!volume&&over<=-soft)continue
    nx=blend*nx+offset*len;ny*=blend;nz*=blend
    const squared=nx*nx+ny*ny+nz*nz
    if(squared<1)continue
-   const shift=over>soft?over:(over+soft)*(over+soft)/(4*soft)
-   const push=gain*load*Math.min(shift,8*sqrt(squared))/squared
+   const shift=over>soft?over:over<=-soft?0:(over+soft)*(over+soft)/(4*soft)
+   const pressure=Math.max(gain,smooth(0,.22,muscle*medial[j+2]))
+   const push=load*Math.min((shift-volume)*pressure,8*sqrt(squared))/squared
    p[k]+=push*nx;p[k+1]+=push*ny;p[k+2]+=push*nz
   }
  }
