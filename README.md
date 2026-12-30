@@ -2,7 +2,7 @@
 
 中文单人 3D 游戏，提供网页版和原生客户端。角色弥生为虚构的成年不死人。含非色情的虚构血腥表现，可在设置里关闭血腥细节、音效和命中闪光。人体结构用于游戏演示。
 
-## 原生客户端 30.20.5 与网页版 3019.9
+## 原生客户端 30.20.5 与网页版 3019.10
 
 [在线游玩](https://undying-zan.zanreping.chatgpt.site)　·　[安装与迁移指南](native/INSTALL.md)　·　[原生工程与构建方法](native/README.md)　·　[校验文件](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.5/SHA256SUMS.txt)
 
@@ -15,6 +15,10 @@
 
 客户端包含游戏资源，安装后可离线启动。游戏采用 Godot、C++ 和内嵌 V8，保留原有 Three.js 场景和 JS 玩法。应用各自保存进度。
 
+网页版的「设置 → 画面与性能 → 快速性能测试」可在本机测试当前场景。自动测试用 12 秒静置、转动镜头并回稳。实操测试持续 20 秒，建议切到拖动，抬起后松手并等待至少 3 秒。实操期间游戏操作正常生效。切换应用或打开菜单会提前结束，回到测试页可查看上次报告。
+
+可将完整 JSON 附到对话或粘贴精简报告。完整报告还含逐帧记录，时间单位为毫秒。绘制为主线程提交耗时，不代表 GPU 完成时间。静止降频会影响整体 FPS。报告只保留到刷新页面或下一次测试，不自动上传。
+
 30.20.5 优化了安卓松手落地和持续碰撞时的物理调度。即使关掉「远景与拖动性能优化」，落稳后仍可复用静止姿态。性能面板新增每帧平均物理步数。存档格式与 30.20.4 相同。
 
 **安卓旧版用户请直接覆盖安装。** 自 30.20.2 起已修复部分文件管理器中导出 JSON 失败的问题。如果旧文件是 0 字节，请保留手机上的游戏数据，升级后重新导出并核对大小。空文件本身无法恢复进度。
@@ -23,7 +27,7 @@
 
 ### 网页版和模型下载
 
-[下载离线 HTML](https://github.com/ZANReping/undying/raw/backup-r30-3019.9/play/Undying.html) · [轻量包](https://github.com/ZANReping/undying/raw/backup-r30-3019.9/play/Undying-R30-lite.zip) · [模型及全部发布文件的还原说明](https://github.com/ZANReping/undying/tree/backup-r30-3019.9)
+[下载离线 HTML](https://github.com/ZANReping/undying/raw/backup-r30-3019.10/play/Undying.html) · [轻量包](https://github.com/ZANReping/undying/raw/backup-r30-3019.10/play/Undying-R30-lite.zip) · [模型及全部发布文件的还原说明](https://github.com/ZANReping/undying/tree/backup-r30-3019.10)
 
 在本地开发服务器打开 [实机指南](changes-r30.html)，可以先看动作和造型，再进入独立的试用存档。下载后游玩请直接打开 `Undying.html`。原来的角色、进度和衣橱搭配均可继续使用。
 
@@ -50,7 +54,7 @@
 
 - **清晰度**　手机建议从「均衡」开始。持续掉帧时先减少阴影、头像的刷新开销，再根据负载调整渲染精度。选「高清」可保持主画面渲染尺寸，同时关闭场景像素后期。选「轻量」可减小像素和阴影开销。
 - **帧率**　「自动」在持续高负载时允许降低帧率。「优先 60」在操作时以 60 帧为目标，静置时仍会降频。「省电 30」适合长时间游戏。实际表现受设备、系统温度和浏览器限制。
-- **性能数据**　显示主画面帧率、渲染尺寸和每帧各阶段的耗时。支持 `?perf=1`。开发时可用 `node tests/continuity.cjs --frame-clock` 和 `node tests/continuity.cjs --mobile-view` 检查调度和渲染预算。模拟时钟的通过率不代表手机实测帧率。
+- **性能数据**　显示主画面帧率、渲染尺寸和每帧各阶段的耗时。支持 `?perf=1`。用 `node tests/web-benchmark.cjs` 检查测试流程及报告。开发时可用 `node tests/continuity.cjs --frame-clock` 和 `node tests/continuity.cjs --mobile-view` 检查调度和渲染预算。模拟时钟的通过率不代表手机实测帧率。
 
 ### R30 · 3019.4　姿势与自然承重
 
@@ -137,7 +141,7 @@ python3 tests/portable30.py dist --browser
 工程源码在 `main`，可用 `git clone --single-branch --branch main https://github.com/ZANReping/undying.git` 单独下载。发布文件在 `backups`。每次完成更新，先验证本地发布文件，再提交和推送源码及同名版本标签。执行下列命令时把版本号换成新版本，保留前一版标签。最后一步需要有该仓库写权限的 GitHub CLI 登录状态。它只上传选定的发布目录，校验远端内容并创建对应的 `backup-版本号` 标签。
 
 ```sh
-version=r30-3019.9
+version=r30-3019.10
 python3 tools/backup/release.py "$version" dist --verify-local
 git tag "$version"
 git push origin main "refs/tags/$version"

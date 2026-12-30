@@ -938,20 +938,22 @@ const coarseScreen=!!window.matchMedia?.('(pointer:coarse)')?.matches
 let lightPanels=false
 let lastFrame=-1
 const frameBudget=createFrameBudget(coarseScreen)
+const webBenchmark=typeof createWebBenchmark==='function'&&typeof window.Blob==='function'?createWebBenchmark():null
 for(const event of ['pointerdown','pointermove','pointerup','pointercancel','keydown','wheel','click']){
  const urgent=event!=='pointermove'&&event!=='wheel'
  document.addEventListener(event,()=>frameBudget.request(performance.now(),urgent),{passive:true,capture:true})
 }
 // A background tab has no input or display frames to catch up on.
 document.addEventListener('visibilitychange',()=>{
- if(document.hidden){lastFrame=-1;simulation.last=0;simulation.lag=0;frameMeter?.reset()}
+ if(document.hidden){webBenchmark?.finish('hidden',false);lastFrame=-1;simulation.last=0;simulation.lag=0;frameMeter?.reset()}
  else frameBudget.request(performance.now(),true)
 })
 function animate(t){
  if(!ready)return
  requestAnimationFrame(animate)
  if(document.hidden)return
- const busy=!!(grab||actions.active||avatar.controls.moving||avatar.controls.carrying||
+ const sweep=webBenchmark?.active&&webBenchmark.before(t)
+ const busy=!!(sweep||grab||actions.active||avatar.controls.moving||avatar.controls.carrying||
   avatar.workshop?.active||waking.active||atlasOpening||dirty||heal||t-hitAt<470)
  const settled=restIsland.still&&restIsland.quiet>=8&&!avatar.loose.moving&&!simulation.props?.moving&&
   !avatar.coats?.moving&&!avatar.patient.footwear?.moving&&!avatar.workshop?.bath?.moving&&!Object.keys(growing).length
@@ -984,16 +986,19 @@ function animate(t){
  if(atlasOpening&&t-lastPaint>33)drawWounds()
  const monitor=dialog.open?null:frameMeter
  const workStart=performance.now()
- const timing=monitor?.clock||(coarseScreen&&!dialog.open?renderTiming:null)
+ const timing=monitor?.clock||(webBenchmark?.active?webBenchmark.clock:coarseScreen&&!dialog.open?renderTiming:null)
  renderFigure(t,false,timing)
- if(!dialog.open)frameBudget.sample(performance.now()-workStart,timing)
+ const workEnd=performance.now()
+ if(!dialog.open)frameBudget.sample(workEnd-workStart,timing)
  monitor?.frame(t)
+ if(webBenchmark?.active)webBenchmark.record(t,timing,workEnd)
  waveform(t)
  el('unit').classList.toggle('pulse',t-hitAt<110&&s.motion&&![0,5,7].includes(s.selected))
  el('unit').classList.toggle('healing',heal)
 }
 const dialog=el('dialog'),panel=el('panel')
 function openPanel(title,content){
+ if(webBenchmark?.active)webBenchmark.finish('menu',false)
  actions.cancel();avatar?.controls.cancel()
  overlay.close()
  reticle.style.display='none'
@@ -1097,6 +1102,13 @@ function displaySettings(){
    }
   }
   sfx(-1);hud();save();sync()
+ }
+ if(webBenchmark){
+  const test=document.createElement('button')
+  test.type='button';test.id='quickBench'
+  test.innerHTML='<strong>快速性能测试</strong><span>本机测试 · 导出报告</span>'
+  test.onclick=webBenchmark.menu
+  box.append(test)
  }
  sync()
 }
