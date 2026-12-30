@@ -33,6 +33,11 @@
 
 [游戏资源比对表](r1-rebuild-pck.csv)列出了每个平台的 85 份资源，340 份都与发行包逐字节相同。[外层文件比对表](r1-rebuild-files.csv)中 224 个文件有 214 个完全相同，其余 10 个文件的差异由[校验脚本](compare-bundles.py)分类。Linux 解压后的 4 个文件全部相同。Windows、Mac 和安卓有资源索引或偏移量变化。Windows 还有链接标记、校验和与两处内部类型编号变化，Mac 和安卓另有相应的签名数据变化。打包时间、归档元数据或签名可能使安装包哈希不同。下载时请使用页首安装包清单。
 
+### 安卓与桌面系统依赖
+
+- [Android 7 原生库检查](android24.txt)对比了 64 位 ARM 和 x86 两套库。用[检查程序](check_android_symbols.py)读取 ELF 的动态依赖和必需符号，在 NDK r28c 的 API 24 接口库和 APK 依赖中逐个查找。两种架构下六个库的必需符号均能找到。清单另列出了允许缺失的弱引用。该检查不覆盖运行时动态查找、Java API 和显卡驱动。
+- [桌面依赖检查](desktop-imports.txt)和[检查程序](check_desktop_imports.py)核对了 Windows 与 Mac 的扩展入口。Windows x64 扩展直接引用 5 个系统 DLL，无额外 V8 和 MSVC 运行库 DLL 依赖。Mac 两个架构的最低版本均为 12.0，每个架构引用的 148 个 libc++ 符号都列在 [LLVM 13 的 Darwin ABI 清单](https://github.com/llvm/llvm-project/tree/llvmorg-13.0.0/libcxx/lib/abi)中。这项对照无法确认实际机器的系统库版本或运行结果。
+
 下方保留首批 30.20.3 的平台实测、存档迁移、构建排查和性能对照记录，便于复查升级过程。
 
 ## 安卓升级

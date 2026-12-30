@@ -1,0 +1,21 @@
+Undying-Windows.zip d87f97cc8fac1bbca590c0f5c6b210d117b5750ce03bb3f7d79629d635375a7e
+  Undying.exe x86_64 PE32+, 31 DLL names
+  advapi32.dll, api-ms-win-core-processthreads-l1-1-0.dll, api-ms-win-core-registry-l1-1-0.dll, api-ms-win-core-synch-l1-2-0.dll, api-ms-win-core-winrt-error-l1-1-1.dll, api-ms-win-core-winrt-l1-1-0.dll, api-ms-win-security-base-l1-1-0.dll, api-ms-win-security-lsalookup-l2-1-0.dll, avrt.dll, bcrypt.dll, crypt32.dll, dwmapi.dll, dwrite.dll, dxgi.dll, gdi32.dll, hid.dll, imm32.dll, iphlpapi.dll, kernel32.dll, msvcrt.dll, ntdll.dll, ole32.dll, oleaut32.dll, shcore.dll, shell32.dll, shlwapi.dll, uiautomationcore.dll, user32.dll, winmm.dll, ws2_32.dll, wsock32.dll
+  undying.windows.x86_64.dll x86_64 PE32+, 5 DLL names
+  undying_library_init export present
+  advapi32.dll, dbghelp.dll, kernel32.dll, opengl32.dll, winmm.dll
+Undying-macOS.zip 5552a954c80b8859688d18de3198334e95dd0c62c6937facb048dbd615704cf4
+  arm64 deployment target 12.0
+  _undying_library_init export present
+  148 of 148 libc++ references defined in arm64-apple-darwin.libcxxabi.v1.stable.exceptions.no_new_in_libcxx.abilist
+  LLVM reference blob ID f2dbb6e660915a93cef01ea584fbf9a8d5b11edd
+  OpenGL names: _CGLChoosePixelFormat, _CGLCreateContext, _CGLGetCurrentContext, _CGLGetPixelFormat, _CGLReleaseContext, _CGLReleasePixelFormat, _CGLSetCurrentContext
+  libSystem names: 135
+  x86_64 deployment target 12.0
+  _undying_library_init export present
+  148 of 148 libc++ references defined in x86_64-apple-darwin.libcxxabi.v1.stable.exceptions.no_new_in_libcxx.abilist
+  LLVM reference blob ID 17739ea6ded824611d0a87a694db57037aed8110
+  OpenGL names: _CGLChoosePixelFormat, _CGLCreateContext, _CGLGetCurrentContext, _CGLGetPixelFormat, _CGLReleaseContext, _CGLReleasePixelFormat, _CGLSetCurrentContext
+  libSystem names: 137
+PASS: both native entry points and Darwin C++ reference exports checked.
+This does not verify installed system libraries, GPU drivers or code notarization.
