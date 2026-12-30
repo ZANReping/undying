@@ -68,7 +68,8 @@ func _ready() -> void:
 		rails[id] = rail
 	pin_note = S.glass(chrome,12)
 	S.full(S.label(pin_note,"点选要固定的按钮，再点「完成」",12,S.GOLD,true),6)
-	perf = S.label(chrome,"",11,S.ICE)
+	perf = S.label(chrome,"",11,S.ICE,true)
+	perf.autowrap_mode = TextServer.AUTOWRAP_WORD
 	perf.add_theme_stylebox_override("normal",S.box(Color("#071124d4"),7,S.EDGE,4))
 	perf.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	charge = S.glass(chrome)
@@ -303,10 +304,17 @@ func _render(animate: bool) -> void:
 	_drawer(ordered,rack_y)
 	perf.visible = state.get("showPerf",false)
 	if perf.visible:
-		var msg := S.plain(ui.get("frameMeter",{}))
-		perf.text = msg if msg else str(Engine.get_frames_per_second())+" FPS"
+		var lines := PackedStringArray()
+		var meter: Dictionary = ui.get("frameMeter",{})
+		if S.visible_node(meter):
+			for item in meter.get("children",[]):
+				var msg := S.plain(item)
+				if not msg.is_empty():
+					lines.append(msg.replace("　接触峰值","\n接触峰值").replace("　","  "))
+		perf.text = "\n".join(lines) if lines.size() else str(Engine.get_frames_per_second())+" FPS"
 		var width := minf(320,size.x-m.rail_w*2-10)
 		S.place(perf,(size.x-width)*.5,m.rail_top,width,28)
+		perf.size.y = maxf(28,perf.get_minimum_size().y)
 
 
 func _top() -> void:

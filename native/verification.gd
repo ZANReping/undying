@@ -90,6 +90,18 @@ func start(node: Node) -> void:
 		check(game.snapshot.dialog,"mouse settings")
 		if not game.snapshot.dialog: await tap("settings")
 		await capture("settings")
+		if "--check-meter" in args:
+			await tap("showMeter")
+			game._enqueue({"type":"close"})
+			var meter: Label = game.hud.perf
+			var until := Time.get_ticks_msec()+20000
+			while not meter.text.contains("P95") and Time.get_ticks_msec()<until:
+				await frames(1)
+			check(meter.visible and meter.text.contains("P95") and meter.text.contains("形变") and meter.text.contains("绘制"),"live performance meter")
+			check(meter.get_line_count()>=3 and meter.get_visible_line_count()>=meter.get_line_count(),"all performance lines visible")
+			await capture("meter")
+			await tap("settings")
+			await tap("showMeter")
 		await tap("notices")
 		check(game.overlay.is_open() and game.overlay._files.size()>=18,"third party credits")
 		await capture("credits")
