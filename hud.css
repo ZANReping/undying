@@ -269,18 +269,12 @@ body{
 #tuning button,#pinchMode label{padding-inline:.82em;line-height:1.25}
 #pinchMode label{display:inline-flex;gap:5px;align-items:center;cursor:pointer;white-space:nowrap}
 #pinchFollow{accent-color:var(--gold);width:15px;height:15px;margin:0}
-#game :is(#tuning,#turnPad,.sideSheet,.section-title) button[aria-pressed=true],#game #workFold[aria-expanded=true],#game #turnPad button.turning{
+#game :is(#tuning,.sideSheet,.section-title) button[aria-pressed=true],#game #workFold[aria-expanded=true],#game #turnPad button.turning{
  color:var(--champagne);background:#efbb6324;box-shadow:inset 0 0 0 1px #efca7f58
 }
 #turnPad button{padding:0 1.2em;gap:.55em;touch-action:none;color:#f6f9ff}
 #turnPad svg,#poseList svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 #turnPad button+button:before{content:"";width:1px;height:60%;background:var(--hairline);transform:translateX(-1.2em)}
-#turnPad:has(#bendTrunk:not([hidden])) button{padding:0 .74em;gap:.32em}
-#turnPad:has(#bendTrunk:not([hidden])) button+button:before{transform:translateX(-.74em)}
-@media(max-width:380px){
- #turnPad:has(#bendTrunk:not([hidden])) button{padding:0 .58em}
- #turnPad:has(#bendTrunk:not([hidden])) svg{width:16px;height:16px}
-}
 #rack{
  position:relative;height:var(--dock);padding:5px;display:flex;align-items:stretch;
  width:100%;max-width:calc((var(--dock) - 10px)*var(--slots,25) + var(--dock)*1.65 + 16px);gap:3px;--shade:rgba(8,17,35,.42);--symbol:21px

@@ -25,8 +25,7 @@
   Object.assign(state,{distance:425,turn:0,tilt:0,roll:0});C.place()
   const e={clientX:313.5,clientY:313.5,pointerType:touch?'touch':'mouse',pointerId:7,button:0,buttons:1}
   target.onpointerdown(e)
-  assert(C.canFlip()&&canBendTrunk(grab)&&Math.abs(grab.pad.y-row)<1)
-  toggleTrunkBrace(grab)
+  assert(C.canFlip()&&holdsBody(grab)&&Math.abs(grab.pad.y-row)<1)
   const second={...e,clientY:386,pointerId:8}
   if(touch)target.onpointerdown(second)
   for(let i=0;i<24;i++){
@@ -41,9 +40,9 @@
   }
   steps(25);a.render(time+=99)
   const d=trunk.upper,h=d.frame.bow.bend
-  assert(h>.28&&grab.height>32&&reticle.firstElementChild.textContent.includes('弯曲'))
+  assert(h>.28&&grab.height>32&&reticle.firstElementChild.textContent.includes('高度'))
   if(touch)target.onpointerup({...second,type:'pointerup'})
-  assert(grab?.brace)
+  assert(holdsBody(grab)&&C.canFlip())
   e.clientX+=2;target.onpointermove(e);steps(1)
   assert(Math.abs(d.frame.bow.bend-h)<.15)
   target.onpointerup({...e,type:'pointerup'})

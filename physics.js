@@ -129,10 +129,10 @@ function integrateTrunk(){
   if(p.parked){prev=p;continue}
   const rotated=turned(p),cy=p.frame.cy
   const lo=free?313-carrierRange-cy:-18,hi=free?313+carrierRange-cy:48
-  const b=held&&grab.brace
-  const x=held?clamp(b?lerp(b.x,grab.x,braceGive):grab.x,free?-carrierRange:-66,free?carrierRange:66):p.x
-  const y=held?clamp(b?lerp(b.y,grab.y,braceGive):grab.y,lo,hi):p.y
-  const z=held?clamp(b?lerp(b.z,grab.height,braceGive):grab.height||0,wardFloorZ+30,free?wardCeilingZ:76):0
+  const offset=held&&grab.bodyTurn?.offset
+  const x=held?clamp(grab.x+(offset?.x||0),free?-carrierRange:-66,free?carrierRange:66):p.x
+  const y=held?clamp(grab.y+(offset?.y||0),lo,hi):p.y
+  const z=held?clamp((grab.height||0)+(offset?.z||0),wardFloorZ+30,free?wardCeilingZ:76):0
   const motor=!held&&i===-1&&simulation.postures?.active
   const drag=held?.68:p.frame.grounded?.57:.969
   p.vx=clamp((p.vx+(x-p.x)*.22)*drag,-11,11)
@@ -222,7 +222,11 @@ function integrateTrunk(){
  if(trunk.parts.length&&trunk.bands.some(localMount))collideBands()
 }
 function integrateSpine(){
- for(const d of trunk.bands)if(!d.gone&&!d.parked)advanceBow(d,grab?.n===d)
+ for(const d of trunk.bands)if(!d.gone&&!d.parked){
+  const held=grab?.n===d
+  advanceBow(d,held)
+  if(held&&grab.bodyTurn?.material)followSpineGrip(d,grab.bodyTurn)
+ }
  let anchor=spine.base,parent=0
  const pulling=grab?.c&&!grab.c.free&&grab.c.id<3
  const load=pulling?clamp((grab.x-grab.n.x)*.135,-8,8):0

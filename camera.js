@@ -599,9 +599,6 @@ function createControls(T,model,ward){
   g.height=clamp(z0+shift.z+lift,lo,hi)-(head?g.headZ:0)
   if(free)frameLift(g,x,y,g.world.x+shift.x,g.world.y+shift.y,g.world.z+g.height-g.zero,head?70:g.edge?51:132)
   pinCorrection(g)
-  if(g.braceOffset){
-   g.x-=g.braceOffset.x;g.y-=g.braceOffset.y;g.height-=g.braceOffset.z
-  }
   if(g.localHead){
    // A still-attached neck is simulated in the shoulder frame.
    const v=bodyVector(shift,trunk.upper,g.x-g.startX,g.y-g.startY,g.height-g.zero,true,128)
@@ -611,7 +608,7 @@ function createControls(T,model,ward){
   if(!g.coupled&&(g.travel>1||g.raise||g.twisting)){
    const turn=Math.round((g.line?g.line.turn:g.roll-g.baseRoll)*180/Math.PI)
    const up=Math.round(g.height-g.zero)
-   const hint=g.brace?'弯曲 · '+Math.round(THREE.MathUtils.radToDeg(g.n.frame.bow?.bend||0))+'°':g.edge||g.n===spine.head||g.bodyTurn?
+   const hint=g.edge||g.n===spine.head||g.bodyTurn?
     '高度 '+(up>0?'+':'')+up+' · '+turn+'°':'躯干 · 高度 '+up
    hoverLabel(x,y,hint,true)
   }

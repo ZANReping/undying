@@ -6,7 +6,7 @@
 <title>不死实验 · UNDYING</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiI+PHJlY3Qgd2lkdGg9IjMyIiBoZWlnaHQ9IjMyIiByeD0iNiIgZmlsbD0iIzFiMjAyYyIvPjxwYXRoIGQ9Ik0xNCA1SDhMMyAxNWw3IDExaDVMMjggNk0xOCAyN2g2bDUtMTAtNi0xMGgtNUw1IDI2IiBmaWxsPSJub25lIiBzdHJva2U9IiNmYTc3NzYiIHN0cm9rZS13aWR0aD0iMyIvPjwvc3ZnPg==">
 <link rel="stylesheet" href="style.css?v=301917">
-<link rel="stylesheet" href="hud.css?v=301917">
+<link rel="stylesheet" href="hud.css?v=301913">
 </head>
 <body>
 <section id="loading" aria-labelledby="loadTitle" aria-describedby="loadCharacter">
@@ -241,15 +241,12 @@ const wardLoader=(()=>{
       <button id="inspectTool" disabled aria-label="查看工具三维模型" title="查看工具 3D 模型"><i data-i="cube"></i></button>
       <button id="resumeTool" title="保留视角，返回已选工具"><span class="dragHelp">退出拖动</span><span class="viewHelp">退出视角</span><i data-i="close"></i></button>
      </div>
-     <div id="turnPad" class="glass" role="group" aria-label="调整抓住的物体" hidden>
+     <div id="turnPad" class="glass" role="group" aria-label="翻转抓住的物体" hidden>
    <button id="turnAcross" title="左右翻面 · 空格" aria-keyshortcuts="Space">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20" stroke-dasharray="2 3"/><path d="M9 5v14H2zM15 5v14h7z"/></svg>左右翻
    </button>
    <button id="turnOver" title="上下翻面 · Shift + 空格" aria-keyshortcuts="Shift+Space">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h20" stroke-dasharray="2 3"/><path d="M5 9h14V2zM5 15h14v7z"/></svg>上下翻
-   </button>
-   <button id="bendTrunk" title="支撑躯干另一端，继续拖动使脊椎弯曲 · Shift + B" aria-keyshortcuts="Shift+B" aria-pressed="false" hidden>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4c9 0 13 6 13 16M5 9c6 0 8 4 8 11M9 4l-1 5M14 7l-3 4M17 12l-4 2M18 17h-5"/></svg>弯曲
    </button>
   </div>
     </div>
@@ -307,7 +304,7 @@ const wardLoader=(()=>{
 <script src="ward.js?v=301908"></script>
 <script src="turnover.js?v=301908"></script>
 <script src="posture.js?v=301908"></script>
-<script src="camera.js?v=301917"></script>
+<script src="camera.js?v=301908"></script>
 <script src="scan.js?v=301908"></script>
 <script src="sections.js?v=301913"></script>
 <script src="fragments.js?v=301908"></script>

@@ -51,33 +51,6 @@ function movableTorso(){
  return !!(!bedPresent()||trunk.cuts.length||neckJoint.mark||trunk.upper.frame?.released||turned(trunk.upper)||ids.some(i=>rig[i]?.mark))
 }
 function holdsBody(g){return !!g&&g.c===spine&&(g.n===trunk.upper||!!g.n.mark)}
-// A second hand can brace the opposite end of a long enough segment.
-// The normal grab still translates the whole body. The brace sends most
-// of the change to the intervertebral springs and yields under traction.
-function canBendTrunk(g){
- if(!holdsBody(g)||!g.bodyTurn)return false
- const f=g.n.frame
- return f&&Math.min(f.hi,258)-Math.max(f.lo,132)>46
-}
-const braceGive=.12
-function toggleTrunkBrace(g){
- if(!canBendTrunk(g))return
- const d=g.n,b=g.brace
- if(!b){
-  const lo=Math.max(d.frame.lo,132),hi=Math.min(d.frame.hi,258)
-  const picked=g.pad?.y??g.axialY??undoBody(spineProbe,d,g.world.x,-g.world.y,g.world.z).y
-  g.brace={x:g.x,y:g.y,z:g.height,site:clamp(picked,lo,hi),rest:picked<(lo+hi)/2?hi:lo}
- }else{
-  // Continue with the same pointer after toggling back. Discard the
-  // excursion that was spent on bending rather than translating.
-  const bias=g.braceOffset??={x:0,y:0,z:0},k=1-braceGive
-  const x=k*(g.x-b.x),y=k*(g.y-b.y),z=k*(g.height-b.z)
-  bias.x+=x;bias.y+=y;bias.z+=z
-  g.handleX=g.x-=x;g.handleY=g.y-=y;g.handleHeight=g.height-=z
-  g.brace=null
- }
- trackGrip(g)
-}
 // Sample a support field along the unloaded material axis. Broad faces
 // provide a footprint. Local protrusions (tubes, grips, lips) constrain
 // its contact envelope but cannot masquerade as a broad supporting face.
@@ -398,10 +371,18 @@ const spineProbe={},spineWorld={}
 const vertebralCompliance=[.074,.127,.215,.26,.222,.102]
 const vertebralShear=[.198,.189,.166,.145,.148,.193]
 const vertebralBend=[0,.191,.152,.115,.111,.165,0]
+// Relative area of the material station, shared by all carriers.
+function spineSample(i){
+ const y=132+i*21
+ let k=1
+ while(k+1<bodyRings.length&&bodyRings[k][0]<y)k++
+ const p=bodyRings[k-1],q=bodyRings[k],t=(y-p[0])/(q[0]-p[0])
+ return {y,u:0,v:0,room:0,mass:lerp(p[1]*p[2],q[1]*q[2],t)/770}
+}
 function flexFrame(){
  return {active:false,nx:0,nz:-1,angle:0,counter:0,pivot:195,lift:0,
   rows:Array.from({length:127},(_,i)=>({y:132+i,u:0,v:132+i,s:0,c:1,x:0,z:0,tx:0,tz:0,kx:0,ky:0,kz:0})),
-  loads:Array.from({length:7},(_,i)=>({y:132+i*21,u:0,v:0,room:0})),
+  loads:Array.from({length:7},(_,i)=>spineSample(i)),
   joints:vertebralCompliance.map((give,i)=>({y:142.5+i*21,give,x:0,z:0,vx:0,vz:0})),
   turning:false,travel:0}
 }
@@ -442,8 +423,10 @@ function sectionGap(d,h,y){
  if(!turned(d)&&bottom>wardFloorZ)gap=Math.min(gap,d.z-bottom+mattressZ)
  return Math.max(0,gap)
 }
-function upperGap(d){
- const pose=headPose(true,true),pt=spineProbe
+function upperGap(d,carrying){
+ // Reserve the clearance already used by the dangling neck. Otherwise
+ // the thoracic bend takes it all and pins the head to its rest angle.
+ const pose=headPose(true,!carrying),pt=spineProbe
  let gap=Infinity
  for(const q of neckJoint.volume.points){
   placeHeadPoint(pt,pose,q.u,q.v,q.h)
@@ -590,22 +573,52 @@ function spineBearing(d,y){
  const i=clamp(Math.round((y-132)/21),0,6)
  d.frame.bearings|=1<<i
 }
+// A localized reaction splits the spine into two loaded spans. Integrate
+// the weight of each free cross section about the intervening joints.
+// Project the current lever onto the horizontal plane so the torque
+// decreases as the free end swings down. A support takes up its share.
+function spineTorques(d,h,lo,hi,pin,g,weight){
+ const m=d.frame.m.elements,loads=h.loads
+ let free=0
+ for(let i=0;i<7;i++){
+  const q=loads[i],r=h.rows[i*21]
+  const part=clamp((Math.min(q.y+10.5,hi+10.5)-Math.max(q.y-10.5,lo-10.5))/21,0,1)
+  const room=footSoft(0,17,q.room*g)
+  const head=i===0&&d===trunk.upper&&!neckJoint.mark
+  const hip=i===6&&d.frame.hi>=279
+  q.weight=room*part*(q.mass+(head?.9:hip?.57:0))
+  const tilt=h.active?g*r.c+m[5]*(r.tx*h.nx+r.tz*h.nz):g
+  q.arm=(h.active?g*r.v+m[5]*(r.x*h.nx+r.z*h.nz):g*q.y)+(head?-27:hip?10:0)*tilt
+  free+=part*room
+ }
+ // Split the same load between transverse shear and joint rotation.
+ const share=.72*clamp(free*21/(hi-lo+21),0,1)
+ for(let k=0;k<6;k++){
+  const j=h.joints[k],r=h.rows[21*k+10]
+  const pivot=h.active?g*(r.v+.5*r.c)+m[5]*((r.x+.5*r.tx)*h.nx+(r.z+.5*r.tz)*h.nz):g*j.y
+  let upper=0,lower=0
+  for(let i=0;i<7;i++){
+   const q=loads[i]
+   if(i<=k)upper+=q.weight*(pivot-q.arm)
+   else lower+=q.weight*(q.arm-pivot)
+  }
+  const moment=lerp(upper,lower,footSoft(-12,12,j.y-pin))
+  // Progressive resistance at the end of the angular range keeps a
+  // long loaded span from folding at the station nearest the hand.
+  j.moment=.735*Math.tanh(moment*weight*share/98)
+ }
+ return share
+}
 // Integrate bending moments in anatomical axes. The axial component of
 // a force cannot lengthen the spine. Weight in free flight produces no
 // torque. When the pelvis is supported, the upper mass has a lever arm
 // even on a nearly upright trunk with no support under the rib cage.
-function jointLoads(d,h,pin,lo,hi,held,grounded,nearest,head,hip){
- const f=d.frame,m=f.m.elements,b=held&&grab.brace
+function jointLoads(d,h,pin,lo,hi,held,grounded,nearest,head,hip,loaded,seated){
+ const f=d.frame,m=f.m.elements
  const ax=d.vx-(h.vx||0),ay=d.vy-(h.vy||0)
  h.vx=d.vx;h.vy=d.vy
  let x=0,z=0,origin=pin,point=null
- if(b){
-  origin=b.rest
-  const dx=grab.x-b.x,dy=grab.y-b.y,dz=grab.height-b.z
-  x=(m[0]*dx+m[1]*dy+m[2]*dz)/47
-  z=(m[6]*dx+m[7]*dy+m[8]*dz)/58
-  point=b.site
- }else if(pin!=null){
+ if(pin!=null){
   // Inertial lag when moving a grip across the surface. Friction
   // decreases continuously as the sections leave the ground.
   const drag=.042+.138*footSoft(21,0,nearest)
@@ -646,13 +659,13 @@ function jointLoads(d,h,pin,lo,hi,held,grounded,nearest,head,hip){
    x-=h.nx*(inward-limit);z-=h.nz*(inward-limit)
   }
  }
- if(!h.turning&&Math.abs(x)+Math.abs(z)<.0004){h.travel=0;return false}
+ if(!loaded&&!h.turning&&Math.abs(x)+Math.abs(z)<.0004){h.travel=0;return false}
  // Joint compliance is lower in extension and lateral flexion.
  // A bounded force drives damped springs, never a prescribed pose.
  const mobility=clamp((s.mobility??100)*.01,.78,1.12)
  const norm=Math.hypot(x,z),gain=mobility*Math.tanh(norm)/(norm||1)
  x*=gain*.74;z*=gain*(z<0?.62:1.08)
- const target=(norm>.0004?origin:null)??h.anchor??clamp(f.cy,lo,hi)
+ const target=pin??(norm>.0004?origin:null)??h.anchor??clamp(f.cy,lo,hi)
  const anchor=h.anchor=h.turning?clamp(h.anchor+clamp(target-h.anchor,-5,5),lo,hi):target
  let travel=0,peak=0
  for(const j of h.joints){
@@ -668,11 +681,26 @@ function jointLoads(d,h,pin,lo,hi,held,grounded,nearest,head,hip){
    leverage=Math.min(1.36,free*free/4100)
   }
   const amount=j.give*leverage*span
-  const driving=held&&(b||norm>.001)
-  const stiffness=(driving?.149:.067)+.022*(1-j.give/.26),damping=grounded?.64:driving?.71:.668
-  j.vx=(j.vx+(x*amount-j.x)*stiffness)*damping
-  j.vz=(j.vz+(z*amount-j.z)*stiffness)*damping
+  const gravity=loaded?j.give*span*j.moment*mobility:0
+  const driving=held&&norm>.001
+  // In flight the long spans have to accelerate about their own
+  // inertia. Restoring them at the rate of a driven grip can bounce
+  // the head off the floor even before the pelvis has landed.
+  const flight=!held&&!grounded
+  const stiffness=flight?.015+.005*(1-j.give/.26):(driving?.149:.067)+.022*(1-j.give/.26)
+  const damping=grounded?.64:driving?.71:.668
+  j.vx=(j.vx+(x*amount+gravity*h.nx-j.x)*stiffness)*damping
+  j.vz=(j.vz+(z*amount+gravity*h.nz-j.z)*stiffness)*damping
   j.x+=j.vx;j.z+=j.vz
+  if(seated){
+   // A closed contact across the whole span absorbs the remaining
+   // compressive mode. Retain all motion parallel to the surface.
+   const u=h.nx*j.x+h.nz*j.z,v=h.nx*j.vx+h.nz*j.vz
+   if(u>0){
+    j.x-=u*h.nx;j.z-=u*h.nz
+    j.vx-=v*h.nx;j.vz-=v*h.nz
+   }
+  }
   travel+=Math.abs(j.vx)+Math.abs(j.vz)
   peak+=Math.abs(j.x)+Math.abs(j.z)
  }
@@ -768,15 +796,13 @@ function advanceBow(d,held){
  const lo=clamp(f.lo,132,258),hi=clamp(f.hi,132,258),span=hi-lo
  // Only a localized grab supplies a point reaction. A translation of
  // the entire rig has no concentrated force at its centre of mass.
- // A brace applies a bending couple about the opposite end. It does
- // not relocate the original point carrying the weight in mid-air.
- const grip=held?grab.pad?.y??grab.axialY??grab.brace?.site:null
+ const grip=held?grab.pad?.y??grab.axialY:null
  const pin=grip==null?null:clamp(grip,lo,hi)
  const grounded=f.grounded||bearings!==0
  if(span<8){f.bow=null;return}
  if(!f.bow&&pin==null&&!grounded&&!patch&&!f.support)return
  const h=f.bow??=flexFrame()
- // When gravity is axial the user can still bend in either axis.
+ // When gravity is axial a horizontal acceleration can still bend either axis.
  const nx=g>.0001?-m[2]/g:h.nx,nz=g>.0001?-m[8]/g:h.nz
  const carry=nx*h.nx+nz*h.nz
  h.nx=nx;h.nz=nz
@@ -788,7 +814,7 @@ function advanceBow(d,held){
  }
  const momentShare=spineMoment(d,h,patch)
  const a=h.loads
- const head=g<.003?0:(d===trunk.upper&&!neckJoint.mark?upperGap(d):sectionGap(d,h,Math.max(109,f.lo)))/g
+ const head=g<.003?0:(d===trunk.upper&&!neckJoint.mark?upperGap(d,pin!=null||h.turning):sectionGap(d,h,Math.max(109,f.lo)))/g
  const hip=g<.003?0:sectionGap(d,h,Math.min(279,f.hi))/g
  let clear=0,nearest=Infinity
  for(let i=0;i<7;i++){
@@ -799,18 +825,21 @@ function advanceBow(d,held){
   if(i===6)q.room=Math.min(q.room,hip)
   clear=Math.max(clear,q.room);nearest=Math.min(nearest,q.room)
  }
- const turning=jointLoads(d,h,pin,lo,hi,held,grounded,nearest,head,hip)
- if(clear<.0001&&!h.rotation){
+ // A freely falling carrier and its contents accelerate together.
+ // A change of grip speed alters apparent weight in its moving frame.
+ const dv=held?clamp(d.vz-(h.speed??d.vz),fallSpeed(0),.78):0
+ h.speed=d.vz
+ const load=pin!=null?1:grounded?footSoft(15,1,nearest):0
+ const weight=load*(-fallSpeed(0)+dv)*(1-momentShare)
+ const share=pin!=null&&weight>0&&g>.003&&clear>.001?spineTorques(d,h,lo,hi,pin,g,weight):0
+ const seated=clear<.0001&&!h.rotation
+ const turning=jointLoads(d,h,pin,lo,hi,held,grounded,nearest,head,hip,share,seated&&grounded&&g>.38)
+ if(seated){
   h.active=false;h.offset=0;h.speed=d.vz
   for(const q of a)q.u=q.v=0
   if(!turning){h.bend=0;return}
  }
- // Translational gravity cancels in a falling reference frame. While
- // held, the measured normal acceleration adds to or unloads the weight.
- const dv=held?clamp(d.vz-(h.speed??d.vz),fallSpeed(0),.78):0
- h.speed=d.vz
- const load=pin!=null?1:grounded?footSoft(15,1,nearest):0
- loadSpine(h,lo,hi,pin,load*(-fallSpeed(0)+dv)*g*(1-momentShare),carry)
+ loadSpine(h,lo,hi,pin,weight*g*(1-share),carry)
  // Curvature and shear bounds are in material space. Only reduce
  // excess deflection; never push another row through its support.
  for(let pass=0;pass<6;pass++){
@@ -1008,6 +1037,28 @@ function startBodyTurn(g,camera){
  }
  g.bodyTurn={pin,local:pin.clone().applyQuaternion(f.q.clone().invert()),goal:f.q.clone(),
   axis:basis(0,0,1),across:basis(1,0,0),up:basis(0,1,0),delta:new THREE.Quaternion(),temp:new V()}
+ if(!freeHead&&g.world){
+  const t=g.bodyTurn
+  // Remember the material point under the finger, including its
+  // distance from the axis. A new pick can start on an already bent
+  // surface and the new anchor may be far from the previous one.
+  t.material=undoBody(new V(),d,point.x,-point.y,point.z)
+  t.offset=new V()
+ }
+}
+// pinCorrection accounts for rigid rotation. This is only the change
+// in that same pick relative to the carrier due to elastic bending.
+function followSpineGrip(d,t){
+ const p=t.material,u=t.offset,v=t.temp
+ bodyPoint(v,d,p.x,p.y,p.z)
+ v.set(314+d.x-v.x,d.frame.cy+d.y-v.y,d.z-v.z)
+ const beforeX=u.x,beforeY=u.y,beforeZ=u.z
+ u.copy(t.local).applyQuaternion(d.frame.q).add(v)
+ // Apply the differential once. Retain contact limits and leave the
+ // carrier's velocity to the drag spring rather than the skin.
+ d.x=clamp(d.x+u.x-beforeX,-carrierRange,carrierRange)
+ d.y=clamp(d.y+u.y-beforeY,313-carrierRange-d.frame.cy,313+carrierRange-d.frame.cy)
+ d.z=clamp(d.z+u.z-beforeZ,d.frame.restZ,Math.max(wardCeilingZ,d.frame.restZ))
 }
 function turnBodyGrip(g,angle,axis='axis'){
  const t=g.bodyTurn
