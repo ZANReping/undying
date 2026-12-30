@@ -1,0 +1,41 @@
+Tag native-30.20.3-source
+source b528a17b916b2a6d4a21fb559c7a8085f9df53f9 913 files 105781178 bytes all matched
+Changed from native-30.20.3
+native/README.md
+native/main.tscn
+native/tools/release.py
+
+Offline build
+Verifying Android
+Matched 16 runtime files and 19 credits
+Android ARM64 + x86-64, 16 KiB ELF segments PASS
+Android PASS
+Verifying Windows
+Matched 16 runtime files and 19 credits
+Packaged Undying-Windows.zip 59404471 bytes
+Windows PASS
+Verifying Linux
+Matched 16 runtime files and 19 credits
+Packaged Undying-Linux.zip 48939831 bytes
+Linux PASS
+Verifying macOS
+Matched 16 runtime files and 19 credits
+macOS PASS
+
+Comparison
+Android package manifest, certificate, v2/v3 and 16 KiB alignment verified.
+Undying-Linux.zip
+Undying-Linux.zip {'identical': 3, 'PCK resource offsets': 1}
+Undying-Windows.zip
+Undying-Windows.zip {'identical': 2, 'PCK resource offsets': 1, 'PE checksum, build stamps and two internal RTTI identifiers': 1}
+Undying-macOS.zip
+Undying-macOS.zip {'Mach-O code signature': 2, 'identical': 4, 'PCK resource offsets': 1, 'macOS resource seal': 1}
+Undying-Android.apk
+Undying-Android.apk {'identical': 204, 'APK manifest seal for sparsepck': 1, 'APK signature': 2, 'PCK entry order': 1}
+Checked 224 archive entries
+Verified 340 PCK resources
+archive,files,identical,layout_metadata_or_signature,matching_pck_resources,same_archive_hash
+Undying-Linux.zip,4,3,1,85,False
+Undying-Windows.zip,4,2,2,85,False
+Undying-macOS.zip,8,4,4,85,False
+Undying-Android.apk,208,204,4,85,False

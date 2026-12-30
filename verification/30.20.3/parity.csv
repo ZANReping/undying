@@ -1,0 +1,17 @@
+scenario,outfit,warmup,run,matching_frames
+stack,sailor,30,120,150
+split,sailor,30,120,150
+lift,sailor,30,120,150
+wrist,sailor,30,120,150
+stack,gym,30,120,150
+split,gym,30,120,150
+lift,classic,30,120,150
+stack,tee.denim.none.none,30,120,150
+ties,sailor,30,120,150
+pinch,sailor,30,120,150
+sleeves,storm.gym.none.none,30,120,150
+lift,gym,30,120,150
+wrist,tee.denim.none.none,30,120,150
+floor,sailor,30,120,150
+crown,sailor,30,120,150
+crown,gym,30,120,150

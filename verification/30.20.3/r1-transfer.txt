@@ -1,0 +1,71 @@
+Debian 13, r1 release, 30 simulated mouse taps, file picker import, reload, export.
+The first profile was exported by the web version. The second is the same profile re-exported by the Android version.
+Both are compared with the first web export.
+
+Web to Linux
+ROUND web size PASS
+ROUND export size PASS
+ROUND non-default outfit PASS
+ROUND folded toolbar PASS
+ROUND muted PASS
+ROUND coins PASS
+ROUND power PASS
+ROUND selected PASS
+ROUND visage PASS
+ROUND ownedGarments PASS
+ROUND pinned PASS
+ROUND clinic PASS
+ROUND training PASS
+ROUND retained id PASS
+ROUND archive keys PASS
+ROUND all typed arrays identical PASS
+ROUND model matches first Godot validated copy byte for byte PASS
+ROUND stable through six Godot validations PASS
+Compared to web export, numeric fields rounded: 12 max absolute delta: 2.842170943040401e-14
+Verified 18 typed arrays, 1452600 bytes
+Saved JSON 1944735 bytes
+ROUND TRIP PASS
+
+Web to Android to Linux
+ROUND web size PASS
+ROUND export size PASS
+ROUND non-default outfit PASS
+ROUND folded toolbar PASS
+ROUND muted PASS
+ROUND coins PASS
+ROUND power PASS
+ROUND selected PASS
+ROUND visage PASS
+ROUND ownedGarments PASS
+ROUND pinned PASS
+ROUND clinic PASS
+ROUND training PASS
+ROUND retained id PASS
+ROUND archive keys PASS
+ROUND all typed arrays identical PASS
+ROUND model matches first Godot validated copy byte for byte PASS
+ROUND stable through six Godot validations PASS
+Compared to web export, numeric fields rounded: 12 max absolute delta: 2.842170943040401e-14
+Verified 18 typed arrays, 1452600 bytes
+Saved JSON 1944741 bytes
+ROUND TRIP PASS
+
+Fresh r1 build, same native library, Godot with native/tests/live_import.gd in a new profile.
+IMPORT fixture path PASS
+IMPORT valid web profile PASS
+IMPORT web archive present PASS
+IMPORT start game PASS
+IMPORT runtime 1 PASS
+IMPORT save before import PASS
+IMPORT confirmation PASS
+IMPORT runtime 2 PASS
+IMPORT retained meshes PASS
+IMPORT mesh arrays PASS
+IMPORT re-export PASS
+IMPORT loaded coins PASS
+IMPORT loaded outfit PASS
+IMPORT loaded selected PASS
+IMPORT loaded visage PASS
+IMPORT rollback checkpoint PASS
+IMPORT runtime 3 PASS
+IMPORT restore before import PASS

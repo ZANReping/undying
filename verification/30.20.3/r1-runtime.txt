@@ -1,0 +1,73 @@
+Linux update. The Godot executable, guide, scripts and game assets are unchanged.
+First release and r1 ZIP comparison
+Undying/README.md identical
+85/85 Godot resources identical
+PCK stored as one block identical: False
+Undying/Undying.x86_64 identical
+Rebuilt extension 19551112 bytes 35c7e466268cc81482d1dd31310ab33a4f6692d70f6d3222d0d0147c6f36a917
+Undying.x86_64 minimum versions GLIBC_2.28
+libundying.linux.x86_64.so minimum versions CXXABI_1.3.9 GCC_3.0 GLIBC_2.35 GLIBCXX_3.4.29
+Linux compatibility package verified
+
+Ubuntu 22.04 runtime packages (name, version, SHA-256)
+libc6 2.35-0ubuntu3 ea9a27e0ebdd0cfc9c750d94f8074f3a35d1f97dcc77ae04c370fb498a6b6db2
+libgcc-s1 12-20220319-1ubuntu1 c9a93721431be07557c810d7e1b24c3b3c51f398334ded104362a68a415b9e61
+libstdc++6 12-20220319-1ubuntu1 035cfe195ddf3a091abbc0c323285772ccbdbb2fb75279e44a0915748b4e5726
+Initial 30.20.3: libstdc++.so.6: version `CXXABI_1.3.15' not found
+30.20.3 r1: Native extension loaded, entry point found and library closed.
+
+Debian 12 runtime packages (name, version, SHA-256)
+libgcc-s1 12.2.0-14+deb12u1 3016e62cb4b7cd8038822870601f5ed131befe942774d0f745622cc77d8a88f7
+libstdc++6 12.2.0-14+deb12u1 5cd3171216d4ab0fc911cfe9c35509bf2dd8f47761c43b7f6a4296701551a24d
+libc6 2.36-9+deb12u14 ba4f88f73dbc3ae9055f3c20f4523bfdbaf1ad13ff95e258924f77d20b4fbedf
+Initial 30.20.3: libstdc++.so.6: version `CXXABI_1.3.15' not found
+30.20.3 r1: Native extension loaded, entry point found and library closed.
+
+Loader probe (C)
+/* Load the game extension with all non-lazy symbols resolved. */
+#include <dlfcn.h>
+#include <stdio.h>
+int main(int argc, char **argv) {
+    if (argc != 2) return 1;
+    void *plugin = dlopen(argv[1], RTLD_NOW|RTLD_LOCAL);
+    if (!plugin) { fprintf(stderr, "%s\n", dlerror()); return 2; }
+    if (!dlsym(plugin,"undying_library_init")) { fprintf(stderr,"%s\n",dlerror()); return 3; }
+    if (dlclose(plugin) != 0) { fprintf(stderr,"%s\n",dlerror()); return 4; }
+    puts("Native extension loaded, entry point found and library closed.");
+    return 0;
+}
+
+Tests for the toolchain and version checks
+test_missing_headers_and_versions_are_rejected (__main__.LinuxPackaging.test_missing_headers_and_versions_are_rejected) ... ok
+test_newer_runtime_is_rejected (__main__.LinuxPackaging.test_newer_runtime_is_rejected) ... ok
+test_offline_install_does_not_fetch (__main__.LinuxPackaging.test_offline_install_does_not_fetch) ... ok
+test_preserve_other_installations (__main__.LinuxPackaging.test_preserve_other_installations) ... ok
+test_version_order_is_numeric (__main__.LinuxPackaging.test_version_order_is_numeric) ... ok
+test_wrong_checksum_rejected_before_extraction (__main__.LinuxPackaging.test_wrong_checksum_rejected_before_extraction) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.011s
+
+OK
+
+Recheck all packages
+Verifying Android
+Matched 16 runtime files and 19 credits
+Android ARM64 + x86-64, 16 KiB ELF segments PASS
+Android PASS
+Verifying Windows
+Matched 16 runtime files and 19 credits
+Windows PASS
+Verifying Linux
+Matched 16 runtime files and 19 credits
+Undying.x86_64 minimum versions GLIBC_2.28
+libundying.linux.x86_64.so minimum versions CXXABI_1.3.9 GCC_3.0 GLIBC_2.35 GLIBCXX_3.4.29
+Linux PASS
+Verifying macOS
+Matched 16 runtime files and 19 credits
+x86_64 main 21117 pages verified
+arm64 main 20084 pages verified
+arm64 @rpath/libundying.macos.universal.dylib 5862 pages verified
+x86_64 @rpath/libundying.macos.universal.dylib 6115 pages verified
+macOS ZIP 30.20.3 PASS
+macOS PASS

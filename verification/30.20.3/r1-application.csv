@@ -1,0 +1,106 @@
+environment,check,result
+Ubuntu 22.04 libs GLES 400x800,world,PASS
+Ubuntu 22.04 libs GLES 400x800,portrait,PASS
+Ubuntu 22.04 libs GLES 400x800,25 tools,PASS
+Ubuntu 22.04 libs GLES 400x800,new game,PASS
+Ubuntu 22.04 libs GLES 400x800,audio bank,PASS
+Ubuntu 22.04 libs GLES 400x800,scale-full screenshot,PASS
+Ubuntu 22.04 libs GLES 400x800,reduced viewport,PASS
+Ubuntu 22.04 libs GLES 400x800,same GPU allocation,PASS
+Ubuntu 22.04 libs GLES 400x800,active region,PASS
+Ubuntu 22.04 libs GLES 400x800,scale-low screenshot,PASS
+Ubuntu 22.04 libs GLES 400x800,logical touch after scale,PASS
+Ubuntu 22.04 libs GLES 400x800,pixel effect on scaled target,PASS
+Ubuntu 22.04 libs GLES 400x800,scale-grain screenshot,PASS
+Ubuntu 22.04 libs GLES 400x800,restore full viewport,PASS
+Ubuntu 22.04 libs GLES 400x800,scale-restored screenshot,PASS
+Ubuntu 22.04 libs GLES 400x800,idle compositor,PASS
+Ubuntu 22.04 libs GLES 400x800,touch immediately wakes compositor,PASS
+Ubuntu 22.04 libs GLES 400x800,simulation awake,PASS
+Ubuntu 22.04 libs GLES 400x800,background limit,PASS
+Ubuntu 22.04 libs GLES 400x800,resume after input,PASS
+Ubuntu 22.04 libs GLES 400x800,home screenshot,PASS
+Ubuntu 22.04 libs GLES 400x800,no world capture settings,PASS
+Ubuntu 22.04 libs GLES 400x800,mouse settings,PASS
+Ubuntu 22.04 libs GLES 400x800,settings screenshot,PASS
+Ubuntu 22.04 libs GLES 400x800,third party credits,PASS
+Ubuntu 22.04 libs GLES 400x800,credits screenshot,PASS
+Ubuntu 22.04 libs GLES 400x800,save transfer,PASS
+Ubuntu 22.04 libs GLES 400x800,no world capture drag,PASS
+Ubuntu 22.04 libs GLES 400x800,drag mode,PASS
+Ubuntu 22.04 libs GLES 400x800,no world capture hideUI,PASS
+Ubuntu 22.04 libs GLES 400x800,hide HUD,PASS
+Ubuntu 22.04 libs GLES 400x800,clean screenshot,PASS
+Ubuntu 22.04 libs GLES 400x800,no world capture showUI,PASS
+Ubuntu 22.04 libs GLES 400x800,restore HUD,PASS
+Ubuntu 22.04 libs GLES 400x800,equipped tool,PASS
+Ubuntu 22.04 libs GLES 400x800,wardrobe,PASS
+Ubuntu 22.04 libs GLES 400x800,wardrobe screenshot,PASS
+Ubuntu 22.04 libs GLES 400x800,useHead screenshot,PASS
+Ubuntu 22.04 libs GLES 400x800,useHair screenshot,PASS
+Ubuntu 22.04 libs GLES 400x800,useFeet screenshot,PASS
+Ubuntu 22.04 libs GLES 400x800,useCoats screenshot,PASS
+Ubuntu 22.04 libs GLES 400x800,vitals,PASS
+Ubuntu 22.04 libs GLES 400x800,vitals screenshot,PASS
+Ubuntu 22.04 libs GLES 400x800,orbit,PASS
+Ubuntu 22.04 libs GLES 400x800,orbit screenshot,PASS
+Ubuntu 22.04 libs GLES 400x800,portrait,PASS
+Ubuntu 22.04 libs GLES 400x800,portrait screenshot,PASS
+Ubuntu 22.04 libs GLES 400x800,inspectTool,PASS
+Ubuntu 22.04 libs GLES 400x800,inspectTool screenshot,PASS
+Ubuntu 22.04 libs GLES 400x800,shop,PASS
+Ubuntu 22.04 libs GLES 400x800,shop screenshot,PASS
+Ubuntu 22.04 libs GLES 400x800,touch capture,PASS
+Ubuntu 22.04 libs GLES 400x800,second finger,PASS
+Ubuntu 22.04 libs GLES 400x800,release fingers,PASS
+Ubuntu 22.04 libs GLES 400x800,gesture screenshot,PASS
+Ubuntu 22.04 libs GLES 400x800,suspend,PASS
+Ubuntu 22.04 libs GLES 400x800,resume,PASS
+Ubuntu 22.04 libs GLES 400x800,persist after input,PASS
+Ubuntu 22.04 libs GLES 400x800,importable,PASS
+Ubuntu 22.04 libs GLES 400x800,no VM exceptions,PASS
+Debian 13 GL 1200x860,world,PASS
+Debian 13 GL 1200x860,portrait,PASS
+Debian 13 GL 1200x860,25 tools,PASS
+Debian 13 GL 1200x860,new game,PASS
+Debian 13 GL 1200x860,audio bank,PASS
+Debian 13 GL 1200x860,home screenshot,PASS
+Debian 13 GL 1200x860,no world capture settings,PASS
+Debian 13 GL 1200x860,mouse settings,PASS
+Debian 13 GL 1200x860,settings screenshot,PASS
+Debian 13 GL 1200x860,third party credits,PASS
+Debian 13 GL 1200x860,credits screenshot,PASS
+Debian 13 GL 1200x860,save transfer,PASS
+Debian 13 GL 1200x860,no world capture drag,PASS
+Debian 13 GL 1200x860,drag mode,PASS
+Debian 13 GL 1200x860,no world capture hideUI,PASS
+Debian 13 GL 1200x860,hide HUD,PASS
+Debian 13 GL 1200x860,clean screenshot,PASS
+Debian 13 GL 1200x860,no world capture showUI,PASS
+Debian 13 GL 1200x860,restore HUD,PASS
+Debian 13 GL 1200x860,equipped tool,PASS
+Debian 13 GL 1200x860,wardrobe,PASS
+Debian 13 GL 1200x860,wardrobe screenshot,PASS
+Debian 13 GL 1200x860,useHead screenshot,PASS
+Debian 13 GL 1200x860,useHair screenshot,PASS
+Debian 13 GL 1200x860,useFeet screenshot,PASS
+Debian 13 GL 1200x860,useCoats screenshot,PASS
+Debian 13 GL 1200x860,vitals,PASS
+Debian 13 GL 1200x860,vitals screenshot,PASS
+Debian 13 GL 1200x860,orbit,PASS
+Debian 13 GL 1200x860,orbit screenshot,PASS
+Debian 13 GL 1200x860,portrait,PASS
+Debian 13 GL 1200x860,portrait screenshot,PASS
+Debian 13 GL 1200x860,inspectTool,PASS
+Debian 13 GL 1200x860,inspectTool screenshot,PASS
+Debian 13 GL 1200x860,shop,PASS
+Debian 13 GL 1200x860,shop screenshot,PASS
+Debian 13 GL 1200x860,touch capture,PASS
+Debian 13 GL 1200x860,second finger,PASS
+Debian 13 GL 1200x860,release fingers,PASS
+Debian 13 GL 1200x860,gesture screenshot,PASS
+Debian 13 GL 1200x860,suspend,PASS
+Debian 13 GL 1200x860,resume,PASS
+Debian 13 GL 1200x860,persist after input,PASS
+Debian 13 GL 1200x860,importable,PASS
+Debian 13 GL 1200x860,no VM exceptions,PASS

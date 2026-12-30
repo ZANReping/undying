@@ -1,0 +1,20 @@
+g++-12 (Debian 12.2.0-14+deb12u1) 12.2.0
+v22.22.2
+4477a3309673851d0591fde0f96a27368acf067c267ff596170bb6d6252207d2  gcc12.node
+gcc12.node minimum versions CXXABI_1.3.9 GCC_3.0 GLIBC_2.32 GLIBCXX_3.4.21
+OK stack sailor 150 matching frames
+OK split sailor 150 matching frames
+OK lift sailor 150 matching frames
+OK wrist sailor 150 matching frames
+OK stack gym 150 matching frames
+OK split gym 150 matching frames
+OK lift classic 150 matching frames
+OK stack tee.denim.none.none 150 matching frames
+OK ties sailor 150 matching frames
+OK pinch sailor 150 matching frames
+OK sleeves storm.gym.none.none 150 matching frames
+OK lift gym 150 matching frames
+OK wrist tee.denim.none.none 150 matching frames
+OK floor sailor 150 matching frames
+OK crown sailor 150 matching frames
+OK crown gym 150 matching frames

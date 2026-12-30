@@ -1,0 +1,22 @@
+Fresh Godot assets import 1 pass
+Fresh Godot assets import 2 pass
+Fresh Godot assets import 3 pass
+Fresh Godot assets import 4 pass
+Fresh Godot assets import 5 pass
+Fresh Godot assets import 6 pass
+Fresh Godot assets import 7 pass
+Fresh Godot assets import 8 pass
+PASS fresh cache, SDK paths preserved, error propagation and cleanup
+source 418c3ac57ea9b3474fc95618bffd195d8607347f 913 files 105781049 bytes all matched
+Changed from native-30.20.3
+native/README.md
+native/tools/release.py
+Undying/Undying.x86_64 identical d9f79ab89b5ae369aeed11c6052d402e8218cd503bf85b4a235f9c30c46a7c63
+Undying/libundying.linux.x86_64.so identical 8a10cb6b8b50e7e5b3eb4d695bd73df7a6cefd321a0c647820ec7de9e1ec69a7
+85 package entries, checksums verified for both builds
+Verified change confined to node_ids[0] in the main scene
+different .godot/exported/133200997/export-3070c538c03ee49b7677ff960a3f5195-main.scn [886, 886, 4] [710, 711, 712, 713]
+84 identical
+Undying/README.md identical a4432724e9fa86051a1434f9b60dd6cc2f9feda1822e2d5830b062c69f419f63
+identical runtime files 16
+REBUILD VERIFIED

@@ -1,0 +1,11 @@
+package: name='com.zanreping.undying' versionCode='302003' versionName='30.20.3' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'
+sdkVersion:'24'
+targetSdkVersion:'36'
+native-code: 'arm64-v8a' 'x86_64'
+Android ARM64 + x86-64, 16 KiB ELF segments PASS
+Android ARM64 + x86-64, 16 KiB ELF segments PASS
+Signer #1 certificate SHA-256 digest: 3509a233ec2815632b6bcc43ac30e0e9ee7649ef8a6ae390e65175957d2ceaab
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): true
+Main window code changed. Transfer code identical. Asset paths identical.
+RELEASE COMPARISON PASS

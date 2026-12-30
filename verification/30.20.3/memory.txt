@@ -1,0 +1,2 @@
+PASS 71916 span checks across five element types
+native OK normals, live plate geometry, both picking charts, stable outfit memory, intact attributes 39683464

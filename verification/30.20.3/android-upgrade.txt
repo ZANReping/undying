@@ -1,0 +1,19 @@
+APK SHA-256 verified in guest
+2da15c81672c6c9f87a6abf5be246962078e9452e26d601dde6d6d08564bbd65
+Before
+    userId=10067
+    versionCode=302002 minSdk=24 targetSdk=36
+    versionName=30.20.2
+    firstInstallTime=2026-12-29 20:40:49
+    lastUpdateTime=2026-12-29 22:08:04
+
+After pm install -r using a SHA-256 checked local copy
+    userId=10067
+    versionCode=302003 minSdk=24 targetSdk=36
+    versionName=30.20.3
+    firstInstallTime=2026-12-29 20:40:49
+    lastUpdateTime=2026-12-29 23:48:36
+
+Stages after update
+device canvas solver data save room mesh patterns rig cloth surface interior hair fitting objects light ready
+Reached [Undying] Ready

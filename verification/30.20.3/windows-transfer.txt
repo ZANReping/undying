@@ -1,0 +1,22 @@
+ROUND web size PASS
+ROUND export size PASS
+ROUND non-default outfit PASS
+ROUND folded toolbar PASS
+ROUND muted PASS
+ROUND coins PASS
+ROUND power PASS
+ROUND selected PASS
+ROUND visage PASS
+ROUND ownedGarments PASS
+ROUND pinned PASS
+ROUND clinic PASS
+ROUND training PASS
+ROUND retained id PASS
+ROUND archive keys PASS
+ROUND all typed arrays identical PASS
+ROUND model matches first Godot validated copy byte for byte PASS
+ROUND stable through six Godot validations PASS
+Compared to web export, numeric fields rounded: 12 max absolute delta: 2.842170943040401e-14
+Verified 18 typed arrays, 1452600 bytes
+Saved JSON 1944741 bytes
+ROUND TRIP PASS

@@ -1,0 +1,400 @@
+environment,check,result
+Linux GL,world,pass
+Linux GL,portrait,pass
+Linux GL,25 tools,pass
+Linux GL,new game,pass
+Linux GL,audio bank,pass
+Linux GL,home screenshot,pass
+Linux GL,no world capture settings,pass
+Linux GL,mouse settings,pass
+Linux GL,settings screenshot,pass
+Linux GL,third party credits,pass
+Linux GL,credits screenshot,pass
+Linux GL,save transfer,pass
+Linux GL,no world capture drag,pass
+Linux GL,drag mode,pass
+Linux GL,no world capture hideUI,pass
+Linux GL,hide HUD,pass
+Linux GL,clean screenshot,pass
+Linux GL,no world capture showUI,pass
+Linux GL,restore HUD,pass
+Linux GL,equipped tool,pass
+Linux GL,wardrobe,pass
+Linux GL,wardrobe screenshot,pass
+Linux GL,useHead screenshot,pass
+Linux GL,useHair screenshot,pass
+Linux GL,useFeet screenshot,pass
+Linux GL,useCoats screenshot,pass
+Linux GL,vitals,pass
+Linux GL,vitals screenshot,pass
+Linux GL,orbit,pass
+Linux GL,orbit screenshot,pass
+Linux GL,portrait,pass
+Linux GL,portrait screenshot,pass
+Linux GL,inspectTool,pass
+Linux GL,inspectTool screenshot,pass
+Linux GL,shop,pass
+Linux GL,shop screenshot,pass
+Linux GL,touch capture,pass
+Linux GL,second finger,pass
+Linux GL,release fingers,pass
+Linux GL,gesture screenshot,pass
+Linux GL,suspend,pass
+Linux GL,resume,pass
+Linux GL,persist after input,pass
+Linux GL,importable,pass
+Linux GL,no VM exceptions,pass
+Linux GLES touch,world,pass
+Linux GLES touch,portrait,pass
+Linux GLES touch,25 tools,pass
+Linux GLES touch,new game,pass
+Linux GLES touch,audio bank,pass
+Linux GLES touch,scale-full screenshot,pass
+Linux GLES touch,reduced viewport,pass
+Linux GLES touch,same GPU allocation,pass
+Linux GLES touch,active region,pass
+Linux GLES touch,scale-low screenshot,pass
+Linux GLES touch,logical touch after scale,pass
+Linux GLES touch,pixel effect on scaled target,pass
+Linux GLES touch,scale-grain screenshot,pass
+Linux GLES touch,restore full viewport,pass
+Linux GLES touch,scale-restored screenshot,pass
+Linux GLES touch,idle compositor,pass
+Linux GLES touch,touch immediately wakes compositor,pass
+Linux GLES touch,simulation awake,pass
+Linux GLES touch,background limit,pass
+Linux GLES touch,resume after input,pass
+Linux GLES touch,home screenshot,pass
+Linux GLES touch,no world capture settings,pass
+Linux GLES touch,mouse settings,pass
+Linux GLES touch,settings screenshot,pass
+Linux GLES touch,third party credits,pass
+Linux GLES touch,credits screenshot,pass
+Linux GLES touch,save transfer,pass
+Linux GLES touch,no world capture drag,pass
+Linux GLES touch,drag mode,pass
+Linux GLES touch,no world capture hideUI,pass
+Linux GLES touch,hide HUD,pass
+Linux GLES touch,clean screenshot,pass
+Linux GLES touch,no world capture showUI,pass
+Linux GLES touch,restore HUD,pass
+Linux GLES touch,equipped tool,pass
+Linux GLES touch,wardrobe,pass
+Linux GLES touch,wardrobe screenshot,pass
+Linux GLES touch,useHead screenshot,pass
+Linux GLES touch,useHair screenshot,pass
+Linux GLES touch,useFeet screenshot,pass
+Linux GLES touch,useCoats screenshot,pass
+Linux GLES touch,vitals,pass
+Linux GLES touch,vitals screenshot,pass
+Linux GLES touch,orbit,pass
+Linux GLES touch,orbit screenshot,pass
+Linux GLES touch,portrait,pass
+Linux GLES touch,portrait screenshot,pass
+Linux GLES touch,inspectTool,pass
+Linux GLES touch,inspectTool screenshot,pass
+Linux GLES touch,shop,pass
+Linux GLES touch,shop screenshot,pass
+Linux GLES touch,touch capture,pass
+Linux GLES touch,second finger,pass
+Linux GLES touch,release fingers,pass
+Linux GLES touch,gesture screenshot,pass
+Linux GLES touch,suspend,pass
+Linux GLES touch,resume,pass
+Linux GLES touch,persist after input,pass
+Linux GLES touch,importable,pass
+Linux GLES touch,no VM exceptions,pass
+Linux 2x,world,pass
+Linux 2x,portrait,pass
+Linux 2x,25 tools,pass
+Linux 2x,new game,pass
+Linux 2x,audio bank,pass
+Linux 2x,phone layout scale,pass
+Linux 2x,HiDPI 3D target,pass
+Linux 2x,home screenshot,pass
+Linux 2x,no world capture settings,pass
+Linux 2x,mouse settings,pass
+Linux 2x,settings screenshot,pass
+Linux 2x,third party credits,pass
+Linux 2x,credits screenshot,pass
+Linux 2x,save transfer,pass
+Linux 2x,no world capture drag,pass
+Linux 2x,drag mode,pass
+Linux 2x,no world capture hideUI,pass
+Linux 2x,hide HUD,pass
+Linux 2x,clean screenshot,pass
+Linux 2x,no world capture showUI,pass
+Linux 2x,restore HUD,pass
+Linux 2x,touch capture,pass
+Linux 2x,second finger,pass
+Linux 2x,release fingers,pass
+Linux 2x,gesture screenshot,pass
+Linux 2x,no VM exceptions,pass
+Linux GLES landscape,world,pass
+Linux GLES landscape,portrait,pass
+Linux GLES landscape,25 tools,pass
+Linux GLES landscape,new game,pass
+Linux GLES landscape,audio bank,pass
+Linux GLES landscape,home screenshot,pass
+Linux GLES landscape,no world capture settings,pass
+Linux GLES landscape,mouse settings,pass
+Linux GLES landscape,settings screenshot,pass
+Linux GLES landscape,third party credits,pass
+Linux GLES landscape,credits screenshot,pass
+Linux GLES landscape,save transfer,pass
+Linux GLES landscape,no world capture drag,pass
+Linux GLES landscape,drag mode,pass
+Linux GLES landscape,no world capture hideUI,pass
+Linux GLES landscape,hide HUD,pass
+Linux GLES landscape,clean screenshot,pass
+Linux GLES landscape,no world capture showUI,pass
+Linux GLES landscape,restore HUD,pass
+Linux GLES landscape,equipped tool,pass
+Linux GLES landscape,wardrobe,pass
+Linux GLES landscape,wardrobe screenshot,pass
+Linux GLES landscape,useHead screenshot,pass
+Linux GLES landscape,useHair screenshot,pass
+Linux GLES landscape,useFeet screenshot,pass
+Linux GLES landscape,useCoats screenshot,pass
+Linux GLES landscape,vitals,pass
+Linux GLES landscape,vitals screenshot,pass
+Linux GLES landscape,orbit,pass
+Linux GLES landscape,orbit screenshot,pass
+Linux GLES landscape,portrait,pass
+Linux GLES landscape,portrait screenshot,pass
+Linux GLES landscape,inspectTool,pass
+Linux GLES landscape,inspectTool screenshot,pass
+Linux GLES landscape,shop,pass
+Linux GLES landscape,shop screenshot,pass
+Linux GLES landscape,touch capture,pass
+Linux GLES landscape,second finger,pass
+Linux GLES landscape,release fingers,pass
+Linux GLES landscape,gesture screenshot,pass
+Linux GLES landscape,suspend,pass
+Linux GLES landscape,resume,pass
+Linux GLES landscape,persist after input,pass
+Linux GLES landscape,importable,pass
+Linux GLES landscape,no VM exceptions,pass
+Linux GLES narrow,world,pass
+Linux GLES narrow,portrait,pass
+Linux GLES narrow,25 tools,pass
+Linux GLES narrow,new game,pass
+Linux GLES narrow,audio bank,pass
+Linux GLES narrow,home screenshot,pass
+Linux GLES narrow,no world capture settings,pass
+Linux GLES narrow,mouse settings,pass
+Linux GLES narrow,settings screenshot,pass
+Linux GLES narrow,third party credits,pass
+Linux GLES narrow,credits screenshot,pass
+Linux GLES narrow,save transfer,pass
+Linux GLES narrow,no world capture drag,pass
+Linux GLES narrow,drag mode,pass
+Linux GLES narrow,no world capture hideUI,pass
+Linux GLES narrow,hide HUD,pass
+Linux GLES narrow,clean screenshot,pass
+Linux GLES narrow,no world capture showUI,pass
+Linux GLES narrow,restore HUD,pass
+Linux GLES narrow,equipped tool,pass
+Linux GLES narrow,wardrobe,pass
+Linux GLES narrow,wardrobe screenshot,pass
+Linux GLES narrow,useHead screenshot,pass
+Linux GLES narrow,useHair screenshot,pass
+Linux GLES narrow,useFeet screenshot,pass
+Linux GLES narrow,useCoats screenshot,pass
+Linux GLES narrow,vitals,pass
+Linux GLES narrow,vitals screenshot,pass
+Linux GLES narrow,orbit,pass
+Linux GLES narrow,orbit screenshot,pass
+Linux GLES narrow,portrait,pass
+Linux GLES narrow,portrait screenshot,pass
+Linux GLES narrow,inspectTool,pass
+Linux GLES narrow,inspectTool screenshot,pass
+Linux GLES narrow,shop,pass
+Linux GLES narrow,shop screenshot,pass
+Linux GLES narrow,touch capture,pass
+Linux GLES narrow,second finger,pass
+Linux GLES narrow,release fingers,pass
+Linux GLES narrow,gesture screenshot,pass
+Linux GLES narrow,suspend,pass
+Linux GLES narrow,resume,pass
+Linux GLES narrow,persist after input,pass
+Linux GLES narrow,importable,pass
+Linux GLES narrow,no VM exceptions,pass
+Windows x64 Wine 10,world,pass
+Windows x64 Wine 10,portrait,pass
+Windows x64 Wine 10,25 tools,pass
+Windows x64 Wine 10,new game,pass
+Windows x64 Wine 10,audio bank,pass
+Windows x64 Wine 10,home screenshot,pass
+Windows x64 Wine 10,no world capture settings,pass
+Windows x64 Wine 10,mouse settings,pass
+Windows x64 Wine 10,settings screenshot,pass
+Windows x64 Wine 10,third party credits,pass
+Windows x64 Wine 10,credits screenshot,pass
+Windows x64 Wine 10,save transfer,pass
+Windows x64 Wine 10,no world capture drag,pass
+Windows x64 Wine 10,drag mode,pass
+Windows x64 Wine 10,no world capture hideUI,pass
+Windows x64 Wine 10,hide HUD,pass
+Windows x64 Wine 10,clean screenshot,pass
+Windows x64 Wine 10,no world capture showUI,pass
+Windows x64 Wine 10,restore HUD,pass
+Windows x64 Wine 10,equipped tool,pass
+Windows x64 Wine 10,wardrobe,pass
+Windows x64 Wine 10,wardrobe screenshot,pass
+Windows x64 Wine 10,useHead screenshot,pass
+Windows x64 Wine 10,useHair screenshot,pass
+Windows x64 Wine 10,useFeet screenshot,pass
+Windows x64 Wine 10,useCoats screenshot,pass
+Windows x64 Wine 10,vitals,pass
+Windows x64 Wine 10,vitals screenshot,pass
+Windows x64 Wine 10,orbit,pass
+Windows x64 Wine 10,orbit screenshot,pass
+Windows x64 Wine 10,portrait,pass
+Windows x64 Wine 10,portrait screenshot,pass
+Windows x64 Wine 10,inspectTool,pass
+Windows x64 Wine 10,inspectTool screenshot,pass
+Windows x64 Wine 10,shop,pass
+Windows x64 Wine 10,shop screenshot,pass
+Windows x64 Wine 10,touch capture,pass
+Windows x64 Wine 10,second finger,pass
+Windows x64 Wine 10,release fingers,pass
+Windows x64 Wine 10,gesture screenshot,pass
+Windows x64 Wine 10,suspend,pass
+Windows x64 Wine 10,resume,pass
+Windows x64 Wine 10,persist after input,pass
+Windows x64 Wine 10,importable,pass
+Windows x64 Wine 10,no VM exceptions,pass
+"Web archive, reload and rollback on Linux",fixture path,pass
+"Web archive, reload and rollback on Linux",valid web profile,pass
+"Web archive, reload and rollback on Linux",web archive present,pass
+"Web archive, reload and rollback on Linux",start game,pass
+"Web archive, reload and rollback on Linux",runtime 1,pass
+"Web archive, reload and rollback on Linux",save before import,pass
+"Web archive, reload and rollback on Linux",confirmation,pass
+"Web archive, reload and rollback on Linux",runtime 2,pass
+"Web archive, reload and rollback on Linux",retained meshes,pass
+"Web archive, reload and rollback on Linux",mesh arrays,pass
+"Web archive, reload and rollback on Linux",re-export,pass
+"Web archive, reload and rollback on Linux",loaded coins,pass
+"Web archive, reload and rollback on Linux",loaded outfit,pass
+"Web archive, reload and rollback on Linux",loaded selected,pass
+"Web archive, reload and rollback on Linux",loaded visage,pass
+"Web archive, reload and rollback on Linux",rollback checkpoint,pass
+"Web archive, reload and rollback on Linux",runtime 3,pass
+"Web archive, reload and rollback on Linux",restore before import,pass
+Godot save transfer,source save,pass
+Godot save transfer,documents sandbox,pass
+Godot save transfer,transfer folder,pass
+Godot save transfer,file round trip,pass
+Godot save transfer,dismissed picker ignored,pass
+Godot save transfer,confirm before import,pass
+Godot save transfer,canceled Android export keeps pending data,pass
+Godot save transfer,Android document ID without extension,pass
+Godot save transfer,stale Android picker callback ignored,pass
+Godot save transfer,Android encoded document URI preserved,pass
+Linux rebuilt GLES portrait,world,pass
+Linux rebuilt GLES portrait,portrait,pass
+Linux rebuilt GLES portrait,25 tools,pass
+Linux rebuilt GLES portrait,new game,pass
+Linux rebuilt GLES portrait,audio bank,pass
+Linux rebuilt GLES portrait,home screenshot,pass
+Linux rebuilt GLES portrait,no world capture settings,pass
+Linux rebuilt GLES portrait,mouse settings,pass
+Linux rebuilt GLES portrait,settings screenshot,pass
+Linux rebuilt GLES portrait,third party credits,pass
+Linux rebuilt GLES portrait,credits screenshot,pass
+Linux rebuilt GLES portrait,save transfer,pass
+Linux rebuilt GLES portrait,no world capture drag,pass
+Linux rebuilt GLES portrait,drag mode,pass
+Linux rebuilt GLES portrait,no world capture hideUI,pass
+Linux rebuilt GLES portrait,hide HUD,pass
+Linux rebuilt GLES portrait,clean screenshot,pass
+Linux rebuilt GLES portrait,no world capture showUI,pass
+Linux rebuilt GLES portrait,restore HUD,pass
+Linux rebuilt GLES portrait,equipped tool,pass
+Linux rebuilt GLES portrait,wardrobe,pass
+Linux rebuilt GLES portrait,wardrobe screenshot,pass
+Linux rebuilt GLES portrait,useHead screenshot,pass
+Linux rebuilt GLES portrait,useHair screenshot,pass
+Linux rebuilt GLES portrait,useFeet screenshot,pass
+Linux rebuilt GLES portrait,useCoats screenshot,pass
+Linux rebuilt GLES portrait,vitals,pass
+Linux rebuilt GLES portrait,vitals screenshot,pass
+Linux rebuilt GLES portrait,orbit,pass
+Linux rebuilt GLES portrait,orbit screenshot,pass
+Linux rebuilt GLES portrait,portrait,pass
+Linux rebuilt GLES portrait,portrait screenshot,pass
+Linux rebuilt GLES portrait,inspectTool,pass
+Linux rebuilt GLES portrait,inspectTool screenshot,pass
+Linux rebuilt GLES portrait,shop,pass
+Linux rebuilt GLES portrait,shop screenshot,pass
+Linux rebuilt GLES portrait,touch capture,pass
+Linux rebuilt GLES portrait,second finger,pass
+Linux rebuilt GLES portrait,release fingers,pass
+Linux rebuilt GLES portrait,gesture screenshot,pass
+Linux rebuilt GLES portrait,suspend,pass
+Linux rebuilt GLES portrait,resume,pass
+Linux rebuilt GLES portrait,persist after input,pass
+Linux rebuilt GLES portrait,importable,pass
+Linux rebuilt GLES portrait,no VM exceptions,pass
+"Isolated editor cache, second clean build",world,pass
+"Isolated editor cache, second clean build",portrait,pass
+"Isolated editor cache, second clean build",25 tools,pass
+"Isolated editor cache, second clean build",new game,pass
+"Isolated editor cache, second clean build",audio bank,pass
+"Isolated editor cache, second clean build",scale-full screenshot,pass
+"Isolated editor cache, second clean build",reduced viewport,pass
+"Isolated editor cache, second clean build",same GPU allocation,pass
+"Isolated editor cache, second clean build",active region,pass
+"Isolated editor cache, second clean build",scale-low screenshot,pass
+"Isolated editor cache, second clean build",logical touch after scale,pass
+"Isolated editor cache, second clean build",pixel effect on scaled target,pass
+"Isolated editor cache, second clean build",scale-grain screenshot,pass
+"Isolated editor cache, second clean build",restore full viewport,pass
+"Isolated editor cache, second clean build",scale-restored screenshot,pass
+"Isolated editor cache, second clean build",idle compositor,pass
+"Isolated editor cache, second clean build",touch immediately wakes compositor,pass
+"Isolated editor cache, second clean build",simulation awake,pass
+"Isolated editor cache, second clean build",background limit,pass
+"Isolated editor cache, second clean build",resume after input,pass
+"Isolated editor cache, second clean build",home screenshot,pass
+"Isolated editor cache, second clean build",no world capture settings,pass
+"Isolated editor cache, second clean build",mouse settings,pass
+"Isolated editor cache, second clean build",settings screenshot,pass
+"Isolated editor cache, second clean build",third party credits,pass
+"Isolated editor cache, second clean build",credits screenshot,pass
+"Isolated editor cache, second clean build",save transfer,pass
+"Isolated editor cache, second clean build",no world capture drag,pass
+"Isolated editor cache, second clean build",drag mode,pass
+"Isolated editor cache, second clean build",no world capture hideUI,pass
+"Isolated editor cache, second clean build",hide HUD,pass
+"Isolated editor cache, second clean build",clean screenshot,pass
+"Isolated editor cache, second clean build",no world capture showUI,pass
+"Isolated editor cache, second clean build",restore HUD,pass
+"Isolated editor cache, second clean build",equipped tool,pass
+"Isolated editor cache, second clean build",wardrobe,pass
+"Isolated editor cache, second clean build",wardrobe screenshot,pass
+"Isolated editor cache, second clean build",useHead screenshot,pass
+"Isolated editor cache, second clean build",useHair screenshot,pass
+"Isolated editor cache, second clean build",useFeet screenshot,pass
+"Isolated editor cache, second clean build",useCoats screenshot,pass
+"Isolated editor cache, second clean build",vitals,pass
+"Isolated editor cache, second clean build",vitals screenshot,pass
+"Isolated editor cache, second clean build",orbit,pass
+"Isolated editor cache, second clean build",orbit screenshot,pass
+"Isolated editor cache, second clean build",portrait,pass
+"Isolated editor cache, second clean build",portrait screenshot,pass
+"Isolated editor cache, second clean build",inspectTool,pass
+"Isolated editor cache, second clean build",inspectTool screenshot,pass
+"Isolated editor cache, second clean build",shop,pass
+"Isolated editor cache, second clean build",shop screenshot,pass
+"Isolated editor cache, second clean build",touch capture,pass
+"Isolated editor cache, second clean build",second finger,pass
+"Isolated editor cache, second clean build",release fingers,pass
+"Isolated editor cache, second clean build",gesture screenshot,pass
+"Isolated editor cache, second clean build",suspend,pass
+"Isolated editor cache, second clean build",resume,pass
+"Isolated editor cache, second clean build",persist after input,pass
+"Isolated editor cache, second clean build",importable,pass
+"Isolated editor cache, second clean build",no VM exceptions,pass

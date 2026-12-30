@@ -1,0 +1,6 @@
+Transforms, clipping, image data, alpha, SVG paths, gradients and labels passed
+Local PNG/JPEG decoding and reupload passed
+Shop, training, equipment and six locations passed
+Eight views, four limb guides and wardrobe tabs passed
+25 tool gestures, favorites, audio cues and electricity sale passed
+Reload, multi-touch camera, resize and reset passed

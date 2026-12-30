@@ -1,0 +1,16 @@
+Android 9 x86_64, 540 x 1060
+
+Game process ID before Home, during Home and after resume
+3235 / 3235 / 3235
+mResumedActivity: ActivityRecord{7df4af6 u0 com.android.launcher3/.Launcher t2}
+mResumedActivity: ActivityRecord{9fc7b2d u0 com.zanreping.undying/com.godot.game.GodotAppLauncher t8}
+Starting: Intent { cmp=com.zanreping.undying/com.godot.game.GodotAppLauncher }
+Warning: Activity not started, its current task has been brought to the front
+
+One Ready event throughout the test
+
+Screenshot SHA-256, in order of capture
+settings  c9af84a5bf5bfc5cd6fe3d814a462f295ab1ec583ff48acf1eecccfbaa2aca1c
+powersave  96df11860bacf101cbb1f6a10ce8043a38cbb4867718a17af3316833b94ecf4a
+resume  96df11860bacf101cbb1f6a10ce8043a38cbb4867718a17af3316833b94ecf4a
+auto  6e5c31d25ebf5c4e787f713bf53fc0670174c68a085a491d938f922959609dcf
