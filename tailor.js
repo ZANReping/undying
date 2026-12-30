@@ -1446,11 +1446,13 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
  function skin(frames,tc,ts,breath,out,reuse=false){
   const grading=out!==p
   pelvicFrame(frames)
-  // The thigh already has a parallel-transported frame from mountRoll.
-  // A second root rotation here would wind up the fabric at vertical.
+  // The mounted limb carries its material axes through the spine's
+  // rotation. Only distribute the remaining swing-frame correction
+  // over the sleeve. Reapplying the whole yaw near the vertical pole
+  // twists the shoulder against the humerus, even on a passive lift.
   for(const id of [1,2]){
    const r=frames[id][128]
-   rootRoll[id]=Math.atan2(r.s*r.sp,r.c+r.cp)
+   rootRoll[id]=wrap(Math.atan2(r.s*r.sp,r.c+r.cp)-(r.twist||0))
   }
   if(!grading&&pool.ops&&garment&&garment.dress(frames,tc,ts,breath,reuse))return
   const left=trunkPadding.left.d,right=trunkPadding.right.d

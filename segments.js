@@ -1960,6 +1960,14 @@ function mountRoll(c,recordAxes=false){
   const f=footSoft(foot?.33:.967,foot?.109:.51,(e.b.y-e.a.y)/e.len)
   gain=Math.max(gain,f)
  }
+ // The projected humerus loses its yaw when it points along gravity.
+ // Keep its anatomical lateral axis through that pole even when the
+ // trunk is level. Contact capsules and skin use the same transport.
+ if(!leg&&!c.free&&gain<1&&c.edges.length){
+  const e=c.edges[0],x=e.b.x-e.a.x,y=e.b.y-e.a.y
+  const projection=(x*x+y*y)/(e.len*e.len)
+  gain=Math.max(gain,footSoft(.46,.07,projection))
+ }
  if(!gain){
   if(c.mountWeight)for(const e of c.edges)e.mount=0
   c.mountWeight=0
