@@ -1,0 +1,8 @@
+before1 avg p95(ms) 384.8 632.6 fps 2.6
+update hud bytes physics pose render w h portrait% contacts 350.86 3.91 11561.46 29.48 42.07 273.17 262.0 524.0 78.95 23.49
+after1 avg p95(ms) 334.7 642.4 fps 2.99
+update hud bytes physics pose render w h portrait% contacts 299.25 2.77 1007.46 29.34 42.09 203.18 262.0 524.0 57.89 23.11
+after2 avg p95(ms) 372.1 762.7 fps 2.69
+update hud bytes physics pose render w h portrait% contacts 335.15 4.19 1007.46 30.27 44.93 232.81 262.0 524.0 70.18 21.42
+before2 avg p95(ms) 475.8 926.2 fps 2.1
+update hud bytes physics pose render w h portrait% contacts 437.04 4.83 11561.46 30.25 51.41 348.36 262.0 524.0 84.21 21.49

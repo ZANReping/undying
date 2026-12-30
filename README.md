@@ -1,21 +1,21 @@
-# 不死实验 · 原生版 30.20.3
+# 不死实验 · 原生版 30.20.4
 
-[获取各平台文件](https://github.com/ZANReping/undying/releases/tag/native-30.20.3) · [移植源码和构建方法](https://github.com/ZANReping/undying/tree/native-30.20.3-r1/native)
+[获取各平台文件](https://github.com/ZANReping/undying/releases/tag/native-30.20.4) · [移植源码和构建方法](https://github.com/ZANReping/undying/tree/native-30.20.4/native)
 
 首次进入会加载角色、场景、衣物和图形管线。安装完成后游戏可离线运行。游戏不需要浏览器、Node.js 或单独安装 Godot。
 
-此版减少碰撞与网格形变时重复的内存检查，并修复桌面版关闭悬停提示时的重复报错。安卓可从旧版覆盖安装。
+新版减少网格形变的重复计算和界面同步量，优化主画面与小头像的渲染。窄屏性能面板分行显示。安装前可从「设置」导出存档备份。
 
-**Linux 兼容更新（r1）**　修复了 Ubuntu 22.04 和 Debian 12 的系统 C++ 库无法加载首批 Linux 包的问题。下载过首批 Linux 版的玩家请完整解压新版到新目录。Android、Windows、macOS 文件保持不变，已安装 30.20.3 的玩家无需重复下载。
+安卓可从旧版直接覆盖安装。建议从「设置 → 画面与性能 → 均衡」开始测试。绘制持续过载时会暂时关闭多重采样，轮廓可能出现轻微锯齿。持续流畅后再开启。高清保留原采样设置。
 
 ## 选择设备
 
 | 设备 | 文件 | 打开方式 |
 | --- | --- | --- |
-| 安卓手机或平板 | [Undying-Android.apk](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.3-r1/Undying-Android.apk) | 64 位 Android 7.0 及以上，ARM64 或 x86-64，支持 OpenGL ES 3.0。在系统文件管理器打开下载的 APK。 |
-| Windows | [Undying-Windows.zip](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.3-r1/Undying-Windows.zip) | 64 位 Windows，建议 Windows 10 或更新。解压到同一文件夹，双击 `Undying.exe`。保留旁边的 PCK 和 DLL。 |
-| Linux | [Undying-Linux.zip](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.3-r1/Undying-Linux.zip) | 64 位 x86 Linux，建议 Ubuntu 22.04 或更新。解压后执行 `./Undying.x86_64`。如果解压器丢失执行权限，先执行 `chmod +x Undying.x86_64`。 |
-| Mac | [Undying-macOS.zip](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.3-r1/Undying-macOS.zip) | macOS 12 或更新，支持 Apple 芯片和 Intel。用系统归档实用工具解压，将「不死实验」放进「应用程序」。 |
+| 安卓手机或平板 | [Undying-Android.apk](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.4/Undying-Android.apk) | 64 位 Android 7.0 及以上，ARM64 或 x86-64，支持 OpenGL ES 3.0。在系统文件管理器打开下载的 APK。 |
+| Windows | [Undying-Windows.zip](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.4/Undying-Windows.zip) | 64 位 Windows，建议 Windows 10 或更新。解压到同一文件夹，双击 `Undying.exe`。保留旁边的 PCK 和 DLL。 |
+| Linux | [Undying-Linux.zip](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.4/Undying-Linux.zip) | 64 位 x86 Linux，建议 Ubuntu 22.04 或更新。解压后执行 `./Undying.x86_64`。如果解压器丢失执行权限，先执行 `chmod +x Undying.x86_64`。 |
+| Mac | [Undying-macOS.zip](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.4/Undying-macOS.zip) | macOS 12 或更新，支持 Apple 芯片和 Intel。用系统归档实用工具解压，将「不死实验」放进「应用程序」。 |
 
 PC 版需要支持 OpenGL 3.3 的图形驱动。Windows 版尚未做发布者签名。Mac 版使用本地临时签名，尚未公证。系统可能提示来源未知。可先核对下载文件的 SHA-256，Mac 上可以到「系统设置 → 隐私与安全性」查看该应用的打开选项。
 
@@ -36,4 +36,4 @@ PC 版需要支持 OpenGL 3.3 的图形驱动。Windows 版尚未做发布者签
 
 ## 构建与记录
 
-[核对文件 SHA-256](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.3-r1/SHA256SUMS.txt) · [源码 ZIP](https://codeload.github.com/ZANReping/undying/zip/refs/tags/native-30.20.3-r1) · [验证记录](https://github.com/ZANReping/undying/tree/native-builds/verification/30.20.3)
+[核对文件 SHA-256](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.4/SHA256SUMS.txt) · [源码 ZIP](https://codeload.github.com/ZANReping/undying/zip/refs/tags/native-30.20.4) · [验证记录](https://github.com/ZANReping/undying/tree/native-builds/verification/30.20.4)

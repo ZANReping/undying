@@ -1,0 +1,6 @@
+wasm {"scenario":"wrist","outfit":"sailor","frames":36,"accelerated":true,"buffer":34430552,"physics":22.58,"mesh":42.38,"mean":64.96,"p50":54.24,"p95":128.86,"p99":147.32,"over33":36,"contacts":1005,"pressure":59.01,"draws":36}
+native {"scenario":"wrist","outfit":"sailor","frames":36,"accelerated":true,"buffer":34430552,"physics":27.03,"mesh":37.88,"mean":64.91,"p50":52.43,"p95":156.99,"p99":246.62,"over33":35,"contacts":1005,"pressure":59.01,"draws":36}
+OK wrist sailor 66 matching frames
+wasm {"scenario":"wrist","outfit":"tee.denim.none.none","frames":36,"accelerated":true,"buffer":36255000,"physics":19.58,"mesh":47.86,"mean":67.44,"p50":51.74,"p95":136.94,"p99":232.52,"over33":36,"contacts":2948,"pressure":112.89,"draws":36}
+native {"scenario":"wrist","outfit":"tee.denim.none.none","frames":36,"accelerated":true,"buffer":36255000,"physics":29.89,"mesh":50.38,"mean":80.27,"p50":59.9,"p95":161.91,"p99":358.76,"over33":36,"contacts":2948,"pressure":112.89,"draws":36}
+OK wrist tee.denim.none.none 66 matching frames

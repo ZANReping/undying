@@ -1,0 +1,2 @@
+Undying.x86_64 minimum versions GLIBC_2.28
+libundying.linux.x86_64.so minimum versions CXXABI_1.3.9 GCC_3.0 GLIBC_2.35 GLIBCXX_3.4.29

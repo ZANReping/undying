@@ -1,0 +1,7 @@
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): true
+Signer #1 certificate SHA-256 digest: 3509a233ec2815632b6bcc43ac30e0e9ee7649ef8a6ae390e65175957d2ceaab
+package: name='com.zanreping.undying' versionCode='302004' versionName='30.20.4' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'
+sdkVersion:'24'
+targetSdkVersion:'36'
+native-code: 'arm64-v8a' 'x86_64'
