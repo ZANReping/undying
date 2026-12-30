@@ -75,6 +75,14 @@ https://github.com/azakhary/humanoit/tree/7be097b523e7ee72f44a9f1845c4f15da371e1
   src/rig/game.js
   src/epic/breasts.js, breast-physics.js, soft-body.js
 
+For 3019.18, we consulted these modules at the same revision for the
+scapular plane, spinal groove, lower ribs and the neck profile. The
+paired moving shoulder blades, contact solver and material transitions
+are original implementations on the game's own rig.
+
+  src/epic/back-surface.js, contour.js
+  src/survey/neck.js
+
 The following license applies to the referenced Humanoit source.
 
 MIT License

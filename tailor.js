@@ -270,6 +270,79 @@ function makeArmSweep(pattern,bind,p){
 }
 
 
+// The scapulae glide on the rib cage and rotate upward as each
+// humerus rises. Use the upper thoracic material frame, so that
+// rolling the carrier never counts as a shrug or protraction.
+function makeBackSurface(rows,base,p){
+ const {abs,exp}=Math,bell=x=>exp(-x*x)
+ const surface=[],blades=[null,{},{}]
+ const smooth=footSoft
+ for(let j=0;j<rows.length;j++){
+  const {id,x,y,z}=rows[j],w=abs(x)
+  if(id!==3||y<=108||y>=264||z>=-2||w>=38)continue
+  const mask=smooth(-2,-15,z)*smooth(38,27,w)*smooth(108,121,y)*smooth(264,239,y)
+  if(!mask)continue
+  // The groove is shallow over the thorax. Paraspinal columns
+  // broaden as they pass the lower rib margin and meet the sacrum.
+  const lumbar=bell((y-211)/32),rib=bell((y-167+.43*w)/12)
+  const ridge=bell((w-6.1-1.4*lumbar)/(4.9+1.4*lumbar))
+  const line=bell(x/(3.3+1.22*lumbar+.83*rib))
+  const crest=bell((y-224-.61*w)/9.5)*bell((w-18)/12)
+  const column=((.48+.39*lumbar)*ridge-(.62+.30*lumbar)*line)*
+   (1-.26*bell((y-180)/13)-.23*smooth(224,250,y))
+  const spine=.17*bell(x/2.15)*Math.cos((y-118)*.62)*smooth(208,155,y)
+  const shoulder=bell((y-113-.43*w)/9)*bell((w-11)/12)
+  const flank=bell((w-26+.34*(y-160))/7)*bell((y-166)/25)
+  const hollow=bell((y-234)/4.2)*bell((w-12)/3.5)
+  const relief=column+spine+.79*shoulder+.63*flank+.52*crest-.55*hollow+
+   .44*rib*smooth(4,17,w)-.53*bell((y-181+.48*w)/10)*smooth(5,20,w)
+  surface.push(3*(base+j)+2,x,y,mask,relief,lumbar*(.4*ridge+.25*line),0)
+ }
+ const mesh=Float32Array.from(surface)
+ function articulate(r,id){
+  const b=blades[id],cut=rig[id].mark?.y<145||trunk.cuts.some(q=>q.y<162)
+  const reach=cut?0:r.sp,lateral=cut?0:-r.s*r.cp*side(id)
+  const y=cut?1:r.c*r.cp
+  if(abs(b.reach-reach)<.0005&&abs(b.y-y)<.0005&&abs(b.side-lateral)<.0005)return false
+  b.reach=reach;b.y=y;b.side=lateral
+  const lift=smooth(.89,-.86,y),out=smooth(-.5,.62,lateral)
+  const glide=reach*3.7+out*.78
+  b.x=18.3+glide+1.24*lift;b.height=139.5-6.3*lift-1.13*reach
+  const angle=.038+lift*(.48+.21*out)-.09*reach
+  b.co=Math.cos(angle);b.sn=Math.sin(angle)
+  b.gain=1-.22*reach+.16*lift
+  return true
+ }
+ // Compact, C1-continuous relief in blade coordinates. Its inferior
+ // angle travels laterally on elevation. The medial border and the
+ // narrow hollow next to it move together, with no normal-map slip.
+ function lobe(x,y){
+  const a=1-x*x-y*y
+  return a>0?a*a:0
+ }
+ function contour(b,w,y){
+  const x=w-b.x,t=y-b.height
+  const u=x*b.co-t*b.sn,v=t*b.co+x*b.sn
+  const inner=u+6.5-.11*v
+  const blade=1.49*lobe(u/12.4,v/20)+.61*lobe((u+1.8)/6.6,(v-10)/8.3)
+  const edge=.64*lobe(inner/3.9,(v+1.4)/15)-.49*lobe((inner+3.74)/3.85,v/15)
+  const ridge=.63*lobe((u-2)/13,(v+5.3+.24*u)/4.6)
+  return (blade+edge+ridge)*b.gain*smooth(2,9,w)*smooth(34,26,w)
+ }
+ return function pose(frames,fit){
+  if(fit.blouse)return
+  const left=articulate(frames[1][128],1),right=articulate(frames[2][128],2)
+  const spine=spineCurve(trunk.upper)
+  const curve=spine?clamp(spine.rows[58].tz-spine.rows[115].tz,-1,1):0
+  const weight=fit.outerTop!=='none'?(fit.visibleTop==='tee'?.56:.32):fit.visibleTop==='tank'?.78:1
+  for(let i=0;i<mesh.length;i+=7){
+   const x=mesh[i+1],y=mesh[i+2]
+   if(y<166&&(x<0?left:right))mesh[i+6]=contour(blades[x<0?1:2],abs(x),y)
+   p[mesh[i]]-=weight*mesh[i+3]*(mesh[i+4]+mesh[i+5]*curve+mesh[i+6])
+  }
+ }
+}
+
 function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
  const {rows,base,end,index}=pattern,section=geo.attributes.section.array
  const {PI,sin,cos,abs,exp,sqrt}=Math
@@ -1259,6 +1332,7 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
   }
  }
  const unfold=makeArmSweep(pattern,bind,p)
+ const posterior=makeBackSurface(rows,base,p)
  let cachedLegs=false
  function pose(frames,tc,ts,breath,legRest){
   const parked=!trunk.cuts.length&&!trunk.upper.x&&!trunk.upper.y&&!trunk.upper.z&&!turned(trunk.upper)
@@ -1284,6 +1358,7 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
    }
   }
   const pattern=dressFit(s.outfit)
+  posterior(frames,pattern)
   seatFold(frames,5,pattern.visibleBottom);seatFold(frames,6,pattern.visibleBottom)
 
   arcHip(frames,5,pattern.visibleBottom);arcHip(frames,6,pattern.visibleBottom)

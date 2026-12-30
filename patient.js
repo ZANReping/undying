@@ -372,6 +372,20 @@ function* bindPatient(T,parent,skull){
    }
    #endif
    ${typeof tightsShader==='string'?'layTights(track,hand,sectionPoint,diffuseColor.rgb,clothMask,wet,stitchHeight,extendedCloth);':''}
+   // The scalp, scanned nape and fitted collar have different raw UV
+   // origins. Match their exposed skin in shared bind space instead of
+   // inheriting a painted hair shadow at the bottom of the skull.
+   float nape=0.;
+   if(track.y<117.&&sectionPoint.w<.5&&lockWeight<.001&&blend> -1.45&&track.z<9.){
+    float w=abs(track.x-314.);
+    float neck=smoothstep(71.,99.,track.y);
+    float inner=mix(20.,12.,neck);
+    nape=(1.-smoothstep(inner,inner+8.,w))*(1.-smoothstep(-9.,8.,track.z));
+    nape*=smoothstep(22.,50.,track.y)*(1.-smoothstep(103.,116.,track.y));
+    nape*=(1.-clothMask)*(1.-smoothstep(.0,.06,abs(earShade)))*(1.-abs(zone));
+    vec3 base=scanSkin(track.y,w,smoothstep(-7.,9.,track.z));
+    diffuseColor.rgb=mix(diffuseColor.rgb,base,nape);
+   }
    if(sectionPoint.w>.5){
     diffuseColor.rgb=sectionColour(sectionPoint);wet=.51*showDetail;
    }
@@ -447,6 +461,7 @@ function* bindPatient(T,parent,skull){
    else if(hand.x < -1.5 && lowerDress<.5 && track.y<311.)normal=normalize(scanNormal);
    else if(max(max(cover,hand.x),recoverSkin)>.001)normal=normalize(mix(normal,normalize(scanNormal),min(1.,max(max(cover,hand.x),recoverSkin))));
    if(clavicleMix>.001)normal=normalize(mix(normal,normalize(scanNormal),.74*clavicleMix));
+   if(nape>.001)normal=normalize(mix(normal,normalize(scanNormal),nape));
    if(customDress>.5&&track.y>93.&&track.y<110.&&sectionPoint.w<.5&&lockWeight<.001){
     float n=smoothstep(93.,100.,track.y)*(1.-smoothstep(15.,21.,abs(track.x-314.)));
     normal=normalize(mix(normal,normalize(scanNormal),n));

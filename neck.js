@@ -135,8 +135,10 @@ function advanceCervical(){
  const lever=Math.max(25,Math.hypot(h.x-spine.neck.x,h.y-spine.neck.y))
  const yieldAngle=clamp((Math.max(0,-restGap-1.05)+.58*excess)/lever,0,.3)
  const push=yieldAngle*footSoft(11,0,gap)
- let pitch=(-.276*g.z-.046*g.y)*arm*freedom+g.z*push
- let yaw=g.x*(.211*arm*freedom-push),aim
+ // A bending thorax already contributes the axial component. Keep
+ // more of the free swing transverse to the cervical column.
+ let pitch=(-.30*g.z-.034*g.y)*arm*freedom+g.z*push
+ let yaw=g.x*(.228*arm*freedom-push),aim
  if(held){
   if(grab.neckNod==null)captureCervicalGrip(grab)
   const along=grab.y-(grab.startY??h.y),up=grab.height-(grab.zero||0)
