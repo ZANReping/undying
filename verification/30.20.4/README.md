@@ -34,3 +34,6 @@
 - 安卓包和上版使用同一证书，版本号 302004。[签名](android.txt)和 16 KiB 对齐检查通过。[Android 7.0 符号检查](android24.txt)没有缺失的必需导入项。
 - [Linux 最低符号版本](linux.txt)、[Windows 和 macOS 静态检查](imports.txt)通过。四个平台的 16 份运行时文件均与构建输入一致。
 - 未在安卓真机上验证耗电、发热、驱动特有的多重采样扩展或实际帧率。Windows 和 macOS 未实机运行。Windows 未签名，macOS 仅临时签名，未做公证。
+- Linux 正式包在隔离的虚拟显示环境完成[竖屏触控 63 项](mobile.txt)和[桌面鼠标 45 项](pc.txt)验证。桌面驱动提示不支持变更垂直同步，两个窗口均完成存档写入、重载和进程退出前检查。
+
+比较旧版、网页版和新版计算时间时，请参阅[验证目录的最新记录](https://github.com/ZANReping/undying/tree/native-builds/verification/30.20.4)。不同平台的端到端体验还会受浏览器、驱动以及设备温度影响。
