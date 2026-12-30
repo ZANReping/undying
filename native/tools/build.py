@@ -70,6 +70,7 @@ def prepare(sdk,platform,arch,jobs):
 def compile_gnu(platform,arch,jobs,objects_only=False):
     compiler='g++'
     cc='gcc'
+    bindings=X
     common=['-fPIC','-fvisibility=hidden','-ffunction-sections','-fdata-sections','-DPLUTOVG_BUILD_STATIC','-DTHREADS_ENABLED','-DNDEBUG']
     cxx=['-std=c++17','-DV8_COMPRESS_POINTERS','-fno-rtti','-fno-strict-aliasing','-fwrapv','-fexceptions','-ffp-contract=off','-fno-math-errno','-fvisibility-inlines-hidden']
     link=['-shared','-Wl,--gc-sections','-Wl,--exclude-libs,ALL','-Wl,-Bsymbolic','-Wl,-z,defs','-Wl,-z,relro,-z,now','-Wl,-s','-Wl,-z,noexecstack']
@@ -89,6 +90,14 @@ def compile_gnu(platform,arch,jobs,objects_only=False):
         link += [triple,'-static-libstdc++','-Wl,-z,max-page-size=16384']
         libs+=['-llog','-landroid','-lm','-ldl']
     elif platform=='linux':
+        from linux_toolchain import select
+        bindings=select(X)
+        # Include the tool path in each cached object's compile signature.
+        compiler=shutil.which('g++') or compiler
+        cc=shutil.which('gcc') or cc
+        # Paths in Godot diagnostic strings should identify the source, not
+        # the build machine or the SDK installation directory.
+        cxx += [f'-ffile-prefix-map={bindings}/cpp=godot-cpp',f'-ffile-prefix-map={N}=native']
         common+=['-DLINUX_ENABLED','-DUNIX_ENABLED']
         libs+=['-ldl','-pthread','-lm']
         if arch=='x86_64':
@@ -100,8 +109,9 @@ def compile_gnu(platform,arch,jobs,objects_only=False):
     work=N/'build'/target
     work.mkdir(parents=True,exist_ok=True)
     out.parent.mkdir(exist_ok=True)
-    gdcpp=prepare(X,platform,arch,jobs)
-    flags=common+['-I'+str(X/p) for p in ['v8/include','cpp/include','cpp/gen/include','cpp/gdextension','vg/include']]
+    gdcpp=prepare(bindings,platform,arch,jobs)
+    flags=common+['-I'+str(p) for p in [X/'v8/include',bindings/'cpp/include',
+                 bindings/'cpp/gen/include',bindings/'cpp/gdextension',X/'vg/include']]
     sources=[*sorted((N/'host').glob('*.cpp')),N/'core/solver.cpp',*sorted((X/'vg/source').glob('*.c'))]
     if platform=='linux' and arch=='x86_64':
         sources.append(N/'platform/linux_math.c')

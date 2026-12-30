@@ -46,7 +46,9 @@ def validate(path,digest):
             raise ValueError('Unexpected checksum, refusing to use '+str(path))
 
 def archive(name,cache,offline):
-    filename,url,sha=SOURCES[name]
+    return fetch(*SOURCES[name],cache,offline)
+
+def fetch(filename,url,sha,cache,offline):
     dest=cache/filename
     if not dest.is_file():
         if offline:

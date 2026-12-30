@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import runpy
 import stat
 import struct
 import tempfile
@@ -106,7 +107,6 @@ def build(name,create):
         out=OUT/'Undying-macOS.zip'
         with ZipFile(out) as z:
             verify_pck(z.read(next(n for n in z.namelist() if n.endswith('.pck'))))
-        import runpy
         runpy.run_path(str(N/'tests/macos_bundle.py'))['verify'](out)
     else:
         folder=OUT/name
@@ -116,6 +116,10 @@ def build(name,create):
         assert digest(folder/lib)==digest(N/'bin'/lib)
         with (folder/executable).open('rb') as binary:
             assert binary.read(4).startswith(b'MZ' if name=='Windows' else b'\x7fELF')
+        if name=='Linux':
+            verify_abi=runpy.run_path(str(N/'tests/linux_abi.py'))['verify']
+            verify_abi(folder/executable)
+            verify_abi(folder/lib)
         if create:
             entries=[(folder/f,'Undying/'+f) for f in (executable,lib,'Undying.pck')]
             entries.append((N/'INSTALL.md','Undying/README.md'))

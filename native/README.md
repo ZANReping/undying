@@ -22,21 +22,33 @@
 
 ## 从源码构建
 
-在完整仓库的根目录执行下列命令。统一构建机采用 Linux x86-64。需要 Python 3.11 或更新、GCC 与 G++、FFmpeg、Godot **4.7.2 stable** 和该版本的导出模板。安装模板时可在 Godot 中选择「编辑器 → 管理导出模板」。请给 SDK、缓存、对象文件和安装包预留空间。
+在完整仓库的根目录执行下列命令。统一构建机采用 Linux x86-64。需要 Python 3.11 或更新、GCC 与 G++、GNU binutils、FFmpeg、Godot **4.7.2 stable** 和该版本的导出模板。安装模板时可在 Godot 中选择「编辑器 → 管理导出模板」。请给 SDK、缓存、对象文件和安装包预留空间。
 
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
 python3 -m pip install SCons==4.10.1 fonttools==4.60.1
 export UNDYING_SDK="$HOME/.cache/undying-sdk"
+python3 native/tools/linux_toolchain.py
 python3 native/tools/release.py linux -j2
 ```
 
-首次构建会下载固定版本的 godot-cpp、PlutoVG、V8 和字体，按 SHA-256 校验。可通过 `--cache` 指定本地依赖归档目录。使用 `--offline` 可以禁止依赖下载。设置 `GODOT` 可指定编辑器可执行文件。构建工具不会安装系统 SDK 或更改系统环境。检查完成后解压 `native/out/Undying-Linux.zip` 即可运行。
+Linux 发行包采用 GCC 12。上面的 `linux_toolchain.py` 是可选步骤，适合在编译器较新的 Linux 主机上构建面向 Ubuntu 22.04 和 Debian 12 的安装包。需要 `dpkg-deb` 和可用的 GNU 开发环境。工具按[清单](tools/debian12-gcc.json)下载十个 Debian 12 官方开发包，用 SHA-256 校验后解包到 `$UNDYING_SDK/gcc12`。无需管理员权限，系统编译器和系统库均保留。只对这个 SDK 中的 Linux 原生扩展使用局部工具链，godot-cpp 的编译缓存也会分开。已有合适编译器时可以跳过这一步。此时构建使用系统路径中的 `gcc` 和 `g++`。
+
+准备好缓存后，可在上述两个 Python 命令中都加 `--offline`，或通过 `--cache` 指定同一份本地归档目录。Linux 打包时自动使用 `readelf` 检查程序和扩展需要的运行库版本。可以单独运行以下命令复查已导出的文件。
+
+```sh
+python3 native/tests/linux_tools.py
+python3 native/tests/linux_abi.py native/out/Linux/Undying.x86_64 native/out/Linux/libundying.linux.x86_64.so
+```
+
+如果打包报告 `CXXABI_1.3.15` 等超出目标范围的依赖，请在同一 SDK 下执行 `linux_toolchain.py` 后重新构建。Linux 玩家解压发行包即可使用，无需安装开发工具。
+
+首次构建会下载固定版本的 godot-cpp、PlutoVG、V8 和字体，按 SHA-256 校验。设置 `GODOT` 可指定编辑器可执行文件。构建工具不会安装系统 SDK 或更改系统环境。检查完成后解压 `native/out/Undying-Linux.zip` 即可运行。
 
 在 Linux 构建机上，`release.py` 每次启动无界面编辑器时会分配独立的临时缓存，避免 Godot 4.7.2 在退出时偶发的帮助文档缓存错误。项目的 `.godot` 导入数据、导出模板和原有的编辑器缓存均会保留。构建遇到导入或导出错误仍会停止并报告。
 
-主场景保留了四个平台发行包中一致的根节点编号。使用相同版本的工具链和依赖重新构建 Linux 版时，可以分别核对解压后的可执行文件、原生库、PCK 和说明文件。ZIP 内的文件时间可能因构建时间而异。
+主场景保留了四个平台发行包中一致的根节点编号。Linux 版的诊断信息以相对路径标出 Godot 头文件和原生代码的位置。使用相同版本的工具链和依赖重新构建 Linux 版时，可以分别核对解压后的可执行文件、原生库、PCK 和说明文件。ZIP 内的文件时间可能因构建时间而异。
 
 修改根目录的游戏脚本或资源后，重新打包，再从 Godot 启动工程。修改 C++ 代码后也要重新编译扩展。Godot 不支持在游戏运行中热替换这个扩展。
 
@@ -115,7 +127,7 @@ native/out/Linux/Undying.x86_64 -- --verify
 native/out/Linux/Undying.x86_64 --resolution 400x800 -- --verify --touch --check-idle --check-scale
 ```
 
-[原生发行文件归档](https://github.com/ZANReping/undying/tree/build-native-30.20.3)与[本版源码](https://github.com/ZANReping/undying/tree/native-30.20.3)使用独立标签。`native-builds` 分支保存发行文件、安装说明、测试记录和校验值。备份新版本时，先核对 `SHA256SUMS.txt`，再把清单列出的四个文件与清单、说明一起归档。通过发布链接重新下载并比对校验值，私钥与密码始终留在签名环境。
+[原生发行文件归档](https://github.com/ZANReping/undying/tree/build-native-30.20.3-r1)与[本版源码](https://github.com/ZANReping/undying/tree/native-30.20.3-r1)使用独立标签。`native-builds` 分支保存发行文件、安装说明、测试记录和校验值。备份新版本时，先核对 `SHA256SUMS.txt`，再把清单列出的四个文件与清单、说明一起归档。通过发布链接重新下载并比对校验值，私钥与密码始终留在签名环境。
 
 `--verify` 使用单独的测试存档，检查窗口、画面、菜单、工具栏、手势、切后台和重新读取存档，截图存放在应用数据目录的 `checks` 子目录。还可按 [核心测试说明](core/README.md) 编译 Linux 运行器，执行下列无窗口测试。
 
