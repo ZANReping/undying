@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="zh-CN" data-version="3019.17">
+<html lang="zh-CN" data-version="3019.18">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#060a13">
 <title>不死实验 · UNDYING</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiI+PHJlY3Qgd2lkdGg9IjMyIiBoZWlnaHQ9IjMyIiByeD0iNiIgZmlsbD0iIzFiMjAyYyIvPjxwYXRoIGQ9Ik0xNCA1SDhMMyAxNWw3IDExaDVMMjggNk0xOCAyN2g2bDUtMTAtNi0xMGgtNUw1IDI2IiBmaWxsPSJub25lIiBzdHJva2U9IiNmYTc3NzYiIHN0cm9rZS13aWR0aD0iMyIvPjwvc3ZnPg==">
 <link rel="stylesheet" href="style.css?v=301917">
-<link rel="stylesheet" href="hud.css?v=301913">
+<link rel="stylesheet" href="hud.css?v=301918">
 </head>
 <body>
 <section id="loading" aria-labelledby="loadTitle" aria-describedby="loadCharacter">
@@ -241,12 +241,15 @@ const wardLoader=(()=>{
       <button id="inspectTool" disabled aria-label="查看工具三维模型" title="查看工具 3D 模型"><i data-i="cube"></i></button>
       <button id="resumeTool" title="保留视角，返回已选工具"><span class="dragHelp">退出拖动</span><span class="viewHelp">退出视角</span><i data-i="close"></i></button>
      </div>
-     <div id="turnPad" class="glass" role="group" aria-label="翻转抓住的物体" hidden>
+     <div id="turnPad" class="glass" role="group" aria-label="拖动物体" hidden>
    <button id="turnAcross" title="左右翻面 · 空格" aria-keyshortcuts="Space">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20" stroke-dasharray="2 3"/><path d="M9 5v14H2zM15 5v14h7z"/></svg>左右翻
    </button>
    <button id="turnOver" title="上下翻面 · Shift + 空格" aria-keyshortcuts="Shift+Space">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h20" stroke-dasharray="2 3"/><path d="M5 9h14V2zM5 15h14v7z"/></svg>上下翻
+   </button>
+   <button id="fixGrab" title="固定当前抓点 · F · 用橡皮擦解除" aria-keyshortcuts="F">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/></svg>固定
    </button>
   </div>
     </div>
@@ -279,23 +282,23 @@ const wardLoader=(()=>{
 <script>wardLoader.progress('physics')</script>
 <script src="post.js?v=301908"></script>
 <script src="kernels.js?v=301917"></script>
-<script src="figure.js?v=301913"></script>
-<script src="segments.js?v=301917"></script>
+<script src="figure.js?v=301918"></script>
+<script src="segments.js?v=301918"></script>
 <script src="body-tissue.js?v=301917"></script>
-<script src="neck.js?v=301917"></script>
+<script src="neck.js?v=301918"></script>
 <script src="portrait.js?v=301916"></script>
-<script src="physics.js?v=301917"></script>
+<script src="physics.js?v=301918"></script>
 <script src="feet.js?v=301913"></script>
 <script src="articulation.js?v=301908"></script>
-<script src="collision.js?v=301917"></script>
+<script src="collision.js?v=301918"></script>
 <script src="interior-contact.js?v=301914"></script>
 <script src="projection-worker.js?v=301913"></script>
 <script src="support.js?v=301917"></script>
 <script>wardLoader.progress('systems')</script>
 <script src="wardrobe.js?v=301917"></script>
-<script src="fixtures.js?v=301908"></script>
+<script src="fixtures.js?v=301918"></script>
 <script src="linen.js?v=301908"></script>
-<script src="props.js?v=301908"></script>
+<script src="props.js?v=301918"></script>
 <script src="liquid.js?v=301908"></script>
 <script src="archive.js?v=301908"></script>
 <script src="remnants.js?v=301913"></script>
@@ -304,7 +307,7 @@ const wardLoader=(()=>{
 <script src="ward.js?v=301908"></script>
 <script src="turnover.js?v=301908"></script>
 <script src="posture.js?v=301908"></script>
-<script src="camera.js?v=301908"></script>
+<script src="camera.js?v=301918"></script>
 <script src="scan.js?v=301908"></script>
 <script src="sections.js?v=301913"></script>
 <script src="fragments.js?v=301908"></script>
@@ -312,7 +315,7 @@ const wardLoader=(()=>{
 <script src="salon.js?v=301908"></script>
 <script src="coiffe.js?v=301917"></script>
 <script src="comb-mesh.js?v=301916"></script>
-<script src="lock-physics.js?v=301917"></script>
+<script src="lock-physics.js?v=301918"></script>
 <script src="features.js?v=301916"></script>
 <script src="mouth.js?v=301908"></script>
 <script src="optical.js?v=301908"></script>
@@ -335,12 +338,12 @@ const wardLoader=(()=>{
 <script src="bottoms.js?v=301908"></script>
 <script src="organ-model.js?v=301908"></script>
 <script src="viscera.js?v=301908"></script>
-<script src="intestinal.js?v=301908"></script>
+<script src="intestinal.js?v=301918"></script>
 <script src="chest-wall.js?v=301915"></script>
 <script src="cavities.js?v=301915"></script>
 <script src="envelope.js?v=301917"></script>
 <script src="organs.js?v=301916"></script>
-<script src="loose.js?v=301908"></script>
+<script src="loose.js?v=301918"></script>
 <script src="opening.js?v=301908"></script>
 <script src="tissue.js?v=301913"></script>
 <script src="precision.js?v=301916"></script>
@@ -348,7 +351,7 @@ const wardLoader=(()=>{
 <script src="shoe-contact.js?v=301908"></script>
 <script src="hosiery.js?v=301908"></script>
 <script src="footwear.js?v=301908"></script>
-<script src="loose-wear.js?v=301908"></script>
+<script src="loose-wear.js?v=301918"></script>
 <script src="inks.js?v=301908"></script>
 <script src="tights.js?v=301908"></script>
 <script src="facings.js?v=301908"></script>
@@ -362,20 +365,21 @@ const wardLoader=(()=>{
 <script src="millinery.js?v=301908"></script>
 <script src="coat-room.js?v=301908"></script>
 <script src="coat-pattern.js?v=301908"></script>
-<script src="coat.js?v=301908"></script>
+<script src="coat.js?v=301918"></script>
 <script src="salon-ui.js?v=301908"></script>
 <script src="atelier.js?v=301908"></script>
-<script src="patient.js?v=301917"></script>
+<script src="patient.js?v=301918"></script>
 <script src="extremities.js?v=301908"></script>
 <script src="drape.js?v=301913"></script>
 <script src="patterns.js?v=301908"></script>
 <script src="cutwork.js?v=301917"></script>
-<script src="tailor.js?v=301917"></script>
+<script src="tailor.js?v=301918"></script>
 <script src="knit.js?v=301908"></script>
 <script>wardLoader.progress('tools')</script>
 <script src="instruments.js?v=301908"></script>
 <script src="instrument-fx.js?v=301908"></script>
 <script src="touchpoints.js?v=301908"></script>
+<script src="pins.js?v=301918"></script>
 <script src="adhesive.js?v=301908"></script>
 <script src="elastic.js?v=301917"></script>
 <script src="bonds.js?v=301917"></script>
@@ -384,10 +388,10 @@ const wardLoader=(()=>{
 <script src="etch.js?v=301908"></script>
 <script src="solutions.js?v=301908"></script>
 <script src="probes.js?v=301908"></script>
-<script src="eraser.js?v=301908"></script>
+<script src="eraser.js?v=301918"></script>
 <script src="workshop.js?v=301908"></script>
 <script src="field-kit.js?v=301916"></script>
-<script src="model.js?v=301917"></script>
+<script src="model.js?v=301918"></script>
 <script src="handles.js?v=301908"></script>
 <script src="actions.js?v=301908"></script>
 <script src="specimen.js?v=301908"></script>
@@ -397,6 +401,6 @@ const wardLoader=(()=>{
 <script src="cues.js?v=301908"></script>
 <script src="hud.js?v=301908"></script>
 <script src="benchmark.js?v=301915"></script>
-<script src="game.js?v=301917"></script>
+<script src="game.js?v=301918"></script>
 </body>
 </html>

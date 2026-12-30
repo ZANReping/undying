@@ -796,7 +796,7 @@ function advanceBow(d,held){
  const lo=clamp(f.lo,132,258),hi=clamp(f.hi,132,258),span=hi-lo
  // Only a localized grab supplies a point reaction. A translation of
  // the entire rig has no concentrated force at its centre of mass.
- const grip=held?grab.pad?.y??grab.axialY:null
+ const grip=held?grab.pad?.y??grab.axialY:simulation.anchors?.body?simulation.anchors.axial(d):null
  const pin=grip==null?null:clamp(grip,lo,hi)
  const grounded=f.grounded||bearings!==0
  if(span<8){f.bow=null;return}

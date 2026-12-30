@@ -68,9 +68,12 @@
    return reverse
   }
  }
+ Object.assign(globalThis,{target:{style:{}},reticle:{style:{},classList:{toggle(){}}}})
  for(const args of [[112,0,180,5,false,135,2],[122,5,180,6,true,134,5],
-  [150,0,180,5,false,84,177],[168,8,180,5,true,44,170],[130,6,207,6,true,111,4],[112,-10,155,5,false,131,3]]){
+  [150,0,180,5,false,84,177],[168,8,180,5,true,44,170],[130,6,207,6,true,111,4],[112,-10,155,5,false,131,3],
+  [112,0,180,5,false,135,2,true],[168,8,180,5,true,44,170,true]]){
   const id=args[3]
+  const fixed=!!args[7]
   prepare(...args)
   const check=faces(id)
   const c=rig[id].main,edge=c.edges[0],{a:root,b:n,len}=edge
@@ -78,14 +81,18 @@
    grab={c,n,edge,k:1,x:n.x,y:n.y,startX:n.x,startY:n.y,spatial:true,height:n.lift,zero:n.lift,roll:0,raise:0}
    trackGrip(grab)
   }
-  let peak=0,slip=0,clear=Infinity,reverse=0
+  let peak=0,slip=0,clear=Infinity,reverse=0,error=0
   for(let i=0;i<122;i++){
    if(grab&&i<57){
     const f=bodyPoint(new V(),d,n.bx,167,8),w=Math.min(1,i/25)
     grab.x=lerp(grab.startX,f.x,w);grab.y=lerp(grab.startY,f.y,w)
     grab.height=lerp(grab.zero,f.z-bindHeight(id,n),w)
    }else if(grab){letGo(grab,false);grab=null}
-   simulate()
+   if(fixed&&i===49){
+    grab??={c,n,edge,k:1,x:n.x,y:n.y,startX:n.x,startY:n.y,spatial:true,height:n.lift,zero:n.lift,roll:0,raise:0}
+    assert(a.controls.pinDrag())
+   }
+   simulate(fixed,fixed&&!!(i%2))
    if(i%15===0)render()
    if(i<11)continue
    const hip=vb(id,root),knee=vb(id,n)
@@ -93,10 +100,15 @@
    peak=Math.max(peak,Math.acos(clamp(v.y/v.length(),-1,1))/D)
    slip=Math.max(slip,hip.distanceTo(pointAt(id,root)),Math.abs(v.length()-len))
    clear=Math.min(clear,knee.z-spineDeck(knee.x,knee.y,knee.z))
+   if(fixed&&i>=49){
+    error=a.anchors.rows[0].target.distanceTo(knee)
+    assert(error<3,'pin fought a supporting contact')
+   }
    if(i%15===0)reverse=Math.max(reverse,check())
   }
   console.log(args.join('/'),'peak',peak.toFixed(1),'clearance',clear.toFixed(1),'socket error',slip.toFixed(3),'folds',reverse)
   assert(peak<135&&slip<.2&&clear>9.9)
+  assert(error<1.3)
   assert.equal(reverse,0)
  }
 }

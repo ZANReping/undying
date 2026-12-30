@@ -239,6 +239,8 @@ function* assembleAvatar(stage=makeWardScene()){
  const workshop=typeof actions!=='undefined'?makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer):null
  const field=workshop?makeFieldKit(T,model,patient,ward,controls,workshop,instruments.kit):null
  const coats=typeof makeOuterwear==="function"?makeOuterwear(T,model,ward,patient):null
+ const anchors=simulation.anchors=typeof makeWorldPins==='function'?makeWorldPins(T,model,patient,loose,ward,
+  workshop?.points||makeTouchPoints(T,model,patient,loose,ward),headwear,coats):null
  const waste=makeDisposal(T,ward,patient,loose,remnants,workshop,field,headwear,coats)
  let hairStudy=false,hatFit=null,poseTime=-Infinity,poseBlink=-1,poseJaw=0,poseBite=0,poseStamp='',poseEpoch=-1,poseRoll=0,poseTilt=0,poseTurn=0
  // headPose returns scratch storage. Posing a carrier also requests a
@@ -306,6 +308,7 @@ function* assembleAvatar(stage=makeWardScene()){
   remnants.separate()
   loose.update(t,!!inside)
   workshop?.follow(t,!!inside)
+  if(!inside&&!dialog.open&&anchors?.rows.length)anchors.pose()
   // Three r15x caches geometry uploads by render.frame. Its shadow pass
   // advances that counter before visiting meshes, so the next portrait
   // could draw the previous pose with the new index count. Start a fresh
@@ -824,10 +827,12 @@ function* assembleAvatar(stage=makeWardScene()){
   if(simpleShoes)patient.footwear?.distanceView(true)
   const profile=simulation.profile,started=profile?performance.now():0
   if(profile&&renderer.shadowMap.needsUpdate)profile.shadowFrames++
+  if(anchors?.rows.length)anchors.show(typeof overlay==='undefined'||!overlay?.clearView?.active)
   try{
    renderer.render(scene,view)
    profile?.submitted('room',started,renderer)
   }finally{
+   anchors?.show(false)
    if(simpleShoes)patient.footwear?.distanceView(false)
    body.geometry=source
    instruments?.hide()
@@ -837,7 +842,7 @@ function* assembleAvatar(stage=makeWardScene()){
   if(profile)profile.render.present+=performance.now()-present
 
  }
- return {render,cadence,model,renderer,controls,ward,scene,patient,headwear,coats,instruments,loose,remnants,workshop,field,waste,distanceView,closeView,get portraitFrames(){return portraits}}
+ return {render,cadence,model,renderer,controls,ward,scene,patient,headwear,coats,instruments,loose,remnants,workshop,field,waste,anchors,distanceView,closeView,get portraitFrames(){return portraits}}
 }
 const samplePad=surface
 const inspector={mode:0,palmar:false,bones:false,yaw:0,pitch:0,roll:0,zoom:1,lids:0,epoch:0,bite:false,globe:-1,torso:false,plantar:false,medial:false}

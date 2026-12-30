@@ -229,6 +229,8 @@ function hangLocks(T,sculpt){
   let error=0
   for(const g of guides){
    const a=g.nodes,soft=g.soft
+   const support=g.fixedPoint
+   if(support)support.goal.copy(support.target).applyMatrix4(local).sub(support.radial)
    g.drag=Math.pow(g.swing?.73:.79+.05*soft,h)
    g.freeDrag=g.swing?Math.pow(g.braid?.912:g.tail?.875:.85,h):g.drag
    for(let i=0;i<a.length;i++){
@@ -259,7 +261,7 @@ function hangLocks(T,sculpt){
   for(let step=0;step<n;step++){
    comb()
    for(const g of guides){
-    const a=g.nodes,soft=g.soft,rate=.228/(1+soft*14.6)
+    const a=g.nodes,soft=g.soft,rate=.228/(1+soft*14.6),support=g.fixedPoint
     for(let i=1;i<a.length;i++){
      const o=a[i],p=o.p
      const k=o.mobility,free=o.free||0
@@ -288,15 +290,27 @@ function hangLocks(T,sculpt){
     }
     // Bend with the rest curvature. Contacts participate in the length
     // solve so a tip does not spring through the pillow on release.
-    const passes=g.tail||g.braid||held?.id===g.id?6:4
+    const passes=support?8:g.tail||g.braid||held?.id===g.id?6:4
     for(let pass=0;pass<passes;pass++){
-     for(let j=a.length-2;j>0;j--){
+     // Let the lock straighten under tension. Re-applying its rest
+     // curl during the final length passes would pull it off the pin.
+     if(pass<6)for(let j=a.length-2;j>0;j--){
       const o=a[j],l=a[j-1],r=a[j+1]
       if(o.free){flex(g,o,l,r);continue}
       q.subVectors(l.p,l.r).add(w.subVectors(r.p,r.r)).multiplyScalar(.5)
       o.p.addScaledVector(q.add(o.r).sub(o.p),g.curl?.094:g.tail?.258:.164)
      }
      for(let j=a.length-1;j>0;j--)satisfy(g,a[j-1],a[j],.81)
+     if(support){
+      // The material coordinate is between two guide samples. Keep
+      // the scalp end anchored and both free lengths under gravity.
+      const {i,k,goal}=support,A=a[i],B=a[i+1]
+      const left=i?(1-k)*A.mobility:0,right=k*B.mobility
+      const w=Math.max(.09,left*(1-k)+right*k)
+      q.lerpVectors(A.p,B.p,k).sub(goal).clampLength(0,Math.min(9,B.d*.64))
+      if(left)A.p.addScaledVector(q,-left/w)
+      B.p.addScaledVector(q,-right/w)
+     }
      for(let j=1;j<a.length;j++){
       const o=a[j],p=o.p
       if(held&&held.id===g.id){
@@ -310,6 +324,19 @@ function hangLocks(T,sculpt){
       }
       const pad=o.pad??g.depth*(.42+.49*(1-footSoft(.6,1,o.u)))+.56
       braces(g,o,pad,pass===0&&step===0||pass===passes-1&&step===n-1)
+     }
+    }
+    if(support){
+     // Contact proxies include the whole width of a lock. Absorb
+     // their small residual at the picked strands, feathered over
+     // adjacent samples so a pull cannot kink the last segment.
+     const {i,k,goal}=support
+     q.lerpVectors(a[i].p,a[i+1].p,k).sub(goal)
+     const r=Math.min(g.depth*.86+1.5,a[i+1].d*.46)
+     q.clampLength(0,r)
+     for(let j=Math.max(i-3,1);j<Math.min(i+5,a.length);j++){
+      const w=footSoft(4,0,Math.max(i-j,j-i-1))*footSoft(0,3,j)
+      a[j].p.addScaledVector(q,-w)
      }
     }
     for(let j=1;j<a.length;j++){
@@ -339,7 +366,7 @@ function hangLocks(T,sculpt){
    held=pin
   }}
  }
- return {solve,fit,grip,stats,get gap(){return gap},get moving(){return still<=12}}
+ return {solve,fit,grip,stats,wake(){still=0},get gap(){return gap},get moving(){return still<=12}}
 }
 
 // The styled sections keep their own surface for picking. A secondary

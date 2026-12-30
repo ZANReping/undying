@@ -227,7 +227,7 @@ body{
 #game #portraitDock:hover{border-color:#fff8}
 #game :is(#foldFace,#foldSpeech):hover{color:var(--champagne)}
 
-/* The selected instrument owns a single row. Both flip buttons replace
+/* The selected instrument owns a single row. Grab controls replace
    that row in situ without moving the bottom shelf or altering aim. */
 #deck{position:absolute;display:flex;flex-direction:column;align-items:center;bottom:var(--dockY);left:50%;
  transform:translateX(-50%);width:var(--dockW);row-gap:var(--dockGap)}
@@ -272,9 +272,20 @@ body{
 #game :is(#tuning,.sideSheet,.section-title) button[aria-pressed=true],#game #workFold[aria-expanded=true],#game #turnPad button.turning{
  color:var(--champagne);background:#efbb6324;box-shadow:inset 0 0 0 1px #efca7f58
 }
-#turnPad button{padding:0 1.2em;gap:.55em;touch-action:none;color:#f6f9ff}
+#turnPad button{padding:0 var(--inset,.9em);gap:.42em;touch-action:none;color:#f6f9ff;white-space:nowrap}
+#turnPad #fixGrab{color:var(--champagne);min-width:64px}
+#turnPad #turnOver[hidden]+#fixGrab{padding:0 1.35em}
 #turnPad svg,#poseList svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
-#turnPad button+button:before{content:"";width:1px;height:60%;background:var(--hairline);transform:translateX(-1.2em)}
+#turnPad button:not([hidden])+button:before{content:"";width:1px;height:58%;background:var(--hairline);transform:translateX(calc(-1 * var(--inset,.9em)))}
+@media(max-width:480px){
+ #game #turnPad{--inset:clamp(6px,2.2vw,10px);gap:1px}
+ #turnPad button{gap:.25em}
+ #turnPad svg{width:16px;height:16px}
+}
+@media(max-width:368px){
+ #game #turnPad{--inset:7px;font-size:12px}
+ #turnPad #turnAcross svg,#turnPad #turnOver svg{display:none}
+}
 #rack{
  position:relative;height:var(--dock);padding:5px;display:flex;align-items:stretch;
  width:100%;max-width:calc((var(--dock) - 10px)*var(--slots,25) + var(--dock)*1.65 + 16px);gap:3px;--shade:rgba(8,17,35,.42);--symbol:21px

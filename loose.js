@@ -204,7 +204,7 @@ function makeLooseParts(T,model,patient,bench=false){
  function record(a){
   const round=n=>Math.round(n*10000)*.0001
   const data={point:a.p.toArray().map(round),rotation:a.mesh.quaternion.toArray().map(round),
-   scale:a.baseScale.toArray().map(round),rest:a.rest,region:a.part.eye||a.part.vault||a.part.brain||a.part.slice?.head?0:a.part.center.y<174?3:4}
+   scale:a.baseScale.toArray().map(round),rest:a.rest&&!simulation.anchors?.get(a),region:a.part.eye||a.part.vault||a.part.brain||a.part.slice?.head?0:a.part.center.y<174?3:4}
   if(a.removedAt)data.removedAt=a.removedAt
   if(a.part.eye&&book.loose?.[a.key]?.eyeGrip){
    data.eyeGrip=book.loose[a.key].eyeGrip
@@ -857,7 +857,7 @@ function makeLooseParts(T,model,patient,bench=false){
    for(const a of visible){
     const grip=held?.a===a?held:null
     if(a.cord?.enabled){
-     if(a.cord.step(grip,visible))changed=true
+     if(a.cord.step(grip||(!bench&&simulation.anchors?.get(a)?.cord),visible))changed=true
     }else{
      if(!grip)integrate(a)
      a.spring?.step(grip)
@@ -870,6 +870,7 @@ function makeLooseParts(T,model,patient,bench=false){
     for(let pass=0;pass<2;pass++)for(let i=1;i<visible.length;i++)
      for(let j=0;j<i;j++)collide(visible[i],visible[j])
    }
+   if(!bench&&(simulation.anchors?.mask&4))simulation.anchors.partStep()
    for(const a of visible)if(a.settling&&!a.rest&&!a.spring?.awake&&held?.a!==a){
     a.rest=true;a.idle=0;a.velocity.setScalar(0);a.spin.setScalar(0);a.compressionV=0
     record(a);pending=true
@@ -877,7 +878,7 @@ function makeLooseParts(T,model,patient,bench=false){
   }
   for(const a of visible)if(!a.part.eye&&(!a.rest||a.settling||a.flexing)){
    const grip=held?.a===a?held:null
-   if(a.cord?.enabled)a.cord.render(grip)
+   if(a.cord?.enabled)a.cord.render(grip||(!bench&&simulation.anchors?.get(a)?.cord))
    else a.spring?.update(grip)
    showPose(a)
    if(a.rest)a.settling=false
@@ -976,6 +977,7 @@ function makeLooseParts(T,model,patient,bench=false){
  }
  function transport(a,x,y,z=0,drop=false){
   if(held?.a===a||a.active||!placed(a.key))return
+  if(drop&&!bench)simulation.anchors?.forget(a)
   a.p.x+=x;a.p.y+=y;a.p.z+=z
   if(a.liftOff){a.liftOff.base.x+=x;a.liftOff.base.y+=y;a.liftOff.base.z+=z}
   if(drop){

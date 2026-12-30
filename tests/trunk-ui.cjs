@@ -5,14 +5,15 @@ const read=file=>fs.readFileSync(path.join(__dirname,'..',file),'utf8')
 const html=read('index.html'),ui=read('game.js')
 const group=html.slice(html.indexOf('<div id="turnPad"'),html.indexOf('<section id="toolBoxPanel"'))
 const ids=Array.from(group.matchAll(/<button id="(\w+)"/g),m=>m[1])
-assert.deepEqual(ids,['turnAcross','turnOver'])
-const buttons=ids.map(id=>({id,classList:{add(){},remove(){}}}))
+assert.deepEqual(ids,['turnAcross','turnOver','fixGrab'])
+const buttons=ids.map(id=>({id,hidden:false,classList:{add(){},remove(){}}}))
 const turnPad={children:buttons,hidden:true}
 const keys=[],events={},flips=[]
-let opened=0
+let opened=0,fixed=0
 const ctx=vm.createContext({
  ready:true,grab:null,turnPad,
- avatar:{controls:{canFlip:()=>!!ctx.grab?.bodyTurn,flip:i=>flips.push(i)}},
+ say(){},avatar:{controls:{canFlip:()=>!!ctx.grab?.bodyTurn,flip:i=>flips.push(i),
+  canPin:()=>!!ctx.grab,pinDrag(){if(!ctx.grab)return false;fixed++;ctx.grab=null;return true}}},
  installPostures(){},
  target:{addEventListener(k,cb){events[k]=cb}},dialog:{open:false},
  overlay:{clearView:{active:false}},openOrgans(){opened++},
@@ -35,7 +36,7 @@ const grip={bodyTurn:{},pad:{y:139},x:15,y:2,height:6}
 ctx.grab=grip
 events.pointerdown()
 assert(!turnPad.hidden)
-for(const b of buttons){
+for(const b of buttons.slice(0,2)){
  b.onpointerdown(press)
  b.onclick({...press,detail:1})
 }
@@ -43,8 +44,16 @@ key('Space',false)
 key('Space',true)
 assert.deepEqual(flips,[0,1,0,1])
 assert.deepEqual([grip.x,grip.y,grip.height],[15,2,6])
-ctx.grab=null;events.pointerup()
+key('KeyF',false)
+assert.equal(fixed,1)
+assert(turnPad.hidden)
+ctx.grab={};events.pointerdown()
+assert(!turnPad.hidden&&buttons[0].hidden&&buttons[1].hidden&&!buttons[2].hidden)
+buttons[2].onpointerdown(press)
+buttons[2].onclick({...press,detail:1})
+events.pointerup()
+assert.equal(fixed,2)
 assert(turnPad.hidden)
 key('KeyB',false)
 assert.equal(opened,1)
-console.log('OK two flip controls only, pointer handoff, keyboard flips and organ view')
+console.log('OK combined flip and pin controls, pin only, pointer handoff, keyboard and organ view')

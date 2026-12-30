@@ -21,6 +21,7 @@
    }
   }
  }
+ Object.assign(globalThis,{target:{style:{}},reticle:{style:{},classList:{toggle(){}}}})
  avatar=a
  Object.assign(s,{motion:true,pain:0,detail:true,marks:[],loose:{},footwear:barePair(),physicsSleep:false})
  for(const [bed,y] of [[false,211],[true,189],[false,247]]){
@@ -38,6 +39,11 @@
   for(const outfit of [s.outfit,'none.none.tank.none']){
    s.outfit=outfit;markRevision++;a.render(t+=73)
    inspect(1);inspect(2)
+  }
+  assert(a.controls.pinDrag())
+  for(let j=0;j<120;j++){
+   simulate(true,!!(j%2))
+   if(j%16===1){a.render(t+=73);inspect(1);inspect(2)}
   }
  }
  console.log({checked,folds,sharp})

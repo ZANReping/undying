@@ -261,6 +261,7 @@ function trunkPart(y,cap){
 function bodyShift(y){return trunkPart(y)||trunk.upper}
 function pelvisShift(){return trunk.parts.at(-1)||trunk.upper}
 function resetCarrier(){
+ simulation.anchors?.clear()
  simulation.postures?.release()
  bodyTissue.reset()
  if(!neckJoint.mark)spine.head.cervical=null

@@ -156,6 +156,7 @@ function integrateTrunk(){
    const leg=flex.loads[6]
    if(head||leg.room-leg.u<1.1)p.vz=-4+(p.vz+4)*.31
   }
+  if(held&&simulation.anchors?.body)simulation.anchors.constrainDrive(p)
   const oldX=p.x,oldY=p.y
   p.x=clamp(p.x+p.vx,-carrierRange,carrierRange)
   p.y=clamp(p.y+p.vy,lo,hi)
@@ -845,13 +846,15 @@ function poseSocket(c){
 function predict(c){
  const arm=c.id<3,shift=c.free?fixedBase:arm?trunk.upper:pelvisShift()
  const heldChain=grab?.c===c
+ const pinned=simulation.anchors?.body&&simulation.anchors.mounted(c)
  if(arm)c.edges.at(-1).palmLoaded=false
- placement(c,heldChain)
+ if(pinned)c.dragged=c.resting=null
+ else placement(c,heldChain)
  updateOverhang(c,heldChain)
  if(!c.free){
   if(arm)c.overhang=!bedPresent()||shift.z< -1||Math.abs(shift.x)>145
   else if(shift.z< -1)c.overhang=true
-  if(c.guide||localMount(shift)||shift.mark||neckJoint.mark)c.overhang=true
+  if(pinned||c.guide||localMount(shift)||shift.mark||neckJoint.mark)c.overhang=true
   if(c.resting&&c.overhang&&(shift.z< -1||localMount(shift))){
    // A leg supported by its mate on the floor has the same static
    // friction as on the mattress. Release as soon as the carrier lifts.
@@ -1625,6 +1628,7 @@ function digitTravel(c){
 function remoteSkinTolerance(c){
  const sim=simulation
  if(!sim.webBudget||s.physicsSleep===false||dialog.open||sim.hinge||sim.field?.loaded||sim.bonds?.mask||
+    sim.anchors?.body&&sim.anchors.mounted(c)||
     c===grab?.c||c.free||c.after||c.externalLoad||!(c.quietTicks>=4)||
     legReflex.level||trunk.parts.length||!grab&&!restIsland.still&&(!sim.coasting||c===sim.coasting)||
     grab&&!grab.c?.id||typeof avatar==='undefined'||!avatar||
@@ -1644,7 +1648,7 @@ function sleepBlocker(idle){
  if(dirty||s.softness!==r.softness||r.cup!==s.cup||r.layout!==sim.groups||
     r.outfit!==s.outfit||r.revision!==markRevision||!r.q)return 'layout'
  if(waking.active||legReflex.level>.001||legReflex.hold)return 'reflex'
- if(sim.bonds?.mask||sim.bonds?.pins?.length||sim.field?.loaded)return 'constraint'
+ if(sim.bonds?.mask||sim.bonds?.pins?.length||sim.field?.loaded||sim.anchors?.body)return 'constraint'
  if(Object.keys(growing).length)return 'separate'
  if(neckJoint.mark||trunk.parts.length||d.gone){
   if(!sim.webBudget||!idle||neckJoint.mark&&!neckJoint.body.gone&&!readySegment(spine.head,true)||
@@ -1745,10 +1749,11 @@ function parkSegments(sim,allowed){
  // Keep every surface registered, including the support of a live limb.
  const split=trunk.parts.length>0
  const h=spine.head
- h.parked=!!(allowed&&neckJoint.mark&&!neckJoint.body.gone&&readySegment(h,true)&&h.zone.age<6)
+ const fixed=sim.anchors?.body?sim.anchors:null
+ h.parked=!!(allowed&&neckJoint.mark&&!neckJoint.body.gone&&readySegment(h,true)&&h.zone.age<6&&!fixed?.loaded(h))
  for(const d of trunk.bands){
   d.parked=!!(allowed&&split&&!d.gone&&!articulated(d)&&readySegment(d)&&d.zone.age<6&&
-   !d.frame.stacked&&Math.abs(d.z-d.frame.restZ)<.002&&
+   !d.frame.stacked&&Math.abs(d.z-d.frame.restZ)<.002&&!fixed?.loaded(d)&&
    !(grab?.c?.id&&!grab.c.free&&limbBase(grab.c.id)===d))
  }
 }
@@ -1765,8 +1770,9 @@ function shiftedChain(c,r){
 }
 function parkRemoteChains(sim,r){
  const held=grab?.c||sim.coasting
+ const fixed=sim.anchors?.body?sim.anchors:null
  for(const c of sim.dynamic){
-  if(c===held||c.gone||c.settle||growing[c.id]||!(c.quietTicks>=6)||c.skipAge>=5||
+  if(c===held||c.gone||c.settle||growing[c.id]||!(c.quietTicks>=6)||c.skipAge>=5||fixed?.mounted(c)||
      c.externalLoad||c.resting?.slide||c.edges.at(-1)?.pincer||
      Math.abs(c.rollV)>.002||Math.abs(c.axial||0)>.002||shiftedChain(c,r))continue
   if(c.free){
@@ -2087,6 +2093,8 @@ function simulate(idle=false,intermediate=false){
  sim.compressed=0;sim.contacts=0;sim.roomContacts=0;sim.skullContact=false
  bodyTissue.startLoads()
  integrateSpine()
+ const supports=sim.anchors?.body?sim.anchors:null
+ if(supports)supports.begin()
  if(trunk.parts.length||trunk.upper.z< -3||turned(trunk.upper)||Math.abs(trunk.upper.x)>46||trunk.upper.y< -2||trunk.upper.y>75)sim.fixtures?.carriers()
  if(profiler)profiler.timed('carriers',stamp)
  stepLegReflex()
@@ -2113,7 +2121,7 @@ function simulate(idle=false,intermediate=false){
  sim.profile?.mark('integrate')
  sim.sweep=(sim.sweep||0)+1
  sim.sweeping=!!sim.webBudget
- const linked=sim.bonds?.mask&1
+ const linked=(sim.bonds?.mask&1)||supports?.links
  const short=compact&&!linked
  const iterations=short?(grab&&grab.c!==spine||transfer?7:4):grab?16:12
  const digits=short?iterations-2:5
@@ -2128,6 +2136,7 @@ function simulate(idle=false,intermediate=false){
    if(transfer&&c.guide)sim.postures.drive(c,i)
    solveChain(c);limitTravel(c)
   }
+  if(supports)supports.limbs()
   if(i===digits){
    if(profiler)stamp=performance.now()
    advanceDigits('exact')
@@ -2151,6 +2160,7 @@ function simulate(idle=false,intermediate=false){
    if(depth<.04)break
   }
  }
+ if(supports)supports.limbs(true)
  sim.profile?.mark('constraints')
  if(profiler)stamp=performance.now()
  contactBounds('exact')

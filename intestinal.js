@@ -373,7 +373,7 @@ function makeIntestinalCord(T,a,shadow){
  }
  function step(h,others){
   nearby=others
-  if(h&&!a.active)return false
+  if(h&&!h.fixed&&!a.active)return false
   a.settling=false
   if(a.rest){
    const fixture=simulation.fixtures?.revision||0
@@ -494,7 +494,7 @@ function makeIntestinalCord(T,a,shadow){
   }
  }
  function render(h){
-  if(!dirty||!active||h&&!a.active)return
+  if(!dirty||!active||h&&!h.fixed&&!a.active)return
   dirty=false;spline()
   tangent.copy(axis).applyQuaternion(seed)
   seed.premultiply(turn.setFromUnitVectors(tangent,tangents[ref])).normalize()

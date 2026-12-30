@@ -99,6 +99,7 @@ function makeProps(T,room,fixtures,contact){
  // new-game reset. A layout reset must not undo a disposal.
  function shelve(p,off){
   if(off){
+   simulation.anchors?.forget(p)
    if(held===p)release()
    active.delete(p);liquids.delete(p);supported.delete(p);bearings.delete(p)
    fixtures.forget(p);items.delete(p.key);list.splice(list.indexOf(p),1)
@@ -110,6 +111,7 @@ function makeProps(T,room,fixtures,contact){
  }
  function remove(p){
   if(!items.has(p.key))return
+  simulation.anchors?.forget(p)
   if(held===p)held=handMotion=handTrace=null
   active.delete(p);liquids.delete(p);supported.delete(p);bearings.delete(p)
   fixtures.forget(p);items.delete(p.key);list.splice(list.indexOf(p),1)
@@ -179,6 +181,7 @@ function makeProps(T,room,fixtures,contact){
   const bodies=root.articulation?.bodies||[root]
   if(bodies.some(p=>p.held||p.fixed||!items.has(p.key)))return false
   for(const p of bodies){
+   if(drop)simulation.anchors?.forget(p)
    p.fitting?.clear()
    p.pos.x+=dx;p.pos.y+=dy;p.pos.z+=dz
    if(drop){
@@ -607,6 +610,7 @@ function makeProps(T,room,fixtures,contact){
     for(const a of assemblies)a.solve(dt)
     for(const p of active)project(p)
     for(const a of assemblies)a.finish(dt)
+    if(simulation.anchors?.mask&2)simulation.anchors.propStep(dt)
    }
    for(const a of assemblies)a.pose()
    for(const p of active){
@@ -621,7 +625,7 @@ function makeProps(T,room,fixtures,contact){
     if(p.fluid)shake(p,p.velocity.x-p.last.x,p.velocity.y-p.last.y)
     p.last.copy(p.velocity)
     if(p.articulation)continue
-    if(!p.held&&!p.chase&&!p.fitting&&p.grounded&&p.velocity.lengthSq()<.12&&p.spin.lengthSq()<.00012)p.still++
+    if(!p.held&&!p.chase&&!p.fitting&&(p.grounded||simulation.anchors?.get(p))&&p.velocity.lengthSq()<.12&&p.spin.lengthSq()<.00012)p.still++
     else {p.still=0;p.contactRest=null}
     if(p.still>=settleSteps){
      p.sleep=true;p.velocity.setScalar(0);p.spin.setScalar(0)
@@ -651,8 +655,10 @@ function makeProps(T,room,fixtures,contact){
  // Small layout rows and archive-backed pieces share the same support
  // information. An unseated moving body resumes under gravity.
  function saveRest(p,row){
-  row.sleep=p.sleep
-  if(p.sleep&&(p.support||bearings.has(p)))row.bearing=p.support?bearing(p):bearings.get(p)
+  // A session-only suspension must not turn into an invisible support
+  // when the room reloads without the active pose and its constraints.
+  row.sleep=p.sleep&&!simulation.anchors?.get(p)
+  if(row.sleep&&(p.support||bearings.has(p)))row.bearing=p.support?bearing(p):bearings.get(p)
   else if(row.bearing)delete row.bearing
  }
  function readRest(p,row){
@@ -665,7 +671,7 @@ function makeProps(T,room,fixtures,contact){
    if(!p.changed||!p.record)continue
    const row={p:p.pos.toArray(),q:p.q.toArray()}
    if(p.dock)row.d=p.dock.key
-   if(p.sleep){
+   if(p.sleep&&!simulation.anchors?.get(p)){
     row.still=true
     if(p.support)row.bearing=bearing(p)
     else if(bearings.has(p))row.bearing=bearings.get(p)

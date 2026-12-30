@@ -1366,7 +1366,8 @@ function makeOuterwear(T,model,ward,patient){
    item.cuffs[i]=Math.abs(left)<.22||!s.motion||slide?goal:goal-left*Math.pow(.54,dt)
   }
   if(!motion.moving&&motion.unsupported)motion.wake()
-  if(reuse&&!first&&!held&&!tailoring&&!motion.moving&&item.open===q&&item.up===h){
+  const grip=held||simulation.anchors?.cloth(item)
+  if(reuse&&!first&&!grip&&!tailoring&&!motion.moving&&item.open===q&&item.up===h){
    item.time=t
    return false
   }
@@ -1380,13 +1381,13 @@ function makeOuterwear(T,model,ward,patient){
   // Tiny changes accumulate across skipped uploads. Preserve the fine
   // threshold when the player or another moving object is nearby.
   const drift=simulation.idleBudget ? .04 : .0025
-  if(!held&&!tailoring&&!first&&change<drift&&!motion.moving&&item.open===q&&item.up===h){
+  if(!grip&&!tailoring&&!first&&change<drift&&!motion.moving&&item.open===q&&item.up===h){
    item.time=t
    return false
   }
   const steps=first?3:Math.max(1,Math.round(dt))
-  if(change>.10||held||tailoring)motion.wake()
-  for(let i=0;i<steps;i++)motion.step(held,!i&&(change>130**2||first))
+  if(change>.10||grip||tailoring)motion.wake()
+  for(let i=0;i<steps;i++)motion.step(grip,!i&&(change>130**2||first))
   item.time=t
   refresh(item)
   // The springs may still be settling at breathing amplitude. Continue

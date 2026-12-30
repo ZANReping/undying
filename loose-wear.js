@@ -806,7 +806,7 @@ function makeLooseWear(T,pattern){
   function drape(p,step){
    inverse.copy(p.q).invert();up.set(0,0,1).applyQuaternion(inverse)
    projectHeading()
-   const held=!!(p.held||p.chase)
+   const held=!!(p.held||p.chase||simulation.anchors?.get(p))
    if(step&&!held&&wasHeld){
     // Rebase the frame on the new centre of mass without moving a
     // stitch when the player releases an end of the garment.

@@ -382,6 +382,8 @@ function createControls(T,model,ward){
  }
  function restoreLayout(){
   cancel()
+  simulation.anchors?.clear('device')
+  simulation.anchors?.clear('prop')
   fixtures.restore()
   syncLayout();save();sfx(-1)
   say('设备已归位。')
@@ -504,6 +506,20 @@ function createControls(T,model,ward){
   else if(carrying?.item.attached)clothing(carrying.item).finish(true)
   active.clear();last=null;gesture='';ignoreClick=true;release();actions.cancel()
  }
+ function currentHandle(){return typeof actions==='undefined'?null:actions.handles.current}
+ function canPin(){return !!simulation.anchors?.available(grab,carrying,currentHandle())}
+ function pinDrag(){
+  const h=currentHandle(),pins=simulation.anchors
+  const data=pins?.capture(grab,carrying,h)
+  if(!data)return false
+  // Resolve the native gesture exactly once. Pointer capture can still
+  // send both a lift and a lost-capture event after the button is used.
+  if(h)actions.end(h.x,h.y,hit)
+  forgetGaze()
+  release(false)
+  active.clear();gesture='';last=null;ignoreClick=true
+  return pins.attach(data)
+ }
  function toggle(on){
   mode=on
   el('camera').setAttribute('aria-pressed',mode)
@@ -523,7 +539,7 @@ function createControls(T,model,ward){
   const zero=edge?z-lerp(bindHeight(c.id,a),bindHeight(c.id,b),k):(n.mark||n.carrier)?n.z:0
   const depth=-world.clone().applyMatrix4(camera.matrixWorldInverse).z
   const roll=edge?c.roll||0:head&&neckJoint.mark?n.turn:0
-  grab={c,n,edge,k,x:sx,y:sy,pointer,startX:sx,startY:sy,u:clamp((-world.y-109)/116,0,1),
+  grab={c,n,edge,k,source:q,x:sx,y:sy,pointer,startX:sx,startY:sy,u:clamp((-world.y-109)/116,0,1),
    origin:{x,y},pointerX:x,pointerY:y,world:world.clone(),depth,zero,spatial:true,
    roll,baseRoll:roll,height:zero,raise:0,depthLift:0,assist:0,reach:0,travel:0,
    handleX:sx,handleY:sy,handleHeight:zero,twisting:false,line:null,pin:null,pad:null,contacts:null,
@@ -1028,5 +1044,5 @@ function createControls(T,model,ward){
   for(const name of ['onpointerdown','onpointermove','onpointerup','onwheel'])target[name]=timedGrip(target[name])
   reset()
  }
- return {camera,renderCamera,place,resize,postures,frameLift,flip:turns.flip,canFlip:turns.canFlip,install,toggle,hit,state,reset,panorama,beginGrip,linkGrip,unlinkGrip,moveGrip,orbit,cancel,restoreLayout,get carrying(){return carrying?.item},get mode(){return mode},get moving(){return !!active.size}}
+ return {camera,renderCamera,place,resize,postures,frameLift,flip:turns.flip,canFlip:turns.canFlip,canPin,pinDrag,install,toggle,hit,state,reset,panorama,beginGrip,linkGrip,unlinkGrip,moveGrip,orbit,cancel,restoreLayout,get carrying(){return carrying?.item},get mode(){return mode},get moving(){return !!active.size}}
 }

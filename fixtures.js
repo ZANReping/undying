@@ -403,6 +403,7 @@ function createFixtures(T,room){
   revision++
  }
  function move(p,x,y){
+  if(simulation.anchors?.get(p))return false
   if(!items.includes(p)||!p.group.visible||!finite(x)||!finite(y))return false
   x=clamp(x,wall.x0+p.hx,wall.x1-p.hx)
   y=clamp(y,wall.y0+p.hy,wall.y1-p.hy)

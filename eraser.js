@@ -14,13 +14,16 @@ function makeEraser(T,ink,bonds,controls){
  function hit(ray,limit){
   if(!config||!items())return
   const kit=field()
-  if(!bonds.pins.length&&!kit.live.size&&!kit.threads.size)return
+  const fixed=avatar.anchors
+  if(!bonds.pins.length&&!kit.live.size&&!kit.threads.size&&!fixed?.rows.length)return
   const radius=Math.min(24,.5*config.size)
   let best=Infinity,depth=Infinity,match
   const o=ray.origin,d=ray.direction
   function probe(row,x,y,z,pad){
    const a=x-o.x,b=-y-o.y,c=z-o.z,t=a*d.x+b*d.y+c*d.z
-   if(t<0||t>limit+pad+.56)return
+   // World pins are on-screen targets even when the anchored surface
+   // rotates away. Only this mark may be picked through a foreground.
+   if(t<0||!row.worldPin&&t>limit+pad+.56)return
    const r=(a-t*d.x)**2+(b-t*d.y)**2+(c-t*d.z)**2
    if(r>(radius+pad)**2)return
    const gap=Math.max(0,Math.sqrt(r)-pad)
@@ -28,6 +31,8 @@ function makeEraser(T,ink,bonds,controls){
    best=gap;depth=t;match=row
   }
   const pos=(row,v,pad)=>probe(row,v.x,v.y,v.z,pad)
+  if(fixed)for(const row of fixed.rows)pos(row,row.target,fixed.radius(o.distanceTo(point.set(row.target.x,-row.target.y,row.target.z))))
+  if(match)return {world:ray.at(depth,point).clone(),distance:depth,erasable:match,p:-1}
   for(const row of bonds.pins){
    if(!row.mesh.visible||row===bonds.first)continue
    if(row.tie){
@@ -54,6 +59,11 @@ function makeEraser(T,ink,bonds,controls){
   current={rows:[],layer,last:null,ink:layer==='items'||bulk?null:ink.begin(24,config)}
  }
  function take(row){
+  if(row.worldPin){
+   const edit=avatar.anchors.detach(row)
+   if(edit)current.rows.push(edit)
+   return
+  }
   const bond=!!row.data.type
   const edit=(bond?bonds:field()).detach(row)
   if(!edit)return
@@ -85,7 +95,7 @@ function makeEraser(T,ink,bonds,controls){
   if(edit.ink)ink.undo(24,edit.ink)
   for(let i=edit.rows.length-1;i>=0;i--){
    const patch=edit.rows[i]
-   ;(patch.bond?bonds:field()).reattach(patch)
+   ;(patch.worldPin?avatar.anchors:patch.bond?bonds:field()).reattach(patch)
   }
   if(edit.changed)drawWounds()
  }
@@ -114,6 +124,7 @@ function makeEraser(T,ink,bonds,controls){
   start(true)
   if(items()){
    const kit=field()
+   for(const row of avatar.anchors?.rows.slice()||[])take(row)
    for(const row of bonds.pins.slice())take(row)
    for(const row of kit.live.values())take(row)
    for(const row of kit.threads.values())take(row)

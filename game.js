@@ -680,9 +680,17 @@ function installPostures(){
  })
 }
 function showTurns(){
- const show=!!avatar?.controls.canFlip?.()&&!dialog.open
- if(turnPad.hidden===show)turnPad.hidden=!show
-
+ const keys=!dialog.open&&avatar?.controls
+ const flip=!!keys?.canFlip?.(),pin=!!keys?.canPin?.()
+ const [across,over,fix]=turnPad.children
+ if(across.hidden===flip)across.hidden=over.hidden=!flip
+ if(fix.hidden===pin)fix.hidden=!pin
+ if(turnPad.hidden===(flip||pin))turnPad.hidden=!(flip||pin)
+}
+function fixHeld(){
+ if(dialog.open||!avatar?.controls.pinDrag?.())return
+ showTurns()
+ say('已固定抓点。用橡皮擦擦除标记即可解除。')
 }
 function turnHeld(axis){
  if(!avatar?.controls.flip(axis))return
@@ -698,13 +706,14 @@ function installTurns(){
  }
  document.addEventListener('keydown',e=>{if(e.code==='Escape')showTurns()})
  for(const [axis,button] of Array.from(turnPad.children).entries()){
+  const execute=button.id==='fixGrab'?fixHeld:()=>turnHeld(axis)
   button.onpointerdown=e=>{
    if(e.button!==0)return
-   e.preventDefault();e.stopPropagation();turnHeld(axis)
+   e.preventDefault();e.stopPropagation();execute()
   }
   button.onclick=e=>{
    e.preventDefault()
-   if(!e.detail)turnHeld(axis)
+   if(!e.detail)execute()
   }
  }
 }
@@ -1314,6 +1323,7 @@ el('help').onclick=()=>{
  <b>尖嘴钳</b>　等钳口夹紧再向外拖，拉满会撕下局部。提前松开或回到原点可卸力。靠近后也可以单独夹住指甲或趾甲。</p>
  <p><b>03　移动与旋转</b><br>
  点「拖动」抓住手脚，沿屏幕移动。未选镊子时也可以用鼠标右键直接抓。侧看时上下拖可以直接抬高、放低。<br>
+ <b>固定抓点</b>　保持拖动，另一指点下方「固定」，或按 F。金色标记表示抓点，物体还可以绕它摆动。可分别固定多个部位。用橡皮擦的「固定物」或「全部」擦除标记，也能撤销擦除。复原或重新加载游戏会解除固定。<br>
  <b>手足关节</b>　抓指尖时力量沿指节传向手腕，抓住掌缘时可带动掌弓。用镊子夹在指根、中节和末端，比较不同落点。鞋面、鞋口和鞋底会限制脚趾、前掌和足跟的活动。<br>
  <b>查看骨架</b>　点「3D」并选左手、右手、左脚或右脚。点「骨架」后拖指节、趾节或掌骨上的圆点，拖空白处旋转。按住圆点滚动滚轮可调深度。青色表示腕掌或足弓，金色表示指趾，橙色表示受力。可切换手势、掌心、足底与内侧视角。<br>
  <b>触屏</b>　握住手脚后放下第二指。转动两指之间的线，抓住的部位就随线改变朝向，连着身体时受关节范围限制。开合调高度，同向滑动平移，松开任意一指可继续拖。<br>
@@ -1371,6 +1381,9 @@ document.addEventListener('keydown',e=>{
  if(!ready||e.ctrlKey||e.metaKey||e.altKey||dialog.open||e.repeat)return
  if(e.code==='Escape'){actions.cancel();avatar?.workshop?.releaseLid();avatar?.workshop?.cancel();avatar?.field?.cancel();return}
  if(e.target.closest?.('input,textarea,select,[contenteditable]'))return
+ if(e.code==='KeyF'&&avatar?.controls.canPin?.()){
+  e.preventDefault();fixHeld();return
+ }
  if(e.code==='Space'&&avatar?.controls.canFlip?.()){
   e.preventDefault();turnHeld(e.shiftKey?1:0);return
  }
