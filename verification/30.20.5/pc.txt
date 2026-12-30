@@ -1,0 +1,47 @@
+OpenGL API 4.5 (Core Profile) Mesa 25.0.7-2+deb13u1 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 19.1.7, 256 bits)
+CHECK world PASS
+CHECK portrait PASS
+CHECK 25 tools PASS
+CHECK new game PASS
+CHECK audio bank PASS
+CHECK home screenshot PASS
+CHECK no world capture settings PASS
+CHECK mouse settings PASS
+CHECK settings screenshot PASS
+CHECK third party credits PASS
+CHECK credits screenshot PASS
+CHECK save transfer PASS
+CHECK no world capture drag PASS
+CHECK drag mode PASS
+CHECK no world capture hideUI PASS
+CHECK hide HUD PASS
+CHECK clean screenshot PASS
+CHECK no world capture showUI PASS
+CHECK restore HUD PASS
+CHECK equipped tool PASS
+CHECK wardrobe PASS
+CHECK wardrobe screenshot PASS
+CHECK useHead screenshot PASS
+CHECK useHair screenshot PASS
+CHECK useFeet screenshot PASS
+CHECK useCoats screenshot PASS
+CHECK vitals PASS
+CHECK vitals screenshot PASS
+CHECK orbit PASS
+CHECK orbit screenshot PASS
+CHECK portrait PASS
+CHECK portrait screenshot PASS
+CHECK inspectTool PASS
+CHECK inspectTool screenshot PASS
+CHECK shop PASS
+CHECK shop screenshot PASS
+CHECK touch capture PASS
+CHECK second finger PASS
+CHECK release fingers PASS
+CHECK gesture screenshot PASS
+CHECK suspend PASS
+CHECK resume PASS
+CHECK persist after input PASS
+CHECK importable PASS
+CHECK no VM exceptions PASS
+VERIFICATION PASS shots 15
