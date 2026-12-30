@@ -432,6 +432,17 @@ dialog:has(#closet){
 #closet .swatchRow i{width:57%;height:30%;max-height:18px;border-radius:4px;background:linear-gradient(115deg,var(--deep) 32%,var(--main) 33% 66%,var(--pale) 67%);border:1px solid #ffffff35}
 #closet .dressActions{display:grid;grid-template-columns:1fr 1.5fr 2fr;gap:9px}
 #closet .dressActions button{border:1px solid #595663;background:#30313c}
+#closet .dressActions:has(#cupControl:not([hidden])){grid-template-columns:.78fr auto 1.2fr 1.38fr;gap:clamp(4px,.8vw,9px)}
+#closet #cupControl{display:flex;position:relative;align-items:center;justify-content:center;gap:.38em;min-width:0;
+ background:#242631;color:#ded7e2;border:1px solid #625c6c;border-radius:8px;padding:0 .72em;font-size:var(--small);white-space:nowrap}
+#cupControl b{min-width:.8em;text-align:center;color:#ffda9d;font-size:1.08em}
+#cupControl:after{content:"";width:.42em;height:.42em;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-.12em) rotate(45deg)}
+#cupControl:focus-within{outline:2px solid #ffda9d;outline-offset:1px}
+#cupSize{position:absolute;inset:0;opacity:0;width:100%;height:100%;color-scheme:dark;cursor:pointer;font-size:16px}
+@media(max-width:430px),(max-height:540px){
+ #closet .dressActions:has(#cupControl:not([hidden])) button{padding-inline:2px;font-size:12px;white-space:nowrap}
+ #closet #cupControl{padding-inline:.46em;font-size:12px}
+}
 #closet #finishFit{border:1px solid #ffce8e;background:linear-gradient(#ffd28c,#ed9f51);color:#302221;box-shadow:inset 0 1px #ffebc0,inset 0 -2px #b36d3d}
 #finishFit svg{width:18px;height:18px}
 @media(hover:hover){

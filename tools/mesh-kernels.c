@@ -844,51 +844,58 @@ void volumeNormals(const float *p,float *n,const u32 *faces,int count,int length
 
 // Material frames from segments.js. The end tangents extend beyond
 // the spline. Interior points interpolate and renormalise the tangent.
-typedef struct {double y,u,v,c,s,k;} SpineRow;
+enum { SPINE_TABLE_SIZE=127*6 };
+typedef struct {double y,x,v,z,tx,c,tz,kx,ky,kz;} SpineRow;
 static inline SpineRow spineRow(const double *rows,double y){
  double i=y-132.;
  if(i<=0.||i>=126.){
-  const double *a=i<=0.?rows:rows+630;
-  return (SpineRow){i<=0.?132.:258.,a[0],a[1],a[2],a[3],a[4]};
+  const double *a=i<=0.?rows:rows+126*6;
+  return (SpineRow){i<=0.?132.:258.,a[0],a[1],a[2],a[3],a[4],a[5],0.,0.,0.};
  }
  int j=(int)i;
- const double *a=rows+j*5;
- double t=i-j,c=a[2]+(a[7]-a[2])*t,s=a[3]+(a[8]-a[3])*t;
- double inv=1./__builtin_sqrt(c*c+s*s);
- return (SpineRow){y,a[0]+(a[5]-a[0])*t,a[1]+(a[6]-a[1])*t,c*inv,s*inv,a[4]};
+ const double *a=rows+j*6;
+ double t=i-j,dx=a[9]-a[3],dy=a[10]-a[4],dz=a[11]-a[5];
+ double tx=a[3]+dx*t,c=a[4]+dy*t,tz=a[5]+dz*t;
+ double inv=1./__builtin_sqrt(tx*tx+c*c+tz*tz);
+ return (SpineRow){y,a[0]+(a[6]-a[0])*t,a[1]+(a[7]-a[1])*t,a[2]+(a[8]-a[2])*t,tx*inv,c*inv,tz*inv,dx,dy,dz};
 }
 
 // The envelope is sampled before bending. Recover its closest station
 // with exactly the same curvature correction and endpoint stops as undoArc.
 static inline void inverseSpine(float *out,const double *h,double x,double y,double z){
- double nx=h[0],nz=h[1],r=(x-314.)*nx+z*nz,guess=y;
+ double guess=y,dx,t,dz,lower=132.,upper=258.;
  SpineRow a;
- for(int j=0;j<10;j++){
-  a=spineRow(h+2,guess);
-  double t=y-a.v,w=r-a.u,along=t*a.c+w*a.s;
+ for(int j=0;j<28;j++){
+  a=spineRow(h,guess);
+  dx=x-314.-a.x;t=y-a.v;dz=z-a.z;
+  double along=dx*a.tx+t*a.c+dz*a.tz;
   if(__builtin_fabs(along)<1e-9||(a.y==132.&&along<=0.)||(a.y==258.&&along>=0.))break;
-  guess=a.y+along/hi(.4,1.-a.k*(w*a.c-t*a.s));
+  if(along>0.)lower=a.y;
+  else upper=a.y;
+  guess=a.y+along/hi(.15,1.-(dx*a.kx+t*a.ky+dz*a.kz));
+  if(guess<lower)guess=lower==132.?lower:(lower+upper)*.5;
+  else if(guess>upper)guess=upper==258.?upper:(lower+upper)*.5;
  }
- double offset=(r-a.u)*a.c-(y-a.v)*a.s-r;
- out[0]=(x+offset*nx)-314.;
- out[1]=a.y+(y-a.v)*a.c+(r-a.u)*a.s;
- out[2]=z+offset*nz;
+ double r=a.tx*dx+a.tz*dz,offset=-t-r/(1.+a.c);
+ out[0]=(dx+a.tx*offset+314.)-314.;
+ out[1]=a.c*t+r+a.y;
+ out[2]=dz+a.tz*offset;
 }
 
 // Fit source and normal matrices once per mesh. The position and normal
 // use the same row, even for nonuniform scaling or extrapolated stations.
 EXPORTED(bendInterior)
 void bendInterior(float *p,float *n,int length,const double *h,double *sphere){
- const double *m=h+637,*b=m+16,*l=b+16,*r=l+9;
- double nx=h[0],nz=h[1],homogeneous=1./b[15];
+ const double *m=h+SPINE_TABLE_SIZE,*b=m+16,*l=b+16,*r=l+9;
+ double homogeneous=1./b[15];
  float xmin=__builtin_inff(),ymin=xmin,zmin=xmin,xmax=-xmin,ymax=xmax,zmax=xmax;
  for(int j=0;j<length;j+=3){
   double a=p[j],v=p[j+1],w=p[j+2];
   double x=m[0]*a+m[4]*v+m[8]*w+m[12],y=m[1]*a+m[5]*v+m[9]*w+m[13];
   double z=m[2]*a+m[6]*v+m[10]*w+m[14];
-  SpineRow f=spineRow(h+2,y);
-  double along=nx*x+nz*z,t=y-f.y,offset=f.u+(f.c-1.)*along+f.s*t;
-  x+=offset*nx;y=f.v+f.c*t-f.s*along;z+=offset*nz;
+  SpineRow f=spineRow(h,y);
+  double along=f.tx*x+f.tz*z,t=y-f.y,offset=t-along/(1.+f.c);
+  x=x+f.x+f.tx*offset;y=f.v+f.c*t-along;z=z+f.z+f.tz*offset;
   p[j]=(b[0]*x+b[4]*y+b[8]*z+b[12])*homogeneous;
   p[j+1]=(b[1]*x+b[5]*y+b[9]*z+b[13])*homogeneous;
   p[j+2]=(b[2]*x+b[6]*y+b[10]*z+b[14])*homogeneous;
@@ -900,8 +907,8 @@ void bendInterior(float *p,float *n,int length,const double *h,double *sphere){
   if(!n)continue;
   a=n[j];v=n[j+1];w=n[j+2];
   x=l[0]*a+l[3]*v+l[6]*w;y=l[1]*a+l[4]*v+l[7]*w;z=l[2]*a+l[5]*v+l[8]*w;
-  along=nx*x+nz*z;offset=(f.c-1.)*along+f.s*y;
-  x+=offset*nx;y=f.c*y-f.s*along;z+=offset*nz;
+  along=f.tx*x+f.tz*z;offset=y-along/(1.+f.c);
+  x+=f.tx*offset;y=f.c*y-along;z+=f.tz*offset;
   a=r[0]*x+r[3]*y+r[6]*z;v=r[1]*x+r[4]*y+r[7]*z;w=r[2]*x+r[5]*y+r[8]*z;
   double len=__builtin_sqrt(a*a+v*v+w*w),inv=len>0.?1./len:1.;
   n[j]=a*inv;n[j+1]=v*inv;n[j+2]=w*inv;
@@ -930,7 +937,7 @@ void unwrapTorso(float *dest,const float *pos,const u32 *keys,int count,const do
    double u=d[4]?d[5]*x+d[6]*y+d[7]*z:x;
    double v=d[4]?d[8]*x+d[9]*y+d[10]*z:y;
    double w=d[4]?d[11]*x+d[12]*y+d[13]*z:z;
-   if(d[14])inverseSpine(dest,curves+637*((int)d[14]-1),u+314.,v+d[3],w);
+   if(d[14])inverseSpine(dest,curves+SPINE_TABLE_SIZE*((int)d[14]-1),u+314.,v+d[3],w);
    else{dest[0]=(u+314.)-314.;dest[1]=v+d[3];dest[2]=w;}
   }else{
    dest[0]=pos[k]-314.-d[0];dest[1]=pos[k+1]-d[1];dest[2]=pos[k+2]-d[2];
@@ -1752,8 +1759,8 @@ void carryRigid(float *p,float *n,const u32 *runs,int count,const double *b,
    if(h< -24.&&h> -91.-1e-8){
     double edge=bed?bedEdge(px,py):1780.;
     if(curved&&!vertical&&(__builtin_fabs(edge)<1e-8||h< -91.+1e-8)){
-     double r=b[26]*x+b[27]*z,d=b[28]+(b[30]-1)*r+b[31]*y;
-     double X=x+d*b[26],Y=b[29]+b[30]*y-b[31]*r-b[25],Z=z+d*b[27];
+     double r=b[29]*x+b[31]*z,d=y-r/(1.+b[30]);
+     double X=x+b[26]+b[29]*d,Y=b[27]+b[30]*y-r-b[25],Z=z+b[28]+b[31]*d;
      px=314.+dx+b[16]*X+b[19]*Y+b[22]*Z;
      py=b[25]+dy+b[17]*X+b[20]*Y+b[23]*Z;
      h=dz+b[18]*X+b[21]*Y+b[24]*Z;
@@ -1782,41 +1789,29 @@ EXPORTED(carryCurve)
 void carryCurve(float *p,float *n,const u32 *runs,int count,const double *b,
                 const double *rows,int vertical,int bed,double floor){
  const double dx=b[0],dy=b[1],dz=b[2],cy=b[3];
- const double ox=314.+dx,oy=cy+dy,nx=b[4],nz=b[5];
- const double xx=b[6],xy=b[9],xz=b[12],yx=b[7],yy=b[10],yz=b[13],zx=b[8],zy=b[11],zz=b[14];
+ const double ox=314.+dx,oy=cy+dy;
+ const double xx=b[4],xy=b[7],xz=b[10],yx=b[5],yy=b[8],yz=b[11],zx=b[6],zy=b[9],zz=b[12];
  for(int j=0;j<count;j+=3){
   int flags=runs[j+2];
   for(u32 k=runs[j];k<runs[j+1];k+=3){
    double y=p[k+1]-dy,z=p[k+2]-dz;
-   const double *f=rows+630;
-   double fy,fu,fv,fc,fs;
-   if((flags&4)&&y>132.&&y<258.){
-    double i=y-132.;int q=(int)i;double d=i-q;
-    f=rows+5*q;
-    fy=y;fu=f[1]+(f[6]-f[1])*d;fv=f[2]+(f[7]-f[2])*d;
-    double a=f[3]+(f[8]-f[3])*d,c=f[4]+(f[9]-f[4])*d;
-    double norm=1./__builtin_sqrt(a*a+c*c);
-    fc=a*norm;fs=c*norm;
-   }else{
-    if((flags&4)&&y<=132.)f=rows;
-    fy=f[0];fu=f[1];fv=f[2];fc=f[3];fs=f[4];
-   }
-   double Y=y-fy,u=n[k],v=n[k+1],w=n[k+2];
+   SpineRow f=spineRow(rows,flags&4?y:258.);
+   double Y=y-f.y,u=n[k],v=n[k+1],w=n[k+2];
    if(vertical){
-    double h=dz-fu+fc*z-fs*Y;
+    double h=dz+f.z+f.c*z+f.tz*Y;
     if(h>=10||h< -91.000001){
-     p[k+1]=dy+fv+fc*Y+fs*z;p[k+2]=h<floor+3.&&!(flags&2)?floorPad(h,floor):h;
-     n[k+1]=fc*v+fs*w;n[k+2]=fc*w-fs*v;
+     p[k+1]=dy+f.v+f.c*Y-f.tz*z;p[k+2]=h<floor+3.&&!(flags&2)?floorPad(h,floor):h;
+     n[k+1]=f.c*v-f.tz*w;n[k+2]=f.c*w+f.tz*v;
      continue;
     }
    }
-   double X=p[k]-314.-dx,r=nx*X+nz*z,delta=fu+(fc-1.)*r+fs*Y;
-   double px=X+delta*nx,bend=fv+fc*Y-fs*r-cy,pz=z+delta*nz;
+   double X=p[k]-314.-dx,r=f.tx*X+f.tz*z,delta=Y-r/(1.+f.c);
+   double px=X+f.x+f.tx*delta,bend=f.v+f.c*Y-r-cy,pz=z+f.z+f.tz*delta;
    double x=ox+xx*px+xy*bend+xz*pz,h=dz+zx*px+zy*bend+zz*pz;
    y=oy+yx*px+yy*bend+yz*pz;
    if(bed&&h< -24.&&h> -91.&&bedEdge(x,y)<0&&!(flags&2))h=-24.-4.5*hostTanh((-24.-h)/4.5);
-   double radial=nx*u+nz*w,offset=(fc-1.)*radial+fs*v;
-   double A=(float)(u+offset*nx),B=(float)(fc*v-fs*radial),C=(float)(w+offset*nz);
+   double radial=f.tx*u+f.tz*w,offset=v-radial/(1.+f.c);
+   double A=(float)(u+offset*f.tx),B=(float)(f.c*v-radial),C=(float)(w+offset*f.tz);
    double normalZ=zx*A+zy*B+zz*C;
    if(bed&&h<10&&h> -21&&(flags&8)&&__builtin_fabs(bedEdge(x,y))<14&&normalZ<.04){
     double load=railSupport(x,y)-1.2-h;

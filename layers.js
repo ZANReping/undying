@@ -2,6 +2,11 @@
 // the four actual selections too, including the layers hidden underneath.
 // Legacy two-piece identifiers, presets, marks and pins remain valid.
 const patternID=Object.freeze({sailor:0,classic:1,gym:2,underwear:3,none:4})
+// Relative pattern sizes for one unchanged rib cage. The original
+// fitted block is the middle size. Keep this out of garment pin tokens.
+const cupSizes=Object.freeze(['A','B','C','D','E'])
+function cupSize(value=s.cup){return cupSizes.includes(value)?value:'C'}
+function cupGrade(){return cupSizes.indexOf(cupSize())-2}
 const garmentCodes=Object.freeze({...patternID,tunic:5,storm:6,ribbon:7,tee:8,tank:9,blush:10,sun:11,indigo:12,denim:13,biker:14,petal:15,lemon:16})
 const layerSlots=Object.freeze({
  outerTop:Object.freeze(['sailor','classic','gym','tunic','storm','ribbon','tee','none']),

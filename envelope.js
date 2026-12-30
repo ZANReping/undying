@@ -15,7 +15,7 @@ function makeTorsoEnvelope(T,geo,sections,surface,pool){
  const vertices=stage&&new Float32Array(stage.buffer,stage.byteOffset,stage.length)
  const params=stage&&pool.take(Float64Array,15*32)
  const coeff=stage&&new Float64Array(stage.buffer,stage.byteOffset,stage.length/2)
- const curveSize=2+127*5
+ const curveSize=spineTableSize
  let version=-1,stamp=0,tri,rows,points,sectors,keys,signature
  // A change to one cut band must not invalidate fitted geometry in all
  // other bands. Track the most recent change of each radial profile.
@@ -42,12 +42,6 @@ function makeTorsoEnvelope(T,geo,sections,surface,pool){
  // Both directions of the material map use the very same 127 samples.
  // The temporary table follows the vertex keys during inversion. During
  // bending it occupies the start of the same synchronous transfer area.
- function writeCurve(h,k){
-  coeff[k++]=h.nx;coeff[k++]=h.nz
-  for(const r of h.rows){
-   coeff[k++]=r.u;coeff[k++]=r.v;coeff[k++]=r.c;coeff[k++]=r.s;coeff[k++]=r.k
-  }
- }
  function unwrapRows(ops,p){
   const parts=trunk.bands
   if(!parts||parts.length>32||P.buffer!==stage.buffer||P.length>=0x1000000)return false
@@ -57,7 +51,7 @@ function makeTorsoEnvelope(T,geo,sections,surface,pool){
    const d=parts[i],f=d.frame,j=i*15,h=spineCurve(d)
    if(h){
     if(base+(curves+1)*curveSize>coeff.length)return false
-    writeCurve(h,base+curves*curveSize)
+    writeSpine(coeff,base+curves*curveSize,h)
     curves++
    }
    params[j+14]=h?curves:0
@@ -88,7 +82,7 @@ function makeTorsoEnvelope(T,geo,sections,surface,pool){
   const {position:p,normal:n}=source.attributes
   if(!packed(p)||n&&(!packed(n)||p.count!==n.count)||!back.elements[15])return false
   const dest=shape.attributes
-  writeCurve(h,0)
+  writeSpine(coeff,0,h)
   coeff.set(local.elements,curveSize);coeff.set(back.elements,curveSize+16)
   coeff.set(na.elements,curveSize+32);coeff.set(nb.elements,curveSize+41)
   const bounds=curveSize+50,base=2*(bounds+4),limit=Math.floor((stage.length-base)/(n?6:3))*3

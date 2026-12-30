@@ -311,7 +311,10 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
    }
    if(y>132&&y<169&&w>5){
     const sleeve=id<3
-    const scale=smooth(132,138,y)*smooth(169,156,y)*(sleeve?1:smooth(46,36,w)*smooth(5,16,w))
+    // This constraint only closes the fold next to the upper arm.
+    // Across the front panel the pressure is already transferred
+    // through the two tissue layers and the garment chart.
+    const scale=smooth(132,138,y)*smooth(169,156,y)*(sleeve?1:smooth(46,36,w)*smooth(14,28,w))
     if(scale>0)axilla[idHint].push(k,sleeve?1:-1,scale,.33*smooth(133,138,y))
    }
    const head=smooth(18.7,51.5,w)*smooth(105,145,y+.38*(w-43))
@@ -340,6 +343,29 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
  const join=makeTailorSeams(pattern,bind,rest,p,N,region,pool)
  const raised=new Float64Array(3)
  const tissueMotion=bodyTissue.mount(rest,bind,region,base,end,pool)
+ // The support map uses the same pressure coefficients as dress().
+ // Start with the unposed panel so repeated contacts cannot accumulate
+ // the transverse displacement or stretch the lower edge of a shirt.
+ function contactFront(pos,home,fit){
+  const scan=fit.blouse
+  for(let i=0;i<home.length;i+=4){
+   const k=home[i],x=home[i+1],y=home[i+2],z=home[i+3]
+   if(scan){
+    const w=rest[k]
+    pos[k]=x+Math.sign(w)*samplePad(trunkPadding,w,(y-109)/116)*Math.min(1,abs(w)/27)
+    pos[k+1]=y;pos[k+2]=z
+   }else{
+    const j=k/3-base,h=8*j,sign=blend[h+5],q=blend[h+6],l=q|0
+    const pad=sign<0?trunkPadding.left.d:trunkPadding.right.d
+    const force=lerp(pad[l],pad[Math.min(samples,l+1)],q-l)*blend[h+4]
+    const drift=clamp(sign*force*.22,-1.45,1.45),gain=relief[3*j]
+    pos[k]=x+sign*force*blend[h+2]+gain*drift
+    pos[k+1]=local[k+1]
+    pos[k+2]=z-gain*abs(drift)*.34
+   }
+  }
+  tissueMotion(pos,scan,fit,true)
+ }
  // The top, V-shaped waistband and leg openings are measured on the
  // same continuous torso and thigh rows. Their shader uses these same
  // seam curves in raw coordinates, including on the back.
@@ -1240,25 +1266,35 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
   fanHip(frames,5,pattern.visibleBottom);fanHip(frames,6,pattern.visibleBottom)
   steady(frames,s.outfit,false)
   spreadHip(frames)
+  // Resolve the arm against the actual loaded garment. Displacing the
+  // side panel after this step would push it back through the sleeve.
+  if(!pattern.blouse)tissueMotion(p,false,pattern,true)
   // Both sides of the axilla meet on a curved contact surface. As
   // the shoulder comes forward, press the inner arm and the ribs in
   // opposite directions along its normal. Only touch the short strip
   // that can be loaded. The two charts still share their top edge.
   for(let id=1;id<=2;id++){
    const r=frames[id][128],d=side(id)
-   const pressure=shoulderReach(r.sp,r.s*r.cp*d,r.c*r.cp)
-   if(pressure<.0001||rig[id].cuts.some(m=>m.y<178))continue
+   const medial=r.s*r.cp*d,down=r.c*r.cp
+   const pressure=Math.max(shoulderReach(r.sp,medial,down),
+    .68*footSoft(.02,.36,r.sp)*footSoft(-.07,.18,medial)*footSoft(.15,.51,down))
+   // A near-parallel arm can touch the flank before the humerus has
+   // swung forward. In that case resolve only actual overlap.
+   const adjacent=footSoft(.84,.991,down)*footSoft(-.19,-.048,medial)
+   if(pressure+adjacent<.0001||rig[id].cuts.some(m=>m.y<178))continue
    const strip=axilla[id]
    for(let j=0;j<strip.length;j+=4){
-    const k=strip[j],dir=strip[j+1],w=pressure*strip[j+2]
+    const k=strip[j],dir=strip[j+1]
     const z=p[k+2]-trunk.upper.z-2,slope=.21+.017*z
     const separation=abs(p[k]-314-trunk.upper.x)-34.5+z*(.21+.0085*z)
-    const gap=strip[j+3]-dir*separation
+    const gap=strip[j+3]+.36*pressure-dir*separation
     if(gap< -17)continue
     // The arm can slide over the ribs. The ribs themselves have
     // only a thin compliant layer, not the depth of the upper arm.
-    const compression=2.1*Math.log1p(exp(gap/2.1))/(1+slope*slope)
-    const shift=dir*w*(dir>0?compression:1.12*Math.tanh(compression/1.12))
+    const overlap=adjacent*footSoft(13,6,z)*Math.max(0,gap)
+    const compression=Math.max(overlap,pressure*2.1*Math.log1p(exp(gap/2.1)))/(1+slope*slope)
+    const travel=1.25+2.56*smooth(4,18,z)
+    const shift=dir*strip[j+2]*(dir>0?compression:travel*Math.tanh(compression/travel))
     p[k]+=d*shift;p[k+2]+=slope*shift
    }
   }
@@ -1272,7 +1308,7 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
   }
   unfold(frames,tc,ts,pattern,raised)
   softenHem(frames,pattern)
-  tissueMotion(p,false,pattern)
+  tissueMotion(p,false,pattern,false,true)
   for(let id=1;id<=2;id++)if(raised[id])join.round(id,raised[id],false)
   for(let id=1;id<=2;id++)unfold.preserve(id,pattern)
   steady(frames,s.outfit,true)
@@ -1613,7 +1649,7 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
   if(!sport&&fit.visibleBottom!=='classic')return
   for(const q of cuffs)if(!rig[q.id].cuts.some(m=>m.y>277&&m.y<323))pressCuff(q,sport)
  }
- return {cut,pose,steady,weights,driver,tissueMotion,releaseCuffs}
+ return {cut,pose,steady,weights,driver,tissueMotion,contactFront,releaseCuffs}
 }
 // Fair a few rows on either side of the five zippers. All UV duplicates
 // are constrained as one vertex. The normal stencil also crosses the seam,

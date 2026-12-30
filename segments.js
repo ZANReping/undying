@@ -51,6 +51,33 @@ function movableTorso(){
  return !!(!bedPresent()||trunk.cuts.length||neckJoint.mark||trunk.upper.frame?.released||turned(trunk.upper)||ids.some(i=>rig[i]?.mark))
 }
 function holdsBody(g){return !!g&&g.c===spine&&(g.n===trunk.upper||!!g.n.mark)}
+// A second hand can brace the opposite end of a long enough segment.
+// The normal grab still translates the whole body. The brace sends most
+// of the change to the intervertebral springs and yields under traction.
+function canBendTrunk(g){
+ if(!holdsBody(g)||!g.bodyTurn)return false
+ const f=g.n.frame
+ return f&&Math.min(f.hi,258)-Math.max(f.lo,132)>46
+}
+const braceGive=.12
+function toggleTrunkBrace(g){
+ if(!canBendTrunk(g))return
+ const d=g.n,b=g.brace
+ if(!b){
+  const lo=Math.max(d.frame.lo,132),hi=Math.min(d.frame.hi,258)
+  const picked=g.pad?.y??g.axialY??undoBody(spineProbe,d,g.world.x,-g.world.y,g.world.z).y
+  g.brace={x:g.x,y:g.y,z:g.height,site:clamp(picked,lo,hi),rest:picked<(lo+hi)/2?hi:lo}
+ }else{
+  // Continue with the same pointer after toggling back. Discard the
+  // excursion that was spent on bending rather than translating.
+  const bias=g.braceOffset??={x:0,y:0,z:0},k=1-braceGive
+  const x=k*(g.x-b.x),y=k*(g.y-b.y),z=k*(g.height-b.z)
+  bias.x+=x;bias.y+=y;bias.z+=z
+  g.handleX=g.x-=x;g.handleY=g.y-=y;g.handleHeight=g.height-=z
+  g.brace=null
+ }
+ trackGrip(g)
+}
 // Sample a support field along the unloaded material axis. Broad faces
 // provide a footprint. Local protrusions (tubes, grips, lips) constrain
 // its contact envelope but cannot masquerade as a broad supporting face.
@@ -132,19 +159,30 @@ function sectionSupport(d){
 function hanging(d){return !!spineCurve(d)}
 function localMount(d){return turned(d)||hanging(d)}
 const arcRow={},arcPoint={},arcNormal={},arcQ=new THREE.Quaternion()
+// Cross-section centre and unit tangent, in body coordinates. All
+// consumers, including the web kernels, interpolate this same table.
+const spineTableSize=127*6
+function writeSpine(out,k,h){
+ for(const r of h.rows){
+  out[k++]=r.x;out[k++]=r.v;out[k++]=r.z
+  out[k++]=r.tx;out[k++]=r.c;out[k++]=r.tz
+ }
+}
 function arcAt(h,y){
  const i=y-132
  if(i<=0)return h.rows[0]
  if(i>=126)return h.rows[126]
  const j=i|0,k=i-j,r=h.rows[j],s=h.rows[j+1],a=arcRow
- a.y=y;a.u=lerp(r.u,s.u,k);a.v=lerp(r.v,s.v,k)
- const c=lerp(r.c,s.c,k),t=lerp(r.s,s.s,k)
- const norm=1/Math.sqrt(c*c+t*t)
- a.c=c*norm;a.s=t*norm;a.k=r.k
+ a.y=y;a.x=lerp(r.x,s.x,k);a.v=lerp(r.v,s.v,k);a.z=lerp(r.z,s.z,k)
+ a.kx=s.tx-r.tx;a.ky=s.c-r.c;a.kz=s.tz-r.tz
+ const x=r.tx+a.kx*k,c=r.c+a.ky*k,z=r.tz+a.kz*k
+ const norm=1/Math.sqrt(x*x+c*c+z*z)
+ a.tx=x*norm;a.c=c*norm;a.tz=z*norm
  return a
 }
 function copyArc(h){
- return {...h,rows:h.rows.map(r=>({...r})),rotation:h.rotation?{...h.rotation}:null}
+ return {...h,rows:h.rows.map(r=>({...r})),rotation:h.rotation?{...h.rotation}:null,
+  joints:h.joints?.map(j=>({...j}))}
 }
 // A free span contributes a bending moment to the same elastic chain.
 // Only the component perpendicular to gravity has a lever arm.
@@ -240,6 +278,15 @@ function spineMoment(d,beam,plan){
 // Resolve the lower envelope of the deformed cross sections against
 // the same support geometry from which we sampled the distributed load.
 const supportProbe={}
+// The anterior bearing pads are independent of the rigid rib ellipse.
+// Their central displacement is shared with the oblique arm contacts.
+function frontBearing(out,d,side,y,curved=false){
+ const pad=bodyTissue.patches[side].pad
+ const k=footSoft(132,148,y)*footSoft(172,156,y)
+ const x=314+(side?18:-18)+k*pad.x
+ const z=36-4*Math.abs((y-152)/15)+k*pad.z
+ return (curved?bodyPoint:rigidBodyPoint)(out,d,x,y+k*pad.y,z)
+}
 // Paired posterior contact pads sit to either side of the spine. The
 // central ellipses alone underestimate their depth by up to ten units.
 const sacralPads=[[203,5,20,19],[220,7,22,24],[235,16,26,27],[252,20,33,30],
@@ -266,6 +313,12 @@ function resolveSpineContacts(d,h){
    }
   }
  }
+ if(m[8]<-.1&&lo<165&&hi>134){
+  for(let y=Math.max(134,lo);y<=Math.min(164,hi);y+=3)for(let side=0;side<2;side++){
+   const p=frontBearing(supportProbe,d,side,y,true)
+   depth=Math.max(depth,top(p.x,p.y,p.z+28)-p.z)
+  }
+ }
  if(m[8]>.12&&hi>203){
   const outfit=dressFit(s.outfit),supportEnd=hi===286?306:hi
   for(let i=1;i<sacralPads.length;i++){
@@ -287,44 +340,48 @@ function resolveSpineContacts(d,h){
   const up=depth/Math.hypot(m[2],m[8])
   h.lift+=up
   if(h.rotation)h.rotation.lift+=up
-  for(let i=0;i<=126;i++)h.rows[i].u-=up
+  for(const r of h.rows){r.u-=up;r.x-=up*h.nx;r.z-=up*h.nz}
  }
 }
 function arcMap(out,h,a,x,y,z){
- const r=h.nx*x+h.nz*z,b=y-a.y
- const delta=a.u+(a.c-1)*r+a.s*b
- out.x=x+delta*h.nx;out.y=a.v+a.c*b-a.s*r;out.z=z+delta*h.nz
+ // Shortest rotation from the rest axis to the tangent. Using the
+ // tangent directly avoids a roll discontinuity at zero curvature.
+ const r=a.tx*x+a.tz*z,b=y-a.y,t=b-r/(1+a.c)
+ out.x=x+a.x+a.tx*t;out.y=a.v+a.c*b-r;out.z=z+a.z+a.tz*t
  return out
 }
 function arcDirection(out,h,a,x,y,z,inverse=false){
- const r=h.nx*x+h.nz*z,s=inverse?-a.s:a.s
- const delta=(a.c-1)*r+s*y
- out.x=x+delta*h.nx;out.y=a.c*y-s*r;out.z=z+delta*h.nz
+ const r=a.tx*x+a.tz*z,t=(inverse?-y:y)-r/(1+a.c)
+ out.x=x+a.tx*t;out.y=a.c*y+(inverse?r:-r);out.z=z+a.tz*t
  return out
 }
 function undoArc(out,h,socketY){
- const x=out.x-314,y=out.y,z=out.z,r=x*h.nx+z*h.nz
+ const x=out.x-314,y=out.y,z=out.z
  let a
  if(socketY!=null)a=arcAt(h,socketY)
  else{
   // Closest point on the inextensible axis. The derivative includes
   // curvature so inner and outer skin pick the same material section.
-  let guess=y
-  for(let j=0;j<10;j++){
+  let guess=y,lo=132,hi=258
+  for(let j=0;j<28;j++){
    a=arcAt(h,guess)
-   const t=y-a.v,w=r-a.u,along=t*a.c+w*a.s
+   const dx=x-a.x,t=y-a.v,dz=z-a.z,along=dx*a.tx+t*a.c+dz*a.tz
    if(Math.abs(along)<1e-9||a.y===132&&along<=0||a.y===258&&along>=0)break
-   guess=a.y+along/Math.max(.4,1-a.k*(w*a.c-t*a.s))
+   if(along>0)lo=a.y
+   else hi=a.y
+   guess=a.y+along/Math.max(.15,1-(dx*a.kx+t*a.ky+dz*a.kz))
+   if(guess<lo)guess=lo===132?lo:(lo+hi)*.5
+   else if(guess>hi)guess=hi===258?hi:(lo+hi)*.5
   }
  }
- const delta=(r-a.u)*a.c-(y-a.v)*a.s-r
- out.x+=delta*h.nx;out.y=a.y+(y-a.v)*a.c+(r-a.u)*a.s;out.z+=delta*h.nz
+ arcDirection(out,h,a,x-a.x,y-a.v,z-a.z,true)
+ out.x+=314;out.y+=a.y
 }
 function orientSection(out,d,y){
  const h=spineCurve(d)
  if(h){
-  const a=arcAt(h,y),c=Math.sqrt(.5*(1+a.c)),s=.5*a.s/c
-  out.premultiply(arcQ.set(h.nz*s,0,-h.nx*s,c))
+  const a=arcAt(h,y),c=Math.sqrt(.5*(1+a.c)),s=.5/c
+  out.premultiply(arcQ.set(a.tz*s,0,-a.tx*s,c))
  }
  if(turned(d))out.premultiply(d.frame.q)
 }
@@ -335,10 +392,18 @@ function articulated(d){return !!(d?.frame?.turned||d?.frame?.bow?.active)}
 // tests on any support. In the body frame only transverse acceleration
 // bends the spine. The axial component is carried by its fixed length.
 const spineProbe={},spineWorld={}
+// Compliance between shoulder girdle, ribs, floating ribs, lumbar spine
+// and sacrum. Each joint integrates two angular DOFs. A broad attachment
+// distributes a joint's rotation over adjacent cross-sections.
+const vertebralCompliance=[.074,.127,.215,.26,.222,.102]
+const vertebralShear=[.198,.189,.166,.145,.148,.193]
+const vertebralBend=[0,.191,.152,.115,.111,.165,0]
 function flexFrame(){
  return {active:false,nx:0,nz:-1,angle:0,counter:0,pivot:195,lift:0,
-  rows:Array.from({length:127},(_,i)=>({y:132+i,u:0,v:132+i,s:0,c:1,k:0})),
-  loads:Array.from({length:7},(_,i)=>({y:132+i*21,u:0,v:0,room:0}))}
+  rows:Array.from({length:127},(_,i)=>({y:132+i,u:0,v:132+i,s:0,c:1,x:0,z:0,tx:0,tz:0,kx:0,ky:0,kz:0})),
+  loads:Array.from({length:7},(_,i)=>({y:132+i*21,u:0,v:0,room:0})),
+  joints:vertebralCompliance.map((give,i)=>({y:142.5+i*21,give,x:0,z:0,vx:0,vz:0})),
+  turning:false,travel:0}
 }
 function spineCurve(d){
  const f=d?.frame
@@ -368,6 +433,12 @@ function sectionGap(d,h,y){
  const extra=footSoft(226,259,y)*Math.max(0,-h.nz)*5.6+
   footSoft(172,140,y)*Math.max(0,-h.nz)*2.3+footSoft(159,136,y)*Math.abs(h.nx)*3
  let gap=p.z-bottom-extra-.96
+ if(h.nz>.1&&y>=134&&y<=164){
+  for(let side=0;side<2;side++){
+   const u=frontBearing(supportProbe,d,side,y)
+   gap=Math.min(gap,u.z-spineDeck(u.x,u.y,u.z))
+  }
+ }
  if(!turned(d)&&bottom>wardFloorZ)gap=Math.min(gap,d.z-bottom+mattressZ)
  return Math.max(0,gap)
 }
@@ -406,7 +477,6 @@ function buildFlex(h,origin,pin,head,hip){
   r.s=s;r.c=Math.sqrt(1-s*s)
   if(last){
    u+=.5*(last.s+r.s);v+=.5*(last.c+r.c)
-   last.k=(s-last.s)/Math.max(.8,r.c)
   }
   r.u=u;r.v=v
   last=r
@@ -423,11 +493,12 @@ function buildFlex(h,origin,pin,head,hip){
    if(i){
     const p=rows[i-1]
     r.u=p.u+.5*(p.s+r.s);r.v=p.v+.5*(p.c+r.c)
-    p.k=(r.s-p.s)/Math.max(.8,r.c)
    }
   }
  }
- const ref=arcAt(h,origin),x=pin!=null?ref.u:0,y=ref.v-origin
+ const k=clamp(origin-132,0,126),index=Math.min(k|0,125),t=k-index
+ const x=pin!=null?lerp(rows[index].u,rows[index+1].u,t):0
+ const y=lerp(rows[index].v,rows[index+1].v,t)-origin
  // Solved displacements are relative to the projected grip. Account
  // for its sub-link offset on the next contact iteration.
  h.offset=x
@@ -443,7 +514,7 @@ function buildFlex(h,origin,pin,head,hip){
  for(let i=0;i<127;i++){
   const r=rows[i]
   r.u=(r.u-x)*scale;r.v-=y
-  if(scale<1){r.s*=scale;r.k*=scale;r.c=Math.sqrt(1-r.s*r.s)}
+  if(scale<1){r.s*=scale;r.c=Math.sqrt(1-r.s*r.s)}
  }
  if(scale<1){
   const j=Math.round(origin-132)
@@ -466,15 +537,16 @@ function buildFlex(h,origin,pin,head,hip){
    r.c=Math.cos(angle);r.s=Math.sin(angle)
    if(last){
     u+=d*.5*(last.s+r.s);v+=d*.5*(last.c+r.c)
-    const k=d*(angle-last.angle)
-    if(d===1)last.k=k
-    else r.k=k
    }
-   r.angle=angle;r.u=u;r.v=v;last=r
+   r.u=u;r.v=v;last=r
   }
   h.angle=mode.angle;h.counter=mode.counter;h.pivot=mode.pivot;h.lift=mode.lift
  }
-
+ h.vertical=h.nx===0
+ for(const r of rows){
+  r.tx=h.nx*r.s;r.tz=h.nz*r.s
+  r.x=h.nx*r.u;r.z=h.nz*r.u
+ }
 }
 // Implicit transverse dynamics on the material centreline. Unit timestep
 // matches integrateTrunk. The two elastic terms are first differences
@@ -484,27 +556,30 @@ function buildFlex(h,origin,pin,head,hip){
 function loadSpine(h,lo,hi,pin,gravity,carry){
  const a=h.loads,step=21
  const anchor=pin==null?-1:(pin-132)/step
- const shear=.17,bend=.132,offset=pin==null?0:h.offset||0
+ const offset=pin==null?0:h.offset||0
  for(let i=0;i<7;i++){
   const q=a[i],span=Math.min(hi+10.5,q.y+10.5)-Math.max(lo-10.5,q.y-10.5)
   const mass=clamp(span/step,0,1)
   const dist=pin==null?1:Math.abs(i-anchor)
   // A grip divides a link into two shorter elastic spans. As the grip
   // crosses a sample its compliance tends continuously to zero.
-  const hold=dist<1?shear*(1-dist)/Math.max(.0001,dist):0
+  const l=vertebralShear[i-1]||0,r=vertebralShear[i]||0
+  const b=vertebralBend[i],prev=vertebralBend[i-1]||0,next=vertebralBend[i+1]||0
+  const hold=dist<1?(anchor>i?r:l||r)*(1-dist)/Math.max(.0001,dist):0
   q.prev=q.u*carry
   q.u=Math.min(q.room+offset,q.prev)
   q.inertia=mass*(q.prev+(gravity?.82:.53)*carry*q.v+gravity)
-  q.diag=mass+.006+hold+shear*((i>0)+(i<6))+bend*((i>=2)+(i<=4)+4*(i>0&&i<6))
+  q.diag=mass+.006+hold+l+r+4*b+prev+next
+  q.left=l+2*(b+prev);q.right=r+2*(b+next)
  }
  for(let pass=0;pass<12;pass++){
   for(let j=0;j<7;j++){
    const i=pass%2?6-j:j,q=a[i]
    let b=q.inertia
-   if(i>0)b+=(shear+2*bend*(1+(i>1&&i<6)))*a[i-1].u
-   if(i<6)b+=(shear+2*bend*(1+(i>0&&i<5)))*a[i+1].u
-   if(i>1)b-=bend*a[i-2].u
-   if(i<5)b-=bend*a[i+2].u
+   if(i>0)b+=q.left*a[i-1].u
+   if(i<6)b+=q.right*a[i+1].u
+   if(i>1)b-=vertebralBend[i-1]*a[i-2].u
+   if(i<5)b-=vertebralBend[i+1]*a[i+2].u
    q.u=clamp(b/q.diag,0,q.room+offset)
   }
  }
@@ -514,6 +589,174 @@ function loadSpine(h,lo,hi,pin,gravity,carry){
 function spineBearing(d,y){
  const i=clamp(Math.round((y-132)/21),0,6)
  d.frame.bearings|=1<<i
+}
+// Integrate bending moments in anatomical axes. The axial component of
+// a force cannot lengthen the spine. Weight in free flight produces no
+// torque. When the pelvis is supported, the upper mass has a lever arm
+// even on a nearly upright trunk with no support under the rib cage.
+function jointLoads(d,h,pin,lo,hi,held,grounded,nearest,head,hip){
+ const f=d.frame,m=f.m.elements,b=held&&grab.brace
+ const ax=d.vx-(h.vx||0),ay=d.vy-(h.vy||0)
+ h.vx=d.vx;h.vy=d.vy
+ let x=0,z=0,origin=pin,point=null
+ if(b){
+  origin=b.rest
+  const dx=grab.x-b.x,dy=grab.y-b.y,dz=grab.height-b.z
+  x=(m[0]*dx+m[1]*dy+m[2]*dz)/47
+  z=(m[6]*dx+m[7]*dy+m[8]*dz)/58
+  point=b.site
+ }else if(pin!=null){
+  // Inertial lag when moving a grip across the surface. Friction
+  // decreases continuously as the sections leave the ground.
+  const drag=.042+.138*footSoft(21,0,nearest)
+  const dx=-.36*ax-drag*d.vx,dy=-.36*ay-drag*d.vy
+  x=m[0]*dx+m[1]*dy;z=m[6]*dx+m[7]*dy
+ }else{
+  const support=grounded?1:f.support||0
+  const action=simulation.postures?.active
+  const tone=d===trunk.upper?action?.tone||0:0
+  const stand=footSoft(.70,.97,-m[5])*support*(1-.7*tone)
+  if(stand&&f.hi>=252){
+   origin=hi
+   x=-m[2]*stand;z=-m[8]*stand
+  }
+  // A taut mounted limb transmits force through its socket. The
+  // unsatisfied part of the pull dies away as the limb yields.
+  const arm=grab?.c?.id<3,edge=grab?.edge
+  if(edge&&!grab.c.free&&d===limbBase(grab.c.id)&&support){
+   const k=grab.k??0,dx=grab.x-lerp(edge.a.x,edge.b.x,k),dy=grab.y-lerp(edge.a.y,edge.b.y,k)
+   const force=footSoft(10,46,Math.hypot(dx,dy))*.0042*support
+   if(force){
+    point=arm?lo:hi;origin=arm?hi:lo
+    x+=clamp((m[0]*dx+m[1]*dy)*force,-.4,.4)
+    z+=clamp((m[6]*dx+m[7]*dy)*force,-.4,.4)
+   }
+  }else if(d===trunk.upper&&!neckJoint.mark&&support&&(grab?.n===spine.head||grab?.n===spine.neck)){
+   point=lo;origin=hi
+   x+=(spine.neck.x-314)*.017*support
+  }
+ }
+ const inward=x*h.nx+z*h.nz
+ if(inward>0&&Math.abs(m[5])<.75&&origin!=null){
+  // A point grip against a supporting face cannot store an arbitrarily
+  // large angular impulse. Keep the component along the contact plane.
+  const free=origin>195?head:hip
+  const limit=free/(origin>195?126:91)
+  if(inward>limit){
+   x-=h.nx*(inward-limit);z-=h.nz*(inward-limit)
+  }
+ }
+ if(!h.turning&&Math.abs(x)+Math.abs(z)<.0004){h.travel=0;return false}
+ // Joint compliance is lower in extension and lateral flexion.
+ // A bounded force drives damped springs, never a prescribed pose.
+ const mobility=clamp((s.mobility??100)*.01,.78,1.12)
+ const norm=Math.hypot(x,z),gain=mobility*Math.tanh(norm)/(norm||1)
+ x*=gain*.74;z*=gain*(z<0?.62:1.08)
+ const target=(norm>.0004?origin:null)??h.anchor??clamp(f.cy,lo,hi)
+ const anchor=h.anchor=h.turning?clamp(h.anchor+clamp(target-h.anchor,-5,5),lo,hi):target
+ let travel=0,peak=0
+ for(const j of h.joints){
+  const span=footSoft(-6,12,j.y-lo)*footSoft(-6,12,hi-j.y)
+  let leverage
+  if(point!=null){
+   const length=Math.max(1,Math.abs(anchor-point))
+   const arm=(point-j.y)*Math.sign(point-anchor)
+   leverage=clamp(arm/length*2.35,0,1.42)*footSoft(length+9,length-12,arm)
+  }else{
+   // Distributed weight gives a quadratic moment about the joint.
+   const free=lerp(j.y-lo,hi-j.y,footSoft(-12,12,j.y-anchor))
+   leverage=Math.min(1.36,free*free/4100)
+  }
+  const amount=j.give*leverage*span
+  const driving=held&&(b||norm>.001)
+  const stiffness=(driving?.149:.067)+.022*(1-j.give/.26),damping=grounded?.64:driving?.71:.668
+  j.vx=(j.vx+(x*amount-j.x)*stiffness)*damping
+  j.vz=(j.vz+(z*amount-j.z)*stiffness)*damping
+  j.x+=j.vx;j.z+=j.vz
+  travel+=Math.abs(j.vx)+Math.abs(j.vz)
+  peak+=Math.abs(j.x)+Math.abs(j.z)
+ }
+ h.travel=travel
+ h.turning=peak+travel>.00026
+ if(!h.turning)for(const j of h.joints)j.x=j.z=j.vx=j.vz=0
+ return h.turning
+}
+// Integrate the two joint axes together with the support flexure. We
+// interpolate angle, then integrate a unit tangent, so bending in two
+// directions never stretches the axis or rolls the transverse rings.
+function articulateSpine(h,head,hip,g){
+ const {rows,joints,anchor}=h
+ let sx=0,sz=0
+ for(const j of joints){
+  const k=footSoft(j.y-19,j.y+19,anchor)
+  sx-=j.x*k;sz-=j.z*k
+ }
+ const ref=arcAt(h,anchor),px=ref.x,py=ref.v,pz=ref.z
+ let X=0,Y=0,Z=0,prev=null,rx=0,rz=0
+ for(const r of rows){
+  const a=r.s?Math.asin(r.s)/r.s:1
+  let x=sx+r.tx*a,z=sz+r.tz*a
+  for(const j of joints){
+   if(j.y>=r.y+19)break
+   const w=footSoft(j.y-19,j.y+19,r.y)
+   x+=w*j.x;z+=w*j.z
+  }
+  // Bound the local strain on the inside of the curve, including a
+  // side pull combined with a heavily loaded forward bend.
+  if(prev){
+   const dx=x-rx,dz=z-rz
+   const strain=(dx*56)**2+(dz*46)**2
+   if(strain>1){
+    const t=1/Math.sqrt(strain)
+    x=rx+dx*t;z=rz+dz*t
+   }
+  }
+  rx=x;rz=z
+  const angle=Math.sqrt(x*x+z*z),limit=Math.min(1.32,angle)
+  const k=angle>0?Math.sin(limit)/angle:1
+  r.tx=x*k;r.tz=z*k;r.c=Math.cos(limit)
+  if(prev){
+   X+=.5*(prev.tx+r.tx);Y+=.5*(prev.c+r.c);Z+=.5*(prev.tz+r.tz)
+  }
+  r.x=X;r.v=Y;r.z=Z
+  prev=r
+ }
+ arcAt(h,anchor)
+ const dx=px-ref.x,dy=py-ref.v,dz=pz-ref.z
+ h.vertical=false
+ for(const r of rows){r.x+=dx;r.v+=dy;r.z+=dz}
+ if(g<.38)return
+ // Limit only the additional normal displacement. The two axes share
+ // one unit tangent, so re-integrate its longitudinal component after
+ // clipping, leaving all tangential displacement intact.
+ const {nx,nz}=h
+ let scale=1
+ for(let i=0;i<=6;i++){
+  const r=rows[i*21],extension=i===0?-83:i===6?39:0
+  const room=(i===0?head:i===6?hip:h.loads[i].room)+.22
+  const u=r.u+extension*r.s
+  const delta=(r.x+extension*r.tx)*nx+(r.z+extension*r.tz)*nz-u
+  if(delta>.001&&u+delta>room)scale=Math.min(scale,Math.max(0,room-u)/delta)
+ }
+ if(scale<1){
+  let x=0,v=0,z=0,last
+  for(const r of rows){
+   const drift=(1-scale)*(r.s-r.tx*nx-r.tz*nz)
+   r.tx+=drift*nx;r.tz+=drift*nz
+   const norm=r.tx*r.tx+r.tz*r.tz
+   if(norm>.946){
+    const k=Math.sqrt(.946/norm)
+    r.tx*=k;r.tz*=k
+   }
+   r.c=Math.sqrt(1-Math.min(.946,norm))
+   if(last){
+    x+=.5*(last.tx+r.tx);v+=.5*(last.c+r.c);z+=.5*(last.tz+r.tz)
+   }
+   r.x=x;r.v=v;r.z=z;last=r
+  }
+  const q=arcAt(h,anchor),dx=px-q.x,dy=py-q.v,dz=pz-q.z
+  for(const r of rows){r.x+=dx;r.v+=dy;r.z+=dz}
+ }
 }
 function advanceBow(d,held){
  const f=d.frame
@@ -525,13 +768,16 @@ function advanceBow(d,held){
  const lo=clamp(f.lo,132,258),hi=clamp(f.hi,132,258),span=hi-lo
  // Only a localized grab supplies a point reaction. A translation of
  // the entire rig has no concentrated force at its centre of mass.
- const grip=held?grab.pad?.y??grab.axialY:null
+ // A brace applies a bending couple about the opposite end. It does
+ // not relocate the original point carrying the weight in mid-air.
+ const grip=held?grab.pad?.y??grab.axialY??grab.brace?.site:null
  const pin=grip==null?null:clamp(grip,lo,hi)
  const grounded=f.grounded||bearings!==0
- if(g<.003||span<8){f.bow=null;return}
- if(!f.bow&&pin==null&&!grounded&&!patch)return
+ if(span<8){f.bow=null;return}
+ if(!f.bow&&pin==null&&!grounded&&!patch&&!f.support)return
  const h=f.bow??=flexFrame()
- const nx=-m[2]/g,nz=-m[8]/g
+ // When gravity is axial the user can still bend in either axis.
+ const nx=g>.0001?-m[2]/g:h.nx,nz=g>.0001?-m[8]/g:h.nz
  const carry=nx*h.nx+nz*h.nz
  h.nx=nx;h.nz=nz
  // At a suspended grip only the material held beyond the grip is
@@ -542,18 +788,23 @@ function advanceBow(d,held){
  }
  const momentShare=spineMoment(d,h,patch)
  const a=h.loads
- const head=(d===trunk.upper&&!neckJoint.mark?upperGap(d):sectionGap(d,h,Math.max(109,f.lo)))/g
- const hip=sectionGap(d,h,Math.min(279,f.hi))/g
+ const head=g<.003?0:(d===trunk.upper&&!neckJoint.mark?upperGap(d):sectionGap(d,h,Math.max(109,f.lo)))/g
+ const hip=g<.003?0:sectionGap(d,h,Math.min(279,f.hi))/g
  let clear=0,nearest=Infinity
  for(let i=0;i<7;i++){
   const q=a[i],y=clamp(q.y,lo,hi)
-  q.room=sectionGap(d,h,y)/g
+  q.room=g<.003?0:sectionGap(d,h,y)/g
   if(bearings&(1<<i))q.room=Math.min(q.room,Math.max(0,q.u-(h.offset||0)))
   if(i===0)q.room=Math.min(q.room,head)
   if(i===6)q.room=Math.min(q.room,hip)
   clear=Math.max(clear,q.room);nearest=Math.min(nearest,q.room)
  }
- if(clear<.0001&&!h.rotation){h.active=false;h.offset=0;h.speed=d.vz;for(const q of a)q.u=q.v=0;return}
+ const turning=jointLoads(d,h,pin,lo,hi,held,grounded,nearest,head,hip)
+ if(clear<.0001&&!h.rotation){
+  h.active=false;h.offset=0;h.speed=d.vz
+  for(const q of a)q.u=q.v=0
+  if(!turning){h.bend=0;return}
+ }
  // Translational gravity cancels in a falling reference frame. While
  // held, the measured normal acceleration adds to or unloads the weight.
  const dv=held?clamp(d.vz-(h.speed??d.vz),fallSpeed(0),.78):0
@@ -583,10 +834,13 @@ function advanceBow(d,held){
   q.v=q.u>=q.room+(pin==null?0:h.offset||0)?0:clamp(q.u-q.prev,-6.7,5.4)
   active=Math.max(active,q.u+Math.abs(q.v))
  }
- if(active<.0008&&!h.rotation){f.bow=null;return}
+ if(active<.0008&&!h.rotation&&!turning){h.active=false;h.bend=0;h.offset=0;return}
  h.active=true
  buildFlex(h,pin??clamp(f.cy,lo,hi),pin,head,hip)
- if((patch&&patch.weight>.001)||bearings||h.rotation){resolveSpineContacts(d,h);h.projected=true}
+ if(turning)articulateSpine(h,head,hip,g)
+ const first=h.rows[0],last=h.rows[126]
+ h.bend=Math.acos(clamp(first.tx*last.tx+first.c*last.c+first.tz*last.tz,-1,1))
+ if(g>.1&&((patch&&patch.weight>.001)||bearings||h.rotation)){resolveSpineContacts(d,h);h.projected=true}
 }
 function bodyPoint(out,d,x,y,z){
  const h=spineCurve(d)
@@ -683,14 +937,13 @@ function curveInterior(mesh,d,x,y,z,bend){
  // require bending every vertex again. Compare all 127 spline rows,
  // including the end tangents used when extrapolating to long bones.
  if(simulation.webBudget){
-  const cache=pool.spline??={rows:new Float64Array(127*4),matrix:new Float64Array(16)}
-  let same=cache.p===attr.position.version&&cache.n===attr.normal?.version&&
-   cache.x===h.nx&&cache.z===h.nz
+  const cache=pool.spline??={rows:new Float64Array(spineTableSize),matrix:new Float64Array(16)}
+  let same=cache.p===attr.position.version&&cache.n===attr.normal?.version
   if(same)for(let j=0;j<16;j++)if(cache.matrix[j]!==local.elements[j]){same=false;break}
   if(same){
    let j=0
-   for(const r of h.rows)if(cache.rows[j++]!==r.u||cache.rows[j++]!==r.v||
-    cache.rows[j++]!==r.c||cache.rows[j++]!==r.s){same=false;break}
+   for(const r of h.rows)if(cache.rows[j++]!==r.x||cache.rows[j++]!==r.v||cache.rows[j++]!==r.z||
+    cache.rows[j++]!==r.tx||cache.rows[j++]!==r.c||cache.rows[j++]!==r.tz){same=false;break}
   }
   if(same){
    mesh.geometry=shape
@@ -698,17 +951,13 @@ function curveInterior(mesh,d,x,y,z,bend){
    return
   }
   cache.matrix.set(local.elements);cache.p=attr.position.version;cache.n=attr.normal?.version
-  cache.x=h.nx;cache.z=h.nz
-  let j=0
-  for(const r of h.rows){
-   cache.rows[j++]=r.u;cache.rows[j++]=r.v;cache.rows[j++]=r.c;cache.rows[j++]=r.s
-  }
+  writeSpine(cache.rows,0,h)
  }
  inverse.copy(local).invert()
  arcMap(centre,h,arcAt(h,y),x-314,y,z)
  q.copy(mesh.quaternion)
- const a=arcAt(h,y),c=Math.sqrt(.5*(1+a.c)),s=.5*a.s/c
- q.premultiply(arcQ.set(h.nz*s,0,-h.nx*s,c))
+ const a=arcAt(h,y),c=Math.sqrt(.5*(1+a.c)),s=.5/c
+ q.premultiply(arcQ.set(a.tz*s,0,-a.tx*s,c))
  carried.compose(centre,q,mesh.scale)
  back.copy(carried).invert()
  na.getNormalMatrix(local);nb.getNormalMatrix(back)
@@ -1065,8 +1314,8 @@ function carrierBounds(d){
  const f=d.frame,E=f.m.elements
  let floor=-Infinity,top=-Infinity,base=Infinity,x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity
  f.count=0;f.skullFloor=-Infinity;f.support=0
- function sample(x,y,z,r=0){
-  const p=rigidBodyPoint(bedSample,d,x,y,z)
+ function sample(x,y,z,r=0,side=-1){
+  const p=side<0?rigidBodyPoint(bedSample,d,x,y,z):frontBearing(bedSample,d,side,y)
   const over=overEdge(p.x,p.y)
   const surf=r>0?skullSeatZ(p.x,p.y,p.z,r)-r:over<0&&d.z>-64?mattressZ:wardFloorZ
   const bottom=p.z-d.z-r
@@ -1094,7 +1343,7 @@ function carrierBounds(d){
    // own, even where the central rib ellipse is much narrower.
    if(y>=121&&y<=148)for(const sign of [-1,1])sample(314+sign*28,y,-25.94+Math.abs(y-132)*.073)
    if(y>=249&&y<=271)for(const sign of [-1,1])sample(314+sign*11,y,25.35)
-   if(y>=136&&y<=163)for(const sign of [-1,1])sample(314+18*sign,y,36-4*Math.abs((y-152)/15))
+   if(y>=136&&y<=163)for(let side=0;side<2;side++)sample(0,y,0,0,side)
   }
  }
  floor=pelvicBearing(d,floor)
@@ -1264,7 +1513,7 @@ function makeSegmentPose(T,sections,bind,rest,P,N,n,surface,skinRow,pool){
  // changes. One small staging buffer serves all carriers and garments.
  const lane=pool?.ops&&pool.take(Uint32Array,3*2048)
  const mat=pool?.ops&&pool.take(Float64Array,32)
- const arcLUT=pool?.ops&&pool.take(Float64Array,127*5)
+ const arcLUT=pool?.ops&&pool.take(Float64Array,spineTableSize)
  function carried(runs,vertical,arc,curved){
   const ops=pool?.ops
   if(!ops||P.buffer!==ops.memory.buffer||N.buffer!==P.buffer)return false
@@ -1357,23 +1606,25 @@ function makeSegmentPose(T,sections,bind,rest,P,N,n,surface,skinRow,pool){
   let ox=314+dx,oy=cy+dy,oz=dz,base=cy
   let xx=m[0],xy=m[3],xz=m[6],yx=m[1],yy=m[4],yz=m[7],zx=m[2],zy=m[5],zz=m[8]
   if(arc){
-   const f=arc.rows[row],{nx,nz}=arc,c=f.c,s=f.s
+   const f=arc.rows[row],{tx:nx,tz:nz,c}=f
    const x=xx*nx+xz*nz,y=yx*nx+yz*nz,z=zx*nx+zz*nz
    base=f.y
-   ox+=x*f.u+xy*(f.v-cy);oy+=y*f.u+yy*(f.v-cy);oz+=z*f.u+zy*(f.v-cy)
-   const a=x*(c-1)-xy*s,b=y*(c-1)-yy*s,e=z*(c-1)-zy*s
-   xx+=a*nx;xz+=a*nz;xy=xy*c+x*s
-   yx+=b*nx;yz+=b*nz;yy=yy*c+y*s
-   zx+=e*nx;zz+=e*nz;zy=zy*c+z*s
+   ox+=xx*f.x+xy*(f.v-cy)+xz*f.z
+   oy+=yx*f.x+yy*(f.v-cy)+yz*f.z
+   oz+=zx*f.x+zy*(f.v-cy)+zz*f.z
+   const a=-x/(1+c)-xy,b=-y/(1+c)-yy,e=-z/(1+c)-zy
+   xx+=a*nx;xz+=a*nz;xy=xy*c+x
+   yx+=b*nx;yz+=b*nz;yy=yy*c+y
+   zx+=e*nx;zz+=e*nz;zy=zy*c+z
   }
   // During a vertical lift the socket rotates only in YZ. Avoid a
   // general 3x3 transform for every finger, hair and footwear vertex.
-  const vertical=arc?.nx===0&&arc.nz===-1&&!d.frame.turned
+  const vertical=arc?.vertical&&!d.frame.turned
   if(pool?.ops){
    mat.set([dx,dy,dz,base,ox,oy,oz,xx,xy,xz,yx,yy,yz,zx,zy,zz])
    if(arc&&!vertical){
     const f=arc.rows[row]
-    mat.set(m,16);mat.set([cy,arc.nx,arc.nz,f.u,f.v,f.c,f.s],25)
+    mat.set(m,16);mat.set([cy,f.x,f.v,f.z,f.tx,f.c,f.tz],25)
    }
    if(carried(runs,vertical,arc,false))return
   }
@@ -1461,15 +1712,10 @@ function makeSegmentPose(T,sections,bind,rest,P,N,n,surface,skinRow,pool){
    rigid(d,arc,0,batches[j][0],region)
    rigid(d,arc,126,batches[j][1],region)
    if(!arc){rigid(d,null,0,runs,region);continue}
-   const vertical=!d.frame.turned&&arc.nx===0&&arc.nz===-1
-   const {nx,nz}=arc,cy=d.frame.cy
+   const vertical=!d.frame.turned&&arc.vertical,cy=d.frame.cy
    if(pool?.ops){
-    mat.set([d.x,d.y,d.z,cy,nx,nz]);mat.set(m,6)
-    for(let i=0,k=0;i<=126;i++){
-     const f=arc.rows[i]
-     arcLUT[k++]=f.y;arcLUT[k++]=f.u;arcLUT[k++]=f.v
-     arcLUT[k++]=f.c;arcLUT[k++]=f.s
-    }
+    mat.set([d.x,d.y,d.z,cy]);mat.set(m,4)
+    writeSpine(arcLUT,0,arc)
     if(carried(runs,vertical,arc,true))continue
    }
    const xx=m[0],xy=m[3],xz=m[6],yx=m[1],yy=m[4],yz=m[7],zx=m[2],zy=m[5],zz=m[8]
@@ -1478,13 +1724,13 @@ function makeSegmentPose(T,sections,bind,rest,P,N,n,surface,skinRow,pool){
     for(let k=runs[t],end=runs[t+1];k<end;k+=3){
      const y=P[k+1]-d.y,id=region[k/3],f=id===3?arcAt(arc,y):arc.rows[126]
      if(vertical){
-      const b=y-f.y,z=P[k+2]-d.z,h=d.z-f.u+f.c*z-f.s*b
+      const b=y-f.y,z=P[k+2]-d.z,h=d.z+f.z+f.c*z+f.tz*b
       // Below the bed there is only the floor pad. There is no rail
       // or mattress edge to query and no additional rotation.
       if(h>=10||h< -91.000001){
-       P[k+1]=d.y+f.v+f.c*b+f.s*z;P[k+2]=h<wardFloorZ+3&&!seatMaterial(region[k/3],bind[k+1])?floorContactZ(h):h
+       P[k+1]=d.y+f.v+f.c*b-f.tz*z;P[k+2]=h<wardFloorZ+3&&!seatMaterial(region[k/3],bind[k+1])?floorContactZ(h):h
        const ny=N[k+1],nz=N[k+2]
-       N[k+1]=f.c*ny+f.s*nz;N[k+2]=f.c*nz-f.s*ny
+       N[k+1]=f.c*ny-f.tz*nz;N[k+2]=f.c*nz+f.tz*ny
        continue
       }
      }
@@ -1492,14 +1738,14 @@ function makeSegmentPose(T,sections,bind,rest,P,N,n,surface,skinRow,pool){
      // intermediate normal as the original Float32 buffer, without
      // writing it back and immediately reading it again.
      const X=P[k]-314-d.x,Y=y-f.y,Z=P[k+2]-oz
-     const r=nx*X+nz*Z,delta=f.u+(f.c-1)*r+f.s*Y
-     const x=X+delta*nx,b=f.v+f.c*Y-f.s*r-cy,z=Z+delta*nz
+     const r=f.tx*X+f.tz*Z,delta=Y-r/(1+f.c)
+     const x=X+f.x+f.tx*delta,b=f.v+f.c*Y-r-cy,z=Z+f.z+f.tz*delta
      const px=ox+xx*x+xy*b+xz*z,py=oy+yx*x+yy*b+yz*z
      let h=oz+zx*x+zy*b+zz*z
      if(h< -24&&h> -91&&overEdge(px,py)<0&&!seatMaterial(id,bind[k+1]))h=-24-4.5*Math.tanh((-24-h)/4.5)
      const u=N[k],v=N[k+1],w=N[k+2]
-     const radial=nx*u+nz*w,offset=(f.c-1)*radial+f.s*v
-     const a=Math.fround(u+offset*nx),c=Math.fround(f.c*v-f.s*radial),e=Math.fround(w+offset*nz)
+     const radial=f.tx*u+f.tz*w,offset=v-radial/(1+f.c)
+     const a=Math.fround(u+offset*f.tx),c=Math.fround(f.c*v-radial),e=Math.fround(w+offset*f.tz)
      const normalZ=zx*a+zy*c+zz*e
      if(h<10&&h> -21&&bind[k+1]<310&&Math.abs(overEdge(px,py))<14&&normalZ<.04){
       const top=simulation.fixtures?.railHeight?.(px,py,1.3)??-Infinity

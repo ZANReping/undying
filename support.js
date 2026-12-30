@@ -2,7 +2,7 @@
 // the upper surface directly, including the valleys alongside the tie.
 // A height field is rebuilt from the active triangles when clothes change.
 // The flexible hem uses the same projection as the visible skirt.
-function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepare,rows,deform,face,headOffset,footwear,hair,pool,nativeRows,interior,oral,sway){
+function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepare,rows,deform,face,headOffset,footwear,hair,pool,nativeRows,interior,oral,sway,contactFront){
  const {region,tris,patches}=scan
  let projector=null
  function flush(){projector?.flush()}
@@ -506,6 +506,63 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
  }
  const waist=203-Y
  let lining=null,yoke=null
+ // On a flat carrier only the anterior panel needs a new contact map.
+ // Keep the undeformed garment coordinates and the last displaced
+ // control net. Repeated contact checks must not accumulate offsets.
+ let chestHome,chestFaces,chestTick=-1,chestSize,chestHigh=0
+ const padRows=trunkPadding.left.d.length
+ const chestLast=new Float32Array(2*9*3),padLast=new Float32Array(2*padRows)
+ function indexChest(fit){
+  const faces=[]
+  for(let i=0;i<upper.length;i+=3){
+   const a=upper[i],b=upper[i+1],c=upper[i+2]
+   if(Math.min(pos[a+1],pos[b+1],pos[c+1])>190||Math.max(pos[a+1],pos[b+1],pos[c+1])<105)continue
+   if(Math.max(pos[a+2],pos[b+2],pos[c+2])<0)continue
+   faces.push(a,b,c)
+  }
+  // Retain every material point the anterior field can touch, including
+  // vertices hidden by a seam or omitted from the current index buffer.
+  const first=fit.blouse?0:pattern.base,end=fit.blouse?pattern.base:pattern.end
+  const home=[]
+  for(let i=first;i<end;i++){
+   if(region[i]!==3)continue
+   const k=i*3,y=fit.blouse?bind[k+1]:rest[k+1]
+   if(y>119&&y<174&&rest[k+2]>3)home.push(k,pos[k],pos[k+1],pos[k+2])
+  }
+  chestFaces=Uint32Array.from(faces)
+  chestHome=Float32Array.from(home)
+  chestSize=null
+ }
+ function refreshChest(fit,initial){
+  bodyTissue.resize()
+  const size=cupSize(),patches=bodyTissue.patches
+  let change=initial||chestSize!==size
+  if(!change&&tick-chestTick<3)return
+  if(!change)for(let i=0;i<=Math.ceil(.57*(padRows-1));i++){
+   if(Math.abs(trunkPadding.left.d[i]-padLast[i])>.26||
+     Math.abs(trunkPadding.right.d[i]-padLast[padRows+i])>.26){change=true;break}
+  }
+  if(!change)for(let side=0,k=0;side<2&&!change;side++){
+   for(let i=9;i<18;i++){
+    const p=patches[side].nodes[i].disp
+    if(Math.abs(chestLast[k++]-p.x)>.29||Math.abs(chestLast[k++]-p.y)>.29||
+      Math.abs(chestLast[k++]-p.z)>.23){change=true;break}
+   }
+  }
+  if(!change)return
+  chestTick=tick;chestSize=size
+  for(let side=0,k=0;side<2;side++)for(let i=9;i<18;i++){
+   const p=patches[side].nodes[i].disp
+   chestLast[k++]=p.x;chestLast[k++]=p.y;chestLast[k++]=p.z
+  }
+  padLast.set(trunkPadding.left.d);padLast.set(trunkPadding.right.d,padRows)
+  contactFront(pos,chestHome,fit)
+  if(initial)return
+  depth.fill(empty,(110-Y)*W,(184-Y)*W)
+  chestHigh=raster(chestFaces,110-Y)
+  high=Math.max(high,chestHigh)
+  envelope(surface)
+ }
  function bindOutfit(){
   current=s.outfit
   const fit=dressFit(current)
@@ -552,7 +609,8 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
   if(yoke)placeYoke(yoke,pos,null,1,0,187,bind)
   // Keep the hot raster loop monomorphic across flat and rotated charts.
   upper=Uint32Array.from(upper);lower=Uint32Array.from(lower)
-  high=raster(upper,0);envelope(surface)
+  indexChest(fit);refreshChest(fit,true)
+  high=chestHigh=raster(upper,0);envelope(surface)
  }
  function hem(){
   const a=hipMotion(5),b=hipMotion(6)
@@ -574,12 +632,13 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
   if(dressFit(current).outerBottom==='indigo')shortPleats(pos,body,bind,rest,false)
   lastLegs=[a,b]
   depth.fill(empty,W*waist)
-  high=Math.max(43,raster(lower,waist));envelope(surface,waist)
+  high=Math.max(43,chestHigh,raster(lower,waist));envelope(surface,waist)
  }
  function begin(){
   flush()
   tick++
   if(current!==s.outfit||currentPattern!==patternTag(dressFit(s.outfit)))bindOutfit()
+  else if(!projected(trunk.upper))refreshChest(dressFit(current),false)
   turn=Math.atan2(spine.neck.x-314,230-spine.neck.y)
   sn=Math.sin(turn);cs=Math.cos(turn);breath=faceState.breath||0
   // A lifted, intact body already has a world-space raster of the
@@ -630,9 +689,16 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
    let grid=f.surface
    if(!grid)grid=f.surface={q:new THREE.Quaternion(),tick:-100}
    const arc=spineCurve(d)
-   const sameBend=arc?grid.arc===arc&&Math.abs(arc.angle-grid.angle)<.025&&
+   let sameBend=arc?grid.arc===arc&&Math.abs(arc.angle-grid.angle)<.025&&
     Math.abs(arc.counter-grid.counter)<.025&&Math.abs(arc.pivot-grid.pivot)<1.5&&Math.abs(arc.lift-grid.arcLift)<.9:!grid.arc
-   const stable=sameBend&&grid.version===turnedVersion&&Math.abs(grid.q.dot(f.q))>.999998
+   // Compare with the last raster, not the last tick. A lateral bend
+   // need not change either of the gravity-mode angles.
+   if(sameBend&&arc)for(let i=0,k=0;i<=126;i+=21){
+    const r=arc.rows[i],a=grid.spine
+    if(!a||Math.abs(r.x-a[k++])>.36||Math.abs(r.v-a[k++])>.36||Math.abs(r.z-a[k++])>.36||
+       Math.abs(r.tx-a[k++])>.009||Math.abs(r.tz-a[k++])>.009){sameBend=false;break}
+   }
+   const stable=sameBend&&grid.version===turnedVersion&&grid.cup===s.cup&&Math.abs(grid.q.dot(f.q))>.999998
    if(stable&&tick-grid.tick<6)continue
    // Compare against the last raster, not the previous frame, so a
    // slow bend still accumulates. Check every contributing vertex,
@@ -676,9 +742,16 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
    if(!queued)grid.top=raster(t,0,grid,P)-160
    grid.stride=0
    grid.dx=d.x;grid.dy=d.y;grid.q.copy(f.q)
-   grid.tick=tick;grid.version=turnedVersion;grid.last=last
+   grid.tick=tick;grid.version=turnedVersion;grid.last=last;grid.cup=s.cup
    grid.arc=arc
-   if(arc){grid.angle=arc.angle;grid.counter=arc.counter;grid.pivot=arc.pivot;grid.arcLift=arc.lift}
+   if(arc){
+    grid.angle=arc.angle;grid.counter=arc.counter;grid.pivot=arc.pivot;grid.arcLift=arc.lift
+    const a=grid.spine??=new Float64Array(7*5)
+    for(let i=0,k=0;i<=126;i+=21){
+     const r=arc.rows[i]
+     a[k++]=r.x;a[k++]=r.v;a[k++]=r.z;a[k++]=r.tx;a[k++]=r.tz
+    }
+   }
   }
  }
  // Empty is the sentinel in the local grids only. World-space heights

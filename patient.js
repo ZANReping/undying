@@ -1301,7 +1301,7 @@ function* bindPatient(T,parent,skull){
  const nativeRows=pool.ops&&skinBuffer()
  const interior=makeInteriorContacts(T,pos,norm,sections,skull,face,eyes,cranial,tissue,organs,throat,dentition)
  const oral=new Float32Array(scanned),sway=new Float32Array(scanned)
- simulation.skin=makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepare,rows,contactSkin,face,headOffset,footwear,hair,pool,nativeRows,interior,oral,sway)
+ simulation.skin=makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepare,rows,contactSkin,face,headOffset,footwear,hair,pool,nativeRows,interior,oral,sway,tailor.contactFront)
  // Form one rounded tip in posed space. Collapsing only the radius
  // would leave a thin, pickable line along all hidden bones and fingers.
  // Use the very same chart as the surrounding skin. World-space

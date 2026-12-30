@@ -129,9 +129,10 @@ function integrateTrunk(){
   if(p.parked){prev=p;continue}
   const rotated=turned(p),cy=p.frame.cy
   const lo=free?313-carrierRange-cy:-18,hi=free?313+carrierRange-cy:48
-  const x=held?clamp(grab.x,free?-carrierRange:-66,free?carrierRange:66):p.x
-  const y=held?clamp(grab.y,lo,hi):p.y
-  const z=held?clamp(grab.height||0,wardFloorZ+30,free?wardCeilingZ:76):0
+  const b=held&&grab.brace
+  const x=held?clamp(b?lerp(b.x,grab.x,braceGive):grab.x,free?-carrierRange:-66,free?carrierRange:66):p.x
+  const y=held?clamp(b?lerp(b.y,grab.y,braceGive):grab.y,lo,hi):p.y
+  const z=held?clamp(b?lerp(b.z,grab.height,braceGive):grab.height||0,wardFloorZ+30,free?wardCeilingZ:76):0
   const motor=!held&&i===-1&&simulation.postures?.active
   const drag=held?.68:p.frame.grounded?.57:.969
   p.vx=clamp((p.vx+(x-p.x)*.22)*drag,-11,11)
@@ -1615,9 +1616,10 @@ function sleepBlocker(idle){
  const sim=simulation,r=restIsland,d=trunk.upper
  if(s.physicsSleep===false)return 'disabled'
  if(grab||sim.hinge)return 'grip'
+ if(d.frame.bow?.travel>.00025)return 'trunk'
  const balanced=balancedPose(d)
  if(sim.postures?.active&&!balanced)return 'motor'
- if(dirty||s.softness!==r.softness||r.layout!==sim.groups||
+ if(dirty||s.softness!==r.softness||r.cup!==s.cup||r.layout!==sim.groups||
     r.outfit!==s.outfit||r.revision!==markRevision||!r.q)return 'layout'
  if(waking.active||legReflex.level>.001||legReflex.hold)return 'reflex'
  if(sim.bonds?.mask||sim.bonds?.pins?.length||sim.field?.loaded)return 'constraint'
@@ -1664,7 +1666,7 @@ function canParkRegions(sim,r){
   !dirty&&!waking.active&&!Object.keys(growing).length&&legReflex.level<=.001&&!legReflex.hold&&sim.last-hitAt>=550&&
   !sim.bonds?.mask&&!sim.bonds?.pins?.length&&!sim.field?.loaded&&
   (!sim.controls?.carrying||sim.controls.carrying.mobile)&&sim.fixtures?.revision===r.room&&sim.groups===r.layout&&
-  r.revision===markRevision&&r.outfit===s.outfit&&r.motion===s.motion&&r.mobility===s.mobility&&
+  r.revision===markRevision&&r.outfit===s.outfit&&r.cup===s.cup&&r.motion===s.motion&&r.mobility===s.mobility&&
   r.softness===s.softness&&!(typeof actions!=='undefined'&&actions.active)&&
   !(typeof avatar!=='undefined'&&avatar&&(avatar.loose?.moving||avatar.loose?.held||
     avatar.patient.footwear?.moving||avatar.patient.footwear?.hold||avatar.patient.nails?.pulling||avatar.patient.precision.current))
@@ -1680,7 +1682,7 @@ function stillSegment(d,head=false){
     Math.abs(f.q.dot(z.q))<.99999997)return false
  if(head)return d.supported&&!d.settle&&!d.bearing?.weight&&Math.abs(d.spin)<.0003&&
    Math.abs(d.x-d.px)+Math.abs(d.y-d.py)<.003
- return f.grounded&&!f.bearings&&!f.bow?.rotation&&Math.abs(d.vx)+Math.abs(d.vy)<.004&&
+ return f.grounded&&!f.bearings&&!f.bow?.rotation&&!(f.bow?.travel>.00025)&&Math.abs(d.vx)+Math.abs(d.vy)<.004&&
   Math.abs((f.bow?.angle||0)-z.bend)<.0003&&Math.abs((f.bow?.lift||0)-z.lift)<.025
 }
 function trackSegment(d,head=false){
@@ -1827,7 +1829,7 @@ function sampleRestIsland(){
  const stable=fixed&&Math.abs(h.x-r.hx)+Math.abs(h.y-r.hy)<.11
  r.hx=h.x;r.hy=h.y
  r.x=d.x;r.y=d.y;r.z=d.z;r.layout=sim.groups;r.revision=markRevision
- r.outfit=s.outfit;r.softness=s.softness;r.room=sim.fixtures?.revision
+ r.outfit=s.outfit;r.cup=s.cup;r.softness=s.softness;r.room=sim.fixtures?.revision
  // Isolated ripples in supporting tissue can exceed the entry speed.
  // A well-settled body may hold its pose only while cumulative motion
  // is still below one world unit over the full history.

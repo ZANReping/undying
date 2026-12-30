@@ -15,9 +15,9 @@ function hangLocks(T,sculpt){
  // only local bend and length should hold a lock together. Use distance
  // from the tie so changing the tip length cannot move the support.
  for(const g of guides){
-  g.swing=!!(g.tail||g.braid||g.zone>0&&!g.fixed&&g.soft>=.54&&g.arc>78)
+  g.swing=!!(g.tail||g.braid||g.style==='veil'||g.style==='straight'||g.style==='wave')
   if(!g.swing)continue
-  const start=g.tail?8:g.braid&&g.zone===3?7:g.zone===3?52:39
+  const start=g.tail?11:g.braid&&g.zone===3?8:g.zone===3?54:51
   let arc=0
   for(let i=0;i<=g.count;i++){
    const o=g.nodes[i]
@@ -28,8 +28,62 @@ function hangLocks(T,sculpt){
    if(i&&i<g.count){
     const a=g.nodes[i-1],b=g.nodes[i+1]
     o.t=o.d/(o.d+b.d)
-    o.curvature=o.r.clone().sub(u.lerpVectors(a.r,b.r,o.t));o.offset=new V()
+    o.curvature=o.r.clone().sub(u.lerpVectors(a.r,b.r,o.t))
+     .clampLength(0,.21*Math.min(o.d,b.d))
+    o.offset=new V()
    }
+  }
+ }
+ // Neighbours exchange displacement and velocity across a cross-section.
+ // Tie each ponytail separately. The open back and temple layers are
+ // sheets, so their influence falls off with distance across the part.
+ const moving=guides.filter(g=>g.swing&&!g.braid),links=[],courses=[],shared=new Map()
+ for(const g of moving){
+  const peers=moving.filter(b=>g.zone===b.zone&&
+   (g.tail?b.knot===g.knot:g!==b&&Math.abs(g.ordinal-b.ordinal)<4))
+  if(peers.length<=(g.tail?1:0))continue
+  for(const o of g.nodes)if(o.free){
+   // All locks sharing a tie can read one sample per level rather
+   // than re-summing every pair. Unequal lengths use interpolation.
+   const key=g.tail&&g.knot+':'+o.u
+   let course=shared.get(key)
+   if(!course){
+    course={band:[],mean:new V()}
+    let sum=0
+    for(const b of peers){
+     const k=o.u*b.count,i=Math.min(b.count-1,Math.floor(k))
+     const weight=g.tail?1:1/Math.abs(b.ordinal-g.ordinal)
+     sum+=weight
+     if(k<i+1)course.band.push({p:b.nodes[i],w:weight*(1-k+i)})
+     if(k>i)course.band.push({p:b.nodes[i+1],w:weight*(k-i)})
+    }
+    for(const p of course.band)p.w/=sum
+    courses.push(course)
+    if(g.tail)shared.set(key,course)
+   }
+   const gain=g.tail?.22*peers.length/(peers.length-1):.15
+   links.push({o,mean:course.mean,stiff:o.free*gain*(1-.55*footSoft(.67,1,o.u))})
+   o.couple=new V()
+  }
+ }
+ function comb(){
+  // Take a simultaneous sample, before advancing any one lock. The
+  // differences are relative to the styled shape, including curls.
+  for(const {mean,band} of courses){
+   mean.setScalar(0)
+   for(const {p,w} of band){
+    mean.x+=(p.p.x-p.r.x+1.5*p.v.x)*w
+    mean.y+=(p.p.y-p.r.y+1.5*p.v.y)*w
+    mean.z+=(p.p.z-p.r.z+1.5*p.v.z)*w
+   }
+  }
+  for(const {o,mean,stiff} of links){
+   const adjust=o.couple
+   adjust.subVectors(o.r,o.p).addScaledVector(o.v,-1.5).add(mean)
+   // The axial load is carried by length constraints. Neighbours may
+   // slide at different speeds, especially when their lengths differ.
+   adjust.addScaledVector(force,-.93*adjust.dot(force))
+   adjust.multiplyScalar(stiff).clampLength(0,2.7)
   }
  }
  function fit(lining,band){hat=lining;wrap=band;before=-1;still=0}
@@ -77,7 +131,7 @@ function hangLocks(T,sculpt){
   if(length<1e-6)return
   // A compressed lock slips before it buckles. Forcing exact equality
   // under compression made zigzags where hair lay between two surfaces.
-  const scale=length<b.d?(g.swing?.69:g.curl?.48:.19):1
+  const scale=length<b.d?(g.swing?.28:g.curl?.48:.19):1
   const k=scale*stiff*(length-b.d)/length,z=!a.u?0:a.mobility/(a.mobility+b.mobility+.0001)
   if(z)a.p.addScaledVector(u,k*z)
   b.p.addScaledVector(u,-k*(1-z))
@@ -86,7 +140,16 @@ function hangLocks(T,sculpt){
   // Rotate intrinsic curvature with the current chord. An absolute
   // spring at a free end would hold a long tail up after a roll.
   q.lerpVectors(a.p,b.p,o.t).add(o.offset)
-  o.p.lerp(q,g.braid?.24:g.tail?.157:.117)
+  o.p.lerp(q,g.braid?.24:g.tail?.205:.154)
+  // The two segments on either side of a knot must not turn back
+  // through each other. Share any correction with both neighbours.
+  const min=.79*(o.d+b.d)
+  const len=q.subVectors(b.p,a.p).lengthSq()
+  if(len>1e-7&&len<min*min){
+   const t=.54*(min/Math.sqrt(len)-1)/(a.mobility+b.mobility+.0001)
+   a.p.addScaledVector(q,-t*a.mobility)
+   b.p.addScaledVector(q,t*b.mobility)
+  }
  }
  function braces(g,o,pad,deck){
   const p=o.p
@@ -159,10 +222,15 @@ function hangLocks(T,sculpt){
   stats.pressed=0
   const n=reset?12:clamp(Math.ceil(elapsed-.0001),1,4)
   const h=reset?1:clamp(elapsed/n,.13,1)
+  const r=spin.elements,lag=.51+.49*footSoft(.2,2.45,3-r[0]-r[4]-r[8])
+  // Limit the translational shock of a fast drag without truncating
+  // the change of frame when the entire head turns upside down.
+  carry.setPosition(q.setFromMatrixPosition(carry).clampLength(0,12*n))
   let error=0
   for(const g of guides){
-   const a=g.nodes,soft=g.soft,rate=.228/(1+soft*14.6)
-   const drag=Math.pow(g.swing?.73:.79+.05*soft,h),freeDrag=g.swing?Math.pow(g.braid?.926:g.curl?.881:.914,h):drag
+   const a=g.nodes,soft=g.soft
+   g.drag=Math.pow(g.swing?.73:.79+.05*soft,h)
+   g.freeDrag=g.swing?Math.pow(g.braid?.912:g.tail?.875:.85,h):g.drag
    for(let i=0;i<a.length;i++){
     const o=a[i],r=o.r
     // Measure the speed a rigid material point would have. Difference
@@ -174,7 +242,8 @@ function hangLocks(T,sculpt){
      if(o.free){
       // Re-express the last world position and velocity in the new
       // skull frame. A free strand keeps its inertia during a turn.
-      o.p.lerp(q.copy(o.p).applyMatrix4(carry),o.free)
+      q.copy(o.p).applyMatrix4(carry).sub(o.p)
+      o.p.addScaledVector(q,o.free*lag)
       o.v.lerp(q.copy(o.v).applyMatrix3(spin),o.free)
       if(o.free===1)continue
      }
@@ -185,7 +254,12 @@ function hangLocks(T,sculpt){
       m[4]*accel.x+m[5]*accel.y+m[6]*accel.z,m[8]*accel.x+m[9]*accel.y+m[10]*accel.z)
     }
    }
-   for(let step=0;step<n;step++){
+  }
+  const hang=footSoft(.52,1,force.y)
+  for(let step=0;step<n;step++){
+   comb()
+   for(const g of guides){
+    const a=g.nodes,soft=g.soft,rate=.228/(1+soft*14.6)
     for(let i=1;i<a.length;i++){
      const o=a[i],p=o.p
      const k=o.mobility,free=o.free||0
@@ -194,7 +268,18 @@ function hangLocks(T,sculpt){
      o.v.addScaledVector(force,lerp(.19+.64*soft,.46+.08*soft,free)*k*h)
      if(step===0)o.v.addScaledVector(o.force,(.074+.59*soft)*k*(1-free))
      if(free<1)o.v.addScaledVector(q.subVectors(o.r,p),h*(1-free)*(rate+.14*(1-k)**3))
-     o.v.multiplyScalar(lerp(drag,freeDrag,free)).clampLength(0,14)
+     if(free){
+      if(o.couple)o.v.addScaledVector(o.couple,h)
+      // At rest the surface absorbs the normal load. Keep the combed
+      // direction in its tangent plane without lifting hair off it.
+      const contact=footSoft(76,6,m[14]-p.dot(force)-o.support)
+      const memory=contact*.044+hang*.012
+      if(memory){
+       q.subVectors(o.r,p).projectOnPlane(force).clampLength(0,99)
+       o.v.addScaledVector(q,free*h*memory)
+      }
+     }
+     o.v.multiplyScalar(lerp(g.drag,g.freeDrag,free)).clampLength(0,14)
      p.addScaledVector(o.v,h)
     }
     if(g.swing)for(let j=0;j<g.count;j++){
@@ -219,7 +304,7 @@ function hangLocks(T,sculpt){
        p.lerp(u.copy(held.origins[j]).add(held.pull),.48*weight*footSoft(.02,.26,o.u))
       }
       satisfy(g,a[j-1],o,1)
-      if(o.free&&pass===passes-1){
+      if(g.swing&&pass===passes-1){
        const prev=a[j-1].p,l=prev.distanceToSquared(p),bound=o.d*1.014
        if(l>bound*bound)p.lerp(prev,1-bound/Math.sqrt(l))
       }

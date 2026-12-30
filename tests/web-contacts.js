@@ -169,6 +169,20 @@ var roomFrame={width:360,height:696,span:526,stretch:1.375,view:c=>c}
  }
  a.render(t+=66.67)
  verifyEnvelope()
+ // The lateral and sagittal components no longer have a fixed ratio.
+ // Check the scalar and accelerated transforms under both together.
+ for(const piece of trunk.bands){
+  const h=piece.frame.bow
+  h.turning=true;h.anchor=piece===d?237:159
+  for(const j of h.joints){
+   j.x=j.give*(piece===d?.61:-.45)
+   j.z=j.give*(j.y<190?-.34:.73)
+  }
+  articulateSpine(h,60,60,1)
+  assert(h.rows.some(r=>Math.abs(r.tx)>.06&&Math.abs(r.tz)>.06))
+ }
+ a.render(t+=66.67)
+ verifyEnvelope()
  assert(bent>0&&repeats&&stats.reusedArmRows>0)
  console.log({queries,active,refits,changed,bent,batches:stats.batchCalls,regions:stats.regionCalls,
   pruned:stats.prunedPoints,windows:stats.headWindows,expanded:stats.headExpanded})

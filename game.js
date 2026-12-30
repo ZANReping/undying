@@ -29,7 +29,7 @@ const tools=[
  ['橡皮擦','清除','轻点移除固定物，按住滑动擦去刺青和颜料。可调范围和擦除对象。',0,0,0,0,0]
 ]
 const clamp=(n,a=0,b=100)=>Math.min(b,Math.max(a,n))
-const initial=()=>({solvent:false,nailLoss:[],tweezerDrag:false,clinic:{},roomHidden:{},coins:0,power:0,training:baseTraining(),folded:false,faceFolded:false,speechFolded:false,pain:0,mind:100,health:100,unlocked:[],pinned:[],marks:[],log:[],total:0,combo:0,last:-1,level:0,taps:0,ending:0,selected:0,sound:true,hurtVoice:true,economy:false,fastFrames:false,quality:'auto',showPerf:false,physicsSleep:true,sectionOrgans:true,motion:true,detail:true,coma:false,cycles:0,far:true,pixel:false,softness:100,mobility:100,outfit:'sailor',palette:0,designs:{},tights:0,footwear:barePair(),lookbook:[],blade:0,loose:{}})
+const initial=()=>({solvent:false,nailLoss:[],tweezerDrag:false,clinic:{},roomHidden:{},coins:0,power:0,training:baseTraining(),folded:false,faceFolded:false,speechFolded:false,pain:0,mind:100,health:100,unlocked:[],pinned:[],marks:[],log:[],total:0,combo:0,last:-1,level:0,taps:0,ending:0,selected:0,sound:true,hurtVoice:true,economy:false,fastFrames:false,quality:'auto',showPerf:false,physicsSleep:true,sectionOrgans:true,motion:true,detail:true,coma:false,cycles:0,far:true,pixel:false,softness:100,mobility:100,cup:'C',outfit:'sailor',palette:0,designs:{},tights:0,footwear:barePair(),lookbook:[],blade:0,loose:{}})
 const key='undying-v2'
 // Optional test session for the release link. Do not read, overwrite
 // or reset normal progress, including when the player changes equipment.
@@ -634,6 +634,7 @@ const roomFrame=makeRoomFrame(bay,renderArea)
 // The free thumb presses these without starting a second scene gesture.
 // Pointer capture keeps the original grip, even outside the viewport.
 const turnPad=el('turnPad')
+const bendTrunk=el('bendTrunk')
 function installPostures(){
  const assist=avatar.controls.postures
  const open=el('poseButton'),list=el('poseList'),release=el('poseRelease'),swap=el('poseSwap')
@@ -682,9 +683,18 @@ function installPostures(){
 function showTurns(){
  const show=!!avatar?.controls.canFlip?.()&&!dialog.open
  if(turnPad.hidden===show)turnPad.hidden=!show
-
+ if(!show)return
+ const canBend=canBendTrunk(grab)
+ if(bendTrunk.hidden===canBend)bendTrunk.hidden=!canBend
+ const bending=String(!!grab?.brace)
+ if(bendTrunk.getAttribute('aria-pressed')!==bending)bendTrunk.setAttribute('aria-pressed',bending)
 }
 function turnHeld(axis){
+ if(axis===2){
+  toggleTrunkBrace(grab);showTurns()
+  return
+ }
+ if(grab?.brace)toggleTrunkBrace(grab)
  if(!avatar?.controls.flip(axis))return
  const button=turnPad.children[axis]
  button.classList.add('turning')
@@ -1318,6 +1328,7 @@ el('help').onclick=()=>{
  <b>查看骨架</b>　点「3D」并选左手、右手、左脚或右脚。点「骨架」后拖指节、趾节或掌骨上的圆点，拖空白处旋转。按住圆点滚动滚轮可调深度。青色表示腕掌或足弓，金色表示指趾，橙色表示受力。可切换手势、掌心、足底与内侧视角。<br>
  <b>触屏</b>　握住手脚后放下第二指。转动两指之间的线，抓住的部位就随线改变朝向，连着身体时受关节范围限制。开合调高度，同向滑动平移，松开任意一指可继续拖。<br>
  <b>快速翻面</b>　抓住能独立旋转的部位或物件，工具名处会显示「左右翻」和「上下翻」，也可按空格或 Shift 加空格。抓点靠近边缘时，物件会围绕抓点翻转。<br>
+ <b>弯曲躯干</b>　抓住上背或腰胯，另一指点「弯曲」或按 Shift + B。横拖可侧弯，开合双指或滚动滚轮可调整高度。再点一次恢复整体拖动，松手后自然回落。<br>
  <b>分段旋转</b>　分离后抓住躯干，转动双指连线或按 Q、E 旋转。用 W、S 翻转，用 A、D 侧转。双指张开或滚轮上滚可抬高。<br>
  <b>鼠标</b>　抓住后用滚轮或 ↑ ↓ 升降，Q、E 或 Shift 加滚轮扭转。也可以抓住后按 Shift，横移扭转、竖移升降。按住 Alt 再上下拖，可沿视线推拉。<br>
  手臂松开后可搭在躯干或另一只手上。在床面、床栏、设备或地面上，腰背和颈部都会随着支撑点变化而弯曲。角色清醒时，视线会跟随正在操作的触点或光标。关节活动范围和软组织形变可在设置中调整。</p>
@@ -1340,6 +1351,7 @@ el('help').onclick=()=>{
  <b>断离保留</b>　在商店购买并开启，使用再生针或病床复原时，已分离的部位将作为可移动、可旋转的物件留在场内。复原以头部为核心。原件保留伤口、颜料与刺青，关节仍能活动。新长出的部位恢复底色。关闭只影响以后复原，已有物件可在设置里清理。<br>
  理智或生命力归零后会持续昏迷。仍可继续使用工具。再生针只修复局部，点对白下的恢复按钮才会苏醒并恢复全部部位与状态。</p>
  <p><b>07　衣橱与场景</b><br>
+ <b>罩杯</b>　在衣橱的「套装」或「搭配簿」下方选择 A 至 E，C 是原版尺寸。尺码单独保存，切换搭配不会改变它。<br>
  <b>美甲</b>　选择手指或脚趾，可改两侧或单侧的款式、颜色、甲型和长度。「特写」能查看单片，鞋袜会在趾甲特写时暂时隐藏。放大后用尖嘴钳夹住甲片，拉动后松开可拔除，使用再生针可恢复。<br>
  <b>头饰</b>　选中未购买的款式可试戴，点购买才会扣款。云朵帽一次解锁奶油白、驼棕、咖啡和曜黑四种配色。帽子、眼镜各选一件，饰品可叠戴。黑布和白棉蒙眼布在眼镜栏里，共用解锁。可直接拖动预览中的发卡或用滑杆调整。在场内选择「拖动」，小幅挪动调整佩戴位置，向外拉远即可摘下。<br>
  <b>场景</b>　在商店的「场景」页购买或切换。白盒免费，可点「布光」调整光线。点「回正」回到病床近景，点「定位」恢复场景全景。拖动各场景的小物件，位置会单独保存。</p>
@@ -1369,6 +1381,10 @@ document.addEventListener('keydown',e=>{
  if(!ready||e.ctrlKey||e.metaKey||e.altKey||dialog.open||e.repeat)return
  if(e.code==='Escape'){actions.cancel();avatar?.workshop?.releaseLid();avatar?.workshop?.cancel();avatar?.field?.cancel();return}
  if(e.target.closest?.('input,textarea,select,[contenteditable]'))return
+ if(e.shiftKey&&e.code==='KeyB'){
+  if(canBendTrunk(grab)){e.preventDefault();turnHeld(2)}
+  return
+ }
  if(e.code==='Space'&&avatar?.controls.canFlip?.()){
   e.preventDefault();turnHeld(e.shiftKey?1:0);return
  }

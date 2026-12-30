@@ -273,7 +273,7 @@ function* assembleAvatar(stage=makeWardScene()){
   patient.dyes.refresh()
   // The outer layer has its own solver. A zipper step or a saved
   // cuff setting does not change the skin, shoes or underlying outfit.
-  const stamp=fitToken(false)+'|'+patient.dyes.version+'|'+s.detail+'|'+(s.sectionOrgans!==false)+'|'+markRevision+'|'+s.motion+'|'+(s.health<=0?2:+isDown())
+  const stamp=fitToken(false)+'|'+cupSize()+'|'+patient.dyes.version+'|'+s.detail+'|'+(s.sectionOrgans!==false)+'|'+markRevision+'|'+s.motion+'|'+(s.health<=0?2:+isDown())
   const face=faceState
   // A quiet island solves a periodic contact check, then goes back
   // to sleep. Refresh the slow pose on the first following display
@@ -688,7 +688,7 @@ function* assembleAvatar(stage=makeWardScene()){
    // needs no repeated full-scene render or WebGL-to-canvas readback.
    const combing=studio.pose.macro==='hair'&&patient.hair.extra.motion?.moving
    const still=!combing&&(!s.motion||(studio.pose.feet||studio.pose.macro)&&!full)
-   const edit=[fitToken(),patient.dyes.version,studio.edit,markRevision,!!s.detail,full,!!studio.pose.feet,
+   const edit=[fitToken(),cupSize(),patient.dyes.version,studio.edit,markRevision,!!s.detail,full,!!studio.pose.feet,
     zoom,yaw,pitch,roll,W,H,s.motion].join('|')
    if(studio.lastEdit===edit&&t>=studio.lastDraw&&(still||t-studio.lastDraw<(software?83:38)))return
    // A locked preview or a temporary inner-layer view never becomes

@@ -113,7 +113,10 @@ var roomFrame={width:360,height:696,span:526,stretch:1.375,view:c=>c}
   if(!sleep)assert(!r.asleep&&r.steps===prior&&!p.local&&!p.cached&&p.reason==='disabled','disabled sleep bypassed work')
   assert(sim.compactSteps+r.steps-prior<=sim.steps,'miscounted budgeted work')
   assert(!sim.dynamic.some(c=>c.parked),'stale parked chain')
-  if(phase==='release')after++
+  // A recording may contain many short lift/release cycles. Count
+  // only the physics ticks since the most recent grip was released.
+  if(grab)after=0
+  else if(grabs)after+=sim.steps
   highest=Math.max(highest,d.z)
   const b=report[phase]??={frames:0,physics:0,pose:0,max:0,steps:0,compact:0,asleep:0,cached:0,local:0,reused:0,wake:{},profile:{}}
   b.collision??={}
@@ -141,11 +144,19 @@ var roomFrame={width:360,height:696,span:526,stretch:1.375,view:c=>c}
   for(const k in b.surface)b.surface[k]=round(b.surface[k]/b.frames)
   for(const k in b.profile)b.profile[k]=round(b.profile[k]/b.frames)
  }
- console.log(JSON.stringify({frames:done,steps,missing,maxError:round(maxError),highest:round(highest),end:round(d.z),report}))
- if(path==='lift'&&!pose&&after>=30&&grabs&&sequence.at(-1)[1]!=='drag'){
+ const result={frames:done,steps,missing,maxError:round(maxError),highest:round(highest),end:round(d.z),report}
+ if(path==='lift'&&!pose&&grabs&&!grab){
+  // The last frame can be in the upward part of a throw. Give short
+  // captures the same fall time as a full release. Keep these checks
+  // out of the measured frame count, timing and end position.
+  if(trace&&after<60){
+   for(let j=after;j<60;j++)simulate()
+   result.releaseCheck={recordedSteps:after,extraSteps:60-after,z:round(d.z)}
+  }
   assert(highest>start+44,'lift missed')
   assert(d.z<highest-35,'suspended after release')
  }
+ console.log(JSON.stringify(result))
  assert(position.array.every(Number.isFinite)&&normal.array.every(Number.isFinite))
  if(sleep&&!trace&&!pose&&!process.env.DROP&&!process.env.SPLIT&&path!=='contact'){
   assert(report.baseline.asleep>22,'stationary rig did not sleep')

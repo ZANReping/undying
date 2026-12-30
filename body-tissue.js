@@ -63,7 +63,6 @@ function makeBodyTissue(){
     const side=Math.abs(nx)>.28?nx:x
     press(trunkPadding,side,(y-109)/116,force*(y<169?1:.58*Math.abs(nx)))
    }
-   if(y<151)continue
    pressure(body,x,y,depth,force)
   }
  }
@@ -83,6 +82,16 @@ function makeBodyTissue(){
    skin:new THREE.Vector3(),fascia:new THREE.Vector3(),v:new THREE.Vector3(),vf:new THREE.Vector3()})
  }
  function pressure(body,x,y,z,force){
+  if(y>118&&y<176&&z>6){
+   // Local contact is in addition to the broad support of the band.
+   // A press on one side must not load the opposite compartment.
+   const front=patches[x<0?0:1]
+   for(const n of front.nodes){
+    const d=((x+314-n.x-n.disp.x)/12)**2+((y-n.y-n.disp.y)/14)**2+((z-n.z-n.disp.z)/12)**2
+    if(d<5&&bodyShift(n.y)===body)n.pressure=Math.max(n.pressure,force*Math.exp(-.78*d))
+   }
+  }
+  if(y<151)return
   if(z>=-9&&y<265)for(const c of cells){
    const d=((x-c.x)/13.1)**2+((y-c.y)/14.4)**2+((z-c.z)/11.7)**2
    if(d<6&&bodyShift(c.y)===body)c.drive=Math.max(c.drive,force*Math.exp(-.81*d))
@@ -259,6 +268,7 @@ function makeBodyTissue(){
    const y=(rear?260.2:150.9)+(j<0?(rear?20:15):(rear?18:10))*j
    const z=rear?-seatDepth[(j+1)*3+i+1]+6*(1-l):22+8*l
    nodes.push({x,y,z,i,j,l,pressure:0,body:null,prev:new THREE.Vector3(),v:new THREE.Vector3(),
+    rest:new THREE.Vector3(),offset:new THREE.Vector3(),
     disp:new THREE.Vector3(),speed:new THREE.Vector3(),next:new THREE.Vector3(),links:[]})
   }
   for(let i=0;i<18;i++){
@@ -268,7 +278,72 @@ function makeBodyTissue(){
     if(t&&n.l===t.l&&Math.abs(t.i-n.i)+Math.abs(t.j-n.j)===1)n.links.push(t)
    }
   }
-  patches.push({rear,sign,nodes,load:0,deep:new Float64Array(27),surface:new Float64Array(27)})
+  patches.push({rear,sign,nodes,load:0,deep:new Float64Array(27),surface:new Float64Array(27),
+   pad:{x:0,y:0,z:0},ribPad:rear?null:{x:0,y:0,z:0}})
+ }
+ // Transfer normal compression into expansion around the perimeter.
+ // Keep this constraint on the output field: feeding it back as spring
+ // velocity would inject energy on every frame with a steady load.
+ // The tangent distance for a unit of displaced volume decreases with
+ // the projection of the fitted panel. Each half bears its own load.
+ function distribute(p,fit){
+  const {nodes,sign}=p
+  const sports=fit.outerTop==='gym'||fit.innerTop==='tank'
+  const compliance=sports?.18:fit.blouse?1.04:fit.outerTop==='none'?.91:.68
+  for(let k=9;k<18;k++){
+   const n=nodes[k],{i,j,disp}=n
+   const compression=Math.max(0,-n.offset.z)
+   const flow=2.9*Math.tanh(compression*compliance/(2.9*(1+.14*grade)))
+   disp.x+=sign*i*flow
+   disp.y+=j*flow*.72
+   // Expand into the long upper slope more than the short lower band.
+   disp.z+=(i*i+j*j-1-.54*j)*.37*flow
+  }
+ }
+ function updateFront(p){
+  // Colliders, skin and the internal layers sample the same field.
+  // The central Bernstein weights are [1,2,1]/4 along each axis.
+  const {surface:m,pad,ribPad}=p
+  pad.x=evalPatch(m,0,.5,.5)
+  pad.y=evalPatch(m,9,.5,.5)
+  pad.z=evalPatch(m,18,.5,.5)
+  // A broad capsule supports the arm with its side as well as its
+  // face. Follow shear at the deep attachment, or a sliding outer
+  // layer will wedge the arm against the shoulder during a roll.
+  ribPad.x=evalPatch(p.deep,0,.5,.5)
+  ribPad.y=evalPatch(p.deep,9,.5,.5)
+  ribPad.z=pad.z
+ }
+ // Grade the mobile layers, keeping the sternum, clavicles, spine and
+ // rib attachments in their original places. Spring strain is measured
+ // relative to the fitted volume, never relative to the previous size.
+ let grade
+ function resize(){
+  const size=cupGrade()
+  if(grade===size)return
+  grade=size
+  for(let k=0;k<2;k++){
+   const p=patches[k]
+   p.quiet=0
+   for(const n of p.nodes){
+    const {i,j,l}=n
+    const mass=(l?1:.29)*grade
+    n.rest.set(p.sign*mass*(.23+.27*i),mass*(.17+.24*j),
+     mass*(2.89-.31*i*i-.36*j*j-.12*j))
+    n.disp.copy(n.offset).add(n.rest)
+    n.body=null;n.speed.setScalar(0)
+   }
+   distribute(p,dressFit(s.outfit))
+   bake(p.nodes,0,p.deep);bake(p.nodes,9,p.surface)
+   updateFront(p)
+  }
+ }
+ function freedom(fit){
+  // Tight sportswear resists transverse motion. A looser outer shirt
+  // retains the support of the inner garment underneath it.
+  const inner=fit.innerTop
+  const band=inner==='tank'?.63:inner==='underwear'?.74:inner==='blush'?.81:inner==='sun'?.91:1
+  return Math.min(band,fit.outerTop==='gym'?.61:fit.outerTop==='none'?1:fit.blouse?.72:.82)
  }
  // Two longitudinal supports move in each trunk piece's own frame.
  // Keep the cage soft between the rib margin and the iliac crests.
@@ -318,9 +393,10 @@ function makeBodyTissue(){
   for(const p of patches){
    p.load=p.quiet=0;p.deep.fill(0);p.surface.fill(0)
    for(const n of p.nodes){
-    n.body=null;n.pressure=0;n.speed.set(0,0,0);n.disp.set(0,0,0)
+    n.body=null;n.pressure=0;n.speed.set(0,0,0);n.disp.set(0,0,0);n.offset.set(0,0,0)
    }
   }
+  grade=undefined;resize()
  }
  // Convert the tensor-product Bezier patch to power coefficients once
  // per simulation step. Skin vertices store their immutable patch UVs.
@@ -345,21 +421,23 @@ function makeBodyTissue(){
   return a+v*(b+v*d)
  }
  function advance(){
+  resize()
   const fit=dressFit(s.outfit),soft=clamp((s.softness??100)*.01,.45,1.55)
+  const support=freedom(fit)
+  const panel=fit.outerTop==='gym'||fit.innerTop==='tank'
   settleBack(soft)
   advanceWall(soft)
   for(const patch of patches){
    const {rear,sign,nodes}=patch
-   const style=rear?fit.down:fit.up
-   const give=soft*(rear?.76:style===3?.63:style===4?1:style===2?.77:.68)
+   const give=soft*(rear?.76:support*(1+.095*grade))
    const localLoad=rear?0:samplePad(trunkPadding,sign,(151-109)/116)
    if(atRest(patch,nodes,false,soft,localLoad))continue
    let stable=true
    let sum=0
    for(let index=0;index<18;index++){
-    const n=nodes[index],{i,j,l,disp,speed,next}=n
+    const n=nodes[index],{i,j,l,offset:disp,speed,next,rest}=n
     const d=bodyShift(n.y)
-    bodyPoint(pt,d,n.x,n.y,n.z)
+    bodyPoint(pt,d,n.x+rest.x,n.y+rest.y,n.z+rest.z)
     const vx=pt.x-n.prev.x,vy=pt.y-n.prev.y,vz=pt.z-n.prev.z
     const reset=n.body!==d||vx*vx+vy*vy+vz*vz>25*25
     n.prev.copy(pt)
@@ -369,7 +447,7 @@ function makeBodyTissue(){
     // Rotate gravity into the material frame. Relative acceleration
     // drives inertia, so a steady drag cannot permanently stretch a patch.
     bodyVector(gravity,d,0,0,-1,true,n.y)
-    const spring=l?(rear?.164:.127):rear?.26:.224
+    const spring=rear?(l?.164:.26):(l?.145:.235)/(1+.063*grade)
     const mobility=(l?1:.42)*(1-.122*(i*i+j*j))*(rear&&j>0?.74:1)*give
     const scale=reset||!s.motion?0:mobility*(rear?.115:.159)
     const ax=clamp(change.x,-4.2,4.2)*scale
@@ -391,21 +469,35 @@ function makeBodyTissue(){
      if(dist<5)load+=Math.exp(-dist)*(.38+.29*reaction.pull)
     }
     sum+=load
-    const push=rear?2.12*load:-2.33*load
-    const g=rear?1.12:1.67
-    const gx=mobility*(g*gravity.x+sign*(.32+.68*i)*load)
-    const gy=mobility*(g*gravity.y+j*load*.53)
-    const gz=mobility*(g*(gravity.z+(rear?0:1))+push)
+    let gx,gy,gz
+    if(rear){
+     gx=mobility*(1.12*gravity.x+sign*(.32+.68*i)*load)
+     gy=mobility*(1.12*gravity.y+j*load*.53)
+     gz=mobility*(1.12*gravity.z+2.12*load)
+    }else{
+     // Normal weight reduces projection against the rib cage. Displace
+     // material toward the free flanks and both outer edges of the
+     // patch. The tethered medial edge follows less. Side-lying weight
+     // instead acts in the same transverse direction on both sides.
+     const back=Math.max(0,-gravity.z),depth=back*(.76+.24*back)
+     const spread=depth+(.88-.43*depth)*load
+     gx=mobility*(3.12*gravity.x+sign*(2.42+2.09*i)*spread)
+     gy=mobility*(2.63*gravity.y+(.14+1.22*j)*spread)
+     gz=mobility*(1.33+1.18*facing-(panel?3.12:4.78)*depth-5.66*load)
+    }
     if(reset||!s.motion){
      next.set(gx,gy,gz);speed.set(0,0,0)
+     // Project the equilibrium directly for the static wardrobe and
+     // first frame. The inner sheet carries part of the outer load.
+     if(!rear)next.multiplyScalar(l?.79:1.04).clampLength(0,l?5.68:2.42)
      continue
     }
     let sx=0,sy=0,sz=0
     for(const other of n.links){
      if(other.body!==d)continue
-     sx+=other.disp.x-disp.x;sy+=other.disp.y-disp.y;sz+=other.disp.z-disp.z
+     sx+=other.offset.x-disp.x;sy+=other.offset.y-disp.y;sz+=other.offset.z-disp.z
     }
-    const inner=nodes[index+(l?-9:9)],mate=inner.body===d?inner.disp:disp
+    const inner=nodes[index+(l?-9:9)],mate=inner.body===d?inner.offset:disp
     const k=l?.055:.035,t=l?.087:.044,drag=l?.736:.663
     speed.x=(speed.x+spring*(gx-disp.x)+sx*k+t*(mate.x-disp.x)-ax)*drag
     speed.y=(speed.y+spring*(gy-disp.y)+sy*k+t*(mate.y-disp.y)-ay)*drag
@@ -413,7 +505,7 @@ function makeBodyTissue(){
     // Superior connective tissue is tension-only. The deep sheet
     // does not stretch as far as the superficial compartment.
     if(j<0&&disp.y>.41)speed.y-=.09*(disp.y-.41)
-    next.copy(disp).add(speed).clampLength(0,l?4.28:2.12)
+    next.copy(disp).add(speed).clampLength(0,rear?(l?4.28:2.12):(l?5.68:2.42))
    }
    // Approximate lateral incompressibility through the divergence of
    // the neighbouring displacement field. Keep the midline attached.
@@ -421,12 +513,18 @@ function makeBodyTissue(){
     const n=nodes[k],p=n.next,inner=nodes[k<9?k+9:k-9]
     const strain=(rear?-1:1)*(p.z-(k<9?0:inner.next.z))
     const x=p.x-sign*n.i*strain*.16,y=p.y-n.j*strain*.124
-    if(stable&&(n.v.lengthSq()>1e-9||Math.abs(n.disp.x-x)+Math.abs(n.disp.y-y)+Math.abs(n.disp.z-p.z)>.00001))stable=false
-    n.disp.set(x,y,p.z)
+    // Test the displacement after the pressure projection. Its reaction
+    // can balance a nonzero spring force even at rest. Four consecutive
+    // increments below 1/2500 of a model unit permit local sleep.
+    if(stable&&(n.v.lengthSq()>1e-9||(n.offset.x-x)**2+(n.offset.y-y)**2+(n.offset.z-p.z)**2>1.6e-7))stable=false
+    n.offset.set(x,y,p.z)
+    n.disp.copy(n.offset).add(n.rest)
    }
    if(simulation.webBudget)remember(patch,nodes,soft,localLoad,stable)
    patch.load=sum/18
+   if(!rear)distribute(patch,fit)
    bake(nodes,0,patch.deep);bake(nodes,9,patch.surface)
+   if(!rear)updateFront(patch)
   }
  }
  // A quadratic tensor product keeps the displacement and its tangent
@@ -516,9 +614,10 @@ function makeBodyTissue(){
    pool.ops.backOffsets(pos.byteOffset,data.byteOffset+64*bands.length,list.length/4,field.byteOffset,bands.length)
    return true
   }
-  return function apply(pos,scan,fit){
+  return function apply(pos,scan,fit,frontOnly=false,skipFront=false){
+   resize()
    const batch=simulation.webBudget&&stage&&pool.ops&&pos.buffer===stage.buffer
-   if(sagging&&!(batch&&applyBack(pos,rows[+scan]))){
+   if(!frontOnly&&sagging&&!(batch&&applyBack(pos,rows[+scan]))){
     const data=rows[+scan],single=trunk.parts.length?null:lumbar.get(trunk.upper)
     for(let i=0;i<data.length;i+=4){
      const k=data[i],l=data[i+2],r=data[i+3]
@@ -528,9 +627,11 @@ function makeBodyTissue(){
      pos[k]+=l*u.x+r*v.x;pos[k+1]+=l*u.y+r*v.y;pos[k+2]+=l*u.z+r*v.z
     }
    }
-   if(batch)applyPatch(pos,belly[+scan],wall,scan?.71:1,true)
-   else displaceWall(pos,belly[+scan],scan)
-   for(let q=0;q<4;q++){
+   if(!frontOnly){
+    if(batch)applyPatch(pos,belly[+scan],wall,scan?.71:1,true)
+    else displaceWall(pos,belly[+scan],scan)
+   }
+   for(let q=skipFront?2:0;q<(frontOnly?2:4);q++){
     const rear=q>=2
     if(!!scan!==!!(rear?fit.skirt:fit.blouse))continue
     const layer=layers[q+(scan?4:0)],{rows:list,delta}=layer
@@ -553,7 +654,7 @@ function makeBodyTissue(){
    }
   }
  }
- return {patches,advance,mount,sample,reset,evalPatch,patchU,patchV,startLoads,capture,resolveLoads,pressureAt,cells}
+ return {patches,advance,mount,sample,reset,resize,evalPatch,patchU,patchV,startLoads,capture,resolveLoads,pressureAt,cells}
 }
 const bodyTissue=makeBodyTissue()
 

@@ -66,6 +66,15 @@ https://github.com/azakhary/humanoit/tree/b802c2a8429c640fa871c23e3491e76a5778f9
   src/posing/contact-pose.js, ik.js, legs.js, support-lock.js
   src/rig/bone-names.js
 
+For the 3019.17 web update we referenced Humanoit's subdivision of
+the spine, attachment of the soft layers to the thorax and response
+to gravity. Our beam solver, garment fitting and control nets were
+implemented for the game's own geometry.
+https://github.com/azakhary/humanoit/tree/7be097b523e7ee72f44a9f1845c4f15da371e1f5
+
+  src/rig/game.js
+  src/epic/breasts.js, breast-physics.js, soft-body.js
+
 The following license applies to the referenced Humanoit source.
 
 MIT License

@@ -368,6 +368,7 @@ function setDesign(look,layer,number){
  else delete s.designs[id]
 }
 function readCloset(){
+ s.cup=cupSize()
  const owned=Array.isArray(s.ownedGarments)?s.ownedGarments:[]
  s.ownedGarments=[...new Set(owned.filter(id=>typeof id==='string'&&Object.hasOwn(garmentCatalog,id)))]
  if(s.outfit==='swim')s.outfit='underwear'
@@ -520,6 +521,7 @@ function bindGarmentTrack(track){
  }
 }
 function openWardrobe(back=null){
+ const originalCup=cupSize()
  const originalCoat=readCoat(s.coat)
  const original=s.outfit,colour=s.palette,stockings=s.tights||0,originalPair=readPair(s.footwear),originalDesigns={...s.designs}
  // Commit a removal once, after the clothing panel closes. Trying
@@ -614,12 +616,24 @@ function openWardrobe(back=null){
     <div class="decorStudio salon" id="browsEditor" hidden></div>
     <div class="dressActions">
      <button id="resetFit" title="还原打开衣橱时的搭配">还原</button>
+     <label id="cupControl" title="调整罩杯，换装时保留。C 为原版尺寸">
+      罩杯 <b id="cupValue"></b>
+      <select id="cupSize" aria-label="罩杯">
+       ${cupSizes.map(size=>`<option value="${size}">${size}${size==='C'?'（原版）':''}</option>`).join('')}
+      </select>
+     </label>
      <button id="removeFit" title="移除全部衣装和鞋袜">全部脱下</button>
      <button id="finishFit">${returnToFit?'返回模型':'完成'}<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 4 4L17 4"/></svg></button>
     </div>
    </div>
   </div>`)
  const canvas=el('dressView')
+ const cup=el('cupSize')
+ cup.onchange=()=>{
+  s.cup=cupSize(cup.value)
+  bodyTissue.resize()
+  sync();save();sfx(-1)
+ }
  const pose=canvas.pose={yaw:0,pitch:0,roll:0,zoom:1,full:false}
  const preset=panel.querySelector('.looks'),library=panel.querySelector('.closetPins')
  const fav=el('saveFit'),sets=el('useSets'),pins=el('useBook')
@@ -820,6 +834,8 @@ function openWardrobe(back=null){
   canvas.edit=(canvas.edit||0)+1
   const look=updateFitting()
   const isFeet=!!pose.feet,selected=selectedFeet(),isCoat=activeTab===coats
+  el('cupControl').hidden=activeTab!==sets&&activeTab!==pins
+  el('cupValue').textContent=cup.value=cupSize()
   if(isCoat)rack.sync()
   shown.textContent=isFeet?([tightsLabel(),pairLabel()].filter(Boolean).join(' · ')||'尚未穿戴鞋袜'):fittingTitle()
   if(isCoat)shown.textContent=coatLabel(s.coat,true)||'未穿外套'
@@ -829,7 +845,7 @@ function openWardrobe(back=null){
   const suit=!isFeet&&look.innerTop==='tank'
   if(suit&&!isCoat)shown.textContent='连体衣覆盖下身内衣 · '+shown.textContent
   shown.title=shown.textContent
-  el('resetFit').disabled=coatCode()===coatCode(originalCoat)&&(isCoat||!pending&&!solo&&(s.tights||0)===stockings&&s.outfit===original&&s.palette===colour&&JSON.stringify(readDesigns(s.designs))===JSON.stringify(readDesigns(originalDesigns))&&JSON.stringify(s.footwear)===JSON.stringify(originalPair))
+  el('resetFit').disabled=coatCode()===coatCode(originalCoat)&&(isCoat||cupSize()===originalCup&&!pending&&!solo&&(s.tights||0)===stockings&&s.outfit===original&&s.palette===colour&&JSON.stringify(readDesigns(s.designs))===JSON.stringify(readDesigns(originalDesigns))&&JSON.stringify(s.footwear)===JSON.stringify(originalPair))
   takeOff.disabled=isCoat?!s.coat:isFeet?!pairCode(selected)&&!(s.tights&&side<0):!s.coat&&s.outfit==='none'&&!pairCode()&&!s.tights
   takeOff.textContent=isCoat?'收回衣橱':isFeet?'脱下鞋袜':'全部脱下'
   takeOff.title=isCoat?'只收起这一件外套':isFeet?'只脱下所选范围的鞋袜':'移除全部衣装、外套和鞋袜'
@@ -1106,6 +1122,7 @@ function openWardrobe(back=null){
   if(macro)return macro.reset()
   s.coat=readCoat(originalCoat)
   if(activeTab===coats){wardrobeTitle();sync();save();return}
+  s.cup=originalCup;bodyTissue.resize()
   editPart=null;s.tights=stockings;s.footwear=readPair(originalPair);s.designs={...originalDesigns}
   dress(original,colour);wardrobeTitle();save()
  }

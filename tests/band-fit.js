@@ -1,4 +1,4 @@
-// node tests/continuity.cjs --band-fit [--folded]
+// node tests/continuity.cjs --band-fit [--folded | --mixed]
 {
  const T=THREE,V=T.Vector3,{props}=a.ward,patient=a.patient,precision=patient.precision
  const points=makeTouchPoints(T,a.model,patient,a.loose,a.ward)
@@ -119,6 +119,78 @@
   assert.equal(edges,2*5*5*72)
   console.log('OK',edges,'segments,',surfaces,'edge tests, five poses in both clothing meshes')
  }
+ function sweepObjects(){
+  s.selected=13
+  function anchor(name,x,y,z){
+   const group=new T.Group()
+   group.position.set(x,y,z)
+   const item=props.add(name,name,group,{kind:'rod',mass:.45,shapes:[{size:[6,6,6],capsule:true}]})
+   props.fixed(item,true)
+   return item
+  }
+  const pick=item=>({item,world:new V(item.pos.x,-item.pos.y,item.pos.z+3)})
+  function move(item,x,y,z){
+   item.pos.set(x,y,z)
+   props.sync(item)
+   item.group.updateMatrixWorld(true)
+  }
+  function link(one,two){
+   for(const end of [one,two])bonds.put(13,end,config)
+   bonds.pose(false)
+   const row=bonds.pins[0]
+   assert(row?.active&&row.data.b&&row.mesh.visible)
+   return row
+  }
+  function release(){
+   bonds.restore()
+   assert(bonds.undo(13)&&!s.bonds.length)
+   assert(!L.some(Boolean))
+  }
+  // The span can cross skin even when neither end is on the body.
+  const left=anchor('band-left',146,144,49),right=anchor('band-right',475,144,49)
+  const pair=link(pick(left),pick(right))
+  for(const z of [-19,-6,8,19])for(let j=0;j<12;j++){
+   move(left,146,55+45*j,z);move(right,475,55+45*j,z)
+   bonds.restore();bonds.pose(false)
+   clear(pair,'two props '+[j,z])
+  }
+  move(left,146,791,80);move(right,475,791,80)
+  bonds.restore();bonds.pose(false)
+  assert(!pair.cable.fitted,'distant props still requested skin fitting')
+  release();props.remove(left);props.remove(right)
+  const fixed=anchor('moving-pin',142,182,47)
+  const sites=[neck(),at(1,232),at(5,414),digit(2,2),digit(1,1),digit(5,0),at(2,192),at(6,335)]
+  for(const [i,site] of sites.entries()){
+   const row=link(site,pick(fixed))
+   for(let j=0;j<18;j++){
+    const t=j*Math.PI/9
+    move(fixed,306+197*Math.cos(t),265+246*Math.sin(t),12+81*(.55+.444*Math.sin(t*3)))
+    bonds.restore();bonds.pose(false)
+    clear(row,'orbit '+[i,j])
+   }
+   release()
+  }
+  // Repeat the same motion relative to a still and a responding
+  // character, and with the skin as either end of the closed cord.
+  for(const live of [false,true]){
+   move(fixed,142,182,47)
+   for(const [i,site] of sites.slice(0,4).entries())for(const back of [false,true]){
+    const pin=pick(fixed),row=back?link(pin,site):link(site,pin)
+    for(let j=0;j<24;j++){
+     const t=back?1-j/23:j/23
+     move(fixed,142+271*t,182+112*t,47+76*Math.sin(Math.PI*t))
+     if(live){simulate();draw()}
+     else{bonds.restore();bonds.pose(false)}
+     assert(row.active&&Number.isFinite(row.cable.arc))
+     clear(row,'sweep '+[live,i,back,j])
+    }
+    release()
+   }
+  }
+  props.remove(fixed)
+  assert.equal(edges,(4*12+8*18+2*4*2*24)*72)
+  console.log('OK',edges,'segments,',surfaces,'edge tests, static and moving props')
+ }
  function bend(row){
   // Apply loads at the forehead. Check the plateaus and the return to
   // rest against both sides of the same seam, including the moving jaw.
@@ -143,6 +215,7 @@
  assert.doesNotMatch(bonds.put(13,neck(91),config),/已套住|再次点颈部/,'wrongly accepted face')
  assert(!bonds.first)
  if(process.argv.includes('--folded'))postures()
+ else if(process.argv.includes('--mixed'))sweepObjects()
  else exercise()
  function exercise(){
   const throat=neck()

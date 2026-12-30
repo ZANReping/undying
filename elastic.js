@@ -137,7 +137,10 @@ function makeElastic(T,props,loose){
     avg.subVectors(left,left.home).add(right).sub(right.home).multiplyScalar(.5).add(p.home)
     p.lerp(avg,.14+.18*t).lerp(p.home,.017+.084*(1-p.weight))
     const floor=p.z>mattressZ-9&&overEdge(p.x,p.y)<0?mattressZ:wardFloorZ
-    p.z=Math.max(p.z,floor+g.radius)
+    // The fitted route can be pinched between skin and upholstery.
+    // Applying the coarse deck a second time would lift it into skin.
+    const deck=floor+g.radius
+    p.z=Math.max(p.z,g.fitted?Math.min(p.home.z,deck):deck)
    }
    if(g.fitted)for(const p of points)if(p.fixed)p.copy(p.home)
    if(!candidates.length)break
@@ -378,14 +381,25 @@ function makeBandFitter(T,patient,layers,elastic,hoop){
  }
  function basis(a,h,to,other){
   const {c,axis,u,v}=h
+  h.lead=0
+  h.rise=0
   if(axis.lengthSq()<.5){
    if(other?.axis.lengthSq()>.5)axis.copy(other.axis).projectOnPlane(to)
    if(axis.lengthSq()<.05)axis.crossVectors(a.normal,to)
    if(axis.lengthSq()<.05)axis.copy(Math.abs(to.z)<.88?up:front).projectOnPlane(to)
   }
   axis.normalize()
+  if(h.contact&&!a.neck&&other&&!other.contact){
+   // Both exits follow the exposed side of the limb. A prop pulled
+   // well underneath can pass below instead. A small dead band keeps
+   // surface jitter from repeatedly flipping the route.
+   const clearance=Math.max(22,h.r*1.6)
+   h.side=c.z-other.c.z>clearance*(h.side===-1?.82:1.12)?-1:1
+   h.rise=footSoft(1.5*h.r,4*h.r,c.distanceTo(other.c))
+   h.tip=h.r*Math.max(0,to.dot(axis))
+  }else h.side=1
   const along=other?Math.abs(to.dot(axis)):0
-  if(other)u.copy(to).projectOnPlane(axis)
+  if(other)u.copy(to).addScaledVector(up,1.38*h.rise*h.side).projectOnPlane(axis)
   if(!other||u.lengthSq()<.003)u.subVectors(a.pos,c).projectOnPlane(axis)
   if(u.lengthSq()<.001)u.copy(Math.abs(axis.z)<.88?up:front).projectOnPlane(axis)
   u.normalize()
@@ -394,7 +408,43 @@ function makeBandFitter(T,patient,layers,elastic,hoop){
   // Increase the wrap when a strand leaves obliquely. Two closely
   // spaced exits hold a neck loop even when pulled almost lengthwise.
   h.gate=a.neck?.86:.85*along**2
+  if(h.rise)h.gate=lerp(h.gate,.95,h.rise)
   h.open=other?Math.acos(h.gate):0
+ }
+ // A neighbouring finger may cover the entire top of a loop. Pick a
+ // clear radial exit in the moving cross-section before routing the
+ // two long strands. Check both sides of the opening together.
+ const sectors=24,room=new Float32Array(sectors)
+ const dx=Float64Array.from(room,(_,i)=>Math.cos(i*(2*Math.PI/sectors)))
+ const dy=Float64Array.from(room,(_,i)=>Math.sin(i*(2*Math.PI/sectors)))
+ function fingerExit(a,h,gauge){
+  if(!a.pin||h.rise<.95)return
+  const {c,r,axis,u,v}=h,F=patient.surfaceIndex,offsets=F.vertexOffsets
+  const id=a.data.region,lane=gauge+.45*r+.39,reach=4.2*r
+  room.fill(1)
+  for(const block of F.bins()){
+   if(block.id!==id||block.current.distanceToPoint(c)>reach)continue
+   for(let k=block.start;k<block.end;k++){
+    const i=offsets[k],x=P[i]-c.x,y=P[i+1]-c.y,z=P[i+2]-c.z
+    if(x*x+y*y+z*z>reach*reach||Math.abs(x*axis.x+y*axis.y+z*axis.z)>lane)continue
+    if(patient.precision.digitAt(id,i/3)===a.pin.op.f)continue
+    const l=x*u.x+y*u.y+z*u.z,t=x*v.x+y*v.y+z*v.z
+    for(let j=0;j<sectors;j++){
+     const d=l*dx[j]+t*dy[j]
+     if(d<.6*r)continue
+     room[j]=Math.min(room[j],Math.abs(t*dx[j]-l*dy[j])/lane)
+    }
+   }
+  }
+  if(room[0]>.99)return
+  let best=-Infinity,s=0
+  for(let j=0;j<sectors;j++){
+   const score=room[j]*2+dx[j]*.41+.33*(room[(j+1)%sectors]+room[(j+sectors-1)%sectors])
+   if(score>best){best=score;s=j}
+  }
+  u.multiplyScalar(dx[s]).addScaledVector(v,dy[s])
+  v.crossVectors(axis,u).normalize()
+  h.lead=2.25*r
  }
  // Intersect the current skin with a slab as thick as the elastic.
  // Its supporting lines enclose the whole triangle, including long
@@ -439,7 +489,8 @@ function makeBandFitter(T,patient,layers,elastic,hoop){
   return 1/Math.sin(angle)
  }
  function arc(h,gauge,start,closed){
-  const n=closed?half:turn,stride=closed?2:1
+  const n=closed?half:h.lead?turn-2:turn,stride=closed?2:1
+  if(h.lead)start++
   const inv=boundary(h,gauge,n)
   for(let j=0;j<=(closed?n-1:n);j++){
    const dx=(support[j]*sn[j+1]-support[j+1]*sn[j])*inv
@@ -447,6 +498,13 @@ function makeBandFitter(T,patient,layers,elastic,hoop){
    const p=path[start+stride*j]
    p.copy(h.c).addScaledVector(h.u,dx).addScaledVector(h.v,dy);p.fixed=true
    if(h.dip)p.addScaledVector(h.axis,collarSlip(h,p.x-h.c.x,p.y-h.c.y,p.z-h.c.z,0))
+  }
+  if(h.lead){
+   // A pull towards the fingertip moves the two strands distally as
+   // they clear the neighbouring digit. Keep the loop itself seated.
+   path[start-1].copy(path[start]).addScaledVector(h.u,h.lead).addScaledVector(h.axis,h.tip)
+   path[start+n+1].copy(path[start+n]).addScaledVector(h.u,h.lead).addScaledVector(h.axis,h.tip)
+   path[start-1].fixed=path[start+n+1].fixed=true
   }
   if(closed)for(let i=1;i<size;i+=2){
    path[i].lerpVectors(path[i-1],path[(i+1)%size],.5)
@@ -462,7 +520,7 @@ function makeBandFitter(T,patient,layers,elastic,hoop){
  // Cluster samples at the departures. The first contact may be only
  // one radius from the hoop even if the opposite pin is very far away.
  const fraction=Float64Array.from(roof,(_,i)=>.5-.5*Math.cos(Math.PI*i/turn))
- const X=new V(),Y=new V(),Z=new V(),m=new V(),e=new V()
+ const X=new V(),Y=new V(),Z=new V(),m=new V(),e=new V(),lift=new V()
  // The least concave majorant lets the cable bridge space between
  // two contact ridges without following every wrinkle in between.
  function bridge(){
@@ -496,10 +554,31 @@ function makeBandFitter(T,patient,layers,elastic,hoop){
   }
   if(Y.lengthSq()<.01)Y.copy(Math.abs(X.z)<.8?up:front).projectOnPlane(X)
   Y.normalize();Z.crossVectors(X,Y)
+  lift.copy(Y)
+  // A cord pulled across a body must clear the near side before it
+  // can cross the crest. Use the dual basis to measure progress along
+  // the chord and height along the (possibly oblique) escape direction.
+  const betweenProps=!A.contact&&!B.contact
+  const rise=betweenProps?1:A.rise||B.rise
+  if(rise){
+   if(betweenProps)temp.copy(up)
+   else temp.copy(X).projectOnPlane(up).normalize().multiplyScalar(A.rise?-.29:.29)
+    .addScaledVector(up,(A.rise?A:B).side).normalize()
+   temp.lerp(Y,1-rise).normalize()
+   const dot=temp.dot(X)
+   if(Math.abs(dot)<.994&&temp.lengthSq()>.99){
+    lift.copy(temp)
+    Z.crossVectors(X,lift).normalize()
+    const inv=1/(1-dot*dot)
+    Y.copy(lift).addScaledVector(X,-dot).multiplyScalar(inv)
+    X.addScaledVector(lift,-dot).multiplyScalar(inv)
+   }
+  }
   high.fill(-Infinity);bottom.fill(Infinity);peak.fill(-Infinity);low.fill(Infinity)
   roof.fill(0);line.fill(0);profile.fill(-Infinity)
   const index=patient.surfaceIndex,F=index.triangles,origin=a.dot(Z),limit=Math.min(85,span*.95+5)
   const count=2/Math.max(span,.01)
+  const margin=rise&&lift.z<-.6?Math.max(pad,9):pad
   const extent=v=>Math.abs(e.x*v.x)+Math.abs(e.y*v.y)+Math.abs(e.z*v.z)
   const plane=i=>P[i]*Z.x+P[i+1]*Z.y+P[i+2]*Z.z-origin
   let id
@@ -524,7 +603,7 @@ function makeBandFitter(T,patient,layers,elastic,hoop){
    const box=block.current
    box.getCenter(m).sub(a);box.getSize(e).multiplyScalar(.5)
    if(Math.abs(m.dot(Z))>pad+extent(Z)||Math.abs(m.dot(X)-span*.5)>span*.5+extent(X))continue
-   if(m.dot(Y)+extent(Y)<-pad*2||m.dot(Y)-extent(Y)>limit)continue
+   if(m.dot(Y)+extent(Y)<-Math.max(pad*2,margin)||m.dot(Y)-extent(Y)>limit)continue
    for(const k of block.list){
     const i=3*F[k],j=3*F[k+1],l=3*F[k+2]
     const u=plane(i),v=plane(j),w=plane(l)
@@ -580,10 +659,10 @@ function makeBandFitter(T,patient,layers,elastic,hoop){
   }
   for(let j=1;j<turn;j++){
    const p=path[start+j]
-   p.lerpVectors(a,b,fraction[j]).addScaledVector(Y,line[j])
+   p.lerpVectors(a,b,fraction[j]).addScaledVector(lift,line[j])
    let top=-Infinity
    for(let s=4*(j-1);s<4*(j+1);s++)top=Math.max(top,profile[s])
-   p.fixed=top>line[j]-pad
+   p.fixed=top>line[j]-margin
   }
  }
  // Compare against the last full solve, never against the last render.
@@ -631,6 +710,7 @@ function makeBandFitter(T,patient,layers,elastic,hoop){
   basis(a,A,D,b&&B)
   if(b){
    basis(b,B,D.negate(),A)
+   fingerExit(a,A,gauge);fingerExit(b,B,gauge)
    if(B.v.dot(A.v)>0)B.v.negate()
   }
   const load=row.tension*(.47+.53*(row.data.strength??65)*.01)

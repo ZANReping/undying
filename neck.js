@@ -82,7 +82,9 @@ function captureCervicalGrip(g){
 // closing velocity and penetration on that normal, retaining tangential
 // motion and rotation at the upper joint on a supporting surface.
 function seatCervical(b,g,lever,restGap){
- const pad=Math.min(0,restGap)-.045
+ // A lateral spinal bend can sweep the skull from a pillow onto a
+ // different support. Its neutral depth is no longer a safe lower bound.
+ const pad=Math.min(0,trunk.upper.frame.bow?.turning?Math.max(-.62,restGap):restGap)-.045
  let into=pad-skullGap(headPose())
  if(into<=0)return
  const normal=g.x*g.x+g.z*g.z
@@ -99,7 +101,7 @@ function seatCervical(b,g,lever,restGap){
    into=next
   }
  }
- if(into<=.06)return
+ if(into<=.06||restGap<pad)return
  // At a sharp obstacle the support can change during the swing.
  // Find the largest safe fraction of this same joint motion.
  const pitch=b.pitch,yaw=b.yaw,nod=b.nod

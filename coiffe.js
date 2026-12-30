@@ -89,7 +89,7 @@ function cutLibrary(parts){
    }
    return [(x+.46)*.956,(y-52)*.955,z*.935]
   })
-  guides.push({points,zone,ordinal,width:width*spread,depth:depth*spread,seed,...options})
+  guides.push({points,zone,style:part.cut,ordinal,width:width*spread,depth:depth*spread,seed,...options})
  }
  const f=parts[0].cut
  // The longitudinal profiles are offsets from the skull in the
@@ -173,7 +173,13 @@ function cutLibrary(parts){
     const path=[[10+6*u,4.7,14-u*6],[20+9.3*u,13,27-16*u],
      [29+11*u,33,31-18*u],[27+15*u,51,z+4.5],[x+1,66,z+1],
      [x+(wisp?-3.17+2*r:1.38),high*.6+27,z+1.17*r],[x+v,high,z-1.7+3*r]]
-    if(!hime)path.splice(-1,0,[x+(wisp?-3.9:4.3)+2*r,high-14,z+2+4.5*r])
+    // Keep the small temple flick in order even on the shorter wisps.
+    // The old penultimate point could be above the preceding two.
+    if(wisp){
+     path[4][1]=lerp(51,high,.36)
+     path[5][1]=lerp(51,high,.59)
+    }
+    if(!hime)path.splice(-1,0,[x+(wisp?-3.9:4.3)+2*r,wisp?lerp(51,high,.78):high-14,z+2+4.5*r])
     local(path,wisp?2.13-i*.41:5.83+r*.7,wisp?1.23:2.49+1.21*u,
      {tilt:-s*.26,cut:hime?.884:.4,soft:hime?.22:.61,twist:s*(wisp?.67:-.42)})
    }
@@ -253,7 +259,7 @@ function cutLibrary(parts){
       [pos(cx-8,cy+9,cz+5),pos(cx+2,cy,cz),pos(60+9*x,29+4*t,-25+10*z),
        pos(65+13*x,63,-29+13*z),pos(66+16*x,114,-18+14*z),pos(71+17*x+8*t,162,-4+17*z),
        pos(61+14*x+13*t,194+18*t,-11+18*z)]
-     tuft(3,path,7.3+t*.86,4.9+t,{cut:.54,soft:.92,tail:true,twist:.56*x})
+     tuft(3,path,7.3+t*.86,4.9+t,{cut:.54,soft:.92,tail:true,knot:single?0:s,twist:.56*x})
     }
    }
   }

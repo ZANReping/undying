@@ -17,7 +17,8 @@ if(phone){
  globalThis.devicePixelRatio=replay?4:3
  globalThis.window={devicePixelRatio,matchMedia:()=>({matches:true}),addEventListener(){}}
 }
-const el=()=>phone?{classList:{remove(){},toggle(){}}}:{},s={outfit:'sailor',marks:[],health:100,mind:100,motion:true}
+const gripLine={firstElementChild:{style:{}}}
+const el=id=>id==='gripLine'?gripLine:phone?{classList:{remove(){},toggle(){}}}:{},s={outfit:'sailor',marks:[],health:100,mind:100,motion:true}
 const cut=p=>s.marks.find(m=>m.id==p)
 const hitAt=-5000,heal=false,flashPoint=[0,0]
 let markRevision=0
@@ -111,12 +112,16 @@ const {position,rest,normal}=g.attributes,idsByPosition=new Map(),seams=[]
  process.argv.includes('--shoulder-bridge')?fs.readFileSync(require('node:path').join(__dirname,'shoulder-bridge.js'),'utf8'):
  process.argv.includes('--multi-cost')?fs.readFileSync(require('node:path').join(__dirname,'multi-cost.js'),'utf8'):
  process.argv.includes('--support-field')?fs.readFileSync(require('node:path').join(__dirname,'support-field.js'),'utf8'):
+ process.argv.includes('--spine-joints')?fs.readFileSync(require('node:path').join(__dirname,'spine-joints.js'),'utf8'):
+ process.argv.includes('--spine-input')?fs.readFileSync(require('node:path').join(__dirname,'spine-input.js'),'utf8'):
+ process.argv.includes('--chest-fit')?fs.readFileSync(require('node:path').join(__dirname,'chest-fit.js'),'utf8'):
  process.argv.includes('--flex-load')?fs.readFileSync(require('node:path').join(__dirname,'flex-load.js'),'utf8'):
  process.argv.includes('--saw-cache')?fs.readFileSync(require('node:path').join(__dirname,'saw-cache.js'),'utf8'):
  process.argv.includes('--saw-cost')?fs.readFileSync(require('node:path').join(__dirname,'saw-cost.js'),'utf8'):
  process.argv.includes('--lift-cost')?fs.readFileSync(require('node:path').join(__dirname,'lift-cost.js'),'utf8'):
  process.argv.includes('--waste-props')?fs.readFileSync(require('node:path').join(__dirname,'waste-props.js'),'utf8'):
  process.argv.includes('--brows')?fs.readFileSync(require('node:path').join(__dirname,'brows.js'),'utf8'):
+ process.argv.includes('--lock-layout')?fs.readFileSync(require('node:path').join(__dirname,'lock-layout.js'),'utf8'):
  process.argv.includes('--lock-gravity')?fs.readFileSync(require('node:path').join(__dirname,'lock-gravity.js'),'utf8'):
  process.argv.includes('--salon')?fs.readFileSync(require('node:path').join(__dirname,'salon.js'),'utf8'):
  process.argv.includes('--tresses')?fs.readFileSync(require('node:path').join(__dirname,'tresses.js'),'utf8'):

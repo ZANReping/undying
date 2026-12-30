@@ -6,6 +6,19 @@ const s={}
 const combine=['layers','wardrobe','hosiery','shoe-shapes'].map(id=>fs.readFileSync(path.join(__dirname,'..',id+'.js'),'utf8')).join('\n')
 Function('s','assert','"use strict";const el=()=>({setAttribute(){}}),save=()=>{},clamp=(x,a,b)=>Math.max(a,Math.min(b,x));\n'+combine+'\n'+`
 {
+ for(const invalid of [undefined,null,'D+','',false,1,[],{},'__proto__']){
+  s.cup=invalid
+  readCloset()
+  assert.equal(s.cup,'C')
+ }
+ s.outfit='gym'
+ const token=fitToken()
+ for(const size of ['A','B','C','D','E']){
+  s.cup=size
+  readCloset()
+  assert.equal(s.cup,size)
+  assert.equal(fitToken(),token)
+ }
  const library=[]
  for(const key of Object.keys(outfitFits)){
   for(let i=0;i<(key==='none'?1:swatches.length);i++){

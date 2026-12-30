@@ -359,7 +359,10 @@ function createContacts(){
  }
  // The fitted front has two oblique slopes and a shorter, rounded
  // return to the lower band. Leave the central channel unfilled.
- for(const d of [-1,1])still(body,17.8,d*18.2,146,17.1,d*18.2,154,18.6,'rib')
+ for(const d of [-1,1]){
+  const v=still(body,17.8,d*18.2,146,17.1,d*18.2,154,18.6,'rib')
+  v.start.pad=v.end.pad=bodyTissue.patches[+(d>0)].ribPad
+ }
  still(body,10.4,0,146,30.8,0,204,31,'tie')
  const skirt=group('skirt')
  for(const [y,h,r] of [[232,19,30],[256,22,32],[282,24,34],[308,26,35],[329,28,33.5]]){
@@ -590,8 +593,14 @@ function contactBounds(again=false){
     const swing=p.lock*frame.lag,jaw=p.jaw*faceState.jaw
     placeHeadPoint(p,frame,p.u-swing*16,p.v+swing*p.u*.16+jaw*1.88,p.h-jaw*.86)
    }else if(tag==='trunk'){
-    const d=Math.min(0,p.v-230)
-    p.x=314+tc*p.u-ts*d;p.y=p.v+ts*p.u+(tc-1)*d;p.z=p.h
+    // The lateral fallback capsules are used when the surface is too
+    // steep for a height field. Move them with the same fitted panel.
+    // When lying flat the height field already captures compression.
+    // Retain the structural side support of the rib cage underneath.
+    const pad=p.pad&&!single?p.pad:null
+    const x=pad?p.u+pad.x:p.u,y=pad?p.v+pad.y:p.v
+    const d=Math.min(0,y-230)
+    p.x=314+tc*x-ts*d;p.y=y+ts*x+(tc-1)*d;p.z=pad?p.h+pad.z:p.h
    }else if(tag==='skirt'){
     const shift=p.u>0?right:left
     const f=clamp((p.v-230)/104,0,1)
@@ -839,6 +848,24 @@ function resolveVolume(g,k,x,y,z,f,pressure,span){
  const normal=y*(b.x-a.x)-x*(b.y-a.y)
  press(e.pad,normal,k,pressure)
 }
+// The fitted skin supplies a vertical contact normal. Once an arm is
+// supported on it, the remaining wrist tension can still make the palm
+// skate across the torso. Resist slow relative slip at the measured
+// contact, bounded by the normal impulse. A deliberate pull, a rolling
+// support or a loss of pressure releases it immediately.
+function armSkinFriction(g,k,w,force){
+ const c=g.c,d=trunk.upper
+ if(!c.overhang||c.free||c.guide||c.resting||grab?.c===c||grab?.c===spine||
+    !d.frame.grounded||trunk.parts.length||d.frame.omega.lengthSq()>=.000001)return
+ const {a,b}=g.e
+ const dx=lerp(a.x-a.px,b.x-b.px,k)-d.vx,dy=lerp(a.y-a.py,b.y-b.py,k)-d.vy
+ const slip2=dx*dx+dy*dy
+ if(!(slip2>1e-9&&slip2<1.44))return
+ const slip=Math.sqrt(slip2)
+ const drag=Math.min(.66/w,.16*force/slip)*footSoft(1.2,.36,slip)
+ displaceNode(a,(1-k)*drag,-dx,-dy,0)
+ displaceNode(b,k*drag,-dx,-dy,0)
+}
 function applyContact(A,B,h){
  let {x,y,z,k,depth}=h
  if(A.e&&B.tag==='trunk')bodyTissue.capture(A,h)
@@ -908,6 +935,7 @@ function applyContact(A,B,h){
  const cap=close?Math.max(6,1.8/Math.sqrt(w)):6
  const f=Math.min(cap,depth*.86/w),pressure=Math.min(6.4,depth*1.26)
  resolveVolume(A,k,x,y,z,f,pressure,h.a)
+ if(h.fromSkin&&z===1&&B.tag==='trunk'&&A.e?.id<3)armSkinFriction(A,k,w,f)
  resolveVolume(B,h.h,-x,-y,-z,f,pressure,h.b)
  simulation.contacts++
 }

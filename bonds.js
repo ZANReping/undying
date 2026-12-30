@@ -613,7 +613,8 @@ function makeBonds(T,model,patient,loose,props,touch){
    }
    if(data.loop)row.tension=clamp((data.strength??65)*.01,0,1)
    if(tie){
-    if(!refit&&(a.pin||b&&(a.neck||a.chain||b.neck||b.chain))){F.moved(false,false);refit=true}
+    row.drape=!!(a.chain||a.neck||b&&(b.chain||b.neck||overSkin(a,b,row.cable)))
+    if(!refit&&(a.pin||b&&row.drape)){F.moved(false,false);refit=true}
     shapeBand(row)
    }
    else shapeTape(row)
@@ -664,9 +665,22 @@ function makeBonds(T,model,patient,loose,props,touch){
   return r
  }
  let wrap
+ // Keep bands between distant props cheap. Enter skin fitting only
+ // when their swept bounds reach a live part of the character.
+ function overSkin(a,b,cable){
+  const p=a.pos,q=b.pos,r=Math.max(a.radius,b.radius)+6+(cable?.peak||0)
+  const x0=Math.min(p.x,q.x)-r,x1=Math.max(p.x,q.x)+r
+  const y0=Math.min(p.y,q.y)-r,y1=Math.max(p.y,q.y)+r
+  const z0=Math.min(p.z,q.z)-r,z1=Math.max(p.z,q.z)+r
+  for(const part of simulation.groups){
+   if(!part.off&&part.x1>=x0&&part.x0<=x1&&part.y1>=y0&&part.y0<=y1&&
+      part.z1>=z0&&part.z0<=z1)return true
+  }
+  return false
+ }
  function shapeBand(row){
   const {a,b,mesh}=row,g=mesh.geometry
-  if(a.chain||a.neck||b?.chain||b?.neck){
+  if(row.drape){
    wrap??=makeBandFitter(T,patient,{remember(layer){undoPose.push(layer)}},elastic,hoop)
    elastic.draw(wrap(row),g,ca,sa)
    return
@@ -691,7 +705,7 @@ function makeBonds(T,model,patient,loose,props,touch){
   if(perp.lengthSq()<.05)perp.copy(Math.abs(direction.z)>.85?Y:Z).projectOnPlane(direction)
   perp.normalize()
   const gauge=clamp(Math.min(r,h)*.135,.47,1.31)/(1+row.tension*.28)
-  // Two independent props only need the original round-pin envelope.
+  // Far from skin, use the original round-pin envelope.
   z.crossVectors(perp,direction).normalize()
   for(let j=0;j<samples;j++)boundary[j]=Math.max(r,h+cx[j]*span)+gauge*.62
   for(let j=0;j<samples;j++){
