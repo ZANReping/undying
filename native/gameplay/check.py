@@ -32,11 +32,16 @@ const snapshots=[state()]
 for(const key of ['hideUI','showUI']){press(key,true);snapshots.push(state())}
 print(JSON.stringify(snapshots))
 """
+    bundle = runpy.run_path(str(HERE / 'bundle.py'))
+    physics = bundle['adapt']('physics.js', (ROOT / 'physics.js').read_text())
+    start = physics.index('function advance(t){')
+    advance = physics[start:physics.index('\n}', start) + 2]
+    clock_test = (HERE / 'clock-check.js').read_text().replace('// INSERT_ADVANCE', advance)
     return ';\n'.join([
-        prelude, (ROOT / 'three.min.js').read_text(),
+        prelude, clock_test, (ROOT / 'three.min.js').read_text(),
         (HERE / 'samples.js').read_text(),
         runpy.run_path(str(CORE / 'bundle.py'))['build'](ROOT),
-        runpy.run_path(str(HERE / 'bundle.py'))['build'](ROOT),
+        bundle['build'](ROOT),
         'const assets=' + json.dumps(data),
         cases
     ])

@@ -1,6 +1,10 @@
-# 不死实验 · 原生工程 30.20.4
+# 不死实验 · 原生工程 30.20.5
 
-[各平台安装与原有进度迁移](INSTALL.md)　·　[下载发行包](https://github.com/ZANReping/undying/releases/tag/native-30.20.4)　·　[网页源码](../README.md)
+[各平台安装与原有进度迁移](INSTALL.md)　·　[下载发行包](https://github.com/ZANReping/undying/releases/tag/native-30.20.5)　·　[网页源码](../README.md)
+
+## 30.20.5 安卓落地与碰撞
+
+触屏端独立于画质设置执行积压时间控制。物理仍按 60 Hz 固定步长积分，每步完整处理关节和碰撞。慢帧只在积压时丢弃预算以外的整步，保留不足一步的时间。极端负载时动作可能变慢。身体稳定后复用姿态，检查接触、输入与支撑变化以唤醒。性能面板的「步/帧」包括休眠时的轻量检查，「丢步」为本次采样窗口舍弃的整步数。
 
 ## 30.20.4 渲染更新
 
@@ -131,7 +135,7 @@ native/out/Linux/Undying.x86_64 -- --verify
 native/out/Linux/Undying.x86_64 --resolution 400x800 -- --verify --touch --check-idle --check-scale
 ```
 
-[原生发行文件归档](https://github.com/ZANReping/undying/tree/build-native-30.20.4)与[本版源码](https://github.com/ZANReping/undying/tree/native-30.20.4)使用独立标签。`native-builds` 分支保存发行文件、安装说明、测试记录和校验值。备份新版本时，先核对 `SHA256SUMS.txt`，再把清单列出的四个文件与清单、说明一起归档。通过发布链接重新下载并比对校验值，私钥与密码始终留在签名环境。
+[原生发行文件归档](https://github.com/ZANReping/undying/tree/build-native-30.20.5)与[本版源码](https://github.com/ZANReping/undying/tree/native-30.20.5)使用独立标签。`native-builds` 分支保存发行文件、安装说明、测试记录和校验值。备份新版本时，先核对 `SHA256SUMS.txt`，再把清单列出的四个文件与清单、说明一起归档。通过发布链接重新下载并比对校验值，私钥与密码始终留在签名环境。
 
 `--verify` 使用单独的测试存档，检查窗口、画面、菜单、工具栏、手势、切后台和重新读取存档，截图存放在应用数据目录的 `checks` 子目录。还可按 [核心测试说明](core/README.md) 编译 Linux 运行器，执行下列无窗口测试。
 

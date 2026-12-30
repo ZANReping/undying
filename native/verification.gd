@@ -97,7 +97,7 @@ func start(node: Node) -> void:
 			var until := Time.get_ticks_msec()+20000
 			while not meter.text.contains("P95") and Time.get_ticks_msec()<until:
 				await frames(1)
-			check(meter.visible and meter.text.contains("P95") and meter.text.contains("形变") and meter.text.contains("绘制"),"live performance meter")
+			check(meter.visible and meter.text.contains("P95") and meter.text.contains("形变") and meter.text.contains("绘制") and meter.text.contains("步/帧"),"live performance meter")
 			check(meter.get_line_count()>=3 and meter.get_visible_line_count()>=meter.get_line_count(),"all performance lines visible")
 			await capture("meter")
 			await tap("settings")

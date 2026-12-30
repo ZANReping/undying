@@ -18,6 +18,16 @@ def replace_block(text, begin, end, replacement):
 
 
 def adapt(name, src):
+    if name == 'physics.js':
+        # Touch devices need a bounded physics backlog even with dynamic
+        # resolution disabled. Keep the original 60 Hz integrator and
+        # complete every started contact solve, including release sampling.
+        src = replace_block(src, ' const adaptive=s.far!==false\n const catching=',
+                            ' const start=catching?', ''' const adaptive=nativeTouch||s.far!==false
+ const catching=adaptive&&sim.lag>=2*step
+''')
+        src = replace_block(src, '  if(spent>step||done>1&&spent*', '   const stale=',
+                            '  if(spent>step||done>1&&spent*(1+.85/done)>(nativeTouch?18:22)){\n')
     if name == 'post.js':
         src = replace_block(src, 'function outputLayer(', 'function updateSurfaceNormals',
                             'function showFace(){}\nfunction makeWardDisplay(){return {show(){},hold(){},resize(){}}}\n')
@@ -25,6 +35,8 @@ def adapt(name, src):
         # At low FPS a time-only throttle expires on every frame. Budget
         # secondary cameras by frame as well, with a wall-clock deadline.
         for marker, replacement in [
+            ('const remote=touch&&s.far!==false&&restIsland.asleep',
+             'const remote=touch&&restIsland.asleep'),
             (' function cadence(dt,pacer){', ''' let passFrame=0,portraitFrame=-10,shadowFrame=-10
  function cadence(dt,pacer){
   passFrame++'''),
@@ -89,6 +101,13 @@ def adapt(name, src):
 """)
         src = src.replace('switch(i){', "switch(i){\n   case -1:sound('click',.14,1.42);break\n   case -2:sound('pop',.22,1.52);break")
     if name == 'game.js':
+        # Report actual fixed steps separately from the number of contacts.
+        # Counters span precisely the same sampling window as the timings.
+        src = src.replace('peak=0,skipped=0', 'peak=0,skipped=0,ticks=0')
+        src = src.replace('peak=skipped=0', 'peak=skipped=ticks=0')
+        src = src.replace('  skipped+=(simulation.dropped||0)-clock.prior',
+                          '  ticks+=simulation.steps||0\n  skipped+=(simulation.dropped||0)-clock.prior')
+        src = src.replace("'　接触峰值 '+peak+", "'　接触峰值 '+peak+'　步/帧 '+(ticks/count).toFixed(1)+")
         src = replace_block(src, "const key='undying-v2'", ' if(data&&Array.isArray(data.marks)){', '''
 const trial=false
 let s=initial(),canSave=true
@@ -109,7 +128,7 @@ function sfx(n,surface=null,event){
         src = replace_block(src, ' scope.clearRect(', 'function makeFrameMeter()', '}\n')
         src = replace_block(src, 'let frameMeter=s.showPerf', 'const renderTiming=', 'let frameMeter=s.showPerf===true?makeFrameMeter():null\n')
         src = replace_block(src, " openPanel('实验设置'", ' displaySettings()', '''
- openPanel('实验设置','<p>原生版 30.20.4 · 网页存档兼容 '+document.documentElement.dataset.version+'　'+(canSave?'进度自动保存在本机。':'存档写入失败，请导出进度备份。')+'</p>')
+ openPanel('实验设置','<p>原生版 30.20.5 · 网页存档兼容 '+document.documentElement.dataset.version+'　'+(canSave?'进度自动保存在本机。':'存档写入失败，请导出进度备份。')+'</p>')
  button('导出存档',()=>globalThis.__platform?.('export')).id='exportSave'
  button('导入存档',()=>globalThis.__platform?.('import')).id='importSave'
  button('开源许可与素材',()=>globalThis.__platform?.('licenses')).id='notices'
