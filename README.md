@@ -2,7 +2,7 @@
 
 中文单人 3D 游戏，提供网页版和原生客户端。角色弥生为虚构的成年不死人。含非色情的虚构血腥表现，可在设置里关闭血腥细节、音效和命中闪光。人体结构用于游戏演示。
 
-## 原生客户端 30.20.5 与网页版 3019.15
+## 原生客户端 30.20.5 与网页版 3019.16
 
 [在线游玩](https://undying-zan.zanreping.chatgpt.site)　·　[安装与迁移指南](native/INSTALL.md)　·　[原生工程与构建方法](native/README.md)　·　[校验文件](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.5/SHA256SUMS.txt)
 
@@ -15,14 +15,14 @@
 
 客户端包含游戏资源，安装后可离线启动。游戏采用 Godot、C++ 和内嵌 V8，保留原有 Three.js 场景和 JS 玩法。应用各自保存进度。
 
-网页版 3019.15 仍用 1/60 秒的固定步长。每帧按实测耗时安排补算，触屏的参考预算为 18 毫秒，其他设备为 22 毫秒。每帧最多执行 6 次实际求解，含休眠检查最多处理 12 步。最后一次实际求解会完成接触修正，单次复杂碰撞可能超过预算。超过上限或预算的整步会丢弃，只把不足一步的时间留给下一帧。持续过载时动作可能变慢。切回前台会重置时钟。
+网页版 3019.16 仍用 1/60 秒的固定步长。每帧按实测耗时安排补算，触屏的参考预算为 18 毫秒，其他设备为 22 毫秒。每帧最多执行 6 次实际求解，含休眠检查最多处理 12 步。最后一次实际求解会完成接触修正，单次复杂碰撞可能超过预算。超过上限或预算的整步会丢弃，只把不足一步的时间留给下一帧。持续过载时动作可能变慢。切回前台会重置时钟。
 
 头部接触面按附近的实际采样范围更新，超出边界时会补齐整张接触面。头部、分段躯干和四肢的接触检测会批量处理候选点，仍按原精度计算最终接触位置。腔壁和器官贴合复用投影缓冲区。肢体分段后，衣物会按袖口或裤腿所属的关节继续批量计算。浏览器不支持 WebAssembly 时保留逐点计算。
 
 「设置 → 画面与性能」有两项相关控制，默认开启，随进度保存在本机。
 
 - **角色物理休眠**　四肢、断离头部、躯干分段及局部软组织分别判断支撑、位移和受力。抓取、靠近的物件、冲量或支撑改变会唤醒相关部位。关闭后持续求解，可能增加耗电。
-- **断面显示腔内器官**　关闭后隐藏切断躯干时断面内的器官，保留腔壁、内部碰撞、单独器官视图和已取出的器官。已保留的躯干也随开关更新。开启时仍遵循原有细节设置。
+- **断面与伤口显示腔内器官**　关闭后，断面和伤口开口都隐藏腔内器官，包括颅内组织。腔壁、骨骼、内部碰撞、单独器官视图和已取出的器官仍然保留。已保留的躯干也随开关更新。
 
 网页版的「设置 → 画面与性能 → 快速性能测试」可在本机测试当前场景。自动测试用 12 秒静置、转动镜头并回稳。实操测试持续 20 秒，建议切到拖动，抬起后松手并等待至少 3 秒。实操期间游戏操作正常生效。切换应用或打开菜单会提前结束，回到测试页可查看上次报告。报告的 `settings.physicsSleep` 会记录测试开始时的开关状态。
 
@@ -31,6 +31,10 @@
 展开「碰撞耗时明细」可查看各类碰撞每帧的平均值和 P95。详细计时只在快速性能测试期间开启。JSON 的 `collisionMs`、`collisionP95Ms` 是物理时间中的分项，不要再与物理总耗时相加。`partsMs` 单独列出伤口、断面与碎片、器官与腔壁、腔体碰撞面更新和接触面投影。`work` 记录头部局部修正、检测与复用次数、分区休眠和形变缓存命中，以及预算丢步 `budgetDrops` 和长停顿丢步 `stallDrops`。分区次数按部件累计，一帧可能出现多次。报告沿用 v2 格式，新字段在早期版本中不存在。
 
 「接触面计算明细」中的 `surfaceMs` 与 `surfaceP95Ms` 记录生成头部接触面、头部采样、躯干采样和肢体间采样的平均值与 P95。这些时间已包含在碰撞耗时内。`work` 中的 `headWindows`、`headFull` 统计局部和完整接触面生成次数，`headExpanded` 是其中从局部扩至完整的次数。`batchPoints`、`prunedPoints`、`scalarPoints` 和 `interiorProbes` 分别记录批量处理、提前排除、逐点处理的点数与内部探测次数。`settings.freeChains` 和 `settings.bodyBands` 记录开始时的独立肢体链数和躯干分段数。
+
+3019.16 统一了逐步失去生命力、理智先归零和立即失去生命力时的面部松弛。眼睑、下颌和视线随头部姿势变化。马尾、双马尾、辫子和长发的发根仍固定，发梢受重力与惯性影响，松手后继续摆动。
+
+橡皮筋贴合局部轮廓，拉力略有增强。点选颈部两次可单独套一圈，也能把颈部和四肢或小物件连接。调节「拉力」可改变松紧和压痕，撤销后皮肤恢复。
 
 3019.15 针对躯干分段后的弯曲、头部多点接触和屈膝碰撞做了优化。形变时同时更新内部模型的空间边界，避免绘制排序重复扫描顶点。头部采样分散时只计算可能接触的区域。物体进入未覆盖区域会先补全接触面，快速跨区时短暂改用连续范围。接触距离、法线和受力仍按当前姿态计算。
 
@@ -46,7 +50,7 @@
 
 ### 网页版和模型下载
 
-[下载离线 HTML](https://github.com/ZANReping/undying/raw/backup-r30-3019.15/play/Undying.html) · [轻量包](https://github.com/ZANReping/undying/raw/backup-r30-3019.15/play/Undying-R30-lite.zip) · [模型及全部发布文件的还原说明](https://github.com/ZANReping/undying/tree/backup-r30-3019.15)
+[下载离线 HTML](https://github.com/ZANReping/undying/raw/backup-r30-3019.16/play/Undying.html) · [轻量包](https://github.com/ZANReping/undying/raw/backup-r30-3019.16/play/Undying-R30-lite.zip) · [模型及全部发布文件的还原说明](https://github.com/ZANReping/undying/tree/backup-r30-3019.16)
 
 在本地开发服务器打开 [实机指南](changes-r30.html)，可以先看动作和造型，再进入独立的试用存档。下载后游玩请直接打开 `Undying.html`。原来的角色、进度和衣橱搭配均可继续使用。
 
@@ -160,7 +164,7 @@ python3 tests/portable30.py dist --browser
 工程源码在 `main`，可用 `git clone --single-branch --branch main https://github.com/ZANReping/undying.git` 单独下载。发布文件在 `backups`。每次完成更新，先验证本地发布文件，再提交和推送源码及同名版本标签。执行下列命令时把版本号换成新版本，保留前一版标签。最后一步需要有该仓库写权限的 GitHub CLI 登录状态。它只上传选定的发布目录，校验远端内容并创建对应的 `backup-版本号` 标签。
 
 ```sh
-version=r30-3019.15
+version=r30-3019.16
 python3 tools/backup/release.py "$version" dist --verify-local
 git tag "$version"
 git push origin main "refs/tags/$version"
@@ -763,6 +767,7 @@ R29 的物理检查运行在实际的游戏网格上。用 `node tests/continuit
 - `--blouses`、`--bottoms`、`--roll-fit` 检查衣装和翻身时的衔接。`--sock-spread` 检查落地后的袜子展开。`--containment` 检查内部组织与身体表面的相对位置。
 
 - `--prone` 核对翻面前后原有与新增的伤口。`--wrist` 检查倒置、床沿和复原首帧。`--ledge`、`--archived-body`、`--retained-wounds` 检查悬空、跨栏支撑、保留物关节、重力和重载。
+- `--slack-face` 检查逐步归零、理智先归零、长帧以及复苏的面部状态。`--lock-gravity` 检查五种发型在不同朝向下的重力、发根、拉伸和松手。`--band-fit` 在最终网格上检查橡皮筋的走线、弯颈、压痕、撤销和存档。附加 `--folded` 可检查两套服装下的五种姿势。
 - `--facepull` 从正面和侧面检查唇缘、眼睑与夹点。`--rope` 测量不同拉力下六处绳圈的压痕和轮廓，将几何还原后再比较。`--tape`、`--elastic`、`--freed-digits` 检查传力和归属。
 - `--shoe-styles`、`--wear-fit`、`--yarn`、`--shoe-motion` 和 `--sock-drape` 检查鞋袜款式、贴合、脱鞋、局部拉伸和存读档。浏览器对应测试包括 `tests/variants.py`、`tests/facepull.py`、`tests/handling.py`、`tests/turnskin.py` 和 `tests/blade_path.py`。
 - `--props` 检查 18 件物品的碰撞、堆叠、液面体积、软枕和复位。

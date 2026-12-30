@@ -47,7 +47,7 @@ const {position,rest,normal}=g.attributes,idsByPosition=new Map(),seams=[]
  process.argv.includes('--leg-reflex')?fs.readFileSync(require('node:path').join(__dirname,'leg-reflex.js'),'utf8'):
  process.argv.includes('--bin-inventory')?fs.readFileSync(require('node:path').join(__dirname,'bin-inventory.js'),'utf8'):
  process.argv.includes('--lid-tape')?fs.readFileSync(require('node:path').join(__dirname,'lid-tape.js'),'utf8'):
- process.argv.includes('--slack-face')?fs.readFileSync(require('node:path').join(__dirname,'slack-face.js'),'utf8'):
+ process.argv.includes('--slack-face')?['../training.js','slack-face.js'].map(file=>fs.readFileSync(require('node:path').join(__dirname,file),'utf8')).join('\n'):
  process.argv.includes('--neck-drive')?fs.readFileSync(require('node:path').join(__dirname,'neck-drive.js'),'utf8'):
  process.argv.includes('--skin-islands')?fs.readFileSync(require('node:path').join(__dirname,'skin-islands.js'),'utf8'):
  process.argv.includes('--entrances')?fs.readFileSync(require('node:path').join(__dirname,'entrances.js'),'utf8'):
@@ -91,6 +91,7 @@ const {position,rest,normal}=g.attributes,idsByPosition=new Map(),seams=[]
  process.argv.includes('--fragments')?fs.readFileSync(require('node:path').join(__dirname,'fragments.js'),'utf8'):
  process.argv.includes('--vault')?fs.readFileSync(require('node:path').join(__dirname,'vault.js'),'utf8'):
  process.argv.includes('--rolling')?fs.readFileSync(require('node:path').join(__dirname,'rolling.js'),'utf8'):
+ process.argv.includes('--band-fit')?fs.readFileSync(require('node:path').join(__dirname,'band-fit.js'),'utf8'):
  process.argv.includes('--elastic')?fs.readFileSync(require('node:path').join(__dirname,'elastic.js'),'utf8'):
  process.argv.includes('--waste')?fs.readFileSync(require('node:path').join(__dirname,'waste.js'),'utf8'):
  process.argv.includes('--joint-fit')?fs.readFileSync(require('node:path').join(__dirname,'joint-fit.js'),'utf8'):
@@ -116,6 +117,7 @@ const {position,rest,normal}=g.attributes,idsByPosition=new Map(),seams=[]
  process.argv.includes('--lift-cost')?fs.readFileSync(require('node:path').join(__dirname,'lift-cost.js'),'utf8'):
  process.argv.includes('--waste-props')?fs.readFileSync(require('node:path').join(__dirname,'waste-props.js'),'utf8'):
  process.argv.includes('--brows')?fs.readFileSync(require('node:path').join(__dirname,'brows.js'),'utf8'):
+ process.argv.includes('--lock-gravity')?fs.readFileSync(require('node:path').join(__dirname,'lock-gravity.js'),'utf8'):
  process.argv.includes('--salon')?fs.readFileSync(require('node:path').join(__dirname,'salon.js'),'utf8'):
  process.argv.includes('--tresses')?fs.readFileSync(require('node:path').join(__dirname,'tresses.js'),'utf8'):
  process.argv.includes('--shoe-styles')?fs.readFileSync(require('node:path').join(__dirname,'shoe-styles.js'),'utf8'):

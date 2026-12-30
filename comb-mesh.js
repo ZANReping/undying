@@ -136,15 +136,28 @@ function carveLocks(T,paths){
  wisps.setIndex(threads)
  const ids=Float32Array.from(cuts)
  const affine=new Float64Array(12),a=new V(),b=new V(),q=new T.Quaternion(),rot=new T.Matrix3(),mat=new T.Matrix4()
+ const turn=new T.Quaternion(),from=new V()
+ // Transport the cross-section from the preceding knot. A strand can
+ // turn completely over. Independently rotating each ring from its bind
+ // tangent would flip the ribbon when that tangent points backwards.
+ function frame(g,j){
+  const {nodes,count}=g,o=nodes[j]
+  a.subVectors(nodes[Math.min(count,j+1)].p,nodes[Math.max(j-1,0)].p)
+  if(a.lengthSq()<1e-5)a.copy(o.n)
+  a.normalize()
+  if(!j||!g.swing)q.setFromUnitVectors(o.n,a)
+  else{
+   from.copy(o.n).applyQuaternion(q)
+   q.premultiply(turn.setFromUnitVectors(from,a)).normalize()
+  }
+  return q
+ }
  function transport(){
   for(const g of guides){
    const nodes=g.nodes
    for(let j=0;j<nodes.length;j++){
     const o=nodes[j],M=o.skin
-    a.subVectors(nodes[Math.min(g.count,j+1)].p,nodes[Math.max(j-1,0)].p)
-    if(a.lengthSq()<1e-5)a.copy(o.n)
-    q.setFromUnitVectors(o.n,a.normalize())
-    mat.makeRotationFromQuaternion(q)
+    mat.makeRotationFromQuaternion(frame(g,j))
     rot.setFromMatrix4(mat)
     b.copy(o.r).applyMatrix3(rot)
     M.set(rot.elements);M[9]=o.p.x-b.x;M[10]=o.p.y-b.y;M[11]=o.p.z-b.z
@@ -177,7 +190,7 @@ function carveLocks(T,paths){
   ball.radius=Math.hypot(x1-x0,y1-y0,z1-z0)*.5+.2
   P.needsUpdate=N.needsUpdate=true
  }
- return {geometry,wisps,guides,ids,transport,stats:{main:paths.length,fine:fineCount,vertices:P.count,triangles:(faces.length+threads.length)/3}}
+ return {geometry,wisps,guides,ids,frame,transport,stats:{main:paths.length,fine:fineCount,vertices:P.count,triangles:(faces.length+threads.length)/3}}
 }
 
 function brushedLocks(T,dyes,plane){

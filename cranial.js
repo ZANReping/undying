@@ -308,7 +308,7 @@ function makeCranial(T,skull,mesh,scan,bind,rest,map,ownership,dyes){
   fitted.root.visible=true
   const combined=outsideBody('brain')
   for(const k of organs){
-   const present=!brains[k]?.held&&!(combined&&hemispheres.includes(k))&&!outsideBody(k)
+   const present=s.sectionOrgans!==false&&!brains[k]?.held&&!(combined&&hemispheres.includes(k))&&!outsideBody(k)
    if(fitted.layers[k].visible!==present){
     fitted.layers[k].visible=present
     dirty=true

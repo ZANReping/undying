@@ -553,13 +553,14 @@ function makeOrgans(T,parent,sections,skin,envelope){
  function update(t,tilt,focus,opening,portals=0){
   sync()
   const view=!!focus
-  const sectionsVisible=!!s.detail&&s.sectionOrgans!==false
-  // Keep the atlas for physical occupancy and the independent inspector.
-  // Only the cut-plane meshes are optional. Surface openings use their own stencil.
+  const contents=s.sectionOrgans!==false
+  const sectionsVisible=!!s.detail&&contents
+  // Skin openings and section windows use different stencils. Both
+  // retain their walls, lining and contact atlas when contents are hidden.
   if(view||trunk.cuts.length)ensure()
   const show=!!(opening&&(s.detail||portals)&&source?.visible&&state.ready)
   if(!view&&(show||sectionsVisible&&trunk.cuts.length))envelope?.refresh()
-  cavities.update(parts,!view&&sectionsVisible,!view&&show&&stencil)
+  cavities.update(parts,!view&&sectionsVisible,!view&&show&&stencil&&contents)
   if(mask){mask.visible=!view&&show&&stencil;mask.geometry=source.geometry}
   group.visible=view||show
   const alive=!isDown(),motion=alive&&s.motion
@@ -582,7 +583,7 @@ function makeOrgans(T,parent,sections,skin,envelope){
    const match=focus?.pick===key
    const ribs=key==='ribs',ghost=view&&ribs&&focus.cage===1&&!match
    const missing=outsideBody(key)||part.held
-   mesh.visible=!view?!missing&&!bodyShift(center.y).gone&&!(stencil&&(cavities.split.has(key)||splitBones.has(key))):((!missing||match)&&!(ribs&&focus.cage===0&&!match)&&(!focus.single||match)&&
+   mesh.visible=!view?(contents||bone)&&!missing&&!bodyShift(center.y).gone&&!(stencil&&(cavities.split.has(key)||splitBones.has(key))):((!missing||match)&&!(ribs&&focus.cage===0&&!match)&&(!focus.single||match)&&
     (!focus.visibleParts||focus.visibleParts.has(key)))
    if(!mesh.visible)continue
    unbendInterior(mesh)

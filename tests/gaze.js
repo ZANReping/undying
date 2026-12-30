@@ -141,8 +141,13 @@ document.addEventListener=()=>{}
  }
  shut()
  s.coma=true;aimGaze(cam,empty,mouse,618,313);frame(30)
- assert(iris().length()<.001&&face.eyes.every(y=>y===1))
- s.coma=false
+ assert(slackFace.active&&iris().length()>.25&&face.eyes.every(y=>y>.5&&y<.9))
+ // Finish settling before comparing the passive direction across input.
+ frame(60)
+ const rest=iris()
+ aimGaze(cam,empty,mouse,4,313);frame(40)
+ assert(iris().distanceTo(rest)<.065,'pointer moved a passive eye')
+ s.coma=false;aimGaze(cam,empty,mouse,618,313)
  s.loose={leftBrain:{},rightBrain:{}};frame(56)
  assert(Math.abs(iris().x)<.002&&Math.abs(gaze.x)<.003)
  s.loose={leftEye:{},rightEye:{}};eyes.update(false);frame(56)

@@ -197,8 +197,14 @@ function neckTarget(q){
  const depth=q.skinZ??0
  return Math.abs(q.x-314)<15.8&&q.y>=96&&q.y<=114.8&&depth>-26&&depth<16
 }
+// The fitted neckline straddles two material charts. Only the upper
+// chart also contains the jaw. Restored contacts have no skinZ field.
+function neckBandTarget(q){
+ return !q.cap&&neckTarget(q)&&(q.region===3||q.region===0&&q.depthZ> -26&&q.depthZ<16)
+}
 function hitName(q){
  if(contactHair(q))return "头发"
+ if(s.selected===13&&neckBandTarget(q))return '颈部'
  return (s.selected===7||s.selected===11)&&neckTarget(q)?'颈部':regions[q.p]
 }
 function orientHead(n,p){

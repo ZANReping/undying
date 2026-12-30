@@ -209,13 +209,15 @@ function yieldFace(t){
 }
 
 function updateExpression(t,dt){
- const f=faceState, loss=missingHemispheres(), vacant=loss===2, alive=!isDown()&&!vacant
+ // Repeated hits can exhaust mind before health. Use the same loss of
+ // muscle control as the HUD, including a restored or latched collapse.
+ const limp=isDown()
+ const f=faceState, loss=missingHemispheres(), vacant=loss===2, alive=!limp&&!vacant
  wakePose(t)
  const ease=(a,b,period)=>a+(b-a)*(1-Math.exp(-dt/period))
  const target=loss===1?.34:+vacant
  f.vacant=s.motion?ease(f.vacant,target,vacant?102:148):target
  if(Math.abs(f.vacant-target)<.002)f.vacant=target
- const limp=s.health<=0
  if(!limp&&slackFace.active){
   slackFace.active=false;f.started=t-1000;f.next=t+1670;f.sealed=true
  }

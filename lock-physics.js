@@ -5,11 +5,33 @@
 function hangLocks(T,sculpt){
  const V=T.Vector3
  const {guides}=sculpt
- const last=new T.Matrix4(),now=new T.Matrix4(),local=new T.Matrix4()
+ const last=new T.Matrix4(),now=new T.Matrix4(),local=new T.Matrix4(),carry=new T.Matrix4()
+ const spin=new T.Matrix3()
  const accel=new V(),u=new V(),v=new V(),w=new V(),q=new V(),force=new V()
  const contact=[],prev=new V(),shift=new V()
  let before=-1,gap=Infinity,still=0,wrap=null,hat=null,held=null
  const stats={steps:0,moves:0,relaxed:false,pressed:0}
+ // The first courses follow the combed scalp or the knot. Beyond them
+ // only local bend and length should hold a lock together. Use distance
+ // from the tie so changing the tip length cannot move the support.
+ for(const g of guides){
+  g.swing=!!(g.tail||g.braid||g.zone>0&&!g.fixed&&g.soft>=.54&&g.arc>78)
+  if(!g.swing)continue
+  const start=g.tail?8:g.braid&&g.zone===3?7:g.zone===3?52:39
+  let arc=0
+  for(let i=0;i<=g.count;i++){
+   const o=g.nodes[i]
+   arc+=o.d
+   o.free=footSoft(start,Math.min(g.arc*.88,start+(g.tail?31:g.braid?29:39)),arc)
+   o.mobility=lerp(o.mobility,1,o.free)
+   o.pad=g.depth*(.42+.49*(1-footSoft(.6,1,o.u)))+.56
+   if(i&&i<g.count){
+    const a=g.nodes[i-1],b=g.nodes[i+1]
+    o.t=o.d/(o.d+b.d)
+    o.curvature=o.r.clone().sub(u.lerpVectors(a.r,b.r,o.t));o.offset=new V()
+   }
+  }
+ }
  function fit(lining,band){hat=lining;wrap=band;before=-1;still=0}
  function sampleBody(){
   let n=0,change=false
@@ -55,10 +77,16 @@ function hangLocks(T,sculpt){
   if(length<1e-6)return
   // A compressed lock slips before it buckles. Forcing exact equality
   // under compression made zigzags where hair lay between two surfaces.
-  const scale=length<b.d?(g.curl||g.braid?.48:.19):1
+  const scale=length<b.d?(g.swing?.69:g.curl?.48:.19):1
   const k=scale*stiff*(length-b.d)/length,z=!a.u?0:a.mobility/(a.mobility+b.mobility+.0001)
   if(z)a.p.addScaledVector(u,k*z)
   b.p.addScaledVector(u,-k*(1-z))
+ }
+ function flex(g,o,a,b){
+  // Rotate intrinsic curvature with the current chord. An absolute
+  // spring at a free end would hold a long tail up after a roll.
+  q.lerpVectors(a.p,b.p,o.t).add(o.offset)
+  o.p.lerp(q,g.braid?.24:g.tail?.157:.117)
  }
  function braces(g,o,pad,deck){
   const p=o.p
@@ -116,8 +144,10 @@ function hangLocks(T,sculpt){
   }
  }
  function solve(t,m){
-  const elapsed=(t-before)*.06,reset=before<0||elapsed>18||elapsed<0
+  const elapsed=(t-before)*.06
   now.fromArray(m);local.copy(now).invert()
+  const reset=before<0||elapsed<0||Math.abs(m[12]-last.elements[12])>260||
+   Math.abs(m[13]-last.elements[13])>260||Math.abs(m[14]-last.elements[14])>260
   let moved=sampleBody()
   if(!moved)for(let j=0;j<15;j++)if(Math.abs(last.elements[j]-m[j])>(j<12?.00012:.011)){moved=true;break}
   if(!reset&&!held&&!moved&&(still>12||elapsed===0)){
@@ -125,21 +155,29 @@ function hangLocks(T,sculpt){
    return false
   }
   force.set(-m[2],-m[6],-m[10]).normalize()
+  carry.multiplyMatrices(local,last);spin.setFromMatrix4(carry)
   stats.pressed=0
   const n=reset?12:clamp(Math.ceil(elapsed-.0001),1,4)
   const h=reset?1:clamp(elapsed/n,.13,1)
   let error=0
   for(const g of guides){
    const a=g.nodes,soft=g.soft,rate=.228/(1+soft*14.6)
-   const drag=Math.pow(.79+.05*soft,h)
+   const drag=Math.pow(g.swing?.73:.79+.05*soft,h),freeDrag=g.swing?Math.pow(g.braid?.926:g.curl?.881:.914,h):drag
    for(let i=0;i<a.length;i++){
     const o=a[i],r=o.r
     // Measure the speed a rigid material point would have. Difference
     // two successive speeds to keep constant-velocity drags neutral.
     shift.copy(r).applyMatrix4(now).sub(prev.copy(r).applyMatrix4(last))
-    if(reset||shift.lengthSq()>120*120){
+    if(reset||!g.swing&&shift.lengthSq()>120*120){
      o.p.copy(r);o.v.setScalar(0);o.force.setScalar(0);o.prior.setScalar(0)
     }else{
+     if(o.free){
+      // Re-express the last world position and velocity in the new
+      // skull frame. A free strand keeps its inertia during a turn.
+      o.p.lerp(q.copy(o.p).applyMatrix4(carry),o.free)
+      o.v.lerp(q.copy(o.v).applyMatrix3(spin),o.free)
+      if(o.free===1)continue
+     }
      shift.multiplyScalar(1/Math.max(.47,n*h))
      accel.subVectors(o.prior,shift).clampLength(0,13)
      o.prior.lerp(shift,.84)
@@ -150,14 +188,18 @@ function hangLocks(T,sculpt){
    for(let step=0;step<n;step++){
     for(let i=1;i<a.length;i++){
      const o=a[i],p=o.p
-     const k=o.mobility
+     const k=o.mobility,free=o.free||0
      o.last??=new V()
      o.last.copy(p)
-     o.v.addScaledVector(force,(.19+.64*soft)*k*h)
-     if(step===0)o.v.addScaledVector(o.force,(.074+.59*soft)*k)
-     o.v.addScaledVector(q.subVectors(o.r,p),h*(rate+.14*(1-k)**3))
-     o.v.multiplyScalar(drag).clampLength(0,14)
+     o.v.addScaledVector(force,lerp(.19+.64*soft,.46+.08*soft,free)*k*h)
+     if(step===0)o.v.addScaledVector(o.force,(.074+.59*soft)*k*(1-free))
+     if(free<1)o.v.addScaledVector(q.subVectors(o.r,p),h*(1-free)*(rate+.14*(1-k)**3))
+     o.v.multiplyScalar(lerp(drag,freeDrag,free)).clampLength(0,14)
      p.addScaledVector(o.v,h)
+    }
+    if(g.swing)for(let j=0;j<g.count;j++){
+     const turn=sculpt.frame(g,j),o=a[j]
+     if(o.free)o.offset.copy(o.curvature).applyQuaternion(turn)
     }
     // Bend with the rest curvature. Contacts participate in the length
     // solve so a tip does not spring through the pillow on release.
@@ -165,6 +207,7 @@ function hangLocks(T,sculpt){
     for(let pass=0;pass<passes;pass++){
      for(let j=a.length-2;j>0;j--){
       const o=a[j],l=a[j-1],r=a[j+1]
+      if(o.free){flex(g,o,l,r);continue}
       q.subVectors(l.p,l.r).add(w.subVectors(r.p,r.r)).multiplyScalar(.5)
       o.p.addScaledVector(q.add(o.r).sub(o.p),g.curl?.094:g.tail?.258:.164)
      }
@@ -173,16 +216,21 @@ function hangLocks(T,sculpt){
       const o=a[j],p=o.p
       if(held&&held.id===g.id){
        const weight=Math.exp(-((o.u-held.u)**2)/.041)
-       p.lerp(u.copy(o.r).add(held.pull),.48*weight*footSoft(.02,.26,o.u))
+       p.lerp(u.copy(held.origins[j]).add(held.pull),.48*weight*footSoft(.02,.26,o.u))
       }
       satisfy(g,a[j-1],o,1)
-      const pad=g.depth*(.42+.49*(1-footSoft(.6,1,o.u)))+.56
+      if(o.free&&pass===passes-1){
+       const prev=a[j-1].p,l=prev.distanceToSquared(p),bound=o.d*1.014
+       if(l>bound*bound)p.lerp(prev,1-bound/Math.sqrt(l))
+      }
+      const pad=o.pad??g.depth*(.42+.49*(1-footSoft(.6,1,o.u)))+.56
       braces(g,o,pad,pass===0&&step===0||pass===passes-1&&step===n-1)
      }
     }
     for(let j=1;j<a.length;j++){
      const o=a[j],p=o.p
      o.v.subVectors(p,o.last).multiplyScalar(1/h)
+     if(g.swing)o.v.clampLength(0,14)
      if(-p.dot(force)+m[14]<o.support+.16)o.v.multiplyScalar(.54)
      error=Math.max(error,o.v.lengthSq())
     }
@@ -196,7 +244,7 @@ function hangLocks(T,sculpt){
   return true
  }
  function grip(tuft){
-  const pin={id:tuft.id,u:tuft.u,pull:new V()}
+  const pin={id:tuft.id,u:tuft.u,pull:new V(),origins:guides[tuft.id].nodes.map(o=>o.p.clone())}
   const R=clamp(guides[pin.id].arc*1.07,86,232)
   return {R,revert(){if(held===pin)held=null},deform(delta,twist){
    const m=last.elements

@@ -87,6 +87,13 @@
   assert(Math.abs(h.limit-closest)<.01&&closest<0&&h.layer==='contents')
   assert(h.depth>0&&I.travel(vault,vault.o.clone().addScaledVector(vault.x,ux),vault.n,.5,17)===0)
  }
+ s.sectionOrgans=false;a.render(330)
+ const skullLayers=a.patient.cranial.fitted.layers
+ assert(!skullLayers.leftBrain.visible&&!skullLayers.rightBrain.visible&&skullLayers.base.visible)
+ assert(!a.patient.cranial.pick({cranial:'rightBrain'}))
+ assert(at(vault,1,-10).depth>0)
+ s.sectionOrgans=true;a.render(430)
+ assert(skullLayers.rightBrain.visible)
  const lifted=a.patient.cranial.cerebrum('leftBrain')
  lifted.held=true;I.refresh()
  assert(at(vault,1,10).depth===0&&at(vault,1,-10).depth>0)

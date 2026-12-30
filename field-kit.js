@@ -756,7 +756,7 @@ function makeFieldKit(T,model,patient,ward,controls,workshop,kit){
 // The canonical list is valid even when a brush replaced some triangles.
 function makeRopeContact(patient,bonds,a){
  const {surfaceIndex:index,sections,precision}=patient
- const {position,normal,bindPoint,cinch}=patient.mesh.geometry.attributes
+ const {position,normal,bindPoint,cinch,section}=patient.mesh.geometry.attributes
  const P=position.array,N=normal.array,B=bindPoint.array,L=cinch.array
  const count=25,cs=new Float32Array(count),sn=new Float32Array(count)
  for(let j=0;j<count;j++){
@@ -766,16 +766,27 @@ function makeRopeContact(patient,bonds,a){
  const finger=a.pin?.op.f,id=a.data.region,y=a.data.bind[1]
  const reach=finger!=null?19:a.chain?47:23
  const R=sections.regionAt,seen=new Set()
+ // A fitted neckline shares a seam with the skull. Follow that seam
+ // until a cut actually separates the charts, without including jaw,
+ // hair, or the new cut face in the compression stencil.
+ function skin(i){
+  if(!a.neck)return R[i]===id
+  const j=3*i,h=B[j+1]
+  if(h<85||h>123||Math.abs(B[j]-314)>31||section.array[4*i+3]>.5)return false
+  if(neckJoint.mark&&(R[i]===0&&h<neckLine)!==(a.node===spine.head))return false
+  return R[i]===3||R[i]===0&&B[j+2]<16&&!(patient.locks.field[i]>0)
+ }
  for(const block of index.bins()){
-  if(block.id!==id||block.material.min.y>y+reach||block.material.max.y<y-reach)continue
+  if(a.neck?block.id!==0&&block.id!==3:block.id!==id)continue
+  if(block.material.min.y>y+reach||block.material.max.y<y-reach)continue
   const F=index.triangles
   for(const h of block.list){
    const i=F[h],j=F[h+1],k=F[h+2],v=B[i*3+1]
-   if(Math.abs(v-y)>reach||sections.regionAt[i]!==id)continue
+   if(Math.abs(v-y)>reach||!skin(i))continue
    if(finger!=null&&precision.digitAt(id,i)!==finger)continue
    if(a.chain&&segmentAt(id,v)!==a.chain)continue
    faces.push(i*3,j*3,k*3)
-   for(const p of [i,j,k])if(R[p]===id&&!seen.has(p)){
+   for(const p of [i,j,k])if(skin(p)&&!seen.has(p)){
     if(finger!=null&&precision.digitAt(id,p)!==finger)continue
     if(a.chain&&segmentAt(id,B[3*p+1])!==a.chain)continue
     ids.push(p);seen.add(p)
@@ -809,21 +820,26 @@ function makeRopeContact(patient,bonds,a){
   flag()
   n=0;lo=Infinity;hi=0
  }
- function press(mid,axis,r,size,load,pull,flat,fade){
+ function press(mid,axis,r,size,load,pull,flat,fade,band){
   if(n)return
-  const range=r*1.64+1.1,w=flat?1.26:.74+size*1.98
-  const depth=Math.min(r*.225,size*(.67+1.18*load))*(a.data.fabric?.61:1)*fade
-  const shade=(.49+.48*load)*fade
+  const range=r*1.64+1.1,w=band?.49+size*1.42:flat?1.26:.74+size*1.98
+  const depth=(band?Math.min(r*.185,size*(.39+1.31*load)):Math.min(r*.225,size*(.67+1.18*load)))*(a.data.fabric?.61:1)*fade
+  const shade=(band?.32+.62*load:.49+.48*load)*fade
   for(const i of ids){
    const j=3*i,dx=P[j]-mid.x,dy=P[j+1]-mid.y,dz=P[j+2]-mid.z
    const h=axis.x*dx+axis.y*dy+axis.z*dz
-   if(Math.abs(h)>(flat?3.4:Math.max(8*size,w*3.8)))continue
+   const axial=band?.dip?h-collarSlip(band,dx,dy,dz,h):h
+   if(Math.abs(axial)>(flat?3.4:Math.max(8*size,w*3.8)))continue
    const x=dx-axis.x*h,y=dy-axis.y*h,z=dz-axis.z*h
    const d=Math.sqrt(x*x+y*y+z*z)
    if(d>range||d<.001||!flat&&d<r*.37)continue
-   const dist=flat?d-r:h,t=Math.abs(dist)/w
+   const dist=flat?d-r:axial,t=Math.abs(dist)/w
    const rx=x/d,ry=y/d,rz=z/d
-   const side=flat?1:1+.29*load*(rx*pull.x+ry*pull.y+rz*pull.z)
+   const toward=rx*pull.x+ry*pull.y+rz*pull.z
+   // A stretched band only compresses the loaded arc. Fade into
+   // the two tangents instead of stamping a ring through the gap.
+   const side=band?(band.closed?1:footSoft(band.gate+.14,band.gate-.23,toward)):flat?1:1+.29*load*toward
+   if(!side)continue
    const scale=side*depth
    const f=1/(1+t*t*t*t),ridge=.245*Math.exp(-2.72*(t-1.62)**2)
    const offset=scale*(ridge-f)
@@ -843,7 +859,8 @@ function makeRopeContact(patient,bonds,a){
    const inv=1/(Math.sqrt(nx*nx+ny*ny+nz*nz)||1)
    N[j]=nx*inv;N[j+1]=ny*inv;N[j+2]=nz*inv
    const weight=Math.min(1,shade*side)
-   const level=dist/size
+   // The band has one narrow contact stripe, the rope has two turns.
+   const level=dist/size*(band?1.36:1)
    if(!L[l+1]||Math.abs(level)<Math.abs(L[l]/L[l+1])){
     L[l]=level*weight;L[l+1]=weight
    }
@@ -902,6 +919,6 @@ function makeRopeContact(patient,bonds,a){
   }
   contact.hits=hits
  }
- const contact={fit,press,revert,version:index.version,chain:a.chain,finger,hits:0,get count(){return n}}
+ const contact={fit,press,revert,faces,version:index.version,chain:a.chain,finger,hits:0,get count(){return n}}
  return contact
 }

@@ -78,6 +78,20 @@
   const through=support(long)
   assert(through.id==='ribs'&&through.depth>partial.depth+5,'through opening retained wall '+dress)
   assert(!blocked(long),'occluded centre on '+dress)
+  const soft=()=>organs.parts.filter(o=>!organBone(o.index)&&o.mesh.visible)
+  const seen=soft().length
+  assert(seen>0)
+  function show(value){
+   s.sectionOrgans=value
+   a.render(1841);a.scene.updateMatrixWorld(true)
+  }
+  show(false)
+  assert(!soft().length&&wall.wounds.visible&&organs.linings.some(m=>m.visible))
+  assert.deepEqual(support(long),through,'visibility switch changed the collision surface')
+  organs.update(1842,0,{cage:1},true)
+  assert(soft().length>0,'independent inspection hidden')
+  show(false);assert(!soft().length)
+  show(true);assert.equal(soft().length,seen)
   assert(!blocked(long,8)&&!blocked(long,-8),'narrow central view on '+dress)
   assert(blocked(long,40)&&blocked(long,-40),'side wall not intersected on '+dress)
   const before=wall.field.revision
@@ -138,6 +152,14 @@
  Object.assign(carrier,{x:19,y:8,z:54})
  carrier.frame.q.setFromAxisAngle(new THREE.Vector3(0,1,0),.56);refreshFrame(carrier)
  commit(initial,split)
+ const portals=()=>organs.cavities.visible.filter(v=>v.portal?.visible)
+ const old=portals().length
+ assert(old>0)
+ s.sectionOrgans=false;a.render(1845)
+ assert(!portals().length&&!organs.cavities.visible.some(v=>v.mesh.visible))
+ assert(!organs.parts.some(o=>!organBone(o.index)&&o.mesh.visible))
+ s.sectionOrgans=true;a.render(1846);a.scene.updateMatrixWorld(true)
+ assert.equal(portals().length,old)
  const parts=organs.linings.filter(m=>m.visible)
  assert.equal(parts.length,2)
  assert.equal(wall.wounds.children.filter(m=>m.visible).length,8)

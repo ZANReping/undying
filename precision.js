@@ -44,21 +44,6 @@ function makePrecision(T,geo,index,hands,feet,locks,face,skull,regions){
   const name=(e.id===1||e.id===5?'右':'左')+(hand?fingers:toes)[f]
   return info(hand?'finger':'toe',name,{e,chain,f,along,length})
  }
- // Collect the intervening digits only once for two grips on the same
- // extremity. The thumb is stored last but is radial to the index finger.
- function between(a,b){
-  if(!a||!b||a.e!==b.e)return null
-  const hand=a.e.id<3,rank=f=>hand&&f===4?-1:f
-  const low=Math.min(rank(a.f),rank(b.f)),high=Math.max(rank(a.f),rank(b.f))
-  if(high-low<=1)return null
-  const span=[],start=hand?hands.start:feet.start,end=hand?start+hands.count:feet.end
-  for(let i=start;i<end;i++){
-   if(regions[i]!==a.e.id)continue
-   const f=digitAt(a.e.id,i)
-   if(f>=0&&rank(f)>low&&rank(f)<high)span.push(3*i)
-  }
-  return new Uint32Array(span)
- }
  // A band hugs a cross-section of the posed scan. Cache indices only:
  // positions change every time one of the underlying phalanges bends.
  function loop(op){
@@ -462,7 +447,7 @@ function makePrecision(T,geo,index,hands,feet,locks,face,skull,regions){
   previous=active.patch
   return true
  }
- return {begin,move,release,captureLid,restore,step,apply,patch,find,facial,digit,digitAt,loop,between,follow,get current(){return active}}
+ return {begin,move,release,captureLid,restore,step,apply,patch,find,facial,digit,digitAt,loop,follow,get current(){return active}}
 }
 // A small temporary cloth/lock solver. Each welded point has one
 // displacement but can have several shading normals along a scan seam.

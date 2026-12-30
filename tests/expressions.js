@@ -92,8 +92,10 @@
  face.update(null);dentition.pose(null)
  assert(!mesh.visible&&!face.bite)
  assert.equal(JSON.stringify([f,s]),live)
- s.coma=true;braceJaw(1,1);face.update()
+ s.coma=true;braceJaw(1,1);updateExpression(2800,16);face.update()
  assert.equal(f.clench,0)
- assert.deepEqual(face.eyes,[1,1])
- console.log('OK  clench and release, paired arch contact, preview isolation and unconscious closure')
+ assert(face.eyes.every(v=>v<.94))
+ updateExpression(3640,16);face.update()
+ assert(face.eyes.every(v=>v>.5&&v<.9)&&face.open>.15&&face.blank>.8)
+ console.log('OK  clench and release, paired arch contact, preview isolation and passive lids')
 }

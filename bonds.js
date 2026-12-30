@@ -4,24 +4,29 @@ function makeBonds(T,model,patient,loose,props,touch){
  const V=T.Vector3,Q=T.Quaternion
  const pins=[],undoPose=[],bent=[],root=new T.Group()
  const d=new V(),x=new V(),y=new V(),z=new V(),world=new V(),local=new V(),pull=new V()
- const P=patient.mesh.geometry.attributes.position.array,B=patient.mesh.geometry.attributes.bindPoint.array
+ const B=patient.mesh.geometry.attributes.bindPoint.array
  const Z=new V(0,0,1),Y=new V(0,1,0)
  const elastic=makeElastic(T,props,loose)
  const {precision}=patient
  const label=a=>a.data.name||'接触点'
  model.add(root);root.name='橡皮筋与双面胶'
  let first=null,book=null
- function prepare(site,tie){
+ function prepare(site,tie,rubber=false){
   if(!touch.read(site))return false
   if(site.data.local){
+   if(site.wrap?.contact)site.wrap=null
+   site.neck=false
    site.tied=tie
    site.radius=site.data.joint?.r||Math.min(15,Math.max(1.4,(site.obj.radius||8)*.48))
    return true
   }
+  // Knitted stitches and interior-only picks have no body chart.
+  if(!site.data.bind)return false
   if(site.anchor!==site.at||site.chain!==site.c){
    site.at=site.anchor;site.c=site.chain
    const q=touch.asHit(site)
-   site.pin=null;site.patch=null
+   site.pin=null;site.patch=null;site.wrap=null
+   site.neck=rubber&&neckBandTarget(q)
    const digit=precision.digit(q)
    const limb=!!q.c?.edges
    if(digit){
@@ -31,11 +36,14 @@ function makeBonds(T,model,patient,loose,props,touch){
     site.radius=digit.zone==='toe'?(digit.f===0?3.18:2.26):(digit.f===4?2.52:1.99)
     if(tie)site.pin.ring=precision.loop(digit)
     site.data.name=digit.label
+   }else if(site.neck){
+    site.radius=12
+    site.data.name='颈部'
    }else{
     site.radius=limb?clamp(profile(q.region,q.y)[1]*.81,3,20):5
     if(!site.data.name)site.data.name=regions[q.p]
    }
-   if(!tie||!digit){
+   if(!rubber&&(!tie||!digit)){
     const op={zone:q.hair?'hair':q.fabric?'cloth':'skin'}
     site.patch=precision.patch(q,op)
    }
@@ -73,7 +81,7 @@ function makeBonds(T,model,patient,loose,props,touch){
  function hydrate(){
   if(book===s.bonds&&book)return
   clear();patient.face.lidPreview=null;book=s.bonds=Array.isArray(s.bonds)?s.bonds:[]
-  for(const data of book)if(data.a&&(data.type===13?data.b:data.type===14)){
+  for(const data of book)if(data.a&&(data.type===13?data.b||data.loop:data.type===14)){
    if(data.lid){
     const r=data.lid
     if(data.type!==14||r.side!==0&&r.side!==1||typeof r.upper!=='boolean'||
@@ -108,8 +116,8 @@ function makeBonds(T,model,patient,loose,props,touch){
    patient.face.lidPreview=null
   }
   const site=touch.contact(q),tie=type===13
-  if(!site||!prepare(site,tie))return '此处无法固定。'
-  if(tie&&!site.chain&&!site.obj?.mobile&&!site.data.loose)return '请选择指趾、手腕、四肢或小物件。'
+  if(!site||!prepare(site,tie,tie))return '此处无法固定。'
+  if(tie&&!site.chain&&!site.neck&&!site.obj?.mobile&&!site.data.loose)return '请选择指趾、四肢、颈部或小物件。'
   const data=site.data
   data.name??=site.obj?.label
   const info={type,color:cfg.color,strength:cfg.strength,a:data}
@@ -126,10 +134,16 @@ function makeBonds(T,model,patient,loose,props,touch){
   if(!first){
    first=make(info);first.a=site
    if(s.sound)sfx(13,null,{first:true})
-   return '已套住'+label(site)+'，请点选另一端。'
+   return site.neck?'再次点颈部可单独套上，也可以点选另一端。':'已套住'+label(site)+'，请点选另一端。'
   }
   const a=first.a
-  if(!prepare(a,true)){cancel();return '起点已改变，请重新选择。'}
+  if(!prepare(a,true,true)){cancel();return '起点已改变，请重新选择。'}
+  if(a.neck&&site.neck&&(!neckJoint.mark||a.node===site.node)){
+   first.data.loop=true
+   book.push(first.data);first=null
+   if(s.sound)sfx(13)
+   return '橡皮筋已套在颈部。'
+  }
   if(a.pos.distanceTo(site.pos)<1.18||a.pin&&site.pin&&a.pin.op.chain===site.pin.op.chain||
     a.obj&&a.obj===site.obj)return '请选择不同的两个位置。'
   const row=first
@@ -279,7 +293,20 @@ function makeBonds(T,model,patient,loose,props,touch){
     obj.spin.add(d).clampLength(0,.17)
    }
   }else if(n&&n!==grab?.n){
-   if(c){
+   if(a.neck&&!neckJoint.mark){
+    // Resolve the head's share in the moving shoulder frame. Apply
+    // vertical load as a bounded angular impulse, never a longer neck.
+    const h=spine.head,t=trunk.upper
+    if(h!==grab?.n){
+     bodyVector(d,t,v.x,v.y,v.z,true,128)
+     h.x+=d.x*.19;h.y+=d.y*.19
+     const b=h.cervical??={pitch:0,yaw:0,vp:0,vy:0,nod:0,vn:0}
+     b.vp=clamp(b.vp-d.z*.008,-.052,.052)
+    }
+    if(t!==grab?.n&&movableTorso()){
+     t.vx+=v.x*.13;t.vy+=v.y*.13;t.vz+=v.z*.14
+    }
+   }else if(c){
     c.resting=null
     const y=a.data.bind[1],e=c.edges.find(b=>y<=b.b.by)||c.edges.at(-1)
     const t=clamp((y-e.a.by)/(e.b.by-e.a.by||1),0,1)
@@ -512,7 +539,7 @@ function makeBonds(T,model,patient,loose,props,touch){
    if(same)continue
    // Each endpoint can yield. Clamp the impulse, not the separation:
    // collapsing a wide gap in one solver step injects angular energy.
-   const f=row.tension*.89
+   const f=row.tension
    pull.copy(row.axis).multiplyScalar(f)
    impulse(row.a,pull);impulse(row.b,pull.negate())
   }
@@ -548,7 +575,7 @@ function makeBonds(T,model,patient,loose,props,touch){
     if(inside){row.active=mesh.visible=false;continue}
    }
    row.active=mesh.visible=false
-   if(!prepare(a,tie))continue
+   if(!prepare(a,tie,tie))continue
    if(!row.b&&!tie){
     if(!refit){F.moved(false,false);refit=true}
     const m=meet(a)
@@ -562,7 +589,7 @@ function makeBonds(T,model,patient,loose,props,touch){
     }
    }
    const b=row.b
-   if(b&&!prepare(b,tie))continue
+   if(b&&!prepare(b,tie,tie))continue
    mesh.visible=true
    if(b&&shipping(row)){
     // A temporary transfer to the recycler is reversible. Show the
@@ -572,18 +599,23 @@ function makeBonds(T,model,patient,loose,props,touch){
     row.active=true
     if(!tie){locate(a,true);locate(b,true)}
     row.axis.subVectors(b.pos,a.pos)
-    const len=row.axis.length(),u=data.strength*.01
+    const len=row.axis.length(),u=(data.strength??65)*.01
     row.axis.normalize()
     const stretch=Math.max(0,len-(tie?row.rest:.56))
     const change=row.old?clamp(len-row.old,-5,5):0
     row.old=len;row.stretch=stretch
-    row.tension=clamp((stretch*(tie?.092:.184)+change*.12)*(.12+.88*u),0,1)
-    const k=stretch*(tie?.53:.71)*u
+    // Keep the strength control effective even at the force ceiling.
+    row.tension=clamp((stretch*(tie?.096:.184)+change*.12)*(.12+.88*u),0,tie?.88+.12*u:1)
+    const k=stretch*(tie?.59:.71)*u
     pull.copy(row.axis).multiplyScalar(k)
     strain(a,pull,tie);strain(b,pull.negate(),tie)
     touch.read(a);touch.read(b)
    }
-   if(tie)shapeBand(row)
+   if(data.loop)row.tension=clamp((data.strength??65)*.01,0,1)
+   if(tie){
+    if(!refit&&(a.pin||b&&(a.neck||a.chain||b.neck||b.chain))){F.moved(false,false);refit=true}
+    shapeBand(row)
+   }
    else shapeTape(row)
   }
   return !!undoPose.length
@@ -631,8 +663,15 @@ function makeBonds(T,model,patient,loose,props,touch){
   center.copy(site.pos).addScaledVector(site.normal,-r+.45)
   return r
  }
+ let wrap
  function shapeBand(row){
   const {a,b,mesh}=row,g=mesh.geometry
+  if(a.chain||a.neck||b?.chain||b?.neck){
+   wrap??=makeBandFitter(T,patient,{remember(layer){undoPose.push(layer)}},elastic,hoop)
+   elastic.draw(wrap(row),g,ca,sa)
+   return
+  }
+  row.cache=row.seat=null
   const r=hoop(a,A,forward),h=b?hoop(b,C,back):r
   if(!b){C.copy(A);back.copy(forward)}
   normal.copy(a.normal)
@@ -652,27 +691,9 @@ function makeBonds(T,model,patient,loose,props,touch){
   if(perp.lengthSq()<.05)perp.copy(Math.abs(direction.z)>.85?Y:Z).projectOnPlane(direction)
   perp.normalize()
   const gauge=clamp(Math.min(r,h)*.135,.47,1.31)/(1+row.tension*.28)
-  // Tight elastic follows the outside of every intervening digit.
-  // Intersect adjacent supporting lines of the projected cross-section.
-  // This remains continuous as an intermediate finger moves away.
+  // Two independent props only need the original round-pin envelope.
   z.crossVectors(perp,direction).normalize()
-  if(row.from!==a.pin||row.to!==b?.pin){
-   row.from=a.pin;row.to=b?.pin
-   row.through=precision.between(a.pin?.op,b?.pin?.op)
-  }
   for(let j=0;j<samples;j++)boundary[j]=Math.max(r,h+cx[j]*span)+gauge*.62
-  if(row.through){
-   const cut=Math.max(r,h)*1.88+span*.24
-   for(const i of row.through){
-    d.fromArray(P,i).sub(A)
-    const depth=Math.abs(d.dot(z))
-    if(depth>1.2)continue
-    const along=d.dot(direction),height=d.dot(perp)
-    if(along<0||along>span||Math.abs(height)>cut)continue
-    const allowance=gauge*.84-depth*depth*.14
-    for(let j=0;j<samples;j++)boundary[j]=Math.max(boundary[j],along*cx[j]+height*cy[j]+allowance)
-   }
-  }
   for(let j=0;j<samples;j++){
    const k=(j+1)%samples
    const dx=(boundary[j]*cy[k]-boundary[k]*cy[j])*invSin

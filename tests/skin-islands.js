@@ -44,6 +44,11 @@
    const ch=touch.passage(q)
    assert(ch&&touch.exists(ch.key))
    assert.equal(ch.key,h.port.key)
+   s.sectionOrgans=false;a.render(1850)
+   const concealed=visible()
+   assert(!concealed||concealed.rigid,'picked a hidden organ')
+   assert(t.stats.excised===excised&&touch.passage(q))
+   s.sectionOrgans=true;a.render(1860);assert(visible())
    if(h.inward<=-2.4){
     assert(t.insideIsland(q.x,q.y,q.depthZ))
     // Projecting a nearby intact patch onto the same inlet must not
