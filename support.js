@@ -2001,7 +2001,7 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
   // The palm slope also biases impulses toward the distal guide.
   // Distribute the opposing load over the proximal metacarpals so
   // a rocking hand cannot pin the wrist to the side of a forearm.
-  if(stack&&e.tracks)k*=1-.60*(1-ease(.35,.8,k))
+  if(stack&&e.tracks)k*=1-.90*(1-ease(.5,.95,k))
   hit.depth=best;hit.k=reverse?0:k;hit.h=reverse?k:0
   hit.x=hit.y=0;hit.z=reverse?-1:1
   hit.a=g.spans[0];hit.b=h.spans[0]

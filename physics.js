@@ -1074,7 +1074,8 @@ function relaxJoint(c){
  if(c.resting){
   if(c.free||c.id>=3)return
   const wrist=nodeHeight(c.id,e.a)
-  const hinge=(wrist-nodeHeight(c.id,prev.a))/prev.len-(nodeHeight(c.id,e.b)-wrist)/e.len
+  const slope=(wrist-nodeHeight(c.id,e.b))/e.len
+  const hinge=(wrist-nodeHeight(c.id,prev.a))/prev.len+slope
   // Once unloaded, let a raised carpus settle between its neighbours.
   // This is a one-sided moment. Gravity and contact determine height.
   const flex=clamp((hinge-.12)*1.54,0,1)
@@ -1082,6 +1083,12 @@ function relaxJoint(c){
   // Respect the current world limit rather than raising it to bed height.
   e.a.lift=Math.max(e.a.lower??0,e.a.lift-flex)
   if(prev.a.invMass)prev.a.lift+=flex*.42
+  // A palm braced on another arm can take the counter-moment there.
+  // Once the same short load latch as the wrist has expired, return
+  // it to the hand as well. Otherwise the fingers dive and lever the
+  // wrist upwards when a supporting arm slips out from underneath.
+  const last=c.resting.palmAge
+  if(last!=null&&c.resting.age-last>5)e.b.lift+=flex*.64*footSoft(.1,.54,slope)
   return
  }
  if(!c.free&&c.id>=5&&e.foot&&c.edges.length===3&&localMount(limbBase(c.id))){

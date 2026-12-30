@@ -903,6 +903,7 @@ function applyContact(A,B,h){
  if(h.layer){
   const g=h.layer,t=g===A?k:h.h,w=contactMass(g,t,1)
   if(w>.015){
+   if(g.e?.palm&&g.c.resting)g.c.resting.palmAge=g.c.resting.age
    if(g.c.bearing?.layer&&g.thigh)g.c.bearing.grip=1
    if(g.c.id>=5&&g.c.resting){
     const r=g.c.resting
