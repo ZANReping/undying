@@ -705,7 +705,7 @@ function* bindPatient(T,parent,skull){
  yield 'hair'
  const hair=makeTresses(T,parent,scan,locks,rest,bind,pos,norm,map,cranial.plane,pool,dyes,surfaceIndex),flow=hair.offset
  const brows=makeBrowGroom(T,parent,scan,locks,pos,norm,dyes)
- const shadeScalp=makeScalpShade(T,scan,locks,geo,scanned)
+ const shadeScalp=makeScalpShade(T,scan,locks,geo,scanned,pool)
  tissue.patch.customDepthMaterial=cranial.depth
  const precision=makePrecision(T,geo,surfaceIndex,hands,feet,locks,face,skull,sections.regionAt)
  yield 'fitting'
@@ -864,7 +864,7 @@ function* bindPatient(T,parent,skull){
  // move hot rows into dictionary storage on mobile JavaScript engines.
  function skinRow(){
   return {link:null,joint:null,previous:null,k:0,u:0,taper:0,proximal:0,distal:0,running:0,terminal:0,
-   step:0,blend:0,fillet:0,prox:0,dist:0,w:0,x:0,y:0,z:0,yaw:0,pitch:0,c:0,s:0,cp:0,sp:0,twist:0,
+   step:0,armPose:0,blend:0,fillet:0,prox:0,dist:0,w:0,x:0,y:0,z:0,yaw:0,pitch:0,c:0,s:0,cp:0,sp:0,twist:0,
    ct:0,st:0,angle:NaN,vol:0,left:0,right:0,squeeze:0,sag:0,foot:null,arch:null}
  }
  function cachedRows(c,from,through,softness){
@@ -892,10 +892,43 @@ function* bindPatient(T,parent,skull){
   state.valid=true
   return same
  }
+ // Head, garment and torso probes often request overlapping intervals
+ // of the same arm in a single pass. Use an exact pose identity, scoped
+ // to this chain and solver step. Per-row tags also cover sparse calls.
+ // Grip/pressure are fixed for r.step. Fingers are sampled separately.
+ const armStates=new WeakMap()
+ let armRevision=0
+ function armState(c,tick){
+  let state=armStates.get(c)
+  const edges=c.edges,end=edges[edges.length-1]
+  if(!state){
+   state={values:new Float64Array(5*edges.length)}
+   armStates.set(c,state)
+  }
+  let same=state.tick===tick&&Object.is(state.roll,c.roll)&&Object.is(state.hand,end.roll)&&
+   Object.is(state.lag,c.twistLag)&&state.weight===c.mountWeight
+  const v=state.values
+  for(let i=0,j=0;i<edges.length;i++,j+=5){
+   const e=edges[i],{a,b}=e,m=c.mountWeight?e.mount:0
+   if(!Object.is(v[j],a.x)||!Object.is(v[j+1],a.y)||!Object.is(v[j+2],b.x)||!Object.is(v[j+3],b.y)||
+      !Object.is(v[j+4],m)||!Object.is(e.skinA,nodeHeight(c.id,a))||!Object.is(e.skinB,nodeHeight(c.id,b))){
+    same=false
+    v[j]=a.x;v[j+1]=a.y;v[j+2]=b.x;v[j+3]=b.y;v[j+4]=m
+   }
+  }
+  if(!same){
+   state.tick=tick;state.roll=c.roll;state.hand=end.roll;state.lag=c.twistLag
+   state.weight=c.mountWeight;state.id=++armRevision
+  }
+  state.same=same
+  return state
+ }
  function prepare(c,from=0,through=580,active=null,solverStep=0){
   const id=c.id,arm=id<3
   const softness=clamp((s.softness??100)*.01,.45,1.55)
   const jointsY=joints[id],edges=c.edges
+  const track=arm&&solverStep&&simulation.webBudget
+  if(arm&&!track&&armStates.has(c))armStates.get(c).tick=0
   if(cachedRows(c,from,through,softness))return
   // Include the full cache and the torso reaching into both upper legs. Extra rows
   // for cut edges and regrowth are only needed on incomplete chains.
@@ -909,8 +942,9 @@ function* bindPatient(T,parent,skull){
   const grip=held?lerp(held.a.by,held.b.by,grab.k):0
   const ankleGrip=!arm&&held&&Math.abs(grip-jointsY[2])<35
   mountRoll(c)
-  const end=edges.at(-1),hanging=c.free
-  for(const e of edges){
+  const end=edges.at(-1),hanging=c.free,pose=track&&armState(c,solverStep)
+  const repeat=pose&&pose.same,identity=pose?pose.id:0
+  if(!repeat)for(const e of edges){
    e.yaw=downAngle(e.a,e.b)
    // Endpoint heights and hinge membership are shared by every row
    // sampled in this pass, including the sole and skin probes.
@@ -921,7 +955,7 @@ function* bindPatient(T,parent,skull){
    e.cosPitch=Math.cos(e.pitch);e.sinPitch=Math.sin(e.pitch)
    e.slopeX=(e.b.x-e.a.x)/length;e.slopeY=(e.b.y-e.a.y)/length;e.slopeZ=dz/length
   }
-  if(hanging){
+  if(hanging&&!repeat){
    // Follow the orientation of the actual palm back to the free end.
    // Each joint contributes only the minimum rotation between bones.
    end.spin=end.roll??c.roll??0
@@ -934,7 +968,7 @@ function* bindPatient(T,parent,skull){
   // in a section. Reuse them for both skinning and the contact probes.
   const elbow=clamp(c.roll||0,-1.41,1.41)*.37
   const wrist=arm&&!hanging&&end.roll!=null?wristAngle(c,Math.abs(end.roll)>Math.PI?wrap(end.roll):end.roll):0
-  for(let i=1;i<edges.length;i++){
+  if(!repeat)for(let i=1;i<edges.length;i++){
    const p=edges[i-1],q=edges[i]
    const distal=q.a.by===jointsY[2]
    q.span=hingeSpan(arm,distal,q.a.by-p.a.by,q.b.by-q.a.by)
@@ -953,6 +987,11 @@ function* bindPatient(T,parent,skull){
    while(j<edges.length-1&&i>edges[j].b.by)j++
    const e=edges[j],a=e.a,b=e.b,len=b.by-a.by
    const r=table[i]??=skinRow()
+   if(repeat&&r.armPose===identity&&r.step===solverStep&&r.link===e){
+    if(simulation.profile)simulation.profile.reusedArmRows++
+    continue
+   }
+   r.armPose=identity
    // These weights depend only on the material row and the immutable
    // bone interval. A rebuilt chain automatically invalidates them.
    if(r.link!==e){

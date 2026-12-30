@@ -13,7 +13,9 @@ function makeTorsoEnvelope(T,geo,sections,surface,pool){
  // The transfer buffer is only borrowed for one synchronous call.
  // Keep one reusable point array for the next refresh comparison.
  const vertices=stage&&new Float32Array(stage.buffer,stage.byteOffset,stage.length)
- const params=stage&&pool.take(Float64Array,14*32)
+ const params=stage&&pool.take(Float64Array,15*32)
+ const coeff=stage&&new Float64Array(stage.buffer,stage.byteOffset,stage.length/2)
+ const curveSize=2+127*5
  let version=-1,stamp=0,tri,rows,points,sectors,keys,signature
  // A change to one cut band must not invalidate fitted geometry in all
  // other bands. Track the most recent change of each radial profile.
@@ -37,12 +39,28 @@ function makeTorsoEnvelope(T,geo,sections,surface,pool){
   keys=null
   version=surface.version
  }
- function rigidRows(ops,p){
+ // Both directions of the material map use the very same 127 samples.
+ // The temporary table follows the vertex keys during inversion. During
+ // bending it occupies the start of the same synchronous transfer area.
+ function writeCurve(h,k){
+  coeff[k++]=h.nx;coeff[k++]=h.nz
+  for(const r of h.rows){
+   coeff[k++]=r.u;coeff[k++]=r.v;coeff[k++]=r.c;coeff[k++]=r.s;coeff[k++]=r.k
+  }
+ }
+ function unwrapRows(ops,p){
   const parts=trunk.bands
   if(!parts||parts.length>32||P.buffer!==stage.buffer||P.length>=0x1000000)return false
+  const base=(rows.length+1)>>1
+  let curves=0
   for(let i=0;i<parts.length;i++){
-   const d=parts[i],f=d.frame,j=i*14
-   if(spineCurve(d))return false
+   const d=parts[i],f=d.frame,j=i*15,h=spineCurve(d)
+   if(h){
+    if(base+(curves+1)*curveSize>coeff.length)return false
+    writeCurve(h,base+curves*curveSize)
+    curves++
+   }
+   params[j+14]=h?curves:0
    params[j]=d.x;params[j+1]=d.y;params[j+2]=d.z;params[j+3]=f?.cy||0
    params[j+4]=+!!f?.turned
    if(f?.turned)params.set(f.m.elements,j+5)
@@ -59,9 +77,40 @@ function makeTorsoEnvelope(T,geo,sections,surface,pool){
    }
   }
   stage.set(keys)
-  ops.unwrapTorso(p.byteOffset,P.byteOffset,stage.byteOffset,rows.length,params.byteOffset)
+  ops.unwrapTorso(p.byteOffset,P.byteOffset,stage.byteOffset,rows.length,params.byteOffset,coeff.byteOffset+8*base)
   return true
  }
+ function packed(a){
+  return a?.array instanceof Float32Array&&a.itemSize===3&&!a.normalized&&!a.isInterleavedBufferAttribute
+ }
+ function bend({source,shape,local,back,na,nb,h}){
+  if(!stage||!pool.ops?.bendInterior)return false
+  const {position:p,normal:n}=source.attributes
+  if(!packed(p)||n&&(!packed(n)||p.count!==n.count)||!back.elements[15])return false
+  const dest=shape.attributes
+  writeCurve(h,0)
+  coeff.set(local.elements,curveSize);coeff.set(back.elements,curveSize+16)
+  coeff.set(na.elements,curveSize+32);coeff.set(nb.elements,curveSize+41)
+  const bounds=curveSize+50,base=2*(bounds+4),limit=Math.floor((stage.length-base)/(n?6:3))*3
+  // Leave chunked geometry to the renderer. A partial sphere would
+  // affect picking and transparent ordering even with culling disabled.
+  const all=p.count>0&&p.array.length<=limit
+  const at=stage.byteOffset+4*base
+  for(let i=0;i<p.array.length;i+=limit){
+   const end=Math.min(p.array.length,i+limit),len=end-i
+   vertices.set(len===p.array.length?p.array:p.array.subarray(i,end),base)
+   if(n)vertices.set(len===n.array.length?n.array:n.array.subarray(i,end),base+len)
+   pool.ops.bendInterior(at,n?at+4*len:0,len,coeff.byteOffset,all?coeff.byteOffset+8*bounds:0)
+   dest.position.array.set(vertices.subarray(base,base+len),i)
+   if(n)dest.normal.array.set(vertices.subarray(base+len,base+2*len),i)
+  }
+  if(all){
+   const s=shape.boundingSphere??=new T.Sphere()
+   s.center.fromArray(coeff,bounds);s.radius=coeff[bounds+3]
+  }else shape.boundingSphere=null
+  return true
+ }
+ function pose(mesh,d,x,y,z){poseInsideMesh(mesh,d,x,y,z,bend)}
  // Intersect each horizontal segment with all the rays it spans. Keep
  // the outside fold of two-ply fabric and the enclosing skin at seams.
  function edge(row,x,z,u,v){
@@ -83,7 +132,7 @@ function makeTorsoEnvelope(T,geo,sections,surface,pool){
   const scratch=simulation.webBudget&&stage&&pool.ops&&pool.borrowProjection?.()
   const ops=scratch&&points.byteLength+rows.length<=scratch.byteLength&&rows.length<=stage.length&&pool.ops
   const p=ops?scratch:points
-  if(!ops||!rigidRows(ops,p))for(let j=0;j<rows.length;j++){
+  if(!ops||!unwrapRows(ops,p))for(let j=0;j<rows.length;j++){
    const k=rows[j],n=j*3,d=bodyShift(B[k+1])
    if(articulated(d)){
     undoBody(q,d,P[k],P[k+1],P[k+2])
@@ -302,5 +351,5 @@ function makeTorsoEnvelope(T,geo,sections,surface,pool){
   // traversal. Static source buffers remain shared with the study view.
   if(!batch||!finishBatch(block.live))finishVisceralSkin(block.live)
  }
- return {radius,refresh,fit,discard,release,get version(){return stamp}}
+ return {radius,refresh,fit,pose,discard,release,get version(){return stamp}}
 }

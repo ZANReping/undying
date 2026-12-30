@@ -12,6 +12,8 @@
  const checksum=b=>require('node:crypto').createHash('sha256').update(b).digest('hex').slice(0,16)
  let t=1500
  Object.assign(s,{outfit:process.env.LOOK||'sailor',pain:0,motion:true})
+ if(scenario==='flexcut')Object.assign(s,{detail:true,sectionOrgans:true,physicsSleep:false,loose:{},
+  marks:[{...trunkSite({region:3,y:199}),p:4,i:7,cut:true}]})
  markRevision++;rebuildRig()
  const d=trunk.upper,V=THREE.Vector3,props=a.ward.props
  const settle=n=>{while(n-->0)simulate();a.render(t+=17)}
@@ -101,6 +103,30 @@
    grab.x=315+31*Math.sin(i*.146);grab.y=124+37*Math.cos(i*.094)
    grab.raise=30+11*Math.cos(i*.132);grab.roll=.37*Math.sin(i*.109)
   }
+ }else if(scenario==='flexcut'){
+  // Two mobile chains, two torso bands. Re-grip while lifted and
+  // turn across the body's long axis, including two free releases.
+  settle(10)
+  move(1,314,61,90);settle(35);grab=null;settle(12)
+  move(2,314,163,70);settle(35);grab=null;settle(24)
+  for(const id of [1,2])s.marks.push({p:id,cut:true,i:7,...sawSite({p:id,region:id,x:314+42*side(id),y:123})})
+  markRevision++;rebuildRig();settle(12)
+  assert(trunk.bands.length===2&&rig[1].parts.at(-1).free&&rig[2].parts.at(-1).free)
+  const pick=()=>{
+   const axialY=192,p=bodyPoint(new V(),d,314,axialY,0)
+   grab={n:d,c:spine,spatial:true,x:d.x,y:d.y,startX:d.x,startY:d.y,zero:d.z,roll:0,
+    height:97,axialY,world:new V(p.x,-p.y,p.z)}
+   startBodyTurn(grab,new THREE.PerspectiveCamera())
+  }
+  pick()
+  drag=i=>{
+   if(i===31||i===82)grab=null
+   if(i===53)pick()
+   if(grab){
+    grab.x=106*Math.sin(i*.069);grab.y=41*Math.cos(i*.12);grab.height=92+50*Math.sin(i*.052)
+    turnBodyGrip(grab,.068,'across')
+   }
+  }
  }else if(scenario==='crown'){
   // Move each palm over the fringe, alternate pressure, then let the
   // fingers rest on the moving surface and test re-grip from both sides.
@@ -163,6 +189,7 @@
   simulation.lag=0;simulation.last=t
  }
  let contacts=0,draws=0,pressure=0,ticks=0,dropped=0,compact=0,headContacts=0
+ let bentCount=0
  function measure(){
   for(let i=-30;i<frames;i++){
    drag(i)
@@ -196,6 +223,9 @@
     if(process.env.EXTRA_TRACE){
      const {attributes,index,drawRange}=a.patient.mesh.geometry
      hashes.push(checksum(attributes.finger.array),checksum(index.array.subarray(0,drawRange.count)))
+     const locks=a.patient.hair.strands?.mesh.geometry.attributes
+     hashes.push(checksum(attributes.repair.array))
+     if(locks)hashes.push(checksum(locks.position.array),checksum(locks.normal.array))
      for(const c of simulation.chains)for(const {foot} of c.edges)if(foot)
       hashes.push(checksum(foot.gaps),checksum(foot.loads))
      const pillow=a.ward.pillow.mesh.geometry.attributes
@@ -204,12 +234,21 @@
       const {position,normal}=mesh.geometry.attributes
       hashes.push(checksum(position.array),checksum(normal.array))
      }
+     if(scenario==='flexcut')a.scene.traverseVisible(m=>{
+      if(!m.isMesh||curvedInterior.get(m)?.shape!==m.geometry)return
+      const g=m.geometry,{position,normal}=g.attributes
+      if(!g.boundingSphere)g.computeBoundingSphere()
+      hashes.push(checksum(position.array),normal?checksum(normal.array):'-',
+       checksum(JSON.stringify(g.boundingSphere)))
+      bentCount++
+     })
     }
     rows.push(hashes.join(' '))
    }
   }
  }
  measure()
+ if(trace&&process.env.EXTRA_TRACE&&scenario==='flexcut')assert(bentCount,'missing bent meshes')
  if(trace)fs.writeFileSync(trace,rows.join('\n')+'\n')
  assert(position.array.every(Number.isFinite)&&normal.array.every(Number.isFinite))
  if(grab)assert.equal(draws,frames,'skipped an interacting pose')

@@ -107,7 +107,7 @@ function makeTresses(T,parent,scan,locks,rest,bind,pos,norm,map,plane,pool,dyes,
    slide.constrain(m)
    if(neckJoint.mark)slide.yieldToContacts(m)
   }
-  if(!inside&&!strands)strands=combStrands(T,parent,scan,locks,rest,bind,pos,norm,map,plane,dyes)
+  if(!inside&&!strands)strands=combStrands(T,parent,scan,locks,rest,bind,pos,norm,map,plane,dyes,pool)
   if(strands)strands.pose(m,inside,pinched,lag,revision)
  }
  return {offset,advance,pose,cover:slide.cover,guides,extra,withoutLocks,get visible(){return visible&&!bald},
@@ -119,7 +119,7 @@ function makeTresses(T,parent,scan,locks,rest,bind,pos,norm,map,plane,pool,dyes,
 // A single skinned draw, with tapered locks, split ends and flyaways.
 // Contacts always hit the original moving surface. These fine fibres
 // cannot intercept a gesture intended for an eye, eyelid or nearby tool.
-function combStrands(T,parent,scan,locks,rest,bind,pos,norm,map,plane,dyes){
+function combStrands(T,parent,scan,locks,rest,bind,pos,norm,map,plane,dyes,pool){
  const {tris:F,src}=scan,A=new Uint16Array(scanBytes(strandMap.data).buffer)
  const B=new Uint16Array(scanBytes(strandMap.commands).buffer)
  const count=A.length/3,geometry=new T.BufferGeometry(),steps=3
@@ -224,6 +224,31 @@ function combStrands(T,parent,scan,locks,rest,bind,pos,norm,map,plane,dyes){
   }
   return true
  }
+ // Borrow the projection scratch only during this synchronous update.
+ // The visible attributes remain independent of the next collision map.
+ let batch
+ function project(){
+  if(!simulation.webBudget||!pool?.ops?.poseStrands)return false
+  const buf=pool.borrowProjection?.()
+  if(!buf||buf.buffer!==pos.buffer)return false
+  if(!batch){
+   const ids=32,sp=ids+index.length,load=sp+shape.length,run=load+strength.length
+   const mid=run+ranges.length,points=mid+center.length,axes=points+out.length
+   if(axes+directions.length>buf.length)return false
+   const address=i=>buf.byteOffset+4*i
+   const frame=new Float64Array(buf.buffer,buf.byteOffset,16)
+   const rows=new Uint32Array(buf.buffer,buf.byteOffset,buf.length)
+   const position=buf.subarray(points,axes),normal=buf.subarray(axes,axes+directions.length)
+   batch=()=>{
+    frame.set(matrix);rows.set(index,ids);buf.set(shape,sp);buf.set(strength,load);rows.set(ranges,run)
+    pool.ops.poseStrands(pos.byteOffset,frame.byteOffset,address(ids),address(sp),address(load),
+     address(run),ranges.length,count,address(mid),position.byteOffset,normal.byteOffset,wardFloorZ+.05)
+    out.set(position);directions.set(normal)
+   }
+  }
+  batch()
+  return true
+ }
  function pose(m,inside,pinched,lag,revision){
   mesh.visible=!inside
   if(inside)return
@@ -231,6 +256,10 @@ function combStrands(T,parent,scan,locks,rest,bind,pos,norm,map,plane,dyes){
   if(!dirty)for(let i=0;i<15;i++)if(Math.abs(matrix[i]-m[i])>(i<12?.00008:.003)){dirty=true;break}
   if(!dirty)return
   matrix.set(m);version=revision;wasPulled=pinched;before=lag;stats.updates++
+  if(project()){
+   P.needsUpdate=N.needsUpdate=true
+   return
+  }
   for(let k=0,j=0;k<index.length;k+=3,j+=9){
    const a=index[k],b=index[k+1],c=index[k+2],u=shape[j],v=shape[j+1],w=1-u-v
    center[k]=pos[a]*u+pos[b]*v+pos[c]*w

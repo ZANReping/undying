@@ -11,17 +11,25 @@ const collisionLabels=['碰撞体更新','床面与地面','足底支撑','设�
 // For instance the digit and object solvers can also request a skull map.
 const surfaceKeys=['headGrid','headSamples','torsoSamples','limbSamples']
 const surfaceLabels=['生成头部接触面','头部表面采样','躯干表面采样','肢体间表面采样']
+// CPU submission intervals only. A driver wait can be included in
+// any interval. Do not issue a GPU flush to obtain benchmark data.
+const renderKeys=['portraitDraw','portraitCopy','roomDraw','present','viewSetup']
+const renderLabels=['神态窗口绘制','神态画面复制','场景绘制与阴影','主画面显示','镜头与场景准备']
 const workKeys=['headPasses','testedPairs','reusedPairs','sleepBands','sleepHeads','cacheWounds','cacheCaps','cacheOrgans','cacheSoft','cacheOffsets','budgetDrops','stallDrops',
- 'headWindows','headFull','headExpanded','batchCalls','regionCalls','batchPoints','scalarPoints','prunedPoints','interiorProbes']
+ 'headWindows','headFull','headExpanded','batchCalls','regionCalls','batchPoints','scalarPoints','prunedPoints','interiorProbes',
+ 'headSparse','reusedArmRows','foldBatches','regionReuses','bentMeshes','bentVertices','curvedBands','turnedBands',
+ 'portraitFrames','shadowFrames','roomCalls','roomTriangles','portraitCalls','portraitTriangles']
 function webTrace(){
  const collisions=Object.fromEntries(collisionKeys.map(key=>[key,0]))
  const surfaces=Object.fromEntries(surfaceKeys.map(key=>[key,0]))
+ const render=Object.fromEntries(renderKeys.map(key=>[key,0]))
  const values=Object.fromEntries(webSpans.map(key=>[key,0]))
- return {values,collisions,surfaces,at:0,cached:0,reason:'',
+ return {values,collisions,surfaces,render,at:0,cached:0,reason:'',
   reset(t){
    for(const key of webSpans)values[key]=0
    for(const key of collisionKeys)collisions[key]=0
    for(const key of surfaceKeys)surfaces[key]=0
+   for(const key of renderKeys)render[key]=0
    for(const key of workKeys)this[key]=0
    this.at=t;this.cached=0;this.reason=''
    this.local=0;this.reused=0;this.passes=0;this.peak=0
@@ -30,6 +38,13 @@ function webTrace(){
    const now=performance.now()
    collisions[key]+=now-start
    return now
+  },
+  submitted(pass,start,renderer){
+   const end=performance.now(),info=renderer.info?.render
+   render[pass+'Draw']+=end-start
+   this[pass+'Calls']+=info?.calls||0
+   this[pass+'Triangles']+=info?.triangles||0
+   return end
   },
   mark(key,t=performance.now()){
    values[key]+=t-this.at;this.at=t
@@ -46,8 +61,8 @@ function webBenchStats(rows){
  const mean=key=>round(sum(key)/rows.length)
  const percentile=q=>round(dt[Math.ceil(q*dt.length)-1])
  const averages=keys=>Object.fromEntries(keys.map(k=>[k,mean('ms_'+k)]))
- const peaks=keys=>Object.fromEntries(keys.map(k=>{
-  const samples=rows.map(row=>row['ms_'+k]||0).sort((a,b)=>a-b)
+ const peaks=(keys,prefix='ms_')=>Object.fromEntries(keys.map(k=>{
+  const samples=rows.map(row=>row[prefix+k]||0).sort((a,b)=>a-b)
   return [k,samples[Math.ceil(.95*samples.length)-1]]
  }))
  const duration=sum('ms')
@@ -70,6 +85,8 @@ function webBenchStats(rows){
   worker:{state:rows.at(-1).workerState,sent:sum('queued'),completed:sum('completed'),late:sum('late')},
   collisionMs:averages(collisionKeys),collisionP95Ms:peaks(collisionKeys),
   surfaceMs:averages(surfaceKeys),surfaceP95Ms:peaks(surfaceKeys),
+  renderMs:averages(renderKeys),renderP95Ms:peaks(renderKeys),
+  frameP95Ms:peaks(['physics','deform','draw'],''),partsP95Ms:peaks(webSpans,''),
   work:Object.fromEntries(workKeys.map(k=>[k,sum(k)])),
   partsMs:Object.fromEntries(webSpans.map(k=>[k,mean(k)]))}
 }
@@ -223,6 +240,17 @@ function createWebBenchmark(){
   for(const key of webSpans)row[key]=round(p.values[key])
   for(const key of collisionKeys)row['ms_'+key]=round(p.collisions[key])
   for(const key of surfaceKeys)row['ms_'+key]=round(p.surfaces[key])
+  let submitted=0
+  for(const key of renderKeys){
+   if(key==='viewSetup')continue
+   submitted+=p.render[key]
+   row['ms_'+key]=round(p.render[key])
+  }
+  row.ms_viewSetup=round(Math.max(0,end-timing.posed-submitted))
+  if(typeof trunk!=='undefined')for(const d of trunk.bands||[]){
+   if(d.frame?.bow?.active)p.curvedBands++
+   if(d.frame?.turned)p.turnedBands++
+  }
   for(const key of workKeys)row[key]=p[key]||0
   const worker=simulation.skin?.worker
   row.workerState=worker?.state||'idle'
@@ -254,6 +282,8 @@ function createWebBenchmark(){
   }
   const breakdown=costs(collisionKeys,collisionLabels,m.collisionMs,m.collisionP95Ms)
   const surfaces=costs(surfaceKeys,surfaceLabels,m.surfaceMs,m.surfaceP95Ms)
+  const render=costs(renderKeys,renderLabels,m.renderMs,m.renderP95Ms)
+  const shape=costs(webSpans.slice(4),webSpanNames.slice(4),m.partsMs,m.partsP95Ms)
   const w=m.work
   const calm=phases.recovery||phases.release||phases.free
   const why=calm&&Object.keys(calm.wake).filter(k=>causes[k]).sort((a,b)=>calm.wake[b]-calm.wake[a])[0]
@@ -268,8 +298,12 @@ function createWebBenchmark(){
    (config.physicsSleep!==false?'<p>累计分区休眠步数为四肢 '+m.localChains+'、躯干分段 '+m.work.sleepBands+'、头部 '+m.work.sleepHeads+'。</p>':'')+
    (breakdown?'<details><summary>碰撞耗时明细 · 每帧毫秒</summary><table><thead><tr><th>类别</th><th>平均</th><th>P95</th></tr></thead><tbody>'+breakdown+'</tbody></table><p>这些耗时已包含在物理时间内。共检测 '+m.work.testedPairs+' 对，局部头部复查 '+m.work.headPasses+' 轮。</p></details>':'')+
    (surfaces?'<details><summary>接触面计算明细 · 每帧毫秒</summary><table><thead><tr><th>类别</th><th>平均</th><th>P95</th></tr></thead><tbody>'+surfaces+'</tbody></table>'+
-    '<p>以上耗时已计入各阶段，无需与碰撞耗时相加。头部局部生成 '+w.headWindows+' 次，完整生成 '+w.headFull+' 次，其中越界补全 '+w.headExpanded+' 次。</p>'+
+    '<p>以上耗时已计入各阶段，无需与碰撞耗时相加。头部局部生成 '+w.headWindows+' 次，其中分区计算 '+w.headSparse+' 次。完整生成 '+w.headFull+' 次，其中越界补全 '+w.headExpanded+' 次。</p>'+
     '<p>批量提交 '+w.batchPoints+' 个采样点，逐点路径收到 '+w.scalarPoints+' 个，提前排除 '+w.prunedPoints+' 个。重复提交按次计数。</p></details>':'')+
+   (shape?'<details><summary>形变耗时明细 · 每帧毫秒</summary><table><thead><tr><th>部位</th><th>平均</th><th>P95</th></tr></thead><tbody>'+shape+'</tbody></table>'+
+    '<p>屈膝接触批量求解 '+w.foldBatches+' 次，复用接触候选列表 '+w.regionReuses+' 次，复用手臂采样行 '+w.reusedArmRows+' 次。器官和腔壁弯曲累计更新 '+w.bentVertices+' 个顶点。</p></details>':'')+
+   (render?'<details><summary>绘制提交明细 · 每帧毫秒</summary><table><thead><tr><th>阶段</th><th>平均</th><th>P95</th></tr></thead><tbody>'+render+'</tbody></table>'+
+    '<p>共更新神态 '+w.portraitFrames+' 帧、阴影 '+w.shadowFrames+' 帧。这里记录主线程提交与等待时间，无法直接测量 GPU 执行时间。</p></details>':'')+
    (top?'<p>每帧主要耗时为'+top+'。</p>':'')+
    '<p>渲染尺寸 '+size+'。时间单位为毫秒。P95 表示 95% 的帧间隔不超过该值。平均绘制提交 '+m.drawSubmitMs.toFixed(1)+' 毫秒，复用形变 '+m.cachedPoseFrames+' 帧。</p>'+
    (m.quietFrames?'<p>有 '+m.quietFrames+' 帧处于静止降频，建议对比操作阶段。</p>':'')+

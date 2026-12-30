@@ -443,7 +443,7 @@ function makeBodyTissue(){
   out.z=lerp(evalPatch(a,18,u,v),evalPatch(b,18,u,v),layer)
   return out
  }
- function mount(rest,bind,region,base,n){
+ function mount(rest,bind,region,base,n,pool){
   const backs=[[],[]],abdomen=[[],[]]
   const groups=Array.from({length:8},()=>[]),bell=x=>Math.exp(-x*x),ease=footSoft
   for(let i=0;i<n;i++){
@@ -475,8 +475,50 @@ function makeBodyTissue(){
   const layers=groups.map(list=>({rows:Float32Array.from(list),delta:new Float64Array(list.length/2)}))
   const rows=backs.map(list=>Float32Array.from(list))
   const belly=abdomen.map(list=>({rows:Float32Array.from(list),delta:new Float64Array(list.length/8*3)}))
+  // The packed courses are immutable. Stage one field at a time in
+  // the existing transfer buffer. Keep the same double displacement
+  // cache as the scalar path, including vertices beyond a section.
+  const stage=pool?.ops?.wallOffsets&&pool.transfer
+  const data=stage&&new Float32Array(stage.buffer,stage.byteOffset,stage.length)
+  const field=stage&&new Float64Array(stage.buffer,stage.byteOffset,stage.length/2)
+  function applyPatch(pos,layer,source,scale,isWall){
+   const {rows:list,delta}=layer,reuse=sameField(layer,source)
+   const base=isWall?wall.length:68,stride=isWall?8:6
+   const size=Math.floor((data.length-base)/(stride+6))
+   const kernel=isWall?pool.ops.wallOffsets:pool.ops.patchOffsets
+   const offset=data.byteOffset
+   if(isWall)data.set(wall)
+   else{
+    field.set(source)
+    field[27+5]=rig[5].mark?.y??Infinity;field[27+6]=rig[6].mark?.y??Infinity
+   }
+   const count=delta.length/3
+   for(let i=0;i<count;i+=size){
+    const end=Math.min(i+size,count),n=end-i,d=(base+n*stride)/2
+    data.set(n===count?list:list.subarray(i*stride,end*stride),base)
+    if(reuse)field.set(n===count?delta:delta.subarray(i*3,end*3),d)
+    kernel(pos.byteOffset,offset,offset+4*base,n,offset+8*d,scale,+reuse)
+    if(!reuse)delta.set(field.subarray(d,d+3*n),3*i)
+   }
+  }
+  function applyBack(pos,list){
+   const bands=trunk.bands
+   if(!bands?.length||16*bands.length+list.length>data.length)return false
+   for(let i=0,k=0;i<bands.length;i++,k+=8){
+    const pair=lumbar.get(bands[i])
+    field[k]=i?trunk.cuts[i-1].y:-Infinity;field[k+1]=+!!pair
+    if(!pair)continue
+    const a=pair[0].offset,b=pair[1].offset
+    field[k+2]=a.x;field[k+3]=a.y;field[k+4]=a.z
+    field[k+5]=b.x;field[k+6]=b.y;field[k+7]=b.z
+   }
+   data.set(list,16*bands.length)
+   pool.ops.backOffsets(pos.byteOffset,data.byteOffset+64*bands.length,list.length/4,field.byteOffset,bands.length)
+   return true
+  }
   return function apply(pos,scan,fit){
-   if(sagging){
+   const batch=simulation.webBudget&&stage&&pool.ops&&pos.buffer===stage.buffer
+   if(sagging&&!(batch&&applyBack(pos,rows[+scan]))){
     const data=rows[+scan],single=trunk.parts.length?null:lumbar.get(trunk.upper)
     for(let i=0;i<data.length;i+=4){
      const k=data[i],l=data[i+2],r=data[i+3]
@@ -486,15 +528,16 @@ function makeBodyTissue(){
      pos[k]+=l*u.x+r*v.x;pos[k+1]+=l*u.y+r*v.y;pos[k+2]+=l*u.z+r*v.z
     }
    }
-   displaceWall(pos,belly[+scan],scan)
+   if(batch)applyPatch(pos,belly[+scan],wall,scan?.71:1,true)
+   else displaceWall(pos,belly[+scan],scan)
    for(let q=0;q<4;q++){
     const rear=q>=2
     if(!!scan!==!!(rear?fit.skirt:fit.blouse))continue
     const layer=layers[q+(scan?4:0)],{rows:list,delta}=layer
     if(!list.length)continue
-    const m=patches[q].surface
+    const m=patches[q].surface,scale=scan?(rear?.54:.77):1
+    if(batch){applyPatch(pos,layer,m,scale,false);continue}
     if(!sameField(layer,m)){
-     const scale=scan?(rear?.54:.77):1
      for(let i=0,j=0;i<list.length;i+=6,j+=3){
       const u=list[i+1],v=list[i+2],f=list[i+3]*scale
       delta[j]=f*evalPatch(m,0,u,v)

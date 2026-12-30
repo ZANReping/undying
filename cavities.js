@@ -89,6 +89,7 @@ function trimOrgan(T,g,axis,value,sign){
 // of local cuts. The full vertex buffers never enter the save file.
 function makeCavities(T,parent,getPart,makeMaterial,windows,envelope){
  const V=T.Vector3,cache=new Map(),visible=[]
+ const pose=envelope?.pose||poseInsideMesh
  let headSource=null
  let layout=''
  const keyOf=d=>d.root+'@'+[d.lo,d.hi,...d.path.flat()].join('/')
@@ -171,7 +172,7 @@ function makeCavities(T,parent,getPart,makeMaterial,windows,envelope){
   const x=314+c.x*.73-(c.y-230)*Math.sin(turn),y=mid+(c.y-mid)*scale,z=3+c.z*.77
   envelope?.release(mesh)
   envelope?.fit(mesh,shift,x,y,z,1.8)
-  poseInsideMesh(mesh,shift,x,y,z)
+  pose(mesh,shift,x,y,z)
   mesh.material.color.setScalar(.84);mesh.material.emissive.setHex(0x140507)
   organEtching(part)
   part.flags.set(0,0,s.detail?1:0,0)

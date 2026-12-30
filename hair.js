@@ -323,7 +323,7 @@ function makeFlyaways(T,mesh){
 // A small gather around the head rather than an ambient shadow baked
 // into the old fringe. The lookup contains only reference vertices,
 // never a second copy of the skin. Work in world space after combing.
-function makeScalpShade(T,scan,locks,geo,scanned){
+function makeScalpShade(T,scan,locks,geo,scanned,pool){
  const table=hairSamples.shade
  if(!table)return ()=>{}
  const skin=[],fibres=[]
@@ -333,22 +333,30 @@ function makeScalpShade(T,scan,locks,geo,scanned){
  for(let j=0;j<refs.length;j++)near[j]=j%4?fibres[refs[j]]*3:skin[refs[j]]
  const a=geo.attributes.repair,P=geo.attributes.position.array,F=a.array
  a.setUsage(T.DynamicDrawUsage)
+ const stage=pool?.ops?.scalpShade&&pool.transfer
+ const shades=stage&&P.buffer===stage.buffer&&near.length*1.5<=stage.length&&
+  new Float64Array(stage.buffer,stage.byteOffset+near.byteLength,near.length/4)
  let last,live=false,shown
  return (hair,stretch)=>{
   if(!stretch&&!live&&last===hair.revision&&shown===hair.visible)return
   last=hair.revision;live=stretch;shown=hair.visible
+  const batch=shown&&simulation.webBudget&&shades&&pool.ops
+  if(batch){
+   stage.set(near)
+   batch.scalpShade(P.byteOffset,stage.byteOffset,shades.length,shades.byteOffset)
+  }
   let dirty=false
   for(let j=0;j<near.length;j+=4){
    const i=near[j],k=3*i
    let occlusion=0
-   if(shown){
+   if(shown&&!batch){
     const x=P[k],y=P[k+1],z=P[k+2]
     for(let f=1;f<=3;f++){
      const b=near[j+f],dx=x-P[b],dy=y-P[b+1],dz=z-P[b+2]
      occlusion+=footSoft(17.5,1.8,Math.sqrt(dx*dx+dy*dy+dz*dz))
     }
    }
-   const v=2+occlusion/3
+   const v=batch?shades[j>>2]:2+occlusion/3
    if(Math.abs(F[i]-v)>.012||!shown&&F[i]!==2){F[i]=v;dirty=true}
   }
   if(!dirty)return

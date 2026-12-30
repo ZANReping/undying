@@ -657,7 +657,7 @@ function interiorPoint(mesh,p){
  p.x+=314;undoArc(p,pool.h);p.x-=314
  return p.applyMatrix4(pool.inverse)
 }
-function curveInterior(mesh,d,x,y,z){
+function curveInterior(mesh,d,x,y,z,bend){
  unbendInterior(mesh)
  const h=spineCurve(d)
  if(!h)return
@@ -713,7 +713,11 @@ function curveInterior(mesh,d,x,y,z){
  back.copy(carried).invert()
  na.getNormalMatrix(local);nb.getNormalMatrix(back)
  const P=shape.attributes.position,N=shape.attributes.normal
- for(let i=0;i<P.count;i++){
+ if(simulation.profile){
+  simulation.profile.bentMeshes++;simulation.profile.bentVertices+=P.count
+ }
+ const accelerated=simulation.webBudget&&bend?.(pool)
+ if(!accelerated)for(let i=0;i<P.count;i++){
   probe.fromBufferAttribute(attr.position,i).applyMatrix4(local)
   const r=arcAt(h,probe.y)
   arcMap(probe,h,r,probe.x,probe.y,probe.z).applyMatrix4(back)
@@ -726,11 +730,12 @@ function curveInterior(mesh,d,x,y,z){
  }
  P.needsUpdate=true
  if(N)N.needsUpdate=true
- shape.boundingSphere=null;shape.boundingBox=null
+ if(!accelerated)shape.boundingSphere=null
+ shape.boundingBox=null
  mesh.geometry=shape
 }
-function poseInsideMesh(mesh,d,x,y,z){
- curveInterior(mesh,d,x,y,z)
+function poseInsideMesh(mesh,d,x,y,z,bend){
+ curveInterior(mesh,d,x,y,z,bend)
  bodyPoint(mesh.position,d,x,y,z)
  orientSection(mesh.quaternion,d,y)
 }

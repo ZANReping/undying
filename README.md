@@ -2,7 +2,7 @@
 
 中文单人 3D 游戏，提供网页版和原生客户端。角色弥生为虚构的成年不死人。含非色情的虚构血腥表现，可在设置里关闭血腥细节、音效和命中闪光。人体结构用于游戏演示。
 
-## 原生客户端 30.20.5 与网页版 3019.14
+## 原生客户端 30.20.5 与网页版 3019.15
 
 [在线游玩](https://undying-zan.zanreping.chatgpt.site)　·　[安装与迁移指南](native/INSTALL.md)　·　[原生工程与构建方法](native/README.md)　·　[校验文件](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.5/SHA256SUMS.txt)
 
@@ -15,7 +15,7 @@
 
 客户端包含游戏资源，安装后可离线启动。游戏采用 Godot、C++ 和内嵌 V8，保留原有 Three.js 场景和 JS 玩法。应用各自保存进度。
 
-网页版 3019.14 仍用 1/60 秒的固定步长。每帧按实测耗时安排补算，触屏的参考预算为 18 毫秒，其他设备为 22 毫秒。每帧最多执行 6 次实际求解，含休眠检查最多处理 12 步。最后一次实际求解会完成接触修正，单次复杂碰撞可能超过预算。超过上限或预算的整步会丢弃，只把不足一步的时间留给下一帧。持续过载时动作可能变慢。切回前台会重置时钟。
+网页版 3019.15 仍用 1/60 秒的固定步长。每帧按实测耗时安排补算，触屏的参考预算为 18 毫秒，其他设备为 22 毫秒。每帧最多执行 6 次实际求解，含休眠检查最多处理 12 步。最后一次实际求解会完成接触修正，单次复杂碰撞可能超过预算。超过上限或预算的整步会丢弃，只把不足一步的时间留给下一帧。持续过载时动作可能变慢。切回前台会重置时钟。
 
 头部接触面按附近的实际采样范围更新，超出边界时会补齐整张接触面。头部、分段躯干和四肢的接触检测会批量处理候选点，仍按原精度计算最终接触位置。腔壁和器官贴合复用投影缓冲区。肢体分段后，衣物会按袖口或裤腿所属的关节继续批量计算。浏览器不支持 WebAssembly 时保留逐点计算。
 
@@ -30,7 +30,13 @@
 
 展开「碰撞耗时明细」可查看各类碰撞每帧的平均值和 P95。详细计时只在快速性能测试期间开启。JSON 的 `collisionMs`、`collisionP95Ms` 是物理时间中的分项，不要再与物理总耗时相加。`partsMs` 单独列出伤口、断面与碎片、器官与腔壁、腔体碰撞面更新和接触面投影。`work` 记录头部局部修正、检测与复用次数、分区休眠和形变缓存命中，以及预算丢步 `budgetDrops` 和长停顿丢步 `stallDrops`。分区次数按部件累计，一帧可能出现多次。报告沿用 v2 格式，新字段在早期版本中不存在。
 
-3019.14 新增「接触面计算明细」。`surfaceMs` 与 `surfaceP95Ms` 记录生成头部接触面、头部采样、躯干采样和肢体间采样的平均值与 P95。这些时间已包含在碰撞耗时内。`work` 中的 `headWindows`、`headFull` 统计局部和完整接触面生成次数，`headExpanded` 是其中从局部扩至完整的次数。`batchPoints`、`prunedPoints`、`scalarPoints` 和 `interiorProbes` 分别记录批量处理、提前排除、逐点处理的点数与内部探测次数。`settings.freeChains` 和 `settings.bodyBands` 记录开始时的独立肢体链数和躯干分段数。
+「接触面计算明细」中的 `surfaceMs` 与 `surfaceP95Ms` 记录生成头部接触面、头部采样、躯干采样和肢体间采样的平均值与 P95。这些时间已包含在碰撞耗时内。`work` 中的 `headWindows`、`headFull` 统计局部和完整接触面生成次数，`headExpanded` 是其中从局部扩至完整的次数。`batchPoints`、`prunedPoints`、`scalarPoints` 和 `interiorProbes` 分别记录批量处理、提前排除、逐点处理的点数与内部探测次数。`settings.freeChains` 和 `settings.bodyBands` 记录开始时的独立肢体链数和躯干分段数。
+
+3019.15 针对躯干分段后的弯曲、头部多点接触和屈膝碰撞做了优化。形变时同时更新内部模型的空间边界，避免绘制排序重复扫描顶点。头部采样分散时只计算可能接触的区域。物体进入未覆盖区域会先补全接触面，快速跨区时短暂改用连续范围。接触距离、法线和受力仍按当前姿态计算。
+
+快速性能测试新增「形变耗时明细」和「绘制提交明细」。JSON 中的 `frameP95Ms`、`partsP95Ms` 分别记录各大阶段和各计算项的第 95 百分位耗时。`renderMs` 和 `renderP95Ms` 将绘制分为神态绘制、神态画面复制、主场景绘制、主画面显示及其他准备工作。这些数据只反映主线程的提交和等待时间，无法单独测出 GPU 执行时长。报告仍用 `undying.web.performance.v2` 格式，旧版缺少的列须按未采集处理。
+
+新报告还记录了分区生成头部接触面的次数（`headSparse`）、重复利用的手臂采样行数（`reusedArmRows`）、屈膝批量计算次数（`foldBatches`）、弯曲的模型与顶点数（`bentMeshes`、`bentVertices`）、神态与阴影的更新帧数，以及两次绘制各自提交的调用和三角形数量。分项计时只在玩家主动测试时启用。
 
 30.20.5 优化了安卓松手落地和持续碰撞时的物理调度。即使关掉「远景与拖动性能优化」，落稳后仍可复用静止姿态。性能面板新增每帧平均物理步数。存档格式与 30.20.4 相同。
 
@@ -40,7 +46,7 @@
 
 ### 网页版和模型下载
 
-[下载离线 HTML](https://github.com/ZANReping/undying/raw/backup-r30-3019.14/play/Undying.html) · [轻量包](https://github.com/ZANReping/undying/raw/backup-r30-3019.14/play/Undying-R30-lite.zip) · [模型及全部发布文件的还原说明](https://github.com/ZANReping/undying/tree/backup-r30-3019.14)
+[下载离线 HTML](https://github.com/ZANReping/undying/raw/backup-r30-3019.15/play/Undying.html) · [轻量包](https://github.com/ZANReping/undying/raw/backup-r30-3019.15/play/Undying-R30-lite.zip) · [模型及全部发布文件的还原说明](https://github.com/ZANReping/undying/tree/backup-r30-3019.15)
 
 在本地开发服务器打开 [实机指南](changes-r30.html)，可以先看动作和造型，再进入独立的试用存档。下载后游玩请直接打开 `Undying.html`。原来的角色、进度和衣橱搭配均可继续使用。
 
@@ -154,7 +160,7 @@ python3 tests/portable30.py dist --browser
 工程源码在 `main`，可用 `git clone --single-branch --branch main https://github.com/ZANReping/undying.git` 单独下载。发布文件在 `backups`。每次完成更新，先验证本地发布文件，再提交和推送源码及同名版本标签。执行下列命令时把版本号换成新版本，保留前一版标签。最后一步需要有该仓库写权限的 GitHub CLI 登录状态。它只上传选定的发布目录，校验远端内容并创建对应的 `backup-版本号` 标签。
 
 ```sh
-version=r30-3019.14
+version=r30-3019.15
 python3 tools/backup/release.py "$version" dist --verify-local
 git tag "$version"
 git push origin main "refs/tags/$version"
@@ -218,7 +224,7 @@ python3 tests/streaming.py
 
 `--web-contacts` 逐点核对批量接触深度、位置、头部局部接触面与全量回退，并对照检查躯干截面和内部网格。
 
-`mesh-equivalence.py --web` 在网页计算路径下每帧运行一个固定物理步，逐帧比对启用和禁用 WebAssembly 的结果。`--case panels` 覆盖多处切割、二次分段、换装与复原。`--case crown` 检查手掌与头部接触。
+`mesh-equivalence.py --web` 在网页计算路径下每帧运行一个固定物理步，逐帧比对启用和禁用 WebAssembly 的结果。`--case panels` 覆盖多处切割、二次分段、换装与复原。`--case crown` 检查手掌与头部接触。`--case flexcut` 检查两条独立肢体链与两段躯干同时存在时，拖动、转动、松手和再次抓起的表现，并核对内部模型的顶点、法线及球形边界。各轨迹还会检查头皮遮光和发丝几何。
 
 用 `PERF_INPUT=报告路径 MOVE=lift FLOOR=0 node tests/continuity.cjs --web-replay` 重放报告的帧间隔、阶段标签、初始镜头距离和物理休眠设置。默认拖腕并沿用报告中的病床开关，`MOVE=lift` 改成整身抬起，`MOVE=contact SPLIT=199` 可模拟头部接触与躯干分段同时出现的负载，`FLOOR=0` 保留病床，`POSE=cross` 从跷二郎腿开始，`SLEEP=0` 强制关闭角色休眠。`SPLIT=157,199` 为测试增加两处躯干分段，`ORGANS=0` 隐藏断面内的器官。报告没有触摸坐标，动作使用测试轨迹，输出用于检查物理时间、唤醒和网格。用 `ADAPT=0 WEB_MS=18 STEP_MS=68.1 CASE=lift node tests/continuity.cjs --frame-cost` 单独测试慢帧下的网页求解器。
 

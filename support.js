@@ -459,6 +459,14 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
    }
    for(let i=end;i<W;i++,k++)bins[b]=Math.max(bins[b],grid[k])
   }
+  // An unbuilt tile is unknown, never free space. Dilate that fact
+  // with the same border as an occupied bin in the sweep below.
+  if(l===skull&&l.clip?.[4]){
+   for(let y=0;y<h;y++){
+    const row=l.tiles[Math.min(29,y>>1)]
+    for(let x=0;x<w;x++)if(!(row&(1<<Math.min(29,x>>1))))bins[y*w+x]=Infinity
+   }
+  }
   for(let y=Math.max(0,start-1);y<h;y++){
    const i=y*w,u=y?i-w:i,v=y+1<h?i+w:i
    let left=empty,z=Math.max(bins[i],bins[u],bins[v])
@@ -871,19 +879,62 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
    if(!packed)return false
    indices.set(packed)
    backMap.fill(empty,0,size)
-   l.high=ops.headGrid(indices.byteOffset,indices.length,input.byteOffset,backMap.byteOffset)
+   l.high=ops.headGrid(indices.byteOffset,indices.length,input.byteOffset,backMap.byteOffset,l.clip?.[4]?l.tiles.byteOffset:0)
    l.grid.set(backMap.subarray(0,size))
    return true
   }
  }
  const padProbe={}
+ // Track the actual sample footprint, including the full rectangle of
+ // each round item. Two hands can leave a large unused region between
+ // them. The rectangle alone would project all the intervening hair.
+ const tile=x=>Math.max(0,Math.min(29,(2*x+120)>>3))
+ function padTiles(rows,check,p,margin){
+  const bits=((1<<(tile(p.x1+margin)+1))-1)&(-1<<tile(p.x0-margin))
+  let escape=false
+  for(let y=tile(p.y0-margin),end=tile(p.y1+margin);y<=end;y++){
+   rows[y]|=bits
+   if(check&&(bits&~check[y]))escape=true
+  }
+  return escape
+ }
+ function predictTiles(l,pad){
+  const {past,tiles}=l
+  // Eight world units of movement in each direction, just like the
+  // broad window. Inflate horizontally and vertically in two passes.
+  tiles.fill(0)
+  for(let y=0;y<30;y++)if(past[y]){
+   const m=past[y]|(past[y]<<1)|(past[y]>>>1)
+   const row=m|(m<<1)|(m>>>1)
+   for(let i=Math.max(0,y-2);i<=Math.min(29,y+2);i++)tiles[i]|=row
+  }
+  if(pad)padTiles(tiles,null,padProbe,12)
+  // Derive the clip once per chart instead of updating four extrema
+  // on every sample. A set bit always lies wholly inside the clip.
+  let first=30,last=0,columns=0,used=0
+  for(let y=0;y<30;y++)if(tiles[y]){
+   first=Math.min(first,y);last=y
+   let bits=tiles[y]&0x3fffffff
+   columns|=bits
+   while(bits){used++;bits&=bits-1}
+  }
+  const a=31-Math.clz32(columns&-columns),b=32-Math.clz32(columns)
+  const box=l.clip
+  box[0]=a*4-60;box[1]=b*4-60
+  box[2]=first*4-60;box[3]=(last+1)*4-60
+  box[4]=+(!(tick<=l.denseThrough)&&used<.9*(b-a)*(last-first+1))
+ }
  function headSurface(f,probe=null){
   if(!skull){
    const {tri,verts}=charts[1]
    // Half-unit spacing resolves the edges of bangs next to the eyes.
    const scale=2,w=120*scale+1
-   skull={tri,verts,scale,project:skullProjection(verts,tri),area:pool.ops&&pool.take(Float64Array,4),
-    visited:pool.ops&&pool.take(Float64Array,4),last:new Float64Array(4),x:-60*scale,y:-60*scale,W:w,H:w,grid:new Float32Array(w*w)}
+   skull={tri,verts,scale,project:skullProjection(verts,tri),area:pool.ops&&pool.take(Float64Array,20),
+    visited:pool.ops&&pool.take(Uint32Array,30),x:-60*scale,y:-60*scale,W:w,H:w,grid:new Float32Array(w*w)}
+   if(pool.ops){
+    skull.tiles=new Uint32Array(skull.area.buffer,skull.area.byteOffset+40,30)
+    skull.past=new Uint32Array(30)
+   }
   }
   const l=skull,open=face.open,[left,right]=face.eyes
   // Predict the next window from the actual footprint, in skull
@@ -894,16 +945,14 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
   let escape=false
   if(track){
    if(l.windowTick!==tick){
-    l.predict=l.windowTick===tick-1&&track[1]>=track[0]&&track[3]>=track[2]
-    if(l.predict)l.last.set(track)
+    l.predict=l.windowTick===tick-1&&track.some(Boolean)
+    if(l.predict)l.past.set(track)
+    track.fill(0)
     l.windowTick=tick
-    track[0]=track[2]=Infinity;track[1]=track[3]=-Infinity
    }
    if(pad){
     const {x0,x1,y0,y1}=probe,b=l.clip
-    track[0]=Math.min(track[0],x0);track[1]=Math.max(track[1],x1)
-    track[2]=Math.min(track[2],y0);track[3]=Math.max(track[3],y1)
-    escape=b&&(x0<b[0]||x1>b[1]||y0<b[2]||y1>b[3])
+    escape=padTiles(track,b?.[4]&&l.tiles,probe,0)||b&&(x0<b[0]||x1>b[1]||y0<b[2]||y1>b[3])
    }
   }
   const current=l.time===tick||l.fibres===hair?.revision&&Math.abs(l.turn-f.turn)+Math.abs(l.tilt-f.tilt)+Math.abs(l.roll-f.roll)+
@@ -917,16 +966,20 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
   const expand=!!(track&&current&&l.clip&&l.project&&l.fibres===hair?.revision)
   const retry=l.clip&&(l.time===tick||expand)
   if(retry&&!track)l.wholeThrough=tick+8
+  // A fast sweep between islands should not cause a full retry on
+  // every tick. Keep their continuous envelope during the crossing.
+  if(retry&&l.clip[4])l.denseThrough=tick+6
   l.clip=null
   if(probe&&l.area&&!retry&&(track||!(tick<=l.wholeThrough))){
    const box=l.clip=l.area
-   if(track&&l.predict){
-    const a=l.last
-    box[0]=a[0]-8;box[1]=a[1]+8;box[2]=a[2]-8;box[3]=a[3]+8
-   }else if(!pad){
+   box[4]=0
+   if(track&&l.predict)predictTiles(l,pad)
+   else if(!pad){
     box[0]=probe.x0-f.x-9;box[1]=probe.x1-f.x+9
     box[2]=probe.y0-f.y-9;box[3]=probe.y1-f.y+9
-   }else box.set(track)
+   }else{
+    box[0]=probe.x0;box[1]=probe.x1;box[2]=probe.y0;box[3]=probe.y1
+   }
    if(pad){
     box[0]=Math.min(box[0],probe.x0-12);box[1]=Math.max(box[1],probe.x1+12)
     box[2]=Math.min(box[2],probe.y0-12);box[3]=Math.max(box[3],probe.y1+12)
@@ -956,6 +1009,7 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
   l.generation=(l.generation||0)+1;l.stride=0
   if(stats?.surfaces){
    stats.surfaces.headGrid+=performance.now()-start
+   if(l.clip?.[4])stats.headSparse++
    if(l.clip)stats.headWindows++
    else{stats.headFull++;if(retry)stats.headExpanded++}
   }
@@ -1484,13 +1538,47 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
  // Batch skin only. A suspected cavity may override the surface at the
  // probe height and (for separate pieces) again at the bone height.
  // Hand and leg tables have different local offsets but identical rows.
+ const portStride=24,foldSize=15+194
+ function packPort(p,j){
+  const {o,n,x,y,rx,ry,skew,profile}=p,a=selection
+  a[j++]=p.x0;a[j++]=p.x1;a[j++]=p.y0;a[j++]=p.y1;a[j++]=p.z0;a[j++]=p.z1
+  a[j++]=o.x;a[j++]=o.y;a[j++]=o.z;a[j++]=n.x;a[j++]=n.y;a[j++]=n.z
+  a[j++]=x.x;a[j++]=x.y;a[j++]=x.z;a[j++]=y.x;a[j++]=y.y;a[j++]=y.z
+  a[j++]=p.front;a[j++]=p.limit+1.4;a[j++]=rx*rx;a[j++]=ry*ry;a[j++]=skew
+  // edge() accepts gaps down to -.025. Bound the norm of the ellipse
+  // gradient, including shear. Bent airways and lids keep the full test.
+  const outer=Math.max(profile.throat,profile.belly,profile.base)
+  a[j]=p.bend||p.lids?0:(outer+.026*Math.sqrt((1+skew*skew)/(rx*rx)+1/(ry*ry)))**2
+ }
+ function packFold(table,lo,hi,j){
+  let first=-1,last,o
+  for(let h=Math.max(296,lo);h<=Math.min(488,hi);h++){
+   const knee=table[h]?.joint?.knee
+   if(!knee?.loaded)continue
+   if(first<0){first=h;o=knee.contact}
+   else if(last!==h||o!==knee.contact)return -1
+   last=h+1
+  }
+  if(!o)return 0
+  if(j+foldSize>selection.length)return -1
+  const offset=selection.byteOffset+8*j
+  selection[j++]=first;selection[j++]=last
+  selection[j++]=o.x;selection[j++]=o.y;selection[j++]=o.z
+  selection[j++]=o.xx;selection[j++]=o.xy;selection[j++]=o.xz
+  selection[j++]=o.yx;selection[j++]=o.yy;selection[j++]=o.yz
+  selection[j++]=o.zx;selection[j++]=o.zy;selection[j++]=o.zz
+  selection[j++]=o.compact;selection.set(o.loads,j)
+  return offset
+ }
  function regionBatch(c,e,set,table,groups,count,za,zb,ceiling,best,hollow,f,plane,projection,flat){
   const {pack,buffer,blouses}=nativeRows
   const {points,lo,hi}=set,leg=c.id>=5,head=!!f
   const mode=head?(c.resting?4:3):flat?1:projection?2:0
   const size=points.length,list=6*size,base=list+3*size,ports=base+12*count
-  const local=ports+6*(head?interior.stats.head:interior.stats.body)
+  const local=ports+portStride*(head?interior.stats.head:interior.stats.body)
   if(local+(leg?size*8:0)>selection.length)return -2
+  const fold=leg?packFold(table,lo,hi,local+size*8):0
+  if(fold<0)return -2
   const chart=head?plane:surface
   if(head&&frontChart!==plane){
    front.set(plane.grid);frontChart=plane
@@ -1514,11 +1602,7 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
    }
   }
   let holes=0
-  if(hollow||!mode)for(const p of interior.ports)if(p.head===head){
-   const j=ports+6*holes++
-   selection[j]=p.x0;selection[j+1]=p.x1;selection[j+2]=p.y0
-   selection[j+3]=p.y1;selection[j+4]=p.z0;selection[j+5]=p.z1
-  }
+  if(hollow||!mode)for(const p of interior.ports)if(p.head===head)packPort(p,ports+portStride*holes++)
   if(!set.indices){
    const a=set.indices=new Float64Array(3*size)
    for(let i=0,j=0;i<size;i++){
@@ -1555,18 +1639,22 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
   // exact order of every retained query. The angle bound covers 1.5
   // units of swivel over the full chart, independent of row weights.
   let build=null
-  if(!leg&&!mode&&bands>0&&Math.abs(turn)<.009&&groups&&groups.length<30&&
-     n-list>=360&&local+2+3*size<=selection.length){
+  const skullSweep=head&&!neckJoint.mark&&size>=300
+  const bodySweep=!mode&&bands>0&&Math.abs(turn)<.009&&groups&&groups.length<30
+  if(!leg&&(bodySweep||skullSweep)&&n-list>=360&&local+2+3*size<=selection.length){
    const arch=table[lo].arch
-   const p=set.retained??={base:new Float64Array(7*(hi-lo+1)),ids:new Float64Array(3*size),origins:new Float64Array(90)}
+   const key=head?'skullRegion':'retained'
+   const p=set[key]??={base:new Float64Array(7*(hi-lo+1)),ids:new Float64Array(3*size),origins:new Float64Array(head?3:90)}
    let same=p.sweep===tick&&p.bands===bands&&p.mask===mask&&p.ports===interior.stats.revision&&
     p.holes===holes&&p.surface===surface.version
+   if(head)same=same&&p.generation===chart.generation&&Math.abs(p.za-za)<1.4&&Math.abs(p.zb-zb)<1.4
    for(let i=0;same&&i<count;i++){
-    const d=bandBounds[i].owner,j=i*3
+    const d=head?f:bandBounds[i].owner,j=i*3
     same=p.origins[j]===d.x&&p.origins[j+1]===d.y&&p.origins[j+2]===d.z
    }
    if(same&&p.fingers===e.tracking&&
-      p.arch===arch?.revision&&p.active===arch?.active&&swept(c,set,p,1.48)){
+      p.arch===arch?.revision&&p.active===arch?.active&&swept(c,set,p,head?1.38:1.48)){
+    if(simulation.profile)simulation.profile.regionReuses++
     if(!p.list.length){
      if(simulation.profile)simulation.profile.prunedPoints+=size
      return -1
@@ -1576,14 +1664,16 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
    }else{
     p.sweep=tick;p.bands=bands;p.mask=mask;p.fingers=e.tracking
     p.ports=interior.stats.revision;p.holes=holes;p.surface=surface.version
+    if(head){p.generation=chart.generation;p.za=za;p.zb=zb}
     for(let i=0;i<count;i++){
-     const d=bandBounds[i].owner,j=i*3
+     const d=head?f:bandBounds[i].owner,j=i*3
      p.origins[j]=d.x;p.origins[j+1]=d.y;p.origins[j+2]=d.z
     }
     p.arch=arch?.revision;p.active=arch?.active
-    if(peaksChart!==surface){
-     backMap.set(surface.peaks)
-     peaksChart=surface
+    if(!chart.stride)envelope(chart)
+    if(peaksChart!==chart){
+     backMap.set(chart.peaks)
+     peaksChart=chart
     }
     build=p
    }
@@ -1596,13 +1686,14 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
   const stats=simulation.profile
   if(stats){
    stats.batchCalls++;stats.regionCalls++
+   if(fold)stats.foldBatches++
    stats.batchPoints+=(n-list)/3;stats.prunedPoints+=size-(n-list)/3
   }
   const retained=pool.ops.regionContact(start,start+list*8,(n-list)/3,leg?start+local*8:armSamples[c.id].byteOffset,
    buffer.byteOffset,hands.placed.byteOffset,matrix,side(c.id),head?front.byteOffset:depth.byteOffset,
    chart.W,chart.H,chart.x,chart.y,levels.byteOffset,swivel.byteOffset,turn,cs,sn,breath,+full,za,zb,ceiling,best,
    start+base*8,count,start+ports*8,holes,+leg,mode,build?backMap.byteOffset:0,build?start+local*8:0,
-   head&&chart.clip?chart.clip.byteOffset:0,head&&chart.visited?chart.visited.byteOffset:0)
+   head&&chart.clip?chart.clip.byteOffset:0,head&&chart.visited?chart.visited.byteOffset:0,fold)
   if(retained<0&&head&&chart.clip){
    headSurface(f)
    return regionBatch(c,e,set,table,groups,count,za,zb,f.z+chart.high,best,hollow,f,plane,projection,flat)
@@ -1710,8 +1801,9 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
    lo>=0&&hi<=580&&3*set.points.length+5<=selection.length&&(!chart||chart.W*chart.H<=front.length)
   // An unfiltered scalar query can use the batch path even if only
   // one point happens to fall inside the broad bounds of an opening.
-  // Keep knee crease correction, growth and partial fingers in JS.
-  const regional=!batch&&!cache&&simulation.webBudget&&!stack&&!folded&&!limits&&!growing[id]&&
+  // The regional path includes the loaded knee. Growth and partial
+  // fingers still require the individual material limits in JS.
+  const regional=!batch&&!cache&&simulation.webBudget&&!stack&&!limits&&!growing[id]&&
    pool.ops?.regionContact&&points.length>=40&&lo>=0&&hi<=580&&(head||!whole||flat&&!support.gone||projection)
   if(regional){
    const bands=head?1:split?count:possibleBands(Math.max(za,zb)+.000001)

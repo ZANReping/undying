@@ -179,7 +179,8 @@ function makeOrgans(T,parent,sections,skin,envelope){
  let parts=[],atlas=null,mask=null,source=null,previous=null,lastTime=0,phase=0
  let stencil=true,liningMaterial=null
  const linings=[]
- const wall=makeChestWall(T,parent,root,sections,skin)
+ const pose=envelope?.pose||poseInsideMesh
+ const wall=makeChestWall(T,parent,root,sections,skin,pose)
  const cavities=makeCavities(T,parent,key=>{ensure();return tags.get(key)},makeMaterial,sections?.windows,envelope)
  const tint=(color)=>new T.Color(color)
  function makeMaterial(part){
@@ -319,7 +320,7 @@ function makeOrgans(T,parent,sections,skin,envelope){
     mesh.visible=!d.gone;mesh.quaternion.identity()
     envelope?.release(mesh)
     envelope?.fit(mesh,d,314,0,0,1.87)
-    poseInsideMesh(mesh,d,314,0,0)
+    pose(mesh,d,314,0,0)
     mesh.position.x-=314
     count++
    }
@@ -545,7 +546,7 @@ function makeOrgans(T,parent,sections,skin,envelope){
    fitToThorax(mesh,c,breath,dressFit(s.outfit).top)
    const {x,y,z}=mesh.position
    envelope?.fit(mesh,d,314+x,y,z,1.71)
-   poseInsideMesh(mesh,d,314+x,y,z)
+   pose(mesh,d,314+x,y,z)
    mesh.position.x-=314
   }
  }
@@ -618,7 +619,7 @@ function makeOrgans(T,parent,sections,skin,envelope){
     envelope?.fit(mesh,d,314+mesh.position.x,mesh.position.y,mesh.position.z,1.78)
     if(articulated(d)){
      const pos=mesh.position
-     poseInsideMesh(mesh,d,314+pos.x,pos.y,pos.z)
+     pose(mesh,d,314+pos.x,pos.y,pos.z)
      pos.x-=314
     }else{mesh.position.x+=d.x;mesh.position.y+=d.y;mesh.position.z+=d.z}
    }

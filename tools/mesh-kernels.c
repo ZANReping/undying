@@ -424,6 +424,84 @@ void fairSeams(float *p,int count,int limit,int jump,int original,int whole,
  }
 }
 
+// The clipped shoulder needs the welded stencil, including incident
+// scan triangles outside the fitted panel. Keep the Float32 additions
+// ordered across batches, just like the regular JS seam pass.
+EXPORTED(seamFaces)
+void seamFaces(const float *p,float *normals,const u32 *face,const int *lookup,int count){
+ for(int j=0;j<count;j+=3){
+  const float *a=p+face[j],*b=p+face[j+1],*c=p+face[j+2];
+  double x=(double)b[0]-a[0],y=(double)b[1]-a[1],z=(double)b[2]-a[2];
+  double u=(double)c[0]-a[0],v=(double)c[1]-a[1],w=(double)c[2]-a[2];
+  double dx=y*w-z*v,dy=z*u-x*w,dz=x*v-y*u;
+  for(int i=j;i<j+3;i++){
+   int k=lookup[i];
+   if(k<0)continue;
+   normals[k]+=dx;normals[k+1]+=dy;normals[k+2]+=dz;
+  }
+ }
+}
+EXPORTED(seamFinish)
+void seamFinish(float *n,const float *normals,const double *alpha,const u8 *enabled,
+                const u32 *offset,const u32 *to,int count){
+ for(int i=0;i<count;i++){
+  if(!enabled[i])continue;
+  double x=normals[3*i],y=normals[3*i+1],z=normals[3*i+2],m=root(x*x+y*y+z*z);
+  if(m<1e-7)continue;
+  double t=unit(alpha[i]*1.8);
+  for(u32 j=offset[i];j<offset[i+1];j++){
+   float *a=n+to[j];
+   a[0]=blend(a[0],x/m,t);a[1]=blend(a[1],y/m,t);a[2]=blend(a[2],z/m,t);
+  }
+ }
+}
+
+// The three layers share the same short-lived transfer area. Never
+// retain a posed position: a rigid movement must still move the skin.
+EXPORTED(wallOffsets)
+void wallOffsets(float *p,const float *wall,const float *rows,int count,double *delta,double scale,int reuse){
+ for(int i=0;i<count;i++,rows+=8,delta+=3){
+  float *a=p+(int)rows[0];
+  if(!reuse){
+   const float *u=wall+(int)rows[1];
+   double x=rows[2],y=rows[3],z=rows[4];
+   for(int k=0;k<3;k++,u++){
+    double upper=u[0]*x+u[3]*y+u[6]*z,mid=u[27]*x+u[30]*y+u[33]*z,lower=u[54]*x+u[57]*y+u[60]*z;
+    delta[k]=scale*(rows[5]*upper+rows[6]*mid+rows[7]*lower);
+   }
+  }
+  a[0]+=delta[0];a[1]+=delta[1];a[2]+=delta[2];
+ }
+}
+EXPORTED(backOffsets)
+void backOffsets(float *p,const float *rows,int count,const double *bands,int pieces){
+ for(int i=0;i<count;i++,rows+=4){
+  const double *a=bands+8*(pieces-1);
+  while(a>bands&&rows[1]<a[0])a-=8;
+  if(!a[1])continue;
+  float *q=p+(int)rows[0];
+  double l=rows[2],r=rows[3];
+  q[0]+=l*a[2]+r*a[5];q[1]+=l*a[3]+r*a[6];q[2]+=l*a[4]+r*a[7];
+ }
+}
+EXPORTED(patchOffsets)
+void patchOffsets(float *p,const double *coeff,const float *rows,int count,double *delta,double scale,int reuse){
+ for(int i=0;i<count;i++,rows+=6,delta+=3){
+  if(!reuse){
+   double u=rows[1],v=rows[2],f=rows[3]*scale;
+   for(int k=0;k<3;k++){
+    const double *a=coeff+9*k;
+    double x=a[0]+u*(a[1]+u*a[2]),y=a[3]+u*(a[4]+u*a[5]),z=a[6]+u*(a[7]+u*a[8]);
+    delta[k]=f*(x+v*(y+v*z));
+   }
+  }
+  int id=(int)rows[4];
+  if(id!=3&&rows[5]>=coeff[27+id])continue;
+  float *a=p+(int)rows[0];
+  a[0]+=delta[0];a[1]+=delta[1];a[2]+=delta[2];
+ }
+}
+
 // Four sweeps of the shoulder/hip rest-length lattice in makeFixedFit.
 // Keep double intermediates even for subtracting or multiplying two
 // Float32 values. The fitted reference and border stay in JS.
@@ -489,8 +567,16 @@ static inline void pixels(u8 *b,double coord,double lower,double upper){
  b[0]=coord>upper?241:q+(u>q);
  b[1]=(q+1)*((q<241)&(coord>=lower));
 }
+// A bit covers 8x8 bilinear *origins*. Include the right and bottom
+// neighbour texels of those origins, including the final row/column.
+static inline int coversTile(const u32 *tiles,int xa,int xb,int ya,int yb){
+ int first=mx(0,xa-1)>>3,last=mn(29,xb>>3);
+ u32 mask=(0x7fffffffU>>(30-last))&(~0u<<first);
+ for(int y=mx(0,ya-1)>>3;y<=mn(29,yb>>3);y++)if(tiles[y]&mask)return 1;
+ return 0;
+}
 EXPORTED(headGrid)
-double headGrid(const u16 *tri,u32 count,const float *p,float *depth){
+double headGrid(const u16 *tri,u32 count,const float *p,float *depth,const u32 *tiles){
  double peak=-48;
  const int width=241,hair=1;
  float *bottom=0;
@@ -500,6 +586,7 @@ double headGrid(const u16 *tri,u32 count,const float *p,float *depth){
   int xa=mn(u[0],mn(v[0],w[0])),xb=mx(u[1],mx(v[1],w[1]))-1;
   int ya=mn(u[2],mn(v[2],w[2])),yb=mx(u[3],mx(v[3],w[3]))-1;
   if((xa>xb)|(ya>yb))continue;
+  if(tiles&&!coversTile(tiles,xa,xb,ya,yb))continue;
   double z=p[a+2],za=p[b+2],zb=p[c+2];
   if(z< -48&&za< -48&&zb< -48)continue;
   double x=p[a]*2.+120,ax=p[b]*2.+120,bx=p[c]*2.+120;
@@ -533,6 +620,67 @@ void projectHead(float *p,const float *t,int count,const float *flow,u32 flowLen
    u8 *box=(u8 *)(q+3);
    pixels(box,q[0],left,right);
    pixels(box+2,q[1],top,bottom);
+  }
+ }
+}
+
+// Distance to the three authored locks at each scalp sample. Return
+// doubles so that the existing shade-change threshold is tested before
+// conversion to the GPU attribute's Float32 representation.
+EXPORTED(scalpShade)
+void scalpShade(const float *p,const u32 *near,int count,double *out){
+ for(int j=0;j<count;j++,near+=4){
+  const float *a=p+3*near[0];
+  double x=a[0],y=a[1],z=a[2],v=0.;
+  for(int k=1;k<=3;k++){
+   const float *b=p+near[k];
+   double dx=x-b[0],dy=y-b[1],dz=z-b[2];
+   v+=soft(17.5,1.8,__builtin_sqrt(dx*dx+dy*dy+dz*dz));
+  }
+  out[j]=2.+v/3.;
+ }
+}
+
+// Fine strands follow the barycentric centre of each posed lock.
+// Never interpolate a tangent across two independent strands.
+EXPORTED(poseStrands)
+void poseStrands(const float *p,const double *m,const u32 *index,const float *shape,
+                 const float *strength,const u32 *ranges,int length,int count,
+                 float *center,float *out,float *normal,double floorZ){
+ for(int i=0;i<count;i++){
+  int k=i*3,d=i*9;
+  const float *a=p+index[k],*b=p+index[k+1],*c=p+index[k+2];
+  double u=shape[d],v=shape[d+1],w=1.-u-v;
+  for(int j=0;j<3;j++)center[k+j]=a[j]*u+b[j]*v+c[j]*w;
+ }
+ for(int r=0;r<length;r+=2){
+  int first=ranges[r],end=ranges[r+1];
+  for(int i=first;i<end;i++){
+   int k=i*3,d=i*9,prev=i==first?k:k-3,next=i==end-1?k:k+3;
+   double a=shape[d+2],b=shape[d+3],c=shape[d+4];
+   double nx=m[0]*a+m[4]*b+m[8]*c,ny=m[1]*a+m[5]*b+m[9]*c,nz=m[2]*a+m[6]*b+m[10]*c;
+   double tx=(double)center[next]-center[prev],ty=(double)center[next+1]-center[prev+1];
+   double tz=(double)center[next+2]-center[prev+2];
+   double inv=1./hi(.01,__builtin_sqrt(tx*tx+ty*ty+tz*tz));
+   tx*=inv;ty*=inv;tz*=inv;
+   double bx=ty*nz-tz*ny,by=tz*nx-tx*nz,bz=tx*ny-ty*nx;
+   double size=1./hi(.08,__builtin_sqrt(bx*bx+by*by+bz*bz));
+   bx*=size;by*=size;bz*=size;
+   nx=by*tz-bz*ty;ny=bz*tx-bx*tz;nz=bx*ty-by*tx;
+   double weight=strength[i],width=shape[d+5]*weight,rise=shape[d+6]*weight;
+   double drop=shape[d+7]*weight,bow=shape[d+8],drape=drop*(.14+.18*hi(0.,-nz));
+   double smooth=i>first&&i<end-1?.18:0.;
+   double x=center[k]+smooth*((double)center[prev]+center[next]-2.*center[k])+tx*drop+bx*bow;
+   double y=center[k+1]+smooth*((double)center[prev+1]+center[next+1]-2.*center[k+1])+ty*drop+by*bow;
+   double z=center[k+2]+smooth*((double)center[prev+2]+center[next+2]-2.*center[k+2])+tz*drop+bz*bow-drape;
+   for(int j=-1;j<=1;j++){
+    int l=d+3+j*3;
+    double h=rise+(j==0?.23:-.096)*width;
+    out[l]=x+nx*h+bx*j*width;
+    out[l+1]=y+ny*h+by*j*width;
+    out[l+2]=hi(floorZ,z+nz*h+bz*j*width);
+    normal[l]=nx+.31*bx*j;normal[l+1]=ny+.31*by*j;normal[l+2]=nz+.31*bz*j;
+   }
   }
  }
 }
@@ -694,18 +842,96 @@ void volumeNormals(const float *p,float *n,const u32 *faces,int count,int length
  bounds[3]=X;bounds[4]=Y;bounds[5]=Z;
 }
 
-// Remove each carrier's rigid transform before taking radial slices.
-// A bent spine uses the iterative closest-arc solver in JS instead.
+// Material frames from segments.js. The end tangents extend beyond
+// the spline. Interior points interpolate and renormalise the tangent.
+typedef struct {double y,u,v,c,s,k;} SpineRow;
+static inline SpineRow spineRow(const double *rows,double y){
+ double i=y-132.;
+ if(i<=0.||i>=126.){
+  const double *a=i<=0.?rows:rows+630;
+  return (SpineRow){i<=0.?132.:258.,a[0],a[1],a[2],a[3],a[4]};
+ }
+ int j=(int)i;
+ const double *a=rows+j*5;
+ double t=i-j,c=a[2]+(a[7]-a[2])*t,s=a[3]+(a[8]-a[3])*t;
+ double inv=1./__builtin_sqrt(c*c+s*s);
+ return (SpineRow){y,a[0]+(a[5]-a[0])*t,a[1]+(a[6]-a[1])*t,c*inv,s*inv,a[4]};
+}
+
+// The envelope is sampled before bending. Recover its closest station
+// with exactly the same curvature correction and endpoint stops as undoArc.
+static inline void inverseSpine(float *out,const double *h,double x,double y,double z){
+ double nx=h[0],nz=h[1],r=(x-314.)*nx+z*nz,guess=y;
+ SpineRow a;
+ for(int j=0;j<10;j++){
+  a=spineRow(h+2,guess);
+  double t=y-a.v,w=r-a.u,along=t*a.c+w*a.s;
+  if(__builtin_fabs(along)<1e-9||(a.y==132.&&along<=0.)||(a.y==258.&&along>=0.))break;
+  guess=a.y+along/hi(.4,1.-a.k*(w*a.c-t*a.s));
+ }
+ double offset=(r-a.u)*a.c-(y-a.v)*a.s-r;
+ out[0]=(x+offset*nx)-314.;
+ out[1]=a.y+(y-a.v)*a.c+(r-a.u)*a.s;
+ out[2]=z+offset*nz;
+}
+
+// Fit source and normal matrices once per mesh. The position and normal
+// use the same row, even for nonuniform scaling or extrapolated stations.
+EXPORTED(bendInterior)
+void bendInterior(float *p,float *n,int length,const double *h,double *sphere){
+ const double *m=h+637,*b=m+16,*l=b+16,*r=l+9;
+ double nx=h[0],nz=h[1],homogeneous=1./b[15];
+ float xmin=__builtin_inff(),ymin=xmin,zmin=xmin,xmax=-xmin,ymax=xmax,zmax=xmax;
+ for(int j=0;j<length;j+=3){
+  double a=p[j],v=p[j+1],w=p[j+2];
+  double x=m[0]*a+m[4]*v+m[8]*w+m[12],y=m[1]*a+m[5]*v+m[9]*w+m[13];
+  double z=m[2]*a+m[6]*v+m[10]*w+m[14];
+  SpineRow f=spineRow(h+2,y);
+  double along=nx*x+nz*z,t=y-f.y,offset=f.u+(f.c-1.)*along+f.s*t;
+  x+=offset*nx;y=f.v+f.c*t-f.s*along;z+=offset*nz;
+  p[j]=(b[0]*x+b[4]*y+b[8]*z+b[12])*homogeneous;
+  p[j+1]=(b[1]*x+b[5]*y+b[9]*z+b[13])*homogeneous;
+  p[j+2]=(b[2]*x+b[6]*y+b[10]*z+b[14])*homogeneous;
+  // Three.js sorts by the centre of the *stored* Float32 positions.
+  // Measure those extrema here, before returning the transfer buffer.
+  xmin=lo(xmin,p[j]);xmax=hi(xmax,p[j]);
+  ymin=lo(ymin,p[j+1]);ymax=hi(ymax,p[j+1]);
+  zmin=lo(zmin,p[j+2]);zmax=hi(zmax,p[j+2]);
+  if(!n)continue;
+  a=n[j];v=n[j+1];w=n[j+2];
+  x=l[0]*a+l[3]*v+l[6]*w;y=l[1]*a+l[4]*v+l[7]*w;z=l[2]*a+l[5]*v+l[8]*w;
+  along=nx*x+nz*z;offset=(f.c-1.)*along+f.s*y;
+  x+=offset*nx;y=f.c*y-f.s*along;z+=offset*nz;
+  a=r[0]*x+r[3]*y+r[6]*z;v=r[1]*x+r[4]*y+r[7]*z;w=r[2]*x+r[5]*y+r[8]*z;
+  double len=__builtin_sqrt(a*a+v*v+w*w),inv=len>0.?1./len:1.;
+  n[j]=a*inv;n[j+1]=v*inv;n[j+2]=w*inv;
+ }
+ if(sphere&&length){
+  double x=sphere[0]=((double)xmin+xmax)*.5;
+  double y=sphere[1]=((double)ymin+ymax)*.5;
+  double z=sphere[2]=((double)zmin+zmax)*.5;
+  double radius2=0.;
+  for(int j=0;j<length;j+=3){
+   double a=p[j]-x,b=p[j+1]-y,c=p[j+2]-z;
+   radius2=hi(radius2,a*a+b*b+c*c);
+  }
+  sphere[3]=__builtin_sqrt(radius2);
+ }
+}
+
+// Rigid and curved bands can coexist in the same set of radial slices.
 EXPORTED(unwrapTorso)
-void unwrapTorso(float *dest,const float *pos,const u32 *keys,int count,const double *frames){
+void unwrapTorso(float *dest,const float *pos,const u32 *keys,int count,const double *frames,const double *curves){
  for(int i=0;i<count;i++,dest+=3){
   u32 key=keys[i],k=key&0xffffff;
-  const double *d=frames+14*(key>>24);
-  if(d[4]){
+  const double *d=frames+15*(key>>24);
+  if(d[4]||d[14]){
    double x=pos[k]-d[0]-314,y=pos[k+1]-d[1]-d[3],z=pos[k+2]-d[2];
-   dest[0]=(d[5]*x+d[6]*y+d[7]*z+314)-314;
-   dest[1]=d[8]*x+d[9]*y+d[10]*z+d[3];
-   dest[2]=d[11]*x+d[12]*y+d[13]*z;
+   double u=d[4]?d[5]*x+d[6]*y+d[7]*z:x;
+   double v=d[4]?d[8]*x+d[9]*y+d[10]*z:y;
+   double w=d[4]?d[11]*x+d[12]*y+d[13]*z:z;
+   if(d[14])inverseSpine(dest,curves+637*((int)d[14]-1),u+314.,v+d[3],w);
+   else{dest[0]=(u+314.)-314.;dest[1]=v+d[3];dest[2]=w;}
   }else{
    dest[0]=pos[k]-314.-d[0];dest[1]=pos[k+1]-d[1];dest[2]=pos[k+2]-d[2];
   }
@@ -1060,13 +1286,14 @@ static inline double contactLevel(const float *grid,int w,int h,double x,double 
  return blend(z,upper,weight);
 }
 
-static inline int needsFullChart(double x,double y,const double *clip,double *visited){
+static inline int needsFullChart(double x,double y,const double *clip,u32 *visited){
  if(x< -60||x>=60||y< -60||y>=60)return 0;
- if(visited){
-  visited[0]=lo(visited[0],x);visited[1]=hi(visited[1],x);
-  visited[2]=lo(visited[2],y);visited[3]=hi(visited[3],y);
- }
- return clip&&(x<clip[0]||x>clip[1]||y<clip[2]||y>clip[3]);
+ int row=mn(29,((int)(y*2.+120.))>>3);
+ u32 bit=1u<<mn(29,((int)(x*2.+120.))>>3);
+ if(visited)visited[row]|=bit;
+ if(!clip)return 0;
+ if(clip[4])return !(((const u32*)(clip+5))[row]&bit);
+ return x<clip[0]||x>clip[1]||y<clip[2]||y>clip[3];
 }
 
 EXPORTED(armContact)
@@ -1077,7 +1304,7 @@ int armContact(double *out,const Candidate *active,int count,const ArmProbe *pro
               double turn,double cs,double sn,double breath,int full,
               double za,double zb,double barrier,double ceiling,double best,
               const float *peaks,int stride,int sweep,
-              int projected,double offset,double bottom,int head,const double *clip,double *visited){
+              int projected,double offset,double bottom,int head,const double *clip,u32 *visited){
  int winner=-1,retained=0;
  double radius=0;
  for(int i=0;i<count;i++){
@@ -1197,9 +1424,55 @@ static inline ProbePoint legPoint(const double *v,const SkinRow *rows,int dir,in
                      blend(a->z,b->z,u)+r.cp*dz+r.sp*dy};
 }
 enum ContactMode { BANDS, FLAT_SKIN, TURNED_SKIN, HEAD_SKIN, HEAD_PADS };
+// kneePress(), position only. Contacts use the current material row as
+// their owner, not the nominal position of the knee capsule.
+typedef struct {
+ double first,last,x,y,z,xx,xy,xz,yx,yy,yz,zx,zy,zz,compact,loads[194];
+} Fold;
+static inline ProbePoint foldPoint(ProbePoint p,const Fold *o){
+ double u=p.x-o->x,v=p.y-o->y,w=p.z-o->z,y=u*o->yx+v*o->yy+w*o->yz;
+ if(y>=85)return p;
+ int i=y<=0?0:(int)y;
+ const double *a=o->loads+2*i;
+ double m=blend(a[0],a[2],y-i),b=blend(a[1],a[3],y-i);
+ double t=unit((44-y)/31),shrink=o->compact*t*t*(3-2*t);
+ if(m==0&&b==0&&shrink==0)return p;
+ double x=u*o->xx+v*o->xy+w*o->xz,z=u*o->zx+v*o->zy+w*o->zz;
+ double l=x-m,h=x+m,L=root(l*l+4.41),H=root(h*h+4.41);
+ double g=unit((__builtin_fabs(x)-15)/22),k=.465*(1-.095*g*g*(3-2*g));
+ double A=1+.13*b-shrink,X=x+k*(L-H),g0=hi(0,1-x*x/209);
+ double gather=o->compact*soft(10,22,y)*soft(46,22,y)*g0;
+ double dx=X*A-x,dz=z*((1+b-gather*g0)-1);
+ p.x+=o->xx*dx+o->zx*dz;p.y+=o->xy*dx+o->zy*dz;p.z+=o->xz*dx+o->zz*dz;
+ return p;
+}
+
 typedef struct {
  double x,y,z,low,high,map,width,height,left,top,dx,dy;
 } ContactBand;
+typedef struct {
+ double x0,x1,y0,y1,z0,z1,x,y,z,nx,ny,nz,ux,uy,uz,vx,vy,vz,front,back,rx,ry,skew,bound;
+} Port;
+// The rectangular bounds of a tilted opening include many points
+// outside the actual passage. Check its axis and a conservative maximum
+// ellipse before asking JS for the exact wall, lip and internal solids.
+static inline int possiblePort(const Port *b,double x,double y,double z){
+ if(z<b->z0||z>b->z1)return 0;
+ x-=b->x;y-=b->y;z-=b->z;
+ double d=-(x*b->nx+y*b->ny+z*b->nz);
+ if(d< -b->front||d>b->back)return 0;
+ if(!b->bound)return 1;
+ double v=x*b->vx+y*b->vy+z*b->vz;
+ double u=x*b->ux+y*b->uy+z*b->uz-v*b->skew;
+ return u*u/b->rx+v*v/b->ry<=b->bound;
+}
+static inline int nearPort(ProbePoint p,const Port *ports,int holes,double margin){
+ for(int j=0;j<holes;j++){
+  const Port *b=ports+j;
+  if(p.x>=b->x0-margin&&p.x<=b->x1+margin&&p.y>=b->y0-margin&&p.y<=b->y1+margin)return 1;
+ }
+ return 0;
+}
 
 // A short-lived neighbourhood for a limb over a split support. The
 // shared envelope contains the maximum of three by three four-unit bins.
@@ -1207,12 +1480,9 @@ typedef struct {
 // bilinear corner. Never reject a point near an aperture in this pass.
 static inline int canReach(ProbePoint p,const ContactBand *bands,int pieces,
                            const float *peaks,int width,int height,double left,double top,
-                           double breath,const double *ports,int holes){
+                           double breath,const Port *ports,int holes){
  const double margin=1.6;
- for(int j=0;j<holes;j++){
-  const double *b=ports+6*j;
-  if(p.x>=b[0]-margin&&p.x<=b[1]+margin&&p.y>=b[2]-margin&&p.y<=b[3]+margin)return 1;
- }
+ if(nearPort(p,ports,holes,margin))return 1;
  for(int j=0;j<pieces;j++){
   const ContactBand *d=bands+j;
   double x=p.x-d->x-left,y=p.y-d->y;
@@ -1234,27 +1504,42 @@ int regionContact(double *out,const double *input,int count,const ArmProbe *prob
                   const float *grid,int width,int height,double left,double top,
                   const float *levels,const float *swivel,double turn,double cs,double sn,
                   double breath,int full,double za,double zb,double ceiling,double best,
-                  const ContactBand *bands,int pieces,const double *ports,int holes,
+                  const ContactBand *bands,int pieces,const Port *ports,int holes,
                   int leg,enum ContactMode mode,const float *peaks,double *next,
-                  const double *clip,double *visited){
+                  const double *clip,u32 *visited,const Fold *fold){
  int retained=0,head=mode>=HEAD_SKIN;
  int carried=0;
  double radius=0;
  for(int i=0;i<count;i++,input+=3){
   double from=blend(za,zb,input[1]);
-  if(head&&from<bands->z)continue;
+  if(head&&!next&&from<bands->z)continue;
   if(mode==FLAT_SKIN&&from<bands->z+.5)continue;
   const ArmProbe *v=probes+(int)input[0];
   ProbePoint p=leg?legPoint((const double *)v,rows,dir,full):armPoint(v,rows,placed,matrix,dir);
+  if(fold&&v->by>=fold->first&&v->by<fold->last)p=foldPoint(p,fold);
   if(next){
    const SkinRow *r=rows+(v->digit?283:(int)v->by);
    double a=p.x-r->x,b=p.y-r->y,c=p.z-r->z;
    radius=hi(radius,a*a+b*b+c*c);
-   if(canReach(p,bands,pieces,peaks,width,height,left,top,breath,ports,holes)){
+   int keep;
+   if(head){
+    double x=p.x-bands->x,y=p.y-bands->y;
+    keep=from>=bands->z-1.5&&nearPort(p,ports,holes,1.5);
+    if(!keep&&from>=bands->z-1.5&&x>=-61.5&&x<=61.5&&y>=-61.5&&y<=61.5){
+     if(clip&&(x<clip[0]+1.5||x>clip[1]-1.5||y<clip[2]+1.5||y>clip[3]-1.5))keep=1;
+     else{
+      int sx=(int)lo(width-1,hi(0,2*x-left)),sy=(int)lo(height-1,hi(0,2*y-top));
+      double heightZ=peaks[(sy>>2)*((width+3)>>2)+(sx>>2)];
+      keep=heightZ>-48&&p.z<=bands->z+heightZ+1.5;
+     }
+    }
+   }else keep=canReach(p,bands,pieces,peaks,width,height,left,top,breath,ports,holes);
+   if(keep){
     double *u=next+2+carried*3;
     u[0]=input[0];u[1]=input[1];u[2]=input[2];carried++;
    }
   }
+  if(head&&from<bands->z)continue;
   if(p.z>ceiling-best)continue;
   double gap=-__builtin_inf();
   if(head){
@@ -1295,11 +1580,14 @@ int regionContact(double *out,const double *input,int count,const ArmProbe *prob
   }
   int mask=0;
   for(int j=0;j<holes;j++){
-   const double *b=ports+6*j;
-   if(p.x<b[0]||p.x>b[1]||p.y<b[2]||p.y>b[3])continue;
-   if(p.z>=b[4]&&p.z<=b[5])mask|=1;
-   if(mode==BANDS&&from>=b[4]&&from<=b[5])mask|=2;
+   const Port *b=ports+j;
+   if(p.x<b->x0||p.x>b->x1||p.y<b->y0||p.y>b->y1)continue;
+   if(possiblePort(b,p.x,p.y,p.z))mask|=1;
+   if(mode==BANDS&&possiblePort(b,p.x,p.y,from))mask|=2;
   }
+  // height() caps a point correction at four units. A query at the
+  // link height can have a different origin and must stay in the list.
+  if(mask==1&&gap<=best&&best>4.000001)continue;
   // Never use the uncut surface of a masked point as a lower bound.
   // It may lie entirely inside a cavity. Keep the original tie order.
   if(!mask){

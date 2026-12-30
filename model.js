@@ -329,17 +329,21 @@ function* assembleAvatar(stage=makeWardScene()){
   if(y>402)footBounce(y,sin(pitch),cos(yaw)*cos(pitch))
   const previous=body.geometry
   if(span<360&&body.visible&&previous===source)body.geometry=closeView.begin(isolate)
+  const profile=simulation.profile,started=profile?performance.now():0
   try{
    renderer.render(scene,cam)
   }finally{
    body.geometry=previous
    if(basis){cam.near=1;cam.updateProjectionMatrix()}
   }
+  const submitted=profile?.submitted('portrait',started,renderer)
+  if(profile)profile.portraitFrames++
   g.save();g.setTransform(1,0,0,1,0,0)
   if(clear)g.clearRect(0,0,w,h)
   else{g.fillStyle=grad(g,0,0,w,h,'#423945','#77636d','#322938');g.fillRect(0,0,w,h)}
   g.drawImage(renderer.domElement,0,renderer.domElement.height-sh,sw,sh,0,0,w,h)
   g.restore()
+  if(profile)profile.render.portraitCopy+=performance.now()-submitted
  }
  // Reuse the light-space map when only the camera is moving.
  let shadowLayout=-1,lastShadow=-Infinity,shadowDress='',shadowRevision=-1,shadowRoom=null,shadowGear=-1,shadowProps=-1,shadowHats=-1,shadowCoat=-1
@@ -818,14 +822,19 @@ function* assembleAvatar(stage=makeWardScene()){
   body.geometry=geometry===source&&controls.state.distance<610?closeView.begin():geometry
   const simpleShoes=distanceView.stats.distant&&!patient.footwear?.moving
   if(simpleShoes)patient.footwear?.distanceView(true)
+  const profile=simulation.profile,started=profile?performance.now():0
+  if(profile&&renderer.shadowMap.needsUpdate)profile.shadowFrames++
   try{
    renderer.render(scene,view)
+   profile?.submitted('room',started,renderer)
   }finally{
    if(simpleShoes)patient.footwear?.distanceView(false)
    body.geometry=source
    instruments?.hide()
   }
+  const present=profile?performance.now():0
   display.show(w,h)
+  if(profile)profile.render.present+=performance.now()-present
 
  }
  return {render,cadence,model,renderer,controls,ward,scene,patient,headwear,coats,instruments,loose,remnants,workshop,field,waste,distanceView,closeView,get portraitFrames(){return portraits}}

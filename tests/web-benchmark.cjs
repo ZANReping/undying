@@ -51,6 +51,15 @@ const program=[
    p.collisions.head=1.25;p.collisions.limbs=6.75;p.testedPairs=20;p.budgetDrops=1
    p.surfaces.headGrid=.47;p.surfaces.headSamples=.52
    p.headWindows++;p.batchCalls+=3;p.batchPoints+=125;p.prunedPoints+=79
+   p.headSparse++;p.reusedArmRows+=39
+   p.bentMeshes+=4;p.bentVertices+=1062;p.foldBatches++;p.regionReuses+=3
+   p.submitted('room',139.7,{info:{render:{calls:14,triangles:280}}})
+   if(t%200===0){
+    p.portraitFrames++;p.shadowFrames++
+    p.submitted('portrait',140.2,{info:{render:{calls:6,triangles:102}}})
+    p.render.portraitCopy+=3
+   }
+   p.render.present+=.2
    p.cacheCaps=7;p.cacheOrgans=3;p.headPasses=2
    if(!grab)p.peak=18
    simulation.skin??={worker:{state:'ready',sent:0,completed:0,late:0}}
@@ -106,9 +115,37 @@ const program=[
  assert.equal(auto.trace.frames[1][auto.trace.columns.indexOf('ms_headGrid')],.47)
  assert.equal(auto.timeline[0].surfaceP95Ms.headGrid,.47)
  assert.equal(auto.summary.work.headWindows,auto.summary.frames)
+ assert.equal(auto.summary.work.headSparse,auto.summary.frames)
+ assert.equal(auto.summary.work.reusedArmRows,auto.summary.frames*39)
  assert.equal(auto.summary.work.batchCalls,auto.summary.frames*3)
  assert.equal(auto.summary.work.batchPoints,auto.summary.frames*125)
  assert.equal(auto.summary.work.prunedPoints,auto.summary.frames*79)
+ assert.equal(auto.summary.work.bentMeshes,auto.summary.frames*4)
+ assert.equal(auto.summary.work.bentVertices,auto.summary.frames*1062)
+ assert.equal(auto.summary.work.foldBatches,auto.summary.frames)
+ assert.equal(auto.summary.work.regionReuses,auto.summary.frames*3)
+ assert.equal(auto.summary.work.portraitFrames,60)
+ assert.equal(auto.summary.work.shadowFrames,60)
+ assert.equal(auto.summary.work.roomCalls,auto.summary.frames*14)
+ assert.equal(auto.summary.work.roomTriangles,auto.summary.frames*280)
+ assert.equal(auto.summary.work.portraitCalls,60*6)
+ assert.equal(auto.summary.work.portraitTriangles,60*102)
+ assert.equal(auto.summary.frameP95Ms.draw,10.2)
+ assert.equal(auto.summary.frameP95Ms.physics,90.7)
+ assert.equal(auto.summary.partsP95Ms.clothing,15.2)
+ assert.equal(auto.summary.renderMs.roomDraw,2)
+ assert.equal(auto.summary.renderMs.portraitCopy,.75)
+ assert.equal(auto.summary.renderP95Ms.portraitDraw,1.5)
+ assert.equal(auto.summary.renderP95Ms.portraitCopy,3)
+ assert.equal(auto.phases.orbit.renderP95Ms.present,.2)
+ assert.equal(auto.timeline[0].renderP95Ms.viewSetup,8)
+ const col=k=>auto.trace.columns.indexOf(k)
+ for(const row of auto.trace.frames){
+  const portrait=row[col('portraitFrames')]
+  assert.equal(row[col('ms_viewSetup')],portrait?3.5:8)
+  assert.equal(row[col('ms_portraitCopy')],portrait?3:0)
+  assert.equal(row[col('portraitCalls')],portrait?6:0)
+ }
  assert.equal(auto.timeline[0].collisionP95Ms.limbs,6.75)
  assert.equal(auto.phases.orbit.collisionMs.limbs,6.75)
  assert.equal(auto.summary.work.testedPairs,auto.summary.frames*20)

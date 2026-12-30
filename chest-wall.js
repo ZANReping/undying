@@ -340,7 +340,7 @@ function makeWallReturn(T,parent){
  return {mesh,update}
 }
 
-function makeChestWall(T,parent,root,sections,skin){
+function makeChestWall(T,parent,root,sections,skin,placeInterior=poseInsideMesh){
  const display=new T.Group(),cutaway=new T.Group()
  display.name='Chest wall study';cutaway.name='Thoracic cross sections'
  root.add(display);parent.add(cutaway)
@@ -597,7 +597,7 @@ function makeChestWall(T,parent,root,sections,skin){
     }
     mesh.quaternion.identity()
     mesh.scale.set(blouse?.964:1,1,blouse?.94:1)
-    poseInsideMesh(mesh,d,314,0,blouse?3.49:0)
+    placeInterior(mesh,d,314,0,blouse?3.49:0)
     mesh.position.x-=314
    }
   }

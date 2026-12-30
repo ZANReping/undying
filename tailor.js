@@ -339,7 +339,7 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
  }
  const join=makeTailorSeams(pattern,bind,rest,p,N,region,pool)
  const raised=new Float64Array(3)
- const tissueMotion=bodyTissue.mount(rest,bind,region,base,end)
+ const tissueMotion=bodyTissue.mount(rest,bind,region,base,end,pool)
  // The top, V-shaped waistband and leg openings are measured on the
  // same continuous torso and thigh rows. Their shader uses these same
  // seam curves in raw coordinates, including on the back.
@@ -1713,25 +1713,42 @@ function makeTailorSeams(pattern,bind,rest,p,N,region,pool){
   const limit=reuse?upperFit:count,jump=reuse?upperScan:-1
   if(whole){
    if(!intact){enabled.fill(1);mask=null}
-   for(let j=0,v=count*3;j<edge.length;j++,v+=3){
-    const k=edge[j]
-    scratch[v]=interim[v]=p[k];scratch[v+1]=interim[v+1]=p[k+1];scratch[v+2]=interim[v+2]=p[k+2]
-   }
-  }
-  else if(!mask||mask.hybrid!==fit.hybrid||mask.blouse!==fit.blouse||mask.neck!==!!neckJoint.mark||
+  }else if(!mask||mask.hybrid!==fit.hybrid||mask.blouse!==fit.blouse||mask.neck!==!!neckJoint.mark||
      ids.some((n,i)=>mask.cuts[i]!==rig[n].cuts)){
    // Only cuts and the two garment layers affect seam eligibility.
    // A new cut or repair replaces the affected chain in rebuildRig().
    mask={hybrid:fit.hybrid,blouse:fit.blouse,neck:!!neckJoint.mark,cuts:ids.map(n=>rig[n].cuts)}
+   const fixed=[]
+   let unique=true
    for(let i=0;i<count;i++){
     const n=id[i],mark=rig[n]?.mark
-    if(fit.hybrid&&(n===3?row[i]<193.55:n<=2)===fit.blouse){enabled[i]=0;continue}
-    enabled[i]=!(neckJoint.mark&&n===0)&&(!mark||rig[n].cuts.every(m=>Math.abs(m.y-row[i])>13))
+    const hidden=fit.hybrid&&(n===3?row[i]<193.55:n<=2)===fit.blouse
+    enabled[i]=!hidden&&!(neckJoint.mark&&n===0)&&(!mark||rig[n].cuts.every(m=>Math.abs(m.y-row[i])>13))
+    if(!enabled[i]){
+     if(copy[i+1]-copy[i]!==1)unique=false
+     fixed.push(3*i,to[copy[i]])
+    }
+   }
+   // A disabled multi-copy weld may be split in space. In that case
+   // keep reading the original per-corner indices between passes.
+   if(unique&&fixed.length<=count)mask.fixed=Uint32Array.from(fixed)
+  }
+  const fixed=simulation.webBudget&&pool.ops&&mask?.fixed
+  if(whole||fixed){
+   for(let j=0,v=count*3;j<edge.length;j++,v+=3){
+    const k=edge[j]
+    scratch[v]=interim[v]=p[k];scratch[v+1]=interim[v+1]=p[k+1];scratch[v+2]=interim[v+2]=p[k+2]
+   }
+   // Pin the non-moving rows to the original input in both buffers.
+   // Enabled rows then need only a single final scatter to the skin.
+   if(fixed)for(let j=0;j<fixed.length;j+=2){
+    const v=fixed[j],k=fixed[j+1]
+    scratch[v]=interim[v]=p[k];scratch[v+1]=interim[v+1]=p[k+1];scratch[v+2]=interim[v+2]=p[k+2]
    }
   }
   intact=whole
   if(pool.ops){
-   pool.ops.fairSeams(p.byteOffset,count,limit,jump,original,+whole,enabled.byteOffset,
+   pool.ops.fairSeams(p.byteOffset,count,limit,jump,original,+(whole||!!fixed),enabled.byteOffset,
     copy.byteOffset,to.byteOffset,lo.byteOffset,from.byteOffset,inside.byteOffset,
     coeffs[0].byteOffset,coeffs[1].byteOffset,scratch.byteOffset,interim.byteOffset)
    return
@@ -1774,11 +1791,26 @@ function makeTailorSeams(pattern,bind,rest,p,N,region,pool){
   if(faces[j]<base*3||faces[j+1]<base*3||faces[j+2]<base*3)boundary.push(j)
  }
  const strip=Uint32Array.from(boundary)
+ const staging=pool.ops?.seamFaces&&pool.transfer
+ const weights=staging&&new Float64Array(staging.buffer,staging.byteOffset,staging.length/2)
+ function clippedNormals(){
+  if(!weights||!pool.ops||count>weights.length||p.buffer!==staging.buffer||N.buffer!==p.buffer)return false
+  const step=Math.floor(staging.length/6)*3,offset=staging.byteOffset
+  for(let k=0;k<faces.length;k+=step){
+   const end=Math.min(faces.length,k+step)
+   staging.set(faces.subarray(k,end));staging.set(destination.subarray(k,end),step)
+   pool.ops.seamFaces(p.byteOffset,scratch.byteOffset,offset,offset+4*step,end-k)
+  }
+  weights.set(coeff)
+  pool.ops.seamFinish(N.byteOffset,scratch.byteOffset,offset,enabled.byteOffset,copy.byteOffset,to.byteOffset,count)
+  return true
+ }
  function shade(){
   const clip=(rig[1].mark?.y??999)<186||(rig[2].mark?.y??999)<186
   const limit=clip?count:original,length=clip?faces.length/3:strip.length
   const shadeBuffer=clip?scratch:rimNormals
   shadeBuffer.fill(0,0,3*limit)
+  if(clip&&simulation.webBudget&&clippedNormals())return
   for(let j=0;j<length;j++){
    const i=clip?j*3:strip[j]
    const a=faces[i],b=faces[i+1],c=faces[i+2]

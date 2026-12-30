@@ -9,7 +9,7 @@ var roomFrame={width:360,height:696,span:526,stretch:1.375,view:c=>c}
  const fast=organs.envelope,scalar=makeTorsoEnvelope(THREE,g,sections,surfaceIndex)
  const vectors=['position','normal'],checks=['depth','k','px','py','fromSkin','sensor','layer']
  const active={arm:0,leg:0,head:0,torso:0}
- let t=1500,queries=0,refits=0,changed=0
+ let t=1500,queries=0,refits=0,changed=0,bent=0,repeats=0
  Object.assign(s,{detail:true,sectionOrgans:true,outfit:'gym',pain:0,marks:[],loose:{},motion:true,physicsSleep:false})
  sim.webBudget=18;sim.webLoad=true
  stats.reset(performance.now())
@@ -41,6 +41,20 @@ var roomFrame={width:360,height:696,span:526,stretch:1.375,view:c=>c}
     assert(l.geometry.boundingSphere.equals(r.geometry.boundingSphere))
     changed++
    }
+   if(hanging(d)){
+    l.scale.set(.97,1.14,.91);r.scale.copy(l.scale)
+    fast.pose(l,...origin);scalar.pose(r,...origin)
+    if(!patient.accelerated)l.geometry.computeBoundingSphere()
+    r.geometry.computeBoundingSphere()
+    assert(l.geometry.boundingSphere?.equals(r.geometry.boundingSphere),'sorting bound on '+part.key)
+    for(const key of vectors)assert(l.geometry.attributes[key].array.every((v,i)=>
+     Object.is(v,r.geometry.attributes[key].array[i])),key+' on '+part.key)
+    const version=l.geometry.attributes.position.version
+    l.rotation.set(0,0,.14)
+    fast.pose(l,...origin)
+    assert.equal(l.geometry.attributes.position.version,version,'repeated curve')
+    bent++
+   }
    fast.discard(l);scalar.discard(r)
    refits++
   }
@@ -54,6 +68,16 @@ var roomFrame={width:360,height:696,span:526,stretch:1.375,view:c=>c}
  assert(Number.isFinite(left)&&Number.isFinite(right))
  assert.equal(left,sample(-23));assert.equal(right,sample(23))
  if(patient.accelerated)assert(stats.headWindows&&stats.headExpanded)
+ // These two islands leave a hole inside their overall rectangle.
+ // An item in that hole must request the full chart before sampling.
+ faceState.orientation+=.19;skin.begin()
+ const before=stats.headExpanded,island=sample(-23),other=sample(23)
+ if(patient.accelerated)assert.equal(stats.headExpanded,before)
+ const center=sample(0)
+ if(patient.accelerated)assert.equal(stats.headExpanded,before+1)
+ assert.equal(center,sample(0))
+ assert.equal(island,sample(-23));assert.equal(other,sample(23))
+ faceState.orientation-=.19
  faceState.orientation-=.21
  s.marks=[{...trunkSite({region:3,y:199}),p:4,i:7,cut:true}]
  layout()
@@ -61,6 +85,12 @@ var roomFrame={width:360,height:696,span:526,stretch:1.375,view:c=>c}
  skin.test=function(m,b,q,...other){
   const alt={...q}
   original(m,b,q,...other)
+  if(m.c.free&&m.c.id<3&&q.depth>.002&&repeats<40){
+   const again={...alt}
+   original(m,b,again,...other)
+   for(const key of checks)assert.equal(q[key],again[key],key+' on repeated arm query')
+   repeats++
+  }
   sim.webBudget=0;sim.profile=null
   try{original(m,b,alt,...other)}finally{sim.webBudget=18;sim.profile=stats}
   queries++
@@ -97,15 +127,53 @@ var roomFrame={width:360,height:696,span:526,stretch:1.375,view:c=>c}
   simulate()
   if(!(i%4))a.render(t+=66.67)
  }
+ // Exercise folded material rows over the crown and a cut surface
+ // without requiring a fixed release or a particular landing angle.
+ const group=tag=>sim.groups.find(g=>g.tag===tag)
+ const leg=rig[6].main,pressed=stats.foldBatches
+ a.patient.face.inlet=.76
+ a.patient.eyes.parts[0].held=true
+ for(const angle of [109,132,149,157]){
+  const target=angle>140?headPose():{x:314,y:196,z:0}
+  const v=new THREE.Vector3(target.x-8,target.y-leg.edges[0].len,target.z+12)
+  for(let j=0;j<leg.nodes.length;j++){
+   if(j){
+    const pitch=j>1?angle*Math.PI/180:0
+    v.addScaledVector(new THREE.Vector3(0,Math.cos(pitch),Math.sin(pitch)),leg.edges[j-1].len)
+   }
+   const n=leg.nodes[j]
+   n.x=v.x;n.y=v.y;n.lift=v.z-bindHeight(leg.id,n);n.z=0
+  }
+  a.render(t+=17);contactBounds();skin.begin()
+  for(const link of sim.groups)if(link.c===leg&&link.e){
+   for(const surface of [group('head'),group('trunk')])skin.test(link,surface,{depth:0})
+  }
+ }
+ if(patient.accelerated)assert(stats.foldBatches>pressed,'deep knees fell back to the serial chart')
+ a.patient.face.inlet=0;a.patient.eyes.parts[0].held=false
  skin.test=original
  const d=trunk.upper
  d.frame.q.setFromAxisAngle(new THREE.Vector3(1,0,0),.37);refreshFrame(d)
  a.render(t+=66.67)
  verifyEnvelope()
- console.log({queries,active,refits,changed,batches:stats.batchCalls,regions:stats.regionCalls,
+ // A translated band and a tilted band bend independently. The same
+ // material rows drive the inverse envelope and the forward organ pose.
+ for(const piece of trunk.bands){
+  const h=piece.frame.bow=flexFrame()
+  h.nx=.6;h.nz=-.8;h.active=true
+  for(let j=0;j<h.loads.length;j++){
+   const q=h.loads[j]
+   q.u=7*Math.sin(.73*j+(piece===d?0:.4));q.room=20
+  }
+  buildFlex(h,195,null,30,30)
+ }
+ a.render(t+=66.67)
+ verifyEnvelope()
+ assert(bent>0&&repeats&&stats.reusedArmRows>0)
+ console.log({queries,active,refits,changed,bent,batches:stats.batchCalls,regions:stats.regionCalls,
   pruned:stats.prunedPoints,windows:stats.headWindows,expanded:stats.headExpanded})
  assert(queries>100&&Object.values(active).every(n=>n>0)&&refits&&changed)
- if(patient.accelerated)assert(stats.batchCalls&&stats.regionCalls&&stats.prunedPoints)
+ if(patient.accelerated)assert(stats.batchCalls&&stats.regionCalls&&stats.prunedPoints&&stats.headSparse)
  assert(stats.surfaces.headGrid>0&&stats.surfaces.headSamples>0&&stats.surfaces.torsoSamples>0)
  assert(position.array.every(Number.isFinite)&&normal.array.every(Number.isFinite))
  sim.profile=null
