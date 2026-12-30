@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-version="3019.17">
+<html lang="zh-CN" data-version="3019.18">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#060a13">
@@ -1695,7 +1695,7 @@ body{
 #game #portraitDock:hover{border-color:#fff8}
 #game :is(#foldFace,#foldSpeech):hover{color:var(--champagne)}
 
-/* The selected instrument owns a single row. Both flip buttons replace
+/* The selected instrument owns a single row. Grab controls replace
    that row in situ without moving the bottom shelf or altering aim. */
 #deck{position:absolute;display:flex;flex-direction:column;align-items:center;bottom:var(--dockY);left:50%;
  transform:translateX(-50%);width:var(--dockW);row-gap:var(--dockGap)}
@@ -1740,9 +1740,20 @@ body{
 #game :is(#tuning,.sideSheet,.section-title) button[aria-pressed=true],#game #workFold[aria-expanded=true],#game #turnPad button.turning{
  color:var(--champagne);background:#efbb6324;box-shadow:inset 0 0 0 1px #efca7f58
 }
-#turnPad button{padding:0 1.2em;gap:.55em;touch-action:none;color:#f6f9ff}
+#turnPad button{padding:0 var(--inset,.9em);gap:.42em;touch-action:none;color:#f6f9ff;white-space:nowrap}
+#turnPad #fixGrab{color:var(--champagne);min-width:64px}
+#turnPad #turnOver[hidden]+#fixGrab{padding:0 1.35em}
 #turnPad svg,#poseList svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
-#turnPad button+button:before{content:"";width:1px;height:60%;background:var(--hairline);transform:translateX(-1.2em)}
+#turnPad button:not([hidden])+button:before{content:"";width:1px;height:58%;background:var(--hairline);transform:translateX(calc(-1 * var(--inset,.9em)))}
+@media(max-width:480px){
+ #game #turnPad{--inset:clamp(6px,2.2vw,10px);gap:1px}
+ #turnPad button{gap:.25em}
+ #turnPad svg{width:16px;height:16px}
+}
+@media(max-width:368px){
+ #game #turnPad{--inset:7px;font-size:12px}
+ #turnPad #turnAcross svg,#turnPad #turnOver svg{display:none}
+}
 #rack{
  position:relative;height:var(--dock);padding:5px;display:flex;align-items:stretch;
  width:100%;max-width:calc((var(--dock) - 10px)*var(--slots,25) + var(--dock)*1.65 + 16px);gap:3px;--shade:rgba(8,17,35,.42);--symbol:21px
@@ -2622,12 +2633,15 @@ const wardLoader=(()=>{
       <button id="inspectTool" disabled aria-label="查看工具三维模型" title="查看工具 3D 模型"><i data-i="cube"></i></button>
       <button id="resumeTool" title="保留视角，返回已选工具"><span class="dragHelp">退出拖动</span><span class="viewHelp">退出视角</span><i data-i="close"></i></button>
      </div>
-     <div id="turnPad" class="glass" role="group" aria-label="翻转抓住的物体" hidden>
+     <div id="turnPad" class="glass" role="group" aria-label="拖动物体" hidden>
    <button id="turnAcross" title="左右翻面 · 空格" aria-keyshortcuts="Space">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20" stroke-dasharray="2 3"/><path d="M9 5v14H2zM15 5v14h7z"/></svg>左右翻
    </button>
    <button id="turnOver" title="上下翻面 · Shift + 空格" aria-keyshortcuts="Shift+Space">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h20" stroke-dasharray="2 3"/><path d="M5 9h14V2zM5 15h14v7z"/></svg>上下翻
+   </button>
+   <button id="fixGrab" title="固定当前抓点 · F · 用橡皮擦解除" aria-keyshortcuts="F">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/></svg>固定
    </button>
   </div>
     </div>
@@ -3171,6 +3185,7 @@ function trunkPart(y,cap){
 function bodyShift(y){return trunkPart(y)||trunk.upper}
 function pelvisShift(){return trunk.parts.at(-1)||trunk.upper}
 function resetCarrier(){
+ simulation.anchors?.clear()
  simulation.postures?.release()
  bodyTissue.reset()
  if(!neckJoint.mark)spine.head.cervical=null
@@ -4076,7 +4091,7 @@ function advanceBow(d,held){
  const lo=clamp(f.lo,132,258),hi=clamp(f.hi,132,258),span=hi-lo
  // Only a localized grab supplies a point reaction. A translation of
  // the entire rig has no concentrated force at its centre of mass.
- const grip=held?grab.pad?.y??grab.axialY:null
+ const grip=held?grab.pad?.y??grab.axialY:simulation.anchors?.body?simulation.anchors.axial(d):null
  const pin=grip==null?null:clamp(grip,lo,hi)
  const grounded=f.grounded||bearings!==0
  if(span<8){f.bow=null;return}
@@ -4507,6 +4522,39 @@ const bedSample={},headSeat={}
 // thigh has zero inverse mass in solveChain, so applying them to the legs
 // alone pushes both knees out of the way of a falling pelvis.
 const loadHip={},seatPoint={}
+// A knee folded under the trunk can run out of downward travel as
+// the pelvis descends. Project the flexion stop onto the actual
+// support under the knee. The lever then carries a reaction into the
+// pelvis, and the ordinary bearing moment can roll the trunk off it.
+const socketVector={},socketStop={}
+function flexedHipBearing(d,floor){
+ const f=d.frame
+ if(f.hi!==286||!localMount(d))return floor
+ for(let id=5;id<=6;id++){
+  const c=rig[id]?.main,e=c?.edges[0]
+  if(!e||c.gone||c.free||e.len<36)continue
+  const {a,b,len}=e
+  const knee=nodeHeight(id,b)
+  const v=bodyVector(socketVector,d,b.x-a.x,b.y-a.y,knee-nodeHeight(id,a),true,278)
+  if(v.y>=0||!hipCone(socketStop,d,id,v,len,true)||socketStop.z>=0)continue
+  const hip=bodyPoint(loadHip,d,a.bx,a.by,bindHeight(id,a))
+  // Sample the whole shaft. A knee may already be over an edge
+  // while the fleshy mid-thigh still transmits the reaction.
+  for(const span of e.deckGroup.spans){
+   if(!span.r)continue
+   const t=span.b.k
+   if(t*len<32)continue
+   const x=lerp(hip.x,b.x,t),y=lerp(hip.y,b.y,t),z=lerp(hip.z,knee,t)
+   const deck=spineDeck(x,y,z)
+   const height=Math.min(d.z+4.5,deck+span.r-(hip.z-d.z)-t*socketStop.z)
+   if(height<floor-1.08||height<d.z-12)continue
+   if(height>floor+1.08)f.count=0
+   noteBearing(f,x,y,height)
+   floor=Math.max(floor,height)
+  }
+ }
+ return floor
+}
 function legBearing(d,c,floor){
  const f=d.frame,{id,nodes}=c
  const [a,b,h]=nodes,[thigh,shin,foot]=c.edges
@@ -4678,6 +4726,7 @@ function carrierBounds(d){
   }
  }
  floor=pelvicBearing(d,floor)
+ floor=flexedHipBearing(d,floor)
  f.trunkFloor=floor
  if(d===trunk.upper&&!neckJoint.mark){
   const pose=headPose(true)
@@ -5239,6 +5288,14 @@ function mountRoll(c,recordAxes=false){
   const foot=e.a.by>=518
   const f=footSoft(foot?.33:.967,foot?.109:.51,(e.b.y-e.a.y)/e.len)
   gain=Math.max(gain,f)
+ }
+ // The projected humerus loses its yaw when it points along gravity.
+ // Keep its anatomical lateral axis through that pole even when the
+ // trunk is level. Contact capsules and skin use the same transport.
+ if(!leg&&!c.free&&gain<1&&c.edges.length){
+  const e=c.edges[0],x=e.b.x-e.a.x,y=e.b.y-e.a.y
+  const projection=(x*x+y*y)/(e.len*e.len)
+  gain=Math.max(gain,footSoft(.46,.07,projection))
  }
  if(!gain){
   if(c.mountWeight)for(const e of c.edges)e.mount=0
@@ -6068,8 +6125,10 @@ function advanceCervical(){
  const lever=Math.max(25,Math.hypot(h.x-spine.neck.x,h.y-spine.neck.y))
  const yieldAngle=clamp((Math.max(0,-restGap-1.05)+.58*excess)/lever,0,.3)
  const push=yieldAngle*footSoft(11,0,gap)
- let pitch=(-.276*g.z-.046*g.y)*arm*freedom+g.z*push
- let yaw=g.x*(.211*arm*freedom-push),aim
+ // A bending thorax already contributes the axial component. Keep
+ // more of the free swing transverse to the cervical column.
+ let pitch=(-.30*g.z-.034*g.y)*arm*freedom+g.z*push
+ let yaw=g.x*(.228*arm*freedom-push),aim
  if(held){
   if(grab.neckNod==null)captureCervicalGrip(grab)
   const along=grab.y-(grab.startY??h.y),up=grab.height-(grab.zero||0)
@@ -7021,6 +7080,7 @@ function integrateTrunk(){
    const leg=flex.loads[6]
    if(head||leg.room-leg.u<1.1)p.vz=-4+(p.vz+4)*.31
   }
+  if(held&&simulation.anchors?.body)simulation.anchors.constrainDrive(p)
   const oldX=p.x,oldY=p.y
   p.x=clamp(p.x+p.vx,-carrierRange,carrierRange)
   p.y=clamp(p.y+p.vy,lo,hi)
@@ -7710,13 +7770,15 @@ function poseSocket(c){
 function predict(c){
  const arm=c.id<3,shift=c.free?fixedBase:arm?trunk.upper:pelvisShift()
  const heldChain=grab?.c===c
+ const pinned=simulation.anchors?.body&&simulation.anchors.mounted(c)
  if(arm)c.edges.at(-1).palmLoaded=false
- placement(c,heldChain)
+ if(pinned)c.dragged=c.resting=null
+ else placement(c,heldChain)
  updateOverhang(c,heldChain)
  if(!c.free){
   if(arm)c.overhang=!bedPresent()||shift.z< -1||Math.abs(shift.x)>145
   else if(shift.z< -1)c.overhang=true
-  if(c.guide||localMount(shift)||shift.mark||neckJoint.mark)c.overhang=true
+  if(pinned||c.guide||localMount(shift)||shift.mark||neckJoint.mark)c.overhang=true
   if(c.resting&&c.overhang&&(shift.z< -1||localMount(shift))){
    // A leg supported by its mate on the floor has the same static
    // friction as on the mattress. Release as soon as the carrier lifts.
@@ -7936,7 +7998,8 @@ function relaxJoint(c){
  if(c.resting){
   if(c.free||c.id>=3)return
   const wrist=nodeHeight(c.id,e.a)
-  const hinge=(wrist-nodeHeight(c.id,prev.a))/prev.len-(nodeHeight(c.id,e.b)-wrist)/e.len
+  const slope=(wrist-nodeHeight(c.id,e.b))/e.len
+  const hinge=(wrist-nodeHeight(c.id,prev.a))/prev.len+slope
   // Once unloaded, let a raised carpus settle between its neighbours.
   // This is a one-sided moment. Gravity and contact determine height.
   const flex=clamp((hinge-.12)*1.54,0,1)
@@ -7944,6 +8007,12 @@ function relaxJoint(c){
   // Respect the current world limit rather than raising it to bed height.
   e.a.lift=Math.max(e.a.lower??0,e.a.lift-flex)
   if(prev.a.invMass)prev.a.lift+=flex*.42
+  // A palm braced on another arm can take the counter-moment there.
+  // Once the same short load latch as the wrist has expired, return
+  // it to the hand as well. Otherwise the fingers dive and lever the
+  // wrist upwards when a supporting arm slips out from underneath.
+  const last=c.resting.palmAge
+  if(last!=null&&c.resting.age-last>5)e.b.lift+=flex*.64*footSoft(.1,.54,slope)
   return
  }
  if(!c.free&&c.id>=5&&e.foot&&c.edges.length===3&&localMount(limbBase(c.id))){
@@ -8111,6 +8180,24 @@ function kneeReaction(c){
  m.x+=dx*joint;m.y+=dy*joint;m.lift=Math.max(m.lower??0,m.lift+dz*joint)
  b.x+=dx*lower;b.y+=dy*lower;b.lift=Math.max(b.lower??0,b.lift+dz*lower)
 }
+// The hip is a ball joint in the last lumbar frame. Resolve the
+// axial freedom separately from flexion and side swing. A femur
+// pushed just past the negative Y axis must use the nearer stop,
+// not flip suddenly between maximum flexion and extension.
+function hipCone(out,d,id,v,len,atStop=false){
+ const sign=side(id),range=clamp((s.mobility??100)*.01,.8,1.13)
+ const spread=Math.atan2(v.x*sign,Math.hypot(v.y,v.z))
+ const yaw=clamp(spread,-.53*range,.87*range)
+ const low=-.56*range,high=Math.min(2.38,2.22*range)
+ let lift=Math.atan2(v.z,v.y)
+ if(lift<(low+high)*.5-Math.PI)lift+=Math.PI*2
+ if(atStop&&lift<high-.28)return false
+ const pitch=atStop?high:clamp(lift,low,high)
+ if(!atStop&&pitch===lift&&yaw===spread)return false
+ const r=len*Math.cos(yaw)
+ bodyVector(out,d,sign*len*Math.sin(yaw),Math.cos(pitch)*r,Math.sin(pitch)*r,false,278)
+ return true
+}
 function solveChain(c){
  const {edges,id,free}=c,loose=free||c.overhang
  if(id>=5)kneeReaction(c)
@@ -8124,16 +8211,7 @@ function solveChain(c){
    const h=nodeHeight(id,a)
    const v=bodyVector(relativeBone,mount,b.x-a.x,b.y-a.y,nodeHeight(id,b)-h,true,id<3?128:278)
    if(id>=5){
-    // A suspended thigh can flex towards the torso, but it cannot
-    // swing equally far behind it. The two legs have opposite abduction.
-    const direction=side(id),range=clamp((s.mobility??100)*.01,.8,1.13)
-    const along=Math.hypot(v.y,v.z),lift=Math.atan2(v.z,v.y)
-    const spread=Math.atan2(v.x*direction,along)
-    const pitch=clamp(lift,-.56*range,Math.min(2.38,2.22*range))
-    const yaw=clamp(spread,-.53*range,.87*range)
-    if(yaw!==spread||pitch!==lift){
-     const r=len*Math.cos(yaw)
-     bodyVector(v,mount,direction*len*Math.sin(yaw),Math.cos(pitch)*r,Math.sin(pitch)*r,false,278)
+    if(hipCone(v,mount,id,v,len)){
      const x=a.x+v.x-b.x,y=a.y+v.y-b.y,z=h+v.z-nodeHeight(id,b)
      const gain=Math.min(.78,7/Math.max(.01,Math.hypot(x,y,z)))
      b.x+=gain*x;b.y+=gain*y;b.lift=Math.max(b.lower??0,b.lift+gain*z)
@@ -8273,13 +8351,22 @@ function finishContacts(c){
 }
 function fixLength(c){
  for(const {a,b,len} of c.edges){
-  const dz=nodeHeight(c.id,b)-nodeHeight(c.id,a)
+  const height=nodeHeight(c.id,a)
+  let dz=nodeHeight(c.id,b)-height,lower=b.lower??0
+  // Closing a shortened femur can put the knee back below a deck
+  // just resolved by bedSupport. Keep the joint core above that
+  // plane and use the remaining length in the plane of contact.
+  if(c.id>=5&&!c.free&&c.overhang&&b.by===392&&a.by===278&&dz<0){
+   const deck=belowBed(b.x,b.y,height+dz)?wardFloorZ:mattressZ-2.1
+   lower=Math.max(lower,deck+12.5-bindHeight(c.id,b)-(b.z||0))
+   if(b.lift<lower){dz+=lower-b.lift;b.lift=lower}
+  }
   const dx=b.x-a.x,dy=b.y-a.y
   const d=Math.sqrt(dx*dx+dy*dy+dz*dz)
   if(d<.01)continue
   const k=len/d
   const t=(b.lift||0)+dz*(k-1)
-  if(t>=(b.lower??0)){
+  if(t>=lower){
    b.x=a.x+dx*k;b.y=a.y+dy*k;b.lift=t
   }else{
    const r=Math.sqrt(Math.max(0,len*len-dz*dz)/Math.max(.0001,dx*dx+dy*dy))
@@ -8472,6 +8559,7 @@ function digitTravel(c){
 function remoteSkinTolerance(c){
  const sim=simulation
  if(!sim.webBudget||s.physicsSleep===false||dialog.open||sim.hinge||sim.field?.loaded||sim.bonds?.mask||
+    sim.anchors?.body&&sim.anchors.mounted(c)||
     c===grab?.c||c.free||c.after||c.externalLoad||!(c.quietTicks>=4)||
     legReflex.level||trunk.parts.length||!grab&&!restIsland.still&&(!sim.coasting||c===sim.coasting)||
     grab&&!grab.c?.id||typeof avatar==='undefined'||!avatar||
@@ -8491,7 +8579,7 @@ function sleepBlocker(idle){
  if(dirty||s.softness!==r.softness||r.cup!==s.cup||r.layout!==sim.groups||
     r.outfit!==s.outfit||r.revision!==markRevision||!r.q)return 'layout'
  if(waking.active||legReflex.level>.001||legReflex.hold)return 'reflex'
- if(sim.bonds?.mask||sim.bonds?.pins?.length||sim.field?.loaded)return 'constraint'
+ if(sim.bonds?.mask||sim.bonds?.pins?.length||sim.field?.loaded||sim.anchors?.body)return 'constraint'
  if(Object.keys(growing).length)return 'separate'
  if(neckJoint.mark||trunk.parts.length||d.gone){
   if(!sim.webBudget||!idle||neckJoint.mark&&!neckJoint.body.gone&&!readySegment(spine.head,true)||
@@ -8592,10 +8680,11 @@ function parkSegments(sim,allowed){
  // Keep every surface registered, including the support of a live limb.
  const split=trunk.parts.length>0
  const h=spine.head
- h.parked=!!(allowed&&neckJoint.mark&&!neckJoint.body.gone&&readySegment(h,true)&&h.zone.age<6)
+ const fixed=sim.anchors?.body?sim.anchors:null
+ h.parked=!!(allowed&&neckJoint.mark&&!neckJoint.body.gone&&readySegment(h,true)&&h.zone.age<6&&!fixed?.loaded(h))
  for(const d of trunk.bands){
   d.parked=!!(allowed&&split&&!d.gone&&!articulated(d)&&readySegment(d)&&d.zone.age<6&&
-   !d.frame.stacked&&Math.abs(d.z-d.frame.restZ)<.002&&
+   !d.frame.stacked&&Math.abs(d.z-d.frame.restZ)<.002&&!fixed?.loaded(d)&&
    !(grab?.c?.id&&!grab.c.free&&limbBase(grab.c.id)===d))
  }
 }
@@ -8612,8 +8701,9 @@ function shiftedChain(c,r){
 }
 function parkRemoteChains(sim,r){
  const held=grab?.c||sim.coasting
+ const fixed=sim.anchors?.body?sim.anchors:null
  for(const c of sim.dynamic){
-  if(c===held||c.gone||c.settle||growing[c.id]||!(c.quietTicks>=6)||c.skipAge>=5||
+  if(c===held||c.gone||c.settle||growing[c.id]||!(c.quietTicks>=6)||c.skipAge>=5||fixed?.mounted(c)||
      c.externalLoad||c.resting?.slide||c.edges.at(-1)?.pincer||
      Math.abs(c.rollV)>.002||Math.abs(c.axial||0)>.002||shiftedChain(c,r))continue
   if(c.free){
@@ -8934,6 +9024,8 @@ function simulate(idle=false,intermediate=false){
  sim.compressed=0;sim.contacts=0;sim.roomContacts=0;sim.skullContact=false
  bodyTissue.startLoads()
  integrateSpine()
+ const supports=sim.anchors?.body?sim.anchors:null
+ if(supports)supports.begin()
  if(trunk.parts.length||trunk.upper.z< -3||turned(trunk.upper)||Math.abs(trunk.upper.x)>46||trunk.upper.y< -2||trunk.upper.y>75)sim.fixtures?.carriers()
  if(profiler)profiler.timed('carriers',stamp)
  stepLegReflex()
@@ -8960,7 +9052,7 @@ function simulate(idle=false,intermediate=false){
  sim.profile?.mark('integrate')
  sim.sweep=(sim.sweep||0)+1
  sim.sweeping=!!sim.webBudget
- const linked=sim.bonds?.mask&1
+ const linked=(sim.bonds?.mask&1)||supports?.links
  const short=compact&&!linked
  const iterations=short?(grab&&grab.c!==spine||transfer?7:4):grab?16:12
  const digits=short?iterations-2:5
@@ -8975,6 +9067,7 @@ function simulate(idle=false,intermediate=false){
    if(transfer&&c.guide)sim.postures.drive(c,i)
    solveChain(c);limitTravel(c)
   }
+  if(supports)supports.limbs()
   if(i===digits){
    if(profiler)stamp=performance.now()
    advanceDigits('exact')
@@ -8998,6 +9091,7 @@ function simulate(idle=false,intermediate=false){
    if(depth<.04)break
   }
  }
+ if(supports)supports.limbs(true)
  sim.profile?.mark('constraints')
  if(profiler)stamp=performance.now()
  contactBounds('exact')
@@ -11674,7 +11768,6 @@ function createContacts(){
   // second dynamic body pushing against the chest that carries it.
   if(a.c.socket&&(b.c?.socket||b.body&&!(b===head&&neckJoint.mark)))continue
   if(a.c===b.c&&Math.abs(a.i-b.i)<=1)continue
-  if(b.body&&!a.c.free&&a.c.id>=5&&a.i===0&&(b===body||b===skirt))continue
   if(b===skirt&&a.c.id>=5&&!a.c.free)continue
   sim.pairs.push([a,b])
  }
@@ -11997,6 +12090,19 @@ function disjoint(a,b){
 // contact solver. This catches an elevated palm before it touches cloth.
 // Ignore the shoulder / hip attachment and spans entirely above the limb.
 function overSupport(c){
+ // Dry friction also acts between a placed knee and the mattress
+ // during side contact. Release if the surface or its neighbour
+ // moves away, including when the pelvis rolls off the bed.
+ if(c.id>=5&&!c.free&&!c.overhang&&bedPresent()){
+  const e=c.edges[0],m=rig[11-c.id]?.main?.edges[0]
+  if(m&&e.b.by===392&&m.b.by===392&&overEdge(e.b.x,e.b.y)<0&&
+     Math.max(e.b.lift,m.b.lift)<3.4&&!localMount(pelvisShift())){
+   const k=.42
+   const x=lerp(e.a.x-m.a.x,e.b.x-m.b.x,k),y=lerp(e.a.y-m.a.y,e.b.y-m.b.y,k)
+   const z=lerp(e.a.lift-m.a.lift,e.b.lift-m.b.lift,k)
+   if(x*x+y*y+z*z<44*44)return true
+  }
+ }
  for(const [g,h] of simulation.pairs){
   const a=g.c===c?g:h.c===c?h:null
   if(!a||a.off||!a.i&&!c.free&&!a.thigh)continue
@@ -12064,21 +12170,35 @@ function closestContact(A,B,hit,padding=0){
    return
   }
  }
- // Only the extra medial pad yields to the muscle, by the local
- // travel at each lever. The bone capsules and vertical support for
- // crossed thighs retain their full size throughout the pulse.
- if(padding&&legReflex.level&&A.g.thigh&&B.g.thigh){
+ // The medial rim is compliant in side contact. Keep that compliance
+ // on release: restoring two full round end caps at a short lever
+ // converted a small indentation into a large kick at both knees.
+ if(A.g.thigh&&B.g.thigh){
+  const left=A.g.e.a,right=B.g.e.a
+  const x=left.x-right.x,y=left.y-right.y,z=nodeHeight(A.g.c.id,left)-nodeHeight(B.g.c.id,right)
+  const lateral=Math.abs(x*dx+y*dy+z*dz)/Math.max(.01,distance*Math.sqrt(x*x+y*y+z*z))
+  const side=footSoft(.66,.97,lateral)*footSoft(1,.49,Math.max(k,h))
+  let yieldDepth=side*(padding+.072*(A.r+B.r))
   const r=legReflex
-  const across=Math.abs(r.lateral.x*dx+r.lateral.y*dy+r.lateral.z*dz)/Math.max(.001,distance)
-  const travel=A.g.e.len*k*(A.g.c.id===5?r.left:r.right)+B.g.e.len*h*(B.g.c.id===5?r.left:r.right)
-  depth-=Math.min(padding,r.level*travel*across)
+  if(padding&&r.level){
+   const across=Math.abs(r.lateral.x*dx+r.lateral.y*dy+r.lateral.z*dz)/Math.max(.001,distance)
+   const travel=A.g.e.len*k*(A.g.c.id===5?r.left:r.right)+B.g.e.len*h*(B.g.c.id===5?r.left:r.right)
+   yieldDepth=Math.max(yieldDepth,Math.min(padding,r.level*travel*across))
+  }
+  depth-=yieldDepth
   if(depth<=hit.depth)return
  }
  // The shoulder and armhole are one continuous surface. Increase the
  // allowed reaction gradually beyond the sleeve, in proportion to the
  // available lever. A hard switch lets the elbow punch through and
  // bounce back every time its support crosses that boundary.
- if(B.g.tag==='trunk'&&A.g.i===0&&!A.g.c.free){
+ if(B.g.tag==='trunk'&&A.g.thigh){
+  // The socket shares tissue with the pelvic rim. Taper out this
+  // allowance along the shaft instead of ignoring the whole femur.
+  const lever=lerp(A.g.e.a.by,A.g.e.b.by,k)-278
+  depth=Math.min(depth-24*footSoft(63,32,lever),.55*(lever-32))
+  if(depth<=hit.depth)return
+ }else if(B.g.tag==='trunk'&&A.g.i===0&&!A.g.c.free){
   depth=Math.min(depth,(k-(B.kind==='rib'?.39:.4))*32.5)
   if(depth<=hit.depth)return
  }
@@ -12176,6 +12296,7 @@ function applyContact(A,B,h){
  if(h.layer){
   const g=h.layer,t=g===A?k:h.h,w=contactMass(g,t,1)
   if(w>.015){
+   if(g.e?.palm&&g.c.resting)g.c.resting.palmAge=g.c.resting.age
    if(g.c.bearing?.layer&&g.thigh)g.c.bearing.grip=1
    if(g.c.id>=5&&g.c.resting){
     const r=g.c.resting
@@ -12214,7 +12335,7 @@ function applyContact(A,B,h){
  const high=B.body&&B.tag!=='rail'&&B.tag!=='pillow'
  // A constrained wrist being brought in from the side can ride up the
  // rounded garment instead of being forced sideways into the mattress.
- if(B.body&&A.tag!=='head'&&!(B.tag==='head'&&neckJoint.mark)&&(!high||z<0||grab?.c===A.c)){
+ if(B.body&&A.tag!=='head'&&!(A.thigh&&B.tag==='trunk')&&!(B.tag==='head'&&neckJoint.mark)&&(!high||z<0||grab?.c===A.c)){
   // Never resolve a torso contact into the bed. When there is space
   // above the arm, guide a held wrist over the fabric's silhouette.
   const slope=high?(grab?.c===A.c?.54:0):.64
@@ -12386,7 +12507,12 @@ function layerContact(upper,lower,hit,reverse){
     u=clamp(u,0,1)
     const z2=r*r-(x-b.x*u)**2-(y-b.y*u)**2
     if(z2<=0)continue
-    const gap=b.a.z+b.z*u+Math.sqrt(z2)-(a.a.z+a.z*k)
+    // A grazing side contact compresses the two soft rims before it
+    // carries a vertical load. A bare square root here lifts a knee
+    // several units on its first sub-pixel of horizontal overlap.
+    const soft=hips?.31:upper.thigh||lower.thigh?.22:0
+    const rise=Math.sqrt(z2)*(soft?footSoft(0,soft,z2/(r*r)):1)
+    const gap=b.a.z+b.z*u+rise-(a.a.z+a.z*k)
     if(gap<=hit.depth)continue
     const p=lerp(a.a.k,a.b.k,k),q=lerp(b.a.k,b.b.k,u)
     hit.depth=gap;hit.x=hit.y=0;hit.z=reverse?-1:1
@@ -15498,7 +15624,7 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
   // The palm slope also biases impulses toward the distal guide.
   // Distribute the opposing load over the proximal metacarpals so
   // a rocking hand cannot pin the wrist to the side of a forearm.
-  if(stack&&e.tracks)k*=1-.60*(1-ease(.35,.8,k))
+  if(stack&&e.tracks)k*=1-.90*(1-ease(.5,.95,k))
   hit.depth=best;hit.k=reverse?0:k;hit.h=reverse?k:0
   hit.x=hit.y=0;hit.z=reverse?-1:1
   hit.a=g.spans[0];hit.b=h.spans[0]
@@ -17145,6 +17271,7 @@ function createFixtures(T,room){
   revision++
  }
  function move(p,x,y){
+  if(simulation.anchors?.get(p))return false
   if(!items.includes(p)||!p.group.visible||!finite(x)||!finite(y))return false
   x=clamp(x,wall.x0+p.hx,wall.x1-p.hx)
   y=clamp(y,wall.y0+p.hy,wall.y1-p.hy)
@@ -17575,6 +17702,7 @@ function makeProps(T,room,fixtures,contact){
  // new-game reset. A layout reset must not undo a disposal.
  function shelve(p,off){
   if(off){
+   simulation.anchors?.forget(p)
    if(held===p)release()
    active.delete(p);liquids.delete(p);supported.delete(p);bearings.delete(p)
    fixtures.forget(p);items.delete(p.key);list.splice(list.indexOf(p),1)
@@ -17586,6 +17714,7 @@ function makeProps(T,room,fixtures,contact){
  }
  function remove(p){
   if(!items.has(p.key))return
+  simulation.anchors?.forget(p)
   if(held===p)held=handMotion=handTrace=null
   active.delete(p);liquids.delete(p);supported.delete(p);bearings.delete(p)
   fixtures.forget(p);items.delete(p.key);list.splice(list.indexOf(p),1)
@@ -17655,6 +17784,7 @@ function makeProps(T,room,fixtures,contact){
   const bodies=root.articulation?.bodies||[root]
   if(bodies.some(p=>p.held||p.fixed||!items.has(p.key)))return false
   for(const p of bodies){
+   if(drop)simulation.anchors?.forget(p)
    p.fitting?.clear()
    p.pos.x+=dx;p.pos.y+=dy;p.pos.z+=dz
    if(drop){
@@ -18083,6 +18213,7 @@ function makeProps(T,room,fixtures,contact){
     for(const a of assemblies)a.solve(dt)
     for(const p of active)project(p)
     for(const a of assemblies)a.finish(dt)
+    if(simulation.anchors?.mask&2)simulation.anchors.propStep(dt)
    }
    for(const a of assemblies)a.pose()
    for(const p of active){
@@ -18097,7 +18228,7 @@ function makeProps(T,room,fixtures,contact){
     if(p.fluid)shake(p,p.velocity.x-p.last.x,p.velocity.y-p.last.y)
     p.last.copy(p.velocity)
     if(p.articulation)continue
-    if(!p.held&&!p.chase&&!p.fitting&&p.grounded&&p.velocity.lengthSq()<.12&&p.spin.lengthSq()<.00012)p.still++
+    if(!p.held&&!p.chase&&!p.fitting&&(p.grounded||simulation.anchors?.get(p))&&p.velocity.lengthSq()<.12&&p.spin.lengthSq()<.00012)p.still++
     else {p.still=0;p.contactRest=null}
     if(p.still>=settleSteps){
      p.sleep=true;p.velocity.setScalar(0);p.spin.setScalar(0)
@@ -18127,8 +18258,10 @@ function makeProps(T,room,fixtures,contact){
  // Small layout rows and archive-backed pieces share the same support
  // information. An unseated moving body resumes under gravity.
  function saveRest(p,row){
-  row.sleep=p.sleep
-  if(p.sleep&&(p.support||bearings.has(p)))row.bearing=p.support?bearing(p):bearings.get(p)
+  // A session-only suspension must not turn into an invisible support
+  // when the room reloads without the active pose and its constraints.
+  row.sleep=p.sleep&&!simulation.anchors?.get(p)
+  if(row.sleep&&(p.support||bearings.has(p)))row.bearing=p.support?bearing(p):bearings.get(p)
   else if(row.bearing)delete row.bearing
  }
  function readRest(p,row){
@@ -18141,7 +18274,7 @@ function makeProps(T,room,fixtures,contact){
    if(!p.changed||!p.record)continue
    const row={p:p.pos.toArray(),q:p.q.toArray()}
    if(p.dock)row.d=p.dock.key
-   if(p.sleep){
+   if(p.sleep&&!simulation.anchors?.get(p)){
     row.still=true
     if(p.support)row.bearing=bearing(p)
     else if(bearings.has(p))row.bearing=bearings.get(p)
@@ -23022,6 +23155,8 @@ function createControls(T,model,ward){
  }
  function restoreLayout(){
   cancel()
+  simulation.anchors?.clear('device')
+  simulation.anchors?.clear('prop')
   fixtures.restore()
   syncLayout();save();sfx(-1)
   say('设备已归位。')
@@ -23144,6 +23279,20 @@ function createControls(T,model,ward){
   else if(carrying?.item.attached)clothing(carrying.item).finish(true)
   active.clear();last=null;gesture='';ignoreClick=true;release();actions.cancel()
  }
+ function currentHandle(){return typeof actions==='undefined'?null:actions.handles.current}
+ function canPin(){return !!simulation.anchors?.available(grab,carrying,currentHandle())}
+ function pinDrag(){
+  const h=currentHandle(),pins=simulation.anchors
+  const data=pins?.capture(grab,carrying,h)
+  if(!data)return false
+  // Resolve the native gesture exactly once. Pointer capture can still
+  // send both a lift and a lost-capture event after the button is used.
+  if(h)actions.end(h.x,h.y,hit)
+  forgetGaze()
+  release(false)
+  active.clear();gesture='';last=null;ignoreClick=true
+  return pins.attach(data)
+ }
  function toggle(on){
   mode=on
   el('camera').setAttribute('aria-pressed',mode)
@@ -23163,7 +23312,7 @@ function createControls(T,model,ward){
   const zero=edge?z-lerp(bindHeight(c.id,a),bindHeight(c.id,b),k):(n.mark||n.carrier)?n.z:0
   const depth=-world.clone().applyMatrix4(camera.matrixWorldInverse).z
   const roll=edge?c.roll||0:head&&neckJoint.mark?n.turn:0
-  grab={c,n,edge,k,x:sx,y:sy,pointer,startX:sx,startY:sy,u:clamp((-world.y-109)/116,0,1),
+  grab={c,n,edge,k,source:q,x:sx,y:sy,pointer,startX:sx,startY:sy,u:clamp((-world.y-109)/116,0,1),
    origin:{x,y},pointerX:x,pointerY:y,world:world.clone(),depth,zero,spatial:true,
    roll,baseRoll:roll,height:zero,raise:0,depthLift:0,assist:0,reach:0,travel:0,
    handleX:sx,handleY:sy,handleHeight:zero,twisting:false,line:null,pin:null,pad:null,contacts:null,
@@ -23668,7 +23817,7 @@ function createControls(T,model,ward){
   for(const name of ['onpointerdown','onpointermove','onpointerup','onwheel'])target[name]=timedGrip(target[name])
   reset()
  }
- return {camera,renderCamera,place,resize,postures,frameLift,flip:turns.flip,canFlip:turns.canFlip,install,toggle,hit,state,reset,panorama,beginGrip,linkGrip,unlinkGrip,moveGrip,orbit,cancel,restoreLayout,get carrying(){return carrying?.item},get mode(){return mode},get moving(){return !!active.size}}
+ return {camera,renderCamera,place,resize,postures,frameLift,flip:turns.flip,canFlip:turns.canFlip,canPin,pinDrag,install,toggle,hit,state,reset,panorama,beginGrip,linkGrip,unlinkGrip,moveGrip,orbit,cancel,restoreLayout,get carrying(){return carrying?.item},get mode(){return mode},get moving(){return !!active.size}}
 }
 </script>
 <script>// Add locally refined regions without indexing beyond the original
@@ -26322,6 +26471,8 @@ function hangLocks(T,sculpt){
   let error=0
   for(const g of guides){
    const a=g.nodes,soft=g.soft
+   const support=g.fixedPoint
+   if(support)support.goal.copy(support.target).applyMatrix4(local).sub(support.radial)
    g.drag=Math.pow(g.swing?.73:.79+.05*soft,h)
    g.freeDrag=g.swing?Math.pow(g.braid?.912:g.tail?.875:.85,h):g.drag
    for(let i=0;i<a.length;i++){
@@ -26352,7 +26503,7 @@ function hangLocks(T,sculpt){
   for(let step=0;step<n;step++){
    comb()
    for(const g of guides){
-    const a=g.nodes,soft=g.soft,rate=.228/(1+soft*14.6)
+    const a=g.nodes,soft=g.soft,rate=.228/(1+soft*14.6),support=g.fixedPoint
     for(let i=1;i<a.length;i++){
      const o=a[i],p=o.p
      const k=o.mobility,free=o.free||0
@@ -26381,15 +26532,27 @@ function hangLocks(T,sculpt){
     }
     // Bend with the rest curvature. Contacts participate in the length
     // solve so a tip does not spring through the pillow on release.
-    const passes=g.tail||g.braid||held?.id===g.id?6:4
+    const passes=support?8:g.tail||g.braid||held?.id===g.id?6:4
     for(let pass=0;pass<passes;pass++){
-     for(let j=a.length-2;j>0;j--){
+     // Let the lock straighten under tension. Re-applying its rest
+     // curl during the final length passes would pull it off the pin.
+     if(pass<6)for(let j=a.length-2;j>0;j--){
       const o=a[j],l=a[j-1],r=a[j+1]
       if(o.free){flex(g,o,l,r);continue}
       q.subVectors(l.p,l.r).add(w.subVectors(r.p,r.r)).multiplyScalar(.5)
       o.p.addScaledVector(q.add(o.r).sub(o.p),g.curl?.094:g.tail?.258:.164)
      }
      for(let j=a.length-1;j>0;j--)satisfy(g,a[j-1],a[j],.81)
+     if(support){
+      // The material coordinate is between two guide samples. Keep
+      // the scalp end anchored and both free lengths under gravity.
+      const {i,k,goal}=support,A=a[i],B=a[i+1]
+      const left=i?(1-k)*A.mobility:0,right=k*B.mobility
+      const w=Math.max(.09,left*(1-k)+right*k)
+      q.lerpVectors(A.p,B.p,k).sub(goal).clampLength(0,Math.min(9,B.d*.64))
+      if(left)A.p.addScaledVector(q,-left/w)
+      B.p.addScaledVector(q,-right/w)
+     }
      for(let j=1;j<a.length;j++){
       const o=a[j],p=o.p
       if(held&&held.id===g.id){
@@ -26403,6 +26566,19 @@ function hangLocks(T,sculpt){
       }
       const pad=o.pad??g.depth*(.42+.49*(1-footSoft(.6,1,o.u)))+.56
       braces(g,o,pad,pass===0&&step===0||pass===passes-1&&step===n-1)
+     }
+    }
+    if(support){
+     // Contact proxies include the whole width of a lock. Absorb
+     // their small residual at the picked strands, feathered over
+     // adjacent samples so a pull cannot kink the last segment.
+     const {i,k,goal}=support
+     q.lerpVectors(a[i].p,a[i+1].p,k).sub(goal)
+     const r=Math.min(g.depth*.86+1.5,a[i+1].d*.46)
+     q.clampLength(0,r)
+     for(let j=Math.max(i-3,1);j<Math.min(i+5,a.length);j++){
+      const w=footSoft(4,0,Math.max(i-j,j-i-1))*footSoft(0,3,j)
+      a[j].p.addScaledVector(q,-w)
      }
     }
     for(let j=1;j<a.length;j++){
@@ -26432,7 +26608,7 @@ function hangLocks(T,sculpt){
    held=pin
   }}
  }
- return {solve,fit,grip,stats,get gap(){return gap},get moving(){return still<=12}}
+ return {solve,fit,grip,stats,wake(){still=0},get gap(){return gap},get moving(){return still<=12}}
 }
 
 // The styled sections keep their own surface for picking. A secondary
@@ -34239,7 +34415,7 @@ function makeIntestinalCord(T,a,shadow){
  }
  function step(h,others){
   nearby=others
-  if(h&&!a.active)return false
+  if(h&&!h.fixed&&!a.active)return false
   a.settling=false
   if(a.rest){
    const fixture=simulation.fixtures?.revision||0
@@ -34360,7 +34536,7 @@ function makeIntestinalCord(T,a,shadow){
   }
  }
  function render(h){
-  if(!dirty||!active||h&&!a.active)return
+  if(!dirty||!active||h&&!h.fixed&&!a.active)return
   dirty=false;spline()
   tangent.copy(axis).applyQuaternion(seed)
   seed.premultiply(turn.setFromUnitVectors(tangent,tangents[ref])).normalize()
@@ -36952,7 +37128,7 @@ function makeLooseParts(T,model,patient,bench=false){
  function record(a){
   const round=n=>Math.round(n*10000)*.0001
   const data={point:a.p.toArray().map(round),rotation:a.mesh.quaternion.toArray().map(round),
-   scale:a.baseScale.toArray().map(round),rest:a.rest,region:a.part.eye||a.part.vault||a.part.brain||a.part.slice?.head?0:a.part.center.y<174?3:4}
+   scale:a.baseScale.toArray().map(round),rest:a.rest&&!simulation.anchors?.get(a),region:a.part.eye||a.part.vault||a.part.brain||a.part.slice?.head?0:a.part.center.y<174?3:4}
   if(a.removedAt)data.removedAt=a.removedAt
   if(a.part.eye&&book.loose?.[a.key]?.eyeGrip){
    data.eyeGrip=book.loose[a.key].eyeGrip
@@ -37605,7 +37781,7 @@ function makeLooseParts(T,model,patient,bench=false){
    for(const a of visible){
     const grip=held?.a===a?held:null
     if(a.cord?.enabled){
-     if(a.cord.step(grip,visible))changed=true
+     if(a.cord.step(grip||(!bench&&simulation.anchors?.get(a)?.cord),visible))changed=true
     }else{
      if(!grip)integrate(a)
      a.spring?.step(grip)
@@ -37618,6 +37794,7 @@ function makeLooseParts(T,model,patient,bench=false){
     for(let pass=0;pass<2;pass++)for(let i=1;i<visible.length;i++)
      for(let j=0;j<i;j++)collide(visible[i],visible[j])
    }
+   if(!bench&&(simulation.anchors?.mask&4))simulation.anchors.partStep()
    for(const a of visible)if(a.settling&&!a.rest&&!a.spring?.awake&&held?.a!==a){
     a.rest=true;a.idle=0;a.velocity.setScalar(0);a.spin.setScalar(0);a.compressionV=0
     record(a);pending=true
@@ -37625,7 +37802,7 @@ function makeLooseParts(T,model,patient,bench=false){
   }
   for(const a of visible)if(!a.part.eye&&(!a.rest||a.settling||a.flexing)){
    const grip=held?.a===a?held:null
-   if(a.cord?.enabled)a.cord.render(grip)
+   if(a.cord?.enabled)a.cord.render(grip||(!bench&&simulation.anchors?.get(a)?.cord))
    else a.spring?.update(grip)
    showPose(a)
    if(a.rest)a.settling=false
@@ -37724,6 +37901,7 @@ function makeLooseParts(T,model,patient,bench=false){
  }
  function transport(a,x,y,z=0,drop=false){
   if(held?.a===a||a.active||!placed(a.key))return
+  if(drop&&!bench)simulation.anchors?.forget(a)
   a.p.x+=x;a.p.y+=y;a.p.z+=z
   if(a.liftOff){a.liftOff.base.x+=x;a.liftOff.base.y+=y;a.liftOff.base.z+=z}
   if(drop){
@@ -45093,7 +45271,7 @@ function makeLooseWear(T,pattern){
   function drape(p,step){
    inverse.copy(p.q).invert();up.set(0,0,1).applyQuaternion(inverse)
    projectHeading()
-   const held=!!(p.held||p.chase)
+   const held=!!(p.held||p.chase||simulation.anchors?.get(p))
    if(step&&!held&&wasHeld){
     // Rebase the frame on the new centre of mass without moving a
     // stitch when the player releases an end of the garment.
@@ -52650,7 +52828,8 @@ function makeOuterwear(T,model,ward,patient){
    item.cuffs[i]=Math.abs(left)<.22||!s.motion||slide?goal:goal-left*Math.pow(.54,dt)
   }
   if(!motion.moving&&motion.unsupported)motion.wake()
-  if(reuse&&!first&&!held&&!tailoring&&!motion.moving&&item.open===q&&item.up===h){
+  const grip=held||simulation.anchors?.cloth(item)
+  if(reuse&&!first&&!grip&&!tailoring&&!motion.moving&&item.open===q&&item.up===h){
    item.time=t
    return false
   }
@@ -52664,13 +52843,13 @@ function makeOuterwear(T,model,ward,patient){
   // Tiny changes accumulate across skipped uploads. Preserve the fine
   // threshold when the player or another moving object is nearby.
   const drift=simulation.idleBudget ? .04 : .0025
-  if(!held&&!tailoring&&!first&&change<drift&&!motion.moving&&item.open===q&&item.up===h){
+  if(!grip&&!tailoring&&!first&&change<drift&&!motion.moving&&item.open===q&&item.up===h){
    item.time=t
    return false
   }
   const steps=first?3:Math.max(1,Math.round(dt))
-  if(change>.10||held||tailoring)motion.wake()
-  for(let i=0;i<steps;i++)motion.step(held,!i&&(change>130**2||first))
+  if(change>.10||grip||tailoring)motion.wake()
+  for(let i=0;i<steps;i++)motion.step(grip,!i&&(change>130**2||first))
   item.time=t
   refresh(item)
   // The springs may still be settling at breathing amplitude. Continue
@@ -53807,6 +53986,20 @@ function* bindPatient(T,parent,skull){
    }
    #endif
    ${typeof tightsShader==='string'?'layTights(track,hand,sectionPoint,diffuseColor.rgb,clothMask,wet,stitchHeight,extendedCloth);':''}
+   // The scalp, scanned nape and fitted collar have different raw UV
+   // origins. Match their exposed skin in shared bind space instead of
+   // inheriting a painted hair shadow at the bottom of the skull.
+   float nape=0.;
+   if(track.y<117.&&sectionPoint.w<.5&&lockWeight<.001&&blend> -1.45&&track.z<9.){
+    float w=abs(track.x-314.);
+    float neck=smoothstep(71.,99.,track.y);
+    float inner=mix(20.,12.,neck);
+    nape=(1.-smoothstep(inner,inner+8.,w))*(1.-smoothstep(-9.,8.,track.z));
+    nape*=smoothstep(22.,50.,track.y)*(1.-smoothstep(103.,116.,track.y));
+    nape*=(1.-clothMask)*(1.-smoothstep(.0,.06,abs(earShade)))*(1.-abs(zone));
+    vec3 base=scanSkin(track.y,w,smoothstep(-7.,9.,track.z));
+    diffuseColor.rgb=mix(diffuseColor.rgb,base,nape);
+   }
    if(sectionPoint.w>.5){
     diffuseColor.rgb=sectionColour(sectionPoint);wet=.51*showDetail;
    }
@@ -53882,6 +54075,7 @@ function* bindPatient(T,parent,skull){
    else if(hand.x < -1.5 && lowerDress<.5 && track.y<311.)normal=normalize(scanNormal);
    else if(max(max(cover,hand.x),recoverSkin)>.001)normal=normalize(mix(normal,normalize(scanNormal),min(1.,max(max(cover,hand.x),recoverSkin))));
    if(clavicleMix>.001)normal=normalize(mix(normal,normalize(scanNormal),.74*clavicleMix));
+   if(nape>.001)normal=normalize(mix(normal,normalize(scanNormal),nape));
    if(customDress>.5&&track.y>93.&&track.y<110.&&sectionPoint.w<.5&&lockWeight<.001){
     float n=smoothstep(93.,100.,track.y)*(1.-smoothstep(15.,21.,abs(track.x-314.)));
     normal=normalize(mix(normal,normalize(scanNormal),n));
@@ -58021,6 +58215,79 @@ function makeArmSweep(pattern,bind,p){
 }
 
 
+// The scapulae glide on the rib cage and rotate upward as each
+// humerus rises. Use the upper thoracic material frame, so that
+// rolling the carrier never counts as a shrug or protraction.
+function makeBackSurface(rows,base,p){
+ const {abs,exp}=Math,bell=x=>exp(-x*x)
+ const surface=[],blades=[null,{},{}]
+ const smooth=footSoft
+ for(let j=0;j<rows.length;j++){
+  const {id,x,y,z}=rows[j],w=abs(x)
+  if(id!==3||y<=108||y>=264||z>=-2||w>=38)continue
+  const mask=smooth(-2,-15,z)*smooth(38,27,w)*smooth(108,121,y)*smooth(264,239,y)
+  if(!mask)continue
+  // The groove is shallow over the thorax. Paraspinal columns
+  // broaden as they pass the lower rib margin and meet the sacrum.
+  const lumbar=bell((y-211)/32),rib=bell((y-167+.43*w)/12)
+  const ridge=bell((w-6.1-1.4*lumbar)/(4.9+1.4*lumbar))
+  const line=bell(x/(3.3+1.22*lumbar+.83*rib))
+  const crest=bell((y-224-.61*w)/9.5)*bell((w-18)/12)
+  const column=((.48+.39*lumbar)*ridge-(.62+.30*lumbar)*line)*
+   (1-.26*bell((y-180)/13)-.23*smooth(224,250,y))
+  const spine=.17*bell(x/2.15)*Math.cos((y-118)*.62)*smooth(208,155,y)
+  const shoulder=bell((y-113-.43*w)/9)*bell((w-11)/12)
+  const flank=bell((w-26+.34*(y-160))/7)*bell((y-166)/25)
+  const hollow=bell((y-234)/4.2)*bell((w-12)/3.5)
+  const relief=column+spine+.79*shoulder+.63*flank+.52*crest-.55*hollow+
+   .44*rib*smooth(4,17,w)-.53*bell((y-181+.48*w)/10)*smooth(5,20,w)
+  surface.push(3*(base+j)+2,x,y,mask,relief,lumbar*(.4*ridge+.25*line),0)
+ }
+ const mesh=Float32Array.from(surface)
+ function articulate(r,id){
+  const b=blades[id],cut=rig[id].mark?.y<145||trunk.cuts.some(q=>q.y<162)
+  const reach=cut?0:r.sp,lateral=cut?0:-r.s*r.cp*side(id)
+  const y=cut?1:r.c*r.cp
+  if(abs(b.reach-reach)<.0005&&abs(b.y-y)<.0005&&abs(b.side-lateral)<.0005)return false
+  b.reach=reach;b.y=y;b.side=lateral
+  const lift=smooth(.89,-.86,y),out=smooth(-.5,.62,lateral)
+  const glide=reach*3.7+out*.78
+  b.x=18.3+glide+1.24*lift;b.height=139.5-6.3*lift-1.13*reach
+  const angle=.038+lift*(.48+.21*out)-.09*reach
+  b.co=Math.cos(angle);b.sn=Math.sin(angle)
+  b.gain=1-.22*reach+.16*lift
+  return true
+ }
+ // Compact, C1-continuous relief in blade coordinates. Its inferior
+ // angle travels laterally on elevation. The medial border and the
+ // narrow hollow next to it move together, with no normal-map slip.
+ function lobe(x,y){
+  const a=1-x*x-y*y
+  return a>0?a*a:0
+ }
+ function contour(b,w,y){
+  const x=w-b.x,t=y-b.height
+  const u=x*b.co-t*b.sn,v=t*b.co+x*b.sn
+  const inner=u+6.5-.11*v
+  const blade=1.49*lobe(u/12.4,v/20)+.61*lobe((u+1.8)/6.6,(v-10)/8.3)
+  const edge=.64*lobe(inner/3.9,(v+1.4)/15)-.49*lobe((inner+3.74)/3.85,v/15)
+  const ridge=.63*lobe((u-2)/13,(v+5.3+.24*u)/4.6)
+  return (blade+edge+ridge)*b.gain*smooth(2,9,w)*smooth(34,26,w)
+ }
+ return function pose(frames,fit){
+  if(fit.blouse)return
+  const left=articulate(frames[1][128],1),right=articulate(frames[2][128],2)
+  const spine=spineCurve(trunk.upper)
+  const curve=spine?clamp(spine.rows[58].tz-spine.rows[115].tz,-1,1):0
+  const weight=fit.outerTop!=='none'?(fit.visibleTop==='tee'?.56:.32):fit.visibleTop==='tank'?.78:1
+  for(let i=0;i<mesh.length;i+=7){
+   const x=mesh[i+1],y=mesh[i+2]
+   if(y<166&&(x<0?left:right))mesh[i+6]=contour(blades[x<0?1:2],abs(x),y)
+   p[mesh[i]]-=weight*mesh[i+3]*(mesh[i+4]+mesh[i+5]*curve+mesh[i+6])
+  }
+ }
+}
+
 function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
  const {rows,base,end,index}=pattern,section=geo.attributes.section.array
  const {PI,sin,cos,abs,exp,sqrt}=Math
@@ -58703,6 +58970,38 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
   }
   return {id,n,span,step,start,spans,weights,batch}
  })
+ // Across a compressed cuff the thickness step at its binding can
+ // exceed the spacing of two courses. Slide those courses within the
+ // contact plane. Keep both ends and the normal clearance unchanged.
+ function spreadCuffs(frames,pattern){
+  const style=pattern.visibleBottom
+  if(style!=='denim'&&style!=='gym'&&style!=='classic')return
+  for(const {id,from,n,last} of cuffs){
+   const a=frames[id][278],axis=clamp(a.c*a.cp,-1,1)
+   if(axis>.28||a.sp<.05||rig[id].cuts.some(m=>m.y<=332))continue
+   const b=sqrt(Math.max(.00001,1-axis*axis)),ex=-a.s*a.cp/b,ez=a.sp/b
+   const sport=style==='gym'
+   const gain=(sport?smooth(.28,-.32,axis):smooth(-.13,-.42,axis))*smooth(.28,.76,ez)
+   if(!gain)continue
+   const st=sqrt(.5*(1-axis)),ct=sqrt(.5*(1+axis))
+   const step=n*3,stride=step*last
+   for(let i=0,k=3*(base+from);i<n;i++,k+=3){
+    const end=k+stride,l=k+step*(last-8)
+    // End the slip before the common seam. The rear of a woven
+    // binding stays on the uncompressed side of a raised thigh.
+    const front=sport?smooth(-17,5,bind[l+2]):smooth(-8,9,bind[l+2])
+    const w=gain*smooth(4,14,abs(bind[l]-314))*front*smooth(-10,7,(bind[l]-314-26*side(id))*ex+(bind[l+2]+3)*ez)
+    if(!w)continue
+    for(let j=1,m=k+step;j<last;j++,m+=step){
+     const u=j/last
+     const dx=lerp(p[k],p[end],u)-p[m],dy=lerp(p[k+1],p[end+1],u)-p[m+1],dz=lerp(p[k+2],p[end+2],u)-p[m+2]
+     const shift=w*.94*((ex*dx+ez*dz)*ct-dy*st)
+     const slide=w*.78*(ez*dx-ex*dz)
+     p[m]+=ex*ct*shift+ez*slide;p[m+1]-=st*shift;p[m+2]+=ez*ct*shift-ex*slide
+    }
+   }
+  }
+ }
  function softenHem(frames,pattern){
   const style=pattern.visibleBottom,denim=style==='denim'
   if(!denim&&style!=='biker'&&style!=='classic'&&style!=='gym')return
@@ -58735,9 +59034,10 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
    }
    if(batch)hemCourses(p.byteOffset+4*(start-span*step),spans.byteOffset,
     spans.byteOffset+spans.byteLength,step,span,radius)
+   const flex=style==='gym'?smooth(.3,-.35,axis)*smooth(.3,.76,r.sp):0
    for(let i=n,k=start-(span-1)*step;i<weights.length;i++,k+=3){
     // The narrow elastic on running shorts holds the edge length.
-    const band=style==='gym'?lerp(.025,1,smooth(303,291,rest[k+1])):1
+    const band=style==='gym'?lerp(.025,1,Math.max(smooth(303,291,rest[k+1]),flex)):1
     const u=weights[i]*strength*band,h=i*3
     p[k]+=(spans[h]-p[k])*u
     p[k+1]+=(spans[h+1]-p[k+1])*u
@@ -58749,13 +59049,20 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
  // Resolve their contact in the current hip frame so either leg can
  // slide above the other. Never separate the skeleton or pin a knee.
  const innerCourses=[],saddle=[]
+ function innerCourse(k,id,u,y,z){
+  if((id!==5&&id!==6)||y<=262||y>=368||u>=22)return
+  const w=smooth(262,269,y)*smooth(0,1.1,u)*smooth(368,335,y)*smooth(22,11,u)
+  // Fade in below the shared row. Continue across the fitted/scan
+  // boundary to avoid an annular ridge at the end of the panel.
+  const belly=1-smooth(302,281,y)*smooth(2,13,abs(z+3))
+  if(w)innerCourses.push(k,id===5?-w:w,smooth(280.4,296,y)*smooth(368,328,y)*belly)
+ }
  for(let j=0;j<rows.length;j++){
   const {x,y,id}=rows[j],k=3*(base+j),u=abs(x)
   if(id===3&&u<.001&&y>269.61&&y<=281)saddle.push(k)
-  if(id<5||y<=262||y>=328||u>=22)continue
-  const w=smooth(262,269,y)*smooth(0,1.1,u)*smooth(328,315,y)*smooth(22,14,u)
-  if(w)innerCourses.push(k,id===5?-w:w)
+  innerCourse(k,id,u,y,rows[j].z)
  }
+ for(let i=0;i<base;i++)if(bind[3*i+1]>303)innerCourse(3*i,region[i],abs(bind[3*i]-314),bind[3*i+1],bind[3*i+2])
  saddle.sort((a,b)=>bind[a+2]-bind[b+2])
  const medial=Float32Array.from(innerCourses)
  function settleInseam(frames){
@@ -58765,15 +59072,22 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
   const hx=b.x-a.x,hy=b.y-a.y,hz=b.z-a.z
   const hip=sqrt(hx*hx+hy*hy+hz*hz)
   if(hip<1)return
-  const gain=smooth(.75,6,Math.max(hx*dx+hy*dy+hz*dz,-hx*ex-hy*ey-hz*ez)/hip)
-  if(!gain)return
   const ia=1/Math.max(1,dx*dx+dy*dy+dz*dz),ib=1/Math.max(1,ex*ex+ey*ey+ez*ez)
-  for(let j=0;j<medial.length;j+=2){
+  // The medial surfaces cease facing each other when a thigh folds
+  // away. A common separating plane then projects thigh skin through
+  // the back of the hip. Let the local capsule contacts take over.
+  const facing=(dx*ex+dy*ey+dz*ez)*sqrt(ia*ib)
+  const gain=smooth(.75,6,Math.max(hx*dx+hy*dy+hz*dz,-hx*ex-hy*ey-hz*ez)/hip)*smooth(.42,.88,facing)
+  const parallel=smooth(.74,.96,facing)
+  const span=Math.hypot(f.x-g.x,f.y-g.y,f.z-g.z)
+  const muscle=parallel*smooth(60,49,span)*(1.48+.62*smooth(50,43,span))
+  if(!gain&&!muscle)return
+  for(let j=0;j<medial.length;j+=3){
    const k=medial[j],load=medial[j+1],d=load<0?-1:1
    const x=p[k],y=p[k+1],z=p[k+2]
    // Signed distance to the local bisector of the two swept axes.
-   const t=clamp(((x-a.x)*dx+(y-a.y)*dy+(z-a.z)*dz)*ia,0,1)
-   const u=clamp(((x-b.x)*ex+(y-b.y)*ey+(z-b.z)*ez)*ib,0,1)
+   const t=clamp(((x-a.x)*dx+(y-a.y)*dy+(z-a.z)*dz)*ia,0,1.65)
+   const u=clamp(((x-b.x)*ex+(y-b.y)*ey+(z-b.z)*ez)*ib,0,1.65)
    const ax=a.x+t*dx,ay=a.y+t*dy,az=a.z+t*dz
    let nx=b.x+u*ex-ax,ny=b.y+u*ey-ay,nz=b.z+u*ez-az
    const sep2=nx*nx+ny*ny+nz*nz
@@ -58795,13 +59109,18 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
    }
    const blend=1-offset
    const gap=d*(offset*(x-anchor)*len+blend*((x-ax)*nx+(y-ay)*ny+(z-az)*nz-.5*sep2))
-   const over=.33*len-gap,soft=.82*len
-   if(over<=-soft)continue
+   // The adductors round out towards one another. Absorb the added
+   // volume at the common tangent, leaving the longitudinal and
+   // circumferential components free to slide.
+   const volume=muscle*medial[j+2]*len
+   const over=.016*len+volume-gap,soft=.4*len+.26*volume
+   if(!volume&&over<=-soft)continue
    nx=blend*nx+offset*len;ny*=blend;nz*=blend
    const squared=nx*nx+ny*ny+nz*nz
    if(squared<1)continue
-   const shift=over>soft?over:(over+soft)*(over+soft)/(4*soft)
-   const push=gain*load*Math.min(shift,8*sqrt(squared))/squared
+   const shift=over>soft?over:over<=-soft?0:(over+soft)*(over+soft)/(4*soft)
+   const pressure=Math.max(gain,smooth(0,.22,muscle*medial[j+2]))
+   const push=load*Math.min((shift-volume)*pressure,8*sqrt(squared))/squared
    p[k]+=push*nx;p[k+1]+=push*ny;p[k+2]+=push*nz
   }
  }
@@ -58810,6 +59129,10 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
  // Preserving the other two coordinates keeps both the original
  // cross section and the visible fold, including in a turned carrier.
  const crease=[,,,,,[],[]]
+ // In a deep fold keep a longer anterior arc between the abdominal
+ // wall and the femur. Give the narrow shared row to the tangent
+ // projection, fading radial rotation out farther from the centre.
+ const hipFlex=(axis,forward)=>smooth(-.05,-.54,axis)*smooth(.23,.71,forward)
  for(let j=0;j<partId.length;j++){
   const {x,y,id}=rows[j]
   if(y>242&&y<316&&(id===3||id>=5)&&abs(x)>1.5)crease[x<0?5:6].push(3*(base+j))
@@ -58826,17 +59149,21 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
   const last=trunk.cuts.at(-1)?.y||0
   const thick=garment==='gym'||garment==='denim'||garment==='classic'
   const inner=thick?-1:4,outer=thick?16:18
+  const flex=hipFlex(axis,a.sp)
   for(const k of crease[id]){
    const y=bind[k+1],h=y-278
    if(y>cut-1||y<last+1)continue
    const x=bind[k]-314,w=(x-sideX)*ex+(bind[k+2]+3)*ez
    if(w<=inner)continue
-   const amount=weight*smooth(inner,outer,w)*smooth(0,7.6,abs(x))*smooth(37,7,abs(h))*
+   const bend=flex*smooth(21,6,abs(h))
+   const amount=weight*smooth(inner,outer,w)*smooth(0,lerp(7.6,3,bend),abs(x))*smooth(37,7,abs(h))*
     smooth(1,12,cut-y)*smooth(1,12,y-last)
    // Preserve a fraction of each course even at maximum flexion.
-   const slope=.381
    const q=(p[k]-a.x)*ux+(p[k+1]-a.y)*uy+(p[k+2]-a.z)*uz
-   const shift=(h*slope-2*sine-q)*amount
+   // Limit extra arc length to the crease. Applying its derivative
+   // all the way up to the abdomen pulls that panel inside the body.
+   const arc=.381*h+(bend?2.44*bend*Math.tanh(h/7):0)
+   const shift=(arc-2*sine-q)*amount
    p[k]+=shift*ux;p[k+1]+=shift*uy;p[k+2]+=shift*uz
   }
  }
@@ -58904,11 +59231,14 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
   if(axis>.62||a.sp<.06)return
   const n=Math.max(.000001,sqrt(1-axis*axis)),ex=-a.s*a.cp/n,ez=a.sp/n
   const st=sqrt(.5*(1-axis)),ct=sqrt(.5*(1+axis)),d=side(id)
-  const weight=clothBend(garment)*(garment==='gym'?smooth(.27,-.3,axis):smooth(.62,-.16,axis))*smooth(.32,.93,ez)
+  // Stiff hems still have to travel around the inside of a deep fold.
+  const bend=lerp(clothBend(garment),1,.66*(garment==='gym'?smooth(.18,-.48,axis):smooth(-.08,-.43,axis)))
+  const weight=bend*(garment==='gym'?smooth(.27,-.3,axis):smooth(.62,-.16,axis))*smooth(.32,.93,ez)
   if(!weight)return
   const cut=rig[id].mark?.y||1000,last=trunk.cuts.at(-1)?.y||0,other=frames[11-id][278]
   const common=smooth(.54,.04,abs(a.sp-other.sp)+abs(a.c*a.cp-other.c*other.cp)+abs(a.s*a.cp-other.s*other.cp))
   const deep=smooth(.22,-.67,axis)
+  const fan=28+20*hipFlex(axis,a.sp)
   for(const k of arcFold[id]){
    const y=bind[k+1],h=k<3*base?y-278:(region[k/3]===3?0:y)+local[k+1]-278
    if(y>cut-1||y<last+1)continue
@@ -58917,7 +59247,7 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
    const dx=x-d*(26-4/114*along),dz=bind[k+2]+(k<3*base?0:3+11/114*along)
    const w=ex*dx+ez*dz
    if(w<=-2)continue
-   const u=weight*lerp(smooth(3,28,abs(x)),1,common)*smooth(-2,16,w)*smooth(80,41,dist)*
+   const u=weight*lerp(smooth(3,fan,abs(x)),1,common)*smooth(-2,16,w)*smooth(80,41,dist)*
      smooth(1,16,cut-y)*smooth(1,16,y-last)
    if(u<=0)continue
    const sy=p[k+1]-a.y,sz=(p[k]-a.x)*ex+(p[k+2]-a.z)*ez
@@ -58932,11 +59262,56 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
    p[k]+=z*ex;p[k+1]+=ct*dq-st*dr;p[k+2]+=z*ez
   }
  }
+ // For deep flexion use the plane normal to the bisector of the
+ // pelvic and femoral axes. The two sides can slide in that plane.
+ // When the leg adducts, part of the opposite abdominal panel can
+ // bear on this thigh too. Never pull the other leg across the seam.
+ function hipPressure(frames,id){
+  const a=frames[id][278],axis=clamp(a.c*a.cp,-1,1)
+  if(axis>.16||a.sp<.18)return 0
+  const near=rig[id].mark?.y??500,last=trunk.cuts.at(-1)?.y||0
+  if(near<=280||last>274)return 0
+  const n=sqrt(Math.max(.00001,1-axis*axis)),ex=-a.s*a.cp/n,ez=a.sp/n
+  const st=sqrt(.5*(1-axis)),ct=sqrt(.5*(1+axis)),d=side(id)
+  const inward=Math.max(0,-d*ex*n)
+  const gain=smooth(-.09,-.49,axis-.94*inward)*smooth(.28,.7,ez)*smooth(.16,-.1,axis)
+  if(!gain)return 0
+  // With a crossed leg the thicker central abdominal wall bears
+  // on the quadriceps. Share that pressure farther down the leg.
+  const middle=4.2*smooth(.02,.21,inward),margin=.68+.29*smooth(.14,.36,inward)
+  for(let pass=0;pass<2;pass++){
+   const strip=arcFold[pass?11-id:id]
+   for(const k of strip){
+    const y=bind[k+1],h=y-278,dist=abs(h)
+    if(dist>=79||y<=last+1||y>=near-1)continue
+    if(pass&&(region[k/3]!==3||h>=0))continue
+    const x=p[k]-a.x,z=p[k+2]-a.z,b=p[k+1]-a.y
+    const lateral=-d*(x*ez-z*ex),across=x*ex+z*ez
+    const r=ct*across-st*b
+    if(r<=4||lateral>=53||lateral<=-43)continue
+    const contact=gain*smooth(4,14,r)*smooth(1,14,y-last)*smooth(1,14,near-y)
+    const weight=contact*smooth(53,29,lateral)*smooth(-43,-25,lateral)*smooth(79,58,dist)*smooth(1,9,dist)
+    // Both skins approach the same rounded profile. The soft positive
+    // part tapers compression to zero before the surfaces separate.
+    const q=ct*b+st*across
+    const volume=1.35+6.45*smooth(-6,22,lateral)+middle*smooth(-17,9,lateral)*smooth(11,27,r)
+    const center=smooth(6,25,r)*volume*(1-.31*smooth(28,55,r))
+    const sign=h<0?-1:1,delta=margin+sign*(center-q),soft=3
+    let move=delta< -soft?0:sign*weight*(delta>soft?delta:.25*(delta+soft)*(delta+soft)/soft)
+    // At the welded lateral fold keep positive spacing along the
+    // tangent. A flat clamp there reverses the narrow last two rows.
+    const tangent=contact*smooth(30,10,dist)*smooth(5,-17,lateral)*smooth(-41,-25,lateral)
+    move+=tangent*(center+ct*.55*h-q-move)
+    p[k]+=move*st*ex;p[k+1]+=move*ct;p[k+2]+=move*st*ez
+   }
+  }
+  return gain
+ }
  // Redistribute excess shear on the shared inner rows. A deep fold can
  // drive their incident edges almost parallel while the two thighs have
  // different inclinations. Work on the original welded triangles only.
  let hipStencil
- function spreadHip(frames){
+ function spreadHip(frames,pressure){
   const gain=id=>smooth(dressFit(s.outfit).visibleBottom==='gym'?.16:.38,-.49,frames[id][278].c*frames[id][278].cp)*smooth(.23,.64,frames[id][278].sp)
   const l=gain(5),r=gain(6)
   if(!l&&!r)return
@@ -58955,22 +59330,27 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
     const {x,y}=rows[k/3-base]
     const w=smooth(231,248,y)*smooth(317,306,y)*smooth(67,54,abs(x))*Math.max(smooth(-19,-7,rows[k/3-base].z),smooth(12,3,abs(x)))
     lookup.push(k,links.length,h.size);links.push(...h)
-    gain.push(w, smooth(-7,7,x))
+    const f=smooth(-7,7,x)
+    gain.push(w,f,smooth(.5,.2,abs(f-.5)))
    }
    hipStencil={indices:Int32Array.from(lookup),links:Int32Array.from(links),gain:Float32Array.from(gain),
     load:new Float64Array(lookup.length/3),buf:new Float32Array(lookup.length)}
   }
   const {indices,links,gain:weights,load,buf}=hipStencil
   const cut=trunk.cuts.at(-1)?.y||0,till5=rig[5].mark?.y||500,till6=rig[6].mark?.y||500
-  // Cut ownership and flexion stay constant through the four
-  // relaxation passes. Keep these products at JS number precision.
-  for(let h=0,i=0,j=0;i<indices.length;h++,i+=3,j+=2){
-   const f=weights[j+1],y=bind[indices[i]+1],end=f>.5?till6:till5
-   load[h]=.76*weights[j]*lerp(l,r,f)*smooth(2,9,y-cut)*smooth(3,10,end-y)
+  // The common seam must carry the more flexed side's load. Store
+  // the interpolation weights once and only relax further in contact.
+  const maximum=Math.max(l,r)
+  for(let h=0,i=0;i<indices.length;h++,i+=3){
+   const f=weights[i+1],y=bind[indices[i]+1],end=f>.5?till6:till5
+   const bend=lerp(lerp(l,r,f),maximum,weights[i+2]*pressure)
+   load[h]=.76*weights[i]*bend*smooth(2,9,y-cut)*smooth(3,10,end-y)
   }
-  for(let pass=0;pass<4;pass++){
+  const passes=4+7*smooth(0,.8,pressure)
+  for(let pass=0;pass<passes;pass++){
+   const amount=Math.min(1,passes-pass)
    for(let i=0,h=0;i<indices.length;i+=3,h++){
-    const k=indices[i],n=indices[i+2],u=load[h]
+    const k=indices[i],n=indices[i+2],u=load[h]*amount
     if(!u){buf[i]=buf[i+1]=buf[i+2]=0;continue}
     let x=0,b=0,z=0
     for(let a=indices[i+1],t=a+n;a<t;a++){
@@ -58986,6 +59366,7 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
   }
  }
  const unfold=makeArmSweep(pattern,bind,p)
+ const posterior=makeBackSurface(rows,base,p)
  let cachedLegs=false
  function pose(frames,tc,ts,breath,legRest){
   const parked=!trunk.cuts.length&&!trunk.upper.x&&!trunk.upper.y&&!trunk.upper.z&&!turned(trunk.upper)
@@ -59011,12 +59392,14 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
    }
   }
   const pattern=dressFit(s.outfit)
+  posterior(frames,pattern)
   seatFold(frames,5,pattern.visibleBottom);seatFold(frames,6,pattern.visibleBottom)
 
   arcHip(frames,5,pattern.visibleBottom);arcHip(frames,6,pattern.visibleBottom)
   fanHip(frames,5,pattern.visibleBottom);fanHip(frames,6,pattern.visibleBottom)
   steady(frames,s.outfit,false)
-  spreadHip(frames)
+  const pressure=Math.max(hipPressure(frames,5),hipPressure(frames,6))
+  spreadHip(frames,pressure)
   // Resolve the arm against the actual loaded garment. Displacing the
   // side panel after this step would push it back through the sleeve.
   if(!pattern.blouse)tissueMotion(p,false,pattern,true)
@@ -59059,6 +59442,7 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
   }
   unfold(frames,tc,ts,pattern,raised)
   softenHem(frames,pattern)
+  spreadCuffs(frames,pattern)
   tissueMotion(p,false,pattern,false,true)
   for(let id=1;id<=2;id++)if(raised[id])join.round(id,raised[id],false)
   for(let id=1;id<=2;id++)unfold.preserve(id,pattern)
@@ -59084,7 +59468,7 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
    }
    else if(z<wardFloorZ+3)p[k+2]=floorContactZ(z)
   }
-  join.thigh(frames)
+  join.thigh(frames,pattern.visibleBottom)
   if(!pattern.skirt)settleInseam(frames)
   normals()
   join.shade()
@@ -59197,11 +59581,13 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
  function skin(frames,tc,ts,breath,out,reuse=false){
   const grading=out!==p
   pelvicFrame(frames)
-  // The thigh already has a parallel-transported frame from mountRoll.
-  // A second root rotation here would wind up the fabric at vertical.
+  // The mounted limb carries its material axes through the spine's
+  // rotation. Only distribute the remaining swing-frame correction
+  // over the sleeve. Reapplying the whole yaw near the vertical pole
+  // twists the shoulder against the humerus, even on a passive lift.
   for(const id of [1,2]){
    const r=frames[id][128]
-   rootRoll[id]=Math.atan2(r.s*r.sp,r.c+r.cp)
+   rootRoll[id]=wrap(Math.atan2(r.s*r.sp,r.c+r.cp)-(r.twist||0))
   }
   if(!grading&&pool.ops&&garment&&garment.dress(frames,tc,ts,breath,reuse))return
   const left=trunkPadding.left.d,right=trunkPadding.right.d
@@ -59661,14 +60047,17 @@ function makeTailorSeams(pattern,bind,rest,p,N,region,pool){
  const thighRows=[]
  for(let i=0;i<count;i++)if(id[i]>=5&&row[i]>306&&lo[i+1]>lo[i])thighRows.push(i)
  const legEdge=Uint32Array.from(thighRows),work=new Float32Array(legEdge.length*3)
- function thigh(frames){
+ function thigh(frames,garment){
   const ease=i=>{
    const f=frames[i][278]
    return rig[i].cuts.some(m=>m.y<342)?0:footSoft(.07,-.48,f.c*f.cp)*footSoft(.27,.74,f.sp)
   }
   const left=ease(5),right=ease(6)
   if(!left&&!right)return
-  for(let pass=0;pass<2;pass++){
+  // The folded woven binding reaches the last fitted course.
+  // Carry its tangent into the original mesh through the same weld.
+  const passes=garment==='classic'||garment==='denim'?4:2
+  for(let pass=0;pass<passes;pass++){
    for(let j=0,h=0;j<legEdge.length;j++,h+=3){
     const i=legEdge[j],k=to[copy[i]],f=0.63*coeff[i]*(id[i]===5?left:right)
     let x=0,y=0,z=0
@@ -62135,6 +62524,647 @@ function makeTouchPoints(T,model,patient,loose,ward){
   return true
  }
  return {descriptor,make,read,inherit,available,contact,followKnit,closest,asHit,place,passage,exists}
+}
+</script>
+<script>// World-space point constraints. Keep the attachment on the picked
+// material, independent of the screen ray, camera and input device.
+// Eraser history owns only compact addresses, never whole scene graphs.
+function makeWorldPins(T,model,patient,loose,ward,points,headwear,coats){
+ const V=T.Vector3,Q=T.Quaternion,{props,fixtures}=ward
+ const rows=[],objects=new Map(),root=new T.Group()
+ const arm=new V(),at=new V(),axis=new V(),tmp=new V(),delta=new V(),spin=new Q(),angle=new T.Euler()
+ let mask=0,material,epoch=0
+ root.name='固定点';root.visible=false
+ model.add(root)
+ // All markers use one small texture and one material. A screen-space
+ // mark stays selectable when zoomed out. Only the main view shows it.
+ function marker(target){
+  if(!material){
+   const n=48,rgba=new Uint8Array(n*n*4)
+   for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+    const r=Math.hypot(x-23.5,y-23.5)
+    const w=clamp(Math.max(6-r,2.1-Math.abs(r-15)),0,1)
+    const alpha=clamp(21-r,0,1)*(r>10||r<8?.9:.43)
+    const i=4*(x+n*y)
+    rgba[i]=24+231*w;rgba[i+1]=32+182*w;rgba[i+2]=45+90*w;rgba[i+3]=255*alpha
+   }
+   const map=new T.DataTexture(rgba,n,n)
+   map.magFilter=map.minFilter=T.LinearFilter
+   map.colorSpace=T.SRGBColorSpace;map.needsUpdate=true
+   material=new T.SpriteMaterial({map,sizeAttenuation:false,depthTest:false,depthWrite:false,
+    transparent:true,fog:false,toneMapped:false})
+  }
+  const m=new T.Sprite(material)
+  m.position.copy(target);m.scale.setScalar(.022);m.renderOrder=1200
+  root.add(m)
+  return m
+ }
+ function radius(depth){return Math.max(.55,depth*.011)}
+ function show(on){
+  root.visible=!!(on&&rows.length)
+ }
+ function wake(){
+  restIsland.quiet=restIsland.slow=0;restIsland.asleep=false
+  restIsland.epoch++
+ }
+ function refresh(){
+  mask=0
+  for(const r of rows)mask|=r.mask
+ }
+ function release(row){
+  const i=rows.indexOf(row)
+  if(i<0)return
+  const o=row.obj
+  rows.splice(i,1);root.remove(row.mark)
+  if(o){
+   objects.delete(o)
+   if(row.mask===2&&props.items.get(o.key)===o)props.wake(o)
+   if(row.mask===4){o.rest=o.settling=false;o.idle=0}
+   if(row.data.kind==='coat')o.motion.wake()
+   if(row.lock){o.fixedPoint=null;patient.hair.extra.motion?.wake()}
+  }
+  if(row.mask===1)wake()
+  if(!rows.length)show(false)
+  refresh()
+  return {worldPin:true,data:row.data,epoch}
+ }
+ function forget(o){
+  if(objects.has(o))release(objects.get(o))
+ }
+ function clear(kind){
+  for(let i=rows.length-1;i>=0;i--)if(!kind||rows[i].data.kind===kind)release(rows[i])
+  if(!kind)epoch++
+ }
+ function current(h){
+  const op=h?.op
+  if(!op||op.kind==='restore'||h.closure<1)return false
+  if(op.kind==='part')return !!op.loose||h.progress>=1
+  if(op.kind==='attire'||op.kind==='knit')return !!props.held||!!h.origin?.attire
+  return !!(h.origin?.anchor||h.origin?.patch&&fixtures.owner(h.origin.patch))
+ }
+ function available(g,c,h){
+  return !c?.zip&&!!(g||c?.item||current(h))
+ }
+ function world(p){return new V(p.x,-p.y,p.z)}
+ function rigid(p,h){
+  if(!p?.grasp)return
+  const local=p.grasp.clone()
+  const data={kind:'prop',key:p.key,local:local.toArray(),target:local.applyQuaternion(p.q).add(p.pos).toArray()}
+  if(p.kind==='sock'&&h?.stitch){
+   const {a,b,c,u,v,w}=h.stitch
+   data.stitch={a,b,c,u,v,w}
+   const point=world(patient.footwear.loose.followPinch(h,at))
+   data.target=point.toArray()
+   data.local=point.sub(p.pos).applyQuaternion(spin.copy(p.q).invert()).toArray()
+  }
+  return data
+ }
+ function capture(g,c,h){
+  if(!available(g,c,h))return
+  if(props.held)return rigid(props.held,h)
+  if(c?.item){
+   const p=c.item
+   if(!p.mobile){
+    const goal=world(c.world)
+    goal.x+=p.x-c.px;goal.y+=p.y-c.py
+    return {kind:'device',key:p.key,target:goal.toArray(),x:p.x,y:p.y}
+   }
+   if(p.coat&&coats?.held){
+    const {node,point}=coats.held
+    const offset=c.pt.clone().sub(point)
+    return {kind:'coat',key:p.config.style,index:node.k,offset:offset.toArray(),target:offset.add(node).toArray()}
+   }
+   if(p.attached&&headwear?.held){
+    const local=headwear.held.grip.clone().add(p.origin)
+    const goal=local.clone().applyQuaternion(p.root.quaternion).add(p.root.position)
+    return {kind:'hat',key:p.id,local:local.toArray(),target:goal.applyQuaternion(p.root.parent.quaternion).add(p.root.parent.position).toArray()}
+   }
+  }
+  if(!g&&h?.op.kind==='part'){
+   const hold=loose.held
+   if(!hold)return
+   const {a}=hold
+   const point=hold.pin?.target||hold.sling?.target||hold.contact
+   const local=point.clone().sub(a.p).applyQuaternion(spin.copy(a.mesh.quaternion).invert())
+   return {kind:'part',key:a.key,local:local.toArray(),target:point.toArray(),
+    cord:hold.pin?{radial:hold.pin.radial.toArray(),fine:hold.pin.fine}:null}
+  }
+  const q=g?.source||h?.origin
+  if(q?.tuft&&patient.hair.extra.anchor(q.tuft,at,axis)){
+   return {kind:'lock',tuft:q.tuft,target:at.toArray()}
+  }
+  if(!g&&h?.op.kind==='attire'){
+   const {item,shoe,section}=h.op,wear=patient.footwear
+   const v=wear.follow(h,new V());v.y*=-1
+   const {needle}=q,contact=wear.hold?.contact
+   const stitch=needle?[...needle.ids,...needle.weights.toArray()]:
+    contact?[contact.face.a,contact.face.b,contact.face.c,...contact.weights.toArray()]:null
+   // Hosiery courses start at the ankle, not the top of the skeleton.
+   // When a band is rolled onto the foot, use its current bearing link.
+   let y=needle?518+soleBasis(needle.d).y:536,best=Infinity
+   if(q.c)for(const e of q.c.edges){
+    const k=clamp(delta.subVectors(v,along(at,e,0)).dot(direction(axis,e))/Math.max(e.len,.001),0,1)
+    const dist=along(at,e,k).distanceToSquared(v)
+    if(dist<best){best=dist;y=lerp(e.a.by,e.b.by,k)}
+   }
+   return {kind:'attire',key:item.key,id:item.id,shoe:!!shoe,y,stitch,target:v.toArray(),
+    band:section&&[section.low,section.high],tone:item.tone??item.style?.sockTone??0}
+  }
+  if(!g&&q?.patch){
+   const p=fixtures.owner(q.patch)
+   if(p){
+    const contact=q.world.clone()
+    patient.precision.follow(h.op,contact)
+    const goal=world(contact)
+    if(!p.mobile)return {kind:'device',key:p.key,target:goal.toArray(),x:p.x,y:p.y}
+    return {kind:'prop',key:p.key,target:goal.toArray(),local:goal.sub(p.pos).applyQuaternion(spin.copy(p.q).invert()).toArray()}
+   }
+  }
+  const site=q?.anchor&&points.contact(q)
+  const e=g?.edge||q?.edge,n=g?.n||q?.n
+  const id=e?.id??q?.region??(n===spine.head?0:3)
+  const y=e?lerp(e.a.by,e.b.by,g?.k??q.k??.5):q?.y??(id===0?60:n?.frame?.cy??180)
+  const d={kind:'body',id,y,head:n===spine.head||id===0&&y<neckLine,site:site?.data}
+  if(site)d.target=site.pos.toArray()
+  else if(g?.bodyTurn?.material){
+   const m=g.bodyTurn.material
+   d.target=bodyPoint(at,n,m.x,m.y,m.z).toArray()
+  }else if(e){
+   along(at,e,g?.k??q.k??.5)
+   if(g?.pin)at.add(tmp.set(g.pin.rx,g.pin.ry,g.pin.rz))
+   d.target=at.toArray()
+  }else if(g?.world||q?.world)d.target=world(g?.world||q.world).toArray()
+  if(d.target)return d
+ }
+ function along(v,e,k){
+  const {a,b,id}=e
+  return v.set(lerp(a.x,b.x,k),lerp(a.y,b.y,k),lerp(nodeHeight(id,a),nodeHeight(id,b),k))
+ }
+ function direction(v,e){
+  const {a,b,id}=e
+  return v.set(b.x-a.x,b.y-a.y,nodeHeight(id,b)-nodeHeight(id,a)).normalize()
+ }
+ function headTurn(f){
+  return spin.setFromEuler(angle.set(f.tilt,f.roll,f.turn,'ZXY'))
+ }
+ // On the last pull a cuff is still on the leg at pointer-down but
+ // becomes a separate cloth before the pointer-up handler returns.
+ // Preserve the same three stitches, including partial stockings.
+ function unseat(r){
+  const d=r.data
+  for(const {row,p,item} of patient.footwear.loose.live.values()){
+   if(row.id!==d.id||row.key!==d.key||row.kind!==(d.shoe?'shoe':'sock')||
+    (row[d.shoe?'shoeTone':'sockTone']||0)!==d.tone||
+    row.band?.low!==d.band?.[0]||row.band?.high!==d.band?.[1])continue
+   const t=d.stitch
+   const stitch=t&&!d.shoe&&Math.max(...t.slice(0,3))*3<item.pos.length?
+    {a:3*t[0],b:3*t[1],c:3*t[2],u:t[3],v:t[4],w:t[5]}:null
+   return migrate(r,p,r.target,stitch)
+  }
+  return false
+ }
+ // Re-sample only when there is a rendered surface. A section or
+ // remesh may change which link owns the point. Between presentations
+ // transport the last lever with the actual bone and its axial roll.
+ function sample(r,initial=false){
+  const {data:d,site,local}=r
+  let point=initial?r.target:null
+  if(site){
+   if(!points.read(site))return false
+   if(site.obj?.q)return migrate(r,site.obj,site.pos)
+   point=site.pos
+  }
+  if(d.kind==='hat'){
+   const item=headwear?.stock.get(d.key)
+   if(!s.headwear?.worn?.includes(d.key)){
+    const p=props.items.get('head-'+d.key)
+    return p&&migrate(r,p,r.target)
+   }
+   if(!item?.root.parent)return false
+   local.fromArray(d.local).applyQuaternion(item.root.quaternion).add(item.root.position)
+   r.head=true;r.edge=r.chain=null
+   return true
+  }
+  let c=segmentAt(d.id,d.y,site?.data.cap)
+  if(d.kind==='attire'){
+   const side=patient.footwear.sides[d.id-5],item=side[d.shoe?'shoe':'sock']
+   if(!item||item.key!==d.key||d.band&&s.footwear[d.id-5].bands?.some(
+    ([key,low,high,f])=>key===d.key&&low===d.band[0]&&high===d.band[1]&&Math.abs(f)===1))return unseat(r)
+   if(d.stitch&&!d.shoe){
+    const i=item.partitions?.[d.stitch[0]]
+    c=i==null?rig[d.id]?.parts.at(-1):rig[d.id]?.parts[i]
+    if(!item.pos||3*Math.max(d.stitch[0],d.stitch[1],d.stitch[2])>=item.pos.length)return false
+    point=points.place(d.stitch,item.pos,at)
+   }else{
+    c=rig[d.id]?.parts.at(-1)
+    if(d.stitch){
+     const {mesh}=item
+     point=points.place(d.stitch,mesh.geometry.attributes.position.array,at).applyMatrix4(mesh.matrix)
+    }
+   }
+   if(!c||point&&!Number.isFinite(point.lengthSq()))return false
+  }
+  if(c?.gone)return false
+  const prev=r.chain
+  r.chain=c&&!c.socket?c:null
+  if(r.chain){
+   const e=c.edges.find(e=>d.y<=e.b.by)||c.edges.at(-1)
+   if(!e)return false
+   if(r.edge!==e){
+    r.edge=e;r.k=clamp((d.y-e.a.by)/Math.max(.0001,e.b.by-e.a.by),0,1)
+    c.parked=false;c.resting=null
+   }
+   if(point||prev!==r.chain){
+    r.baseRoll=c.roll||0
+    direction(r.axis,e)
+    local.copy(point||r.target).sub(along(tmp,e,r.k))
+   }
+   return true
+  }
+  r.edge=null
+  r.head=d.head&&(!neckJoint.mark||d.y<neckLine)
+  const o=r.head?spine.head:d.id===3?bodyShift(d.y):trunk.upper
+  if(o.gone||r.head&&neckJoint.body?.gone)return false
+  if(point||o!==r.host){
+   point=point||r.target
+   if(r.head){
+    const f=headPose()
+    local.copy(point).sub(tmp.set(f.x,f.y,f.z)).applyQuaternion(headTurn(f).invert())
+   }else undoBody(local,o,point.x,point.y,point.z)
+  }
+  r.host=o
+  return true
+ }
+ function migrate(r,p,point,stitch){
+  const data={kind:'prop',key:p.key,target:r.data.target,stitch,
+   local:tmp.copy(point).sub(p.pos).applyQuaternion(spin.copy(p.q).invert()).toArray()}
+  r.migrated=attach(data)
+  return false
+ }
+ function attach(data){
+  if(!data||!data.target?.every(Number.isFinite))return false
+  const {kind,key}=data
+  const r={worldPin:true,data,target:new V().fromArray(data.target),local:new V(),axis:new V(),mask:0,still:0}
+  let o
+  if(kind==='prop'||kind==='part'){
+   const part=kind==='part'
+   o=part?loose.pieces.get(key):props.items.get(key)
+   if(!o||o.stowed||part&&(!s.loose?.[key]||s.loose[key].gone))return false
+   r.local.fromArray(data.local)
+   if(part&&data.cord&&o.cord?.enabled){
+    r.cord={fixed:true,free:true,level:1,pin:{target:r.target,goal:new V(),
+     radial:new V().fromArray(data.cord.radial),fine:data.cord.fine}}
+   }
+   r.mask=part?4:2
+   o.velocity.setScalar(0);o.spin.setScalar(0)
+   if(part){o.liftOff=null;o.rest=o.settling=false;o.idle=0}
+   else{props.wake(o);o.chase=0;o.pendingThrow=null}
+  }else if(kind==='device'){
+   o=fixtures.byName[key]
+   if(!o||!o.group.visible)return false
+   if(o.x!==data.x||o.y!==data.y){
+    fixtures.move(o,data.x,data.y)
+    if(Math.abs(o.x-data.x)+Math.abs(o.y-data.y)>.01)return false
+   }
+  }else if(kind==='lock'){
+   const {tuft}=data,{extra}=patient.hair
+   if(!extra.anchor(tuft,at,axis))return false
+   o=extra.sculpt.guides[tuft.id]
+   const t=tuft.u*o.count,i=Math.min(o.count-1,t|0),k=t-i
+   r.lock={i,k,goal:new V(),target:r.target,radial:new V(),inverse:new T.Matrix4()}
+   sampleLock(r.lock,o,at)
+   r.mask=8
+   extra.motion.wake()
+  }else if(kind==='coat'){
+   o=coats?.item
+   if(!o||o.config.style!==key)return false
+   const node=o.cage.grid[data.index]
+   if(!node)return false
+   r.cloth=o.motion.grasp(node)
+   r.cloth.goal.copy(r.target).sub(tmp.fromArray(data.offset))
+   o.motion.wake()
+  }else{
+   r.mask=1
+   if(data.site)r.site=points.make(data.site)
+   if(!sample(r,true))return !!r.migrated
+   // A repeated grab of one link moves its support. Different links
+   // retain independent pins (e.g. both wrists and a torso point).
+   for(const old of rows)if(old.mask===1&&(r.edge?r.edge===old.edge:
+    !old.edge&&(r.head?old.head:!old.head&&r.host===old.host))){
+    release(old);break
+   }
+   wake()
+  }
+  if(o){
+   forget(o);objects.set(o,r);r.obj=o
+   if(r.lock)o.fixedPoint=r.lock
+  }
+  r.mark=marker(r.target)
+  rows.push(r);mask|=r.mask
+  return true
+ }
+ function sampleLock(pin,g,p){
+  const {i,k,radial,inverse}=pin
+  inverse.copy(patient.hair.extra.mesh.matrix).invert()
+  radial.copy(p).applyMatrix4(inverse).sub(tmp.lerpVectors(g.nodes[i].p,g.nodes[i+1].p,k))
+ }
+ function pose(){
+  for(let i=rows.length-1;i>=0;i--){
+   const r=rows[i],o=r.obj
+   const {kind,key}=r.data
+   if(r.lock){
+    const {extra}=patient.hair,t=r.data.tuft
+    if(o!==extra.sculpt?.guides[t.id]||!extra.anchor(t,at,axis))release(r)
+    else sampleLock(r.lock,o,at)
+    continue
+   }
+   if(!(r.mask===1?sample(r):r.mask===2?props.items.get(key)===o&&!o.stowed:
+     r.mask===4?s.loose?.[key]&&!s.loose[key].gone&&loose.pieces.get(key)===o:
+     kind==='coat'?coats?.item===o:fixtures.byName[key]===o&&o.group.visible))release(r)
+  }
+ }
+ // Project the velocity at the constraint, including motion of an
+ // off-centre pick. Tangential velocity is free to turn about the pin.
+ function pivot(r,pos,q,dt){
+  const o=r.obj,v=o.velocity,w=o.spin
+  arm.copy(r.local).applyQuaternion(q)
+  pos.copy(r.target).sub(arm)
+  const inertia=Math.max(1,o.inertia||o.radius*o.radius*.4||1)
+  tmp.crossVectors(w,arm).add(v)
+  w.addScaledVector(axis.crossVectors(arm,tmp),-1/(inertia+arm.lengthSq()))
+   .multiplyScalar(1-.045*dt).clampLength(0,.18)
+  v.crossVectors(arm,w)
+ }
+ function propStep(dt){
+  for(const r of rows)if(r.mask===2&&!r.obj.sleep){
+   const o=r.obj
+   pivot(r,o.pos,o.q,dt)
+   if(o.kind==='sock'&&!o.held){
+    if(o.grasp!==r.local){
+     o.grasp=r.local;o.initial=o.pos.clone()
+     o.pincer=r.data.stitch?{...r.data.stitch,grasp:r.local,pad:new V(),offset:new V(),engaged:1,roll:0}:null
+    }
+    o.goal.copy(r.target)
+   }
+   props.sync(o)
+  }
+ }
+ function partStep(){
+  for(const r of rows)if(r.mask===4&&!r.cord){
+   const a=r.obj
+   if(a.active||a.rest)continue
+   pivot(r,a.p,a.mesh.quaternion,1)
+   if(a.velocity.lengthSq()<.00025&&a.spin.lengthSq()<.00001){
+    if(++r.still>=18)a.settling=true
+   }else r.still=0
+  }
+ }
+ function cloth(o){
+  const held=objects.get(o)?.cloth
+  if(held){
+   held.delta.copy(held.goal).sub(held.node.ref).clampLength(0,58)
+   held.stress=held.delta.length()/63
+  }
+  return held
+ }
+ // The neck is solved in the upper carrier's coordinates while it
+ // is attached. Once released its own centre carries the same point.
+ function carrier(r){
+  return r.head?(neckJoint.mark?spine.head:trunk.upper):r.host
+ }
+ function axial(o){
+  for(const r of rows)if(r.mask===1&&!r.edge&&carrier(r)===o)return r.head?128:r.local.y
+ }
+ // Only carriers bearing a fixed point or the load of an attached
+ // link need to keep solving. Unrelated supported pieces can rest.
+ function loaded(d){
+  for(const r of rows)if(r.mask===1&&(r.chain?!r.chain.free&&limbBase(r.chain.id)===d:carrier(r)===d))return true
+  return false
+ }
+ function mounted(c){
+  for(const r of rows)if(r.chain===c)return true
+  return false
+ }
+ function position(r,d){
+  const p=r.local
+  if(r.head){
+   const f=headPose()
+   at.copy(p).applyQuaternion(headTurn(f)).add(tmp.set(f.x,f.y,f.z))
+  }else bodyPoint(at,d,p.x,p.y,p.z)
+  return at
+ }
+ function mount(r,d){
+  const head=d===spine.head
+  position(r,d)
+  delta.subVectors(r.target,at)
+  if(!Number.isFinite(delta.lengthSq()))return
+  const f=d.frame
+  if(head){
+   d.x+=delta.x;d.y+=delta.y;d.z+=delta.z
+   d.px=d.x;d.py=d.y;d.vz=d.settle=0
+  }else{
+   d.x+=delta.x;d.y+=delta.y;d.z+=delta.z
+   d.vx=d.vy=d.vz=0
+  }
+  if(!f)return
+  // Stable pendulum moment of gravity around an off-axis support.
+  // No angular target or stored orientation is imposed on the body.
+  const x=r.target.x-(head?d.x:314+d.x),y=r.target.y-d.y-(head?0:f.cy)
+  const z=r.target.z-d.z
+  const grounded=head?d.supported:f.grounded
+  if(!grounded){
+   const k=.46/((head?680:Math.max(420,(f.hi-f.lo)**2/12))+x*x+y*y+z*z)
+   f.omega.x+=k*y;f.omega.y-=k*x
+  }
+ }
+ // Multiple anchors share a finite reach. Resolve that range before
+ // predicting the links, while the sockets are still in carrier space.
+ // With one support already satisfied rotate about it rather than
+ // pulling the first point off its target to satisfy the second.
+ const pivotA=new V(),pivotB=new V(),turn=new Q(),partial=new Q()
+ function adjust(d,centre,source,goal){
+  pivotA.subVectors(source,centre);pivotB.subVectors(goal,centre)
+  if(pivotA.lengthSq()<.001||pivotB.lengthSq()<.001)return
+  turn.setFromUnitVectors(pivotA.normalize(),pivotB.normalize())
+  if(turn.w<.998)turn.copy(partial.identity().slerp(turn,.126/Math.max(.126,2*Math.acos(turn.w))))
+  const f=d.frame
+  tmp.set(314+d.x,d.y+f.cy,d.z).sub(centre).applyQuaternion(turn).add(centre)
+  d.x=tmp.x-314;d.y=tmp.y-f.cy;d.z=tmp.z
+  f.q.premultiply(turn);refreshFrame(d)
+ }
+ // If both a head point and a trunk point are fixed, their separation
+ // constrains cervical flexion. Resolve the chord error in pitch, yaw
+ // and nod, preserving the arc length and the ordinary joint limits.
+ function neckSpan(d,fixed,r){
+  const b=spine.head.cervical
+  if(!b)return
+  const goal=fixed.target.distanceTo(r.target)
+  const chord=()=>position(r,d).distanceTo(fixed.target)
+  for(let i=0;i<3;i++){
+   const l=chord(),diff=goal-l
+   if(Math.abs(diff)<.035)break
+   const {pitch,yaw,nod}=b
+   // Use upper-joint rotation relative to the lower joint. At the
+   // extension stop a further rotation can only move both together.
+   b.pitch+=.002;b.nod+=.002;const x=(chord()-l)*500;b.pitch=pitch;b.nod=nod
+   b.yaw+=.002;const y=(chord()-l)*500;b.yaw=yaw
+   b.nod+=.002;const z=(chord()-l)*500;b.nod=nod
+   const stop=diff*z<0?nod<=Math.max(-.72,pitch-.59)+.001:nod>=Math.min(1.014,pitch+.835)-.001
+   const f=diff/(.2+x*x+y*y+(stop?0:z*z))
+   b.pitch=clamp(pitch+clamp(f*x,-.058,.058),-.355,.52)
+   b.yaw=clamp(yaw+clamp(f*y,-.048,.048),-.286,.286)
+   b.nod=clamp(nod+b.pitch-pitch+clamp(f*z,-.069,.069),Math.max(-.72,b.pitch-.59),Math.min(1.014,b.pitch+.835))
+   b.vn*=.56;b.vp*=.56;b.vy*=.56
+  }
+ }
+ function reach(r,d,fixed){
+  const c=r.chain,n=c.nodes[0],sway=c.id<3?spine.neck.x-314:0
+  bodyPoint(at,d,n.bx+sway*.91,n.by+sway*side(c.id)*.36,bindHeight(c.id,n))
+  delta.subVectors(r.target,at)
+  const gap=delta.length()
+  if(gap<.001)return
+  // Keep the radial lever. A grip on the side of a knee is a little
+  // farther from its socket than one on the axis of the same femur.
+  let far=arm.copy(r.local).addScaledVector(r.axis,r.edge.len*r.k).length()
+  let longest=far
+  for(const e of c.edges){
+   if(e===r.edge)break
+   far+=e.len;longest=Math.max(longest,e.len)
+  }
+  const slip=gap-clamp(gap,Math.max(0,2*longest-far),far)
+  if(Math.abs(slip)<.02)return
+  delta.multiplyScalar(slip/gap)
+  if(fixed)adjust(d,fixed.target,at,axis.addVectors(at,delta))
+  else{
+   delta.clampLength(0,13)
+   if(d.frame.grounded&&delta.z<0)delta.z=Math.max(delta.z,Math.min(0,d.frame.restZ-d.z))
+   translate(d)
+  }
+ }
+ function translate(d){
+  d.x+=delta.x;d.y+=delta.y;d.z+=delta.z
+  // Constraint projection is not an impact. Dampen the normal
+  // velocity instead of feeding the correction back as a launch.
+  const normal=tmp.copy(delta).normalize()
+  const approach=Math.min(0,d.vx*normal.x+d.vy*normal.y+d.vz*normal.z)
+  d.vx-=normal.x*approach;d.vy-=normal.y*approach;d.vz-=normal.z*approach
+ }
+ function begin(){
+  for(const r of rows)if(r.mask===1&&!r.edge&&carrier(r)===spine.head&&!spine.head.gone)mount(r,spine.head)
+  for(const d of trunk.bands){
+   if(d.gone)continue
+   let fixed,other,links=0
+   for(const r of rows)if(r.mask===1){
+    if(r.chain){
+     if(!r.chain.free&&limbBase(r.chain.id)===d)links++
+    }else if(carrier(r)===d){
+     if(!fixed)fixed=r
+     else if(r.head)other=r
+     else{other=fixed;fixed=r}
+    }
+   }
+   if(fixed)mount(fixed,d)
+   if(other){
+    neckSpan(d,fixed,other)
+    adjust(d,fixed.target,position(other,d),other.target)
+    d.frame.omega.multiplyScalar(.5)
+    spineBearing(d,128)
+   }
+   if(links)for(let i=0;i<(links>1||fixed?4:1);i++){
+    for(const r of rows)if(r.chain&&!r.chain.free&&limbBase(r.chain.id)===d)reach(r,d,fixed)
+   }
+   if(links&&fixed)for(const r of rows){
+    if(!r.chain||r.chain.free||limbBase(r.chain.id)!==d||!r.reaction)continue
+    // A joint at its angular stop transmits the remaining moment
+    // even when the target is inside the radial reach of the link.
+    if(r.reaction.lengthSq()>.04){
+     adjust(d,fixed.target,at.copy(r.target).addScaledVector(r.reaction,-.65),r.target)
+     spineBearing(d,r.chain.id<3?128:258)
+     d.frame.omega.multiplyScalar(.57)
+    }
+   }
+  }
+ }
+ function constrainDrive(d){
+  let slip=0
+  for(const r of rows)if(r.chain&&!r.chain.free&&limbBase(r.chain.id)===d)slip=Math.max(slip,r.slip||0)
+  // A driven torso must yield at a constrained wrist, including when
+  // its path sweeps across the loaded link inside its radial reach.
+  const m=Math.hypot(d.vx,d.vy,d.vz)
+  const k=Math.min(1,3.6/(1+slip*slip*.23)/Math.max(.00001,m))
+  d.vx*=k;d.vy*=k;d.vz*=k
+ }
+ function lever(r){
+  const {edge:e,chain:c,k}=r
+  direction(axis,e)
+  spin.setFromUnitVectors(r.axis,axis)
+  arm.copy(r.local).applyQuaternion(spin)
+  const twist=(c.roll||0)-r.baseRoll
+  if(twist)arm.applyAxisAngle(axis,twist)
+  delta.subVectors(r.target,along(at,e,k)).sub(arm)
+  return delta.lengthSq()>.00000001
+ }
+ function shift(n,w,retain=false){
+  const x=delta.x*w,y=delta.y*w,z=delta.z*w
+  n.x+=x;n.y+=y;n.lift=(n.lift||0)+z
+  if(retain){n.px+=x;n.py+=y;n.prevLift=(n.prevLift||0)+z}
+ }
+ // Interleave each attachment with the ordinary joint and contact
+ // projections. Transfer only the residual that a non-free root cannot
+ // absorb. No segment is stretched to bridge an unreachable target.
+ function limbs(final=false){
+  for(const r of rows){
+   const c=r.chain,e=r.edge
+   if(!c||!e||c.gone||c.parked)continue
+   if(final){r.slip=0;r.reaction?.setScalar(0)}
+   if(!lever(r))continue
+   const {a,b}=e,k=r.k
+   if(!final){
+    const u=(1-k)*a.invMass,v=k*b.invMass,w=u*(1-k)+v*k
+    const gain=.79/Math.max(.17,w)
+    delta.clampLength(0,7)
+    if(u)shift(a,u*gain)
+    if(v)shift(b,v*gain)
+    continue
+   }
+   // Preserve the final link lengths. A correction at a split moves
+   // only that fragment. A mounted edge shares the residual load with
+   // the carrier unless the latter has its own independent support.
+   if(c.free){
+    for(const n of c.nodes)shift(n,1)
+    continue
+   }
+   const d=limbBase(c.id)
+   r.slip=delta.length()
+   if(axial(d)!=null){(r.reaction??=new V()).copy(delta);continue}
+   let count=0
+   for(const p of rows)if(p.chain&&!p.chain.free&&limbBase(p.chain.id)===d)count++
+   delta.clampLength(0,14).multiplyScalar(1/count)
+   if(d.frame.grounded&&delta.z<0){
+    // A grounded carrier has no downward travel left. The pin still
+    // applies a moment around the contact patch, so the free side can
+    // roll towards the pin without pushing the support through the deck.
+    const floor=Math.min(0,d.frame.restZ-d.z)
+    // Only a direct lever is rigid here. A wrist or ankle can still
+    // turn at intermediate joints and should not rock the whole body.
+    if(e===c.edges[0]){
+     const x=r.target.x-314-d.x,y=r.target.y-d.frame.cy-d.y
+     const load=2*clamp(delta.z-floor,-3,0)/((d.frame.axial||900)+x*x+y*y)
+     d.frame.omega.x+=load*y;d.frame.omega.y-=load*x
+    }
+    delta.z=Math.max(delta.z,floor)
+   }
+   translate(d)
+   for(const link of simulation.chains)if(!link.free&&limbBase(link.id)===d)
+    for(const n of link.nodes)shift(n,1,true)
+  }
+ }
+ return {rows,show,radius,available,capture,attach,detach:release,clear,forget,pose,cloth,
+  reattach(edit){if(edit.epoch===epoch)return attach(edit.data)},
+  mounted,loaded,
+  get links(){for(const r of rows)if(r.edge)return true;return false},
+  get(o){return objects.get(o)},get mask(){return mask},get body(){return !!(mask&1)},
+  begin,axial,limbs,propStep,partStep,constrainDrive}
 }
 </script>
 <script>// One draw call per application. Two contact patches follow the surfaces
@@ -65507,13 +66537,16 @@ function makeEraser(T,ink,bonds,controls){
  function hit(ray,limit){
   if(!config||!items())return
   const kit=field()
-  if(!bonds.pins.length&&!kit.live.size&&!kit.threads.size)return
+  const fixed=avatar.anchors
+  if(!bonds.pins.length&&!kit.live.size&&!kit.threads.size&&!fixed?.rows.length)return
   const radius=Math.min(24,.5*config.size)
   let best=Infinity,depth=Infinity,match
   const o=ray.origin,d=ray.direction
   function probe(row,x,y,z,pad){
    const a=x-o.x,b=-y-o.y,c=z-o.z,t=a*d.x+b*d.y+c*d.z
-   if(t<0||t>limit+pad+.56)return
+   // World pins are on-screen targets even when the anchored surface
+   // rotates away. Only this mark may be picked through a foreground.
+   if(t<0||!row.worldPin&&t>limit+pad+.56)return
    const r=(a-t*d.x)**2+(b-t*d.y)**2+(c-t*d.z)**2
    if(r>(radius+pad)**2)return
    const gap=Math.max(0,Math.sqrt(r)-pad)
@@ -65521,6 +66554,8 @@ function makeEraser(T,ink,bonds,controls){
    best=gap;depth=t;match=row
   }
   const pos=(row,v,pad)=>probe(row,v.x,v.y,v.z,pad)
+  if(fixed)for(const row of fixed.rows)pos(row,row.target,fixed.radius(o.distanceTo(point.set(row.target.x,-row.target.y,row.target.z))))
+  if(match)return {world:ray.at(depth,point).clone(),distance:depth,erasable:match,p:-1}
   for(const row of bonds.pins){
    if(!row.mesh.visible||row===bonds.first)continue
    if(row.tie){
@@ -65547,6 +66582,11 @@ function makeEraser(T,ink,bonds,controls){
   current={rows:[],layer,last:null,ink:layer==='items'||bulk?null:ink.begin(24,config)}
  }
  function take(row){
+  if(row.worldPin){
+   const edit=avatar.anchors.detach(row)
+   if(edit)current.rows.push(edit)
+   return
+  }
   const bond=!!row.data.type
   const edit=(bond?bonds:field()).detach(row)
   if(!edit)return
@@ -65578,7 +66618,7 @@ function makeEraser(T,ink,bonds,controls){
   if(edit.ink)ink.undo(24,edit.ink)
   for(let i=edit.rows.length-1;i>=0;i--){
    const patch=edit.rows[i]
-   ;(patch.bond?bonds:field()).reattach(patch)
+   ;(patch.worldPin?avatar.anchors:patch.bond?bonds:field()).reattach(patch)
   }
   if(edit.changed)drawWounds()
  }
@@ -65607,6 +66647,7 @@ function makeEraser(T,ink,bonds,controls){
   start(true)
   if(items()){
    const kit=field()
+   for(const row of avatar.anchors?.rows.slice()||[])take(row)
    for(const row of bonds.pins.slice())take(row)
    for(const row of kit.live.values())take(row)
    for(const row of kit.threads.values())take(row)
@@ -67178,6 +68219,8 @@ function* assembleAvatar(stage=makeWardScene()){
  const workshop=typeof actions!=='undefined'?makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer):null
  const field=workshop?makeFieldKit(T,model,patient,ward,controls,workshop,instruments.kit):null
  const coats=typeof makeOuterwear==="function"?makeOuterwear(T,model,ward,patient):null
+ const anchors=simulation.anchors=typeof makeWorldPins==='function'?makeWorldPins(T,model,patient,loose,ward,
+  workshop?.points||makeTouchPoints(T,model,patient,loose,ward),headwear,coats):null
  const waste=makeDisposal(T,ward,patient,loose,remnants,workshop,field,headwear,coats)
  let hairStudy=false,hatFit=null,poseTime=-Infinity,poseBlink=-1,poseJaw=0,poseBite=0,poseStamp='',poseEpoch=-1,poseRoll=0,poseTilt=0,poseTurn=0
  // headPose returns scratch storage. Posing a carrier also requests a
@@ -67245,6 +68288,7 @@ function* assembleAvatar(stage=makeWardScene()){
   remnants.separate()
   loose.update(t,!!inside)
   workshop?.follow(t,!!inside)
+  if(!inside&&!dialog.open&&anchors?.rows.length)anchors.pose()
   // Three r15x caches geometry uploads by render.frame. Its shadow pass
   // advances that counter before visiting meshes, so the next portrait
   // could draw the previous pose with the new index count. Start a fresh
@@ -67763,10 +68807,12 @@ function* assembleAvatar(stage=makeWardScene()){
   if(simpleShoes)patient.footwear?.distanceView(true)
   const profile=simulation.profile,started=profile?performance.now():0
   if(profile&&renderer.shadowMap.needsUpdate)profile.shadowFrames++
+  if(anchors?.rows.length)anchors.show(typeof overlay==='undefined'||!overlay?.clearView?.active)
   try{
    renderer.render(scene,view)
    profile?.submitted('room',started,renderer)
   }finally{
+   anchors?.show(false)
    if(simpleShoes)patient.footwear?.distanceView(false)
    body.geometry=source
    instruments?.hide()
@@ -67776,7 +68822,7 @@ function* assembleAvatar(stage=makeWardScene()){
   if(profile)profile.render.present+=performance.now()-present
 
  }
- return {render,cadence,model,renderer,controls,ward,scene,patient,headwear,coats,instruments,loose,remnants,workshop,field,waste,distanceView,closeView,get portraitFrames(){return portraits}}
+ return {render,cadence,model,renderer,controls,ward,scene,patient,headwear,coats,instruments,loose,remnants,workshop,field,waste,anchors,distanceView,closeView,get portraitFrames(){return portraits}}
 }
 const samplePad=surface
 const inspector={mode:0,palmar:false,bones:false,yaw:0,pitch:0,roll:0,zoom:1,lids:0,epoch:0,bite:false,globe:-1,torso:false,plantar:false,medial:false}
@@ -72327,9 +73373,17 @@ function installPostures(){
  })
 }
 function showTurns(){
- const show=!!avatar?.controls.canFlip?.()&&!dialog.open
- if(turnPad.hidden===show)turnPad.hidden=!show
-
+ const keys=!dialog.open&&avatar?.controls
+ const flip=!!keys?.canFlip?.(),pin=!!keys?.canPin?.()
+ const [across,over,fix]=turnPad.children
+ if(across.hidden===flip)across.hidden=over.hidden=!flip
+ if(fix.hidden===pin)fix.hidden=!pin
+ if(turnPad.hidden===(flip||pin))turnPad.hidden=!(flip||pin)
+}
+function fixHeld(){
+ if(dialog.open||!avatar?.controls.pinDrag?.())return
+ showTurns()
+ say('已固定抓点。用橡皮擦擦除标记即可解除。')
 }
 function turnHeld(axis){
  if(!avatar?.controls.flip(axis))return
@@ -72345,13 +73399,14 @@ function installTurns(){
  }
  document.addEventListener('keydown',e=>{if(e.code==='Escape')showTurns()})
  for(const [axis,button] of Array.from(turnPad.children).entries()){
+  const execute=button.id==='fixGrab'?fixHeld:()=>turnHeld(axis)
   button.onpointerdown=e=>{
    if(e.button!==0)return
-   e.preventDefault();e.stopPropagation();turnHeld(axis)
+   e.preventDefault();e.stopPropagation();execute()
   }
   button.onclick=e=>{
    e.preventDefault()
-   if(!e.detail)turnHeld(axis)
+   if(!e.detail)execute()
   }
  }
 }
@@ -72961,6 +74016,7 @@ el('help').onclick=()=>{
  <b>尖嘴钳</b>　等钳口夹紧再向外拖，拉满会撕下局部。提前松开或回到原点可卸力。靠近后也可以单独夹住指甲或趾甲。</p>
  <p><b>03　移动与旋转</b><br>
  点「拖动」抓住手脚，沿屏幕移动。未选镊子时也可以用鼠标右键直接抓。侧看时上下拖可以直接抬高、放低。<br>
+ <b>固定抓点</b>　保持拖动，另一指点下方「固定」，或按 F。金色标记表示抓点，物体还可以绕它摆动。可分别固定多个部位。用橡皮擦的「固定物」或「全部」擦除标记，也能撤销擦除。复原或重新加载游戏会解除固定。<br>
  <b>手足关节</b>　抓指尖时力量沿指节传向手腕，抓住掌缘时可带动掌弓。用镊子夹在指根、中节和末端，比较不同落点。鞋面、鞋口和鞋底会限制脚趾、前掌和足跟的活动。<br>
  <b>查看骨架</b>　点「3D」并选左手、右手、左脚或右脚。点「骨架」后拖指节、趾节或掌骨上的圆点，拖空白处旋转。按住圆点滚动滚轮可调深度。青色表示腕掌或足弓，金色表示指趾，橙色表示受力。可切换手势、掌心、足底与内侧视角。<br>
  <b>触屏</b>　握住手脚后放下第二指。转动两指之间的线，抓住的部位就随线改变朝向，连着身体时受关节范围限制。开合调高度，同向滑动平移，松开任意一指可继续拖。<br>
@@ -73018,6 +74074,9 @@ document.addEventListener('keydown',e=>{
  if(!ready||e.ctrlKey||e.metaKey||e.altKey||dialog.open||e.repeat)return
  if(e.code==='Escape'){actions.cancel();avatar?.workshop?.releaseLid();avatar?.workshop?.cancel();avatar?.field?.cancel();return}
  if(e.target.closest?.('input,textarea,select,[contenteditable]'))return
+ if(e.code==='KeyF'&&avatar?.controls.canPin?.()){
+  e.preventDefault();fixHeld();return
+ }
  if(e.code==='Space'&&avatar?.controls.canFlip?.()){
   e.preventDefault();turnHeld(e.shiftKey?1:0);return
  }
