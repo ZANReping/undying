@@ -1,6 +1,6 @@
 # 不死实验 · 游戏文件备份
 
-**r30-3019.13**　[工程源码](https://github.com/ZANReping/undying/tree/c433ef1ff61df1da5b3302d1c7884e3966fdd9b4) · [直接下载单文件离线版](https://github.com/ZANReping/undying/raw/backup-r30-3019.13/play/Undying.html) · [轻量包](https://github.com/ZANReping/undying/raw/backup-r30-3019.13/play/Undying-R30-lite.zip)
+**r30-3019.14**　[工程源码](https://github.com/ZANReping/undying/tree/badea5b79b64b5da8e6ef98cb03ffcabe10a3027) · [直接下载单文件离线版](https://github.com/ZANReping/undying/raw/backup-r30-3019.14/play/Undying.html) · [轻量包](https://github.com/ZANReping/undying/raw/backup-r30-3019.14/play/Undying-R30-lite.zip)
 
 本分支保存可还原的全部发布文件。为避免重复保存相同的模型和素材，`blocks` 中的内容由不同版本共用。
 如果只需要开发工程，请单独克隆 `main` 分支。只想玩游戏，下载上方 HTML 或轻量包即可。
@@ -10,7 +10,7 @@
 在新目录执行以下命令。需要 Git 及 Python 3.9 或更高版本，无其他依赖。
 
 ```sh
-git clone --depth=1 --single-branch --branch backup-r30-3019.13 https://github.com/ZANReping/undying.git undying-backup
+git clone --depth=1 --single-branch --branch backup-r30-3019.14 https://github.com/ZANReping/undying.git undying-backup
 cd undying-backup
 python3 restore.py --only dist --output ../restored
 ```
