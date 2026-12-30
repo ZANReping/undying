@@ -1094,9 +1094,13 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
   const hx=b.x-a.x,hy=b.y-a.y,hz=b.z-a.z
   const hip=sqrt(hx*hx+hy*hy+hz*hz)
   if(hip<1)return
-  const gain=smooth(.75,6,Math.max(hx*dx+hy*dy+hz*dz,-hx*ex-hy*ey-hz*ez)/hip)
   const ia=1/Math.max(1,dx*dx+dy*dy+dz*dz),ib=1/Math.max(1,ex*ex+ey*ey+ez*ez)
-  const parallel=smooth(.74,.96,(dx*ex+dy*ey+dz*ez)*sqrt(ia*ib))
+  // The medial surfaces cease facing each other when a thigh folds
+  // away. A common separating plane then projects thigh skin through
+  // the back of the hip. Let the local capsule contacts take over.
+  const facing=(dx*ex+dy*ey+dz*ez)*sqrt(ia*ib)
+  const gain=smooth(.75,6,Math.max(hx*dx+hy*dy+hz*dz,-hx*ex-hy*ey-hz*ez)/hip)*smooth(.42,.88,facing)
+  const parallel=smooth(.74,.96,facing)
   const span=Math.hypot(f.x-g.x,f.y-g.y,f.z-g.z)
   const muscle=parallel*smooth(60,49,span)*(1.48+.62*smooth(50,43,span))
   if(!gain&&!muscle)return
