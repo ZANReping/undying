@@ -1036,7 +1036,9 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
   // Expanding a still-valid chart must keep the exact original basis,
   // expression and jaw. Otherwise two fingers hitting the same cell can
   // see different depths within the angular reuse tolerance.
-  const expand=!!(track&&current&&l.clip&&l.project&&l.fibres===hair?.revision)
+  // A clipped arm query can also escape its box before tile prediction
+  // starts. In that case only the extent changes, not the sampled pose.
+  const expand=!!(current&&l.clip&&l.project&&l.fibres===hair?.revision)
   const retry=l.clip&&(l.time===tick||expand)
   if(retry&&!track)l.wholeThrough=tick+8
   // A fast sweep between islands should not cause a full retry on

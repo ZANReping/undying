@@ -77,6 +77,21 @@ var roomFrame={width:360,height:696,span:526,stretch:1.375,view:c=>c}
  if(patient.accelerated)assert.equal(stats.headExpanded,before+1)
  assert.equal(center,sample(0))
  assert.equal(island,sample(-23));assert.equal(other,sample(23))
+ // A different solver pass may request the full map without predicting
+ // tiles. Within the angular reuse tolerance, its sample must still be
+ // taken from the same skull pose as the previously clipped map.
+ const orientation=faceState.orientation
+ faceState.orientation+=.07;skin.begin()
+ const localPad=()=>{
+  const f=headPose()
+  return skin.skullPad(f.x-17,f.y+2,f.z+50,3.25)-f.z
+ }
+ const pad=localPad(),expansions=stats.headExpanded
+ faceState.orientation+=.001;skin.begin();sim.webBudget=0
+ assert(Number.isFinite(pad))
+ assert.equal(localPad(),pad,'head surface changed during expansion')
+ if(patient.accelerated)assert.equal(stats.headExpanded,expansions+1)
+ sim.webBudget=18;faceState.orientation=orientation
  faceState.orientation-=.19
  faceState.orientation-=.21
  s.marks=[{...trunkSite({region:3,y:199}),p:4,i:7,cut:true}]
