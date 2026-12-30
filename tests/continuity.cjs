@@ -63,6 +63,7 @@ const {position,rest,normal}=g.attributes,idsByPosition=new Map(),seams=[]
  process.argv.includes('--hair-slide')?fs.readFileSync(require('node:path').join(__dirname,'hair-slide.js'),'utf8'):
  process.argv.includes('--equipment')?fs.readFileSync(require('node:path').join(__dirname,'equipment.js'),'utf8'):
  process.argv.includes('--hip-transport')?fs.readFileSync(require('node:path').join(__dirname,'hip-transport.js'),'utf8'):
+ process.argv.includes('--hip-bearing')?fs.readFileSync(require('node:path').join(__dirname,'hip-bearing.js'),'utf8'):
  process.argv.includes('--wardrobe')?fs.readFileSync(require('node:path').join(__dirname,'wardrobe.js'),'utf8'):
  process.argv.includes('--tights')?fs.readFileSync(require('node:path').join(__dirname,'tights.js'),'utf8'):
  process.argv.includes('--shoe-contact')?fs.readFileSync(require('node:path').join(__dirname,'shoe-contact.js'),'utf8'):

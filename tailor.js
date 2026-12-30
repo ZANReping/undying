@@ -1074,6 +1074,10 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
  // Preserving the other two coordinates keeps both the original
  // cross section and the visible fold, including in a turned carrier.
  const crease=[,,,,,[],[]]
+ // In a deep fold keep a longer anterior arc between the abdominal
+ // wall and the femur. Give the narrow shared row to the tangent
+ // projection, fading radial rotation out farther from the centre.
+ const hipFlex=(axis,forward)=>smooth(-.05,-.54,axis)*smooth(.23,.71,forward)
  for(let j=0;j<partId.length;j++){
   const {x,y,id}=rows[j]
   if(y>242&&y<316&&(id===3||id>=5)&&abs(x)>1.5)crease[x<0?5:6].push(3*(base+j))
@@ -1090,15 +1094,16 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
   const last=trunk.cuts.at(-1)?.y||0
   const thick=garment==='gym'||garment==='denim'||garment==='classic'
   const inner=thick?-1:4,outer=thick?16:18
+  const flex=hipFlex(axis,a.sp)
+  const tangent=lerp(7.6,3,flex),slope=lerp(.381,.73,flex)
   for(const k of crease[id]){
    const y=bind[k+1],h=y-278
    if(y>cut-1||y<last+1)continue
    const x=bind[k]-314,w=(x-sideX)*ex+(bind[k+2]+3)*ez
    if(w<=inner)continue
-   const amount=weight*smooth(inner,outer,w)*smooth(0,7.6,abs(x))*smooth(37,7,abs(h))*
+   const amount=weight*smooth(inner,outer,w)*smooth(0,tangent,abs(x))*smooth(37,7,abs(h))*
     smooth(1,12,cut-y)*smooth(1,12,y-last)
    // Preserve a fraction of each course even at maximum flexion.
-   const slope=.381
    const q=(p[k]-a.x)*ux+(p[k+1]-a.y)*uy+(p[k+2]-a.z)*uz
    const shift=(h*slope-2*sine-q)*amount
    p[k]+=shift*ux;p[k+1]+=shift*uy;p[k+2]+=shift*uz
@@ -1173,6 +1178,7 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
   const cut=rig[id].mark?.y||1000,last=trunk.cuts.at(-1)?.y||0,other=frames[11-id][278]
   const common=smooth(.54,.04,abs(a.sp-other.sp)+abs(a.c*a.cp-other.c*other.cp)+abs(a.s*a.cp-other.s*other.cp))
   const deep=smooth(.22,-.67,axis)
+  const fan=28+20*hipFlex(axis,a.sp)
   for(const k of arcFold[id]){
    const y=bind[k+1],h=k<3*base?y-278:(region[k/3]===3?0:y)+local[k+1]-278
    if(y>cut-1||y<last+1)continue
@@ -1181,7 +1187,7 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
    const dx=x-d*(26-4/114*along),dz=bind[k+2]+(k<3*base?0:3+11/114*along)
    const w=ex*dx+ez*dz
    if(w<=-2)continue
-   const u=weight*lerp(smooth(3,28,abs(x)),1,common)*smooth(-2,16,w)*smooth(80,41,dist)*
+   const u=weight*lerp(smooth(3,fan,abs(x)),1,common)*smooth(-2,16,w)*smooth(80,41,dist)*
      smooth(1,16,cut-y)*smooth(1,16,y-last)
    if(u<=0)continue
    const sy=p[k+1]-a.y,sz=(p[k]-a.x)*ex+(p[k+2]-a.z)*ez

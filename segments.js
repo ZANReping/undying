@@ -1227,6 +1227,39 @@ const bedSample={},headSeat={}
 // thigh has zero inverse mass in solveChain, so applying them to the legs
 // alone pushes both knees out of the way of a falling pelvis.
 const loadHip={},seatPoint={}
+// A knee folded under the trunk can run out of downward travel as
+// the pelvis descends. Project the flexion stop onto the actual
+// support under the knee. The lever then carries a reaction into the
+// pelvis, and the ordinary bearing moment can roll the trunk off it.
+const socketVector={},socketStop={}
+function flexedHipBearing(d,floor){
+ const f=d.frame
+ if(f.hi!==286||!localMount(d))return floor
+ for(let id=5;id<=6;id++){
+  const c=rig[id]?.main,e=c?.edges[0]
+  if(!e||c.gone||c.free||e.len<36)continue
+  const {a,b,len}=e
+  const knee=nodeHeight(id,b)
+  const v=bodyVector(socketVector,d,b.x-a.x,b.y-a.y,knee-nodeHeight(id,a),true,278)
+  if(v.y>=0||!hipCone(socketStop,d,id,v,len,true)||socketStop.z>=0)continue
+  const hip=bodyPoint(loadHip,d,a.bx,a.by,bindHeight(id,a))
+  // Sample the whole shaft. A knee may already be over an edge
+  // while the fleshy mid-thigh still transmits the reaction.
+  for(const span of e.deckGroup.spans){
+   if(!span.r)continue
+   const t=span.b.k
+   if(t*len<32)continue
+   const x=lerp(hip.x,b.x,t),y=lerp(hip.y,b.y,t),z=lerp(hip.z,knee,t)
+   const deck=spineDeck(x,y,z)
+   const height=Math.min(d.z+4.5,deck+span.r-(hip.z-d.z)-t*socketStop.z)
+   if(height<floor-1.08||height<d.z-12)continue
+   if(height>floor+1.08)f.count=0
+   noteBearing(f,x,y,height)
+   floor=Math.max(floor,height)
+  }
+ }
+ return floor
+}
 function legBearing(d,c,floor){
  const f=d.frame,{id,nodes}=c
  const [a,b,h]=nodes,[thigh,shin,foot]=c.edges
@@ -1398,6 +1431,7 @@ function carrierBounds(d){
   }
  }
  floor=pelvicBearing(d,floor)
+ floor=flexedHipBearing(d,floor)
  f.trunkFloor=floor
  if(d===trunk.upper&&!neckJoint.mark){
   const pose=headPose(true)

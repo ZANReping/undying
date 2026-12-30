@@ -1246,6 +1246,24 @@ function kneeReaction(c){
  m.x+=dx*joint;m.y+=dy*joint;m.lift=Math.max(m.lower??0,m.lift+dz*joint)
  b.x+=dx*lower;b.y+=dy*lower;b.lift=Math.max(b.lower??0,b.lift+dz*lower)
 }
+// The hip is a ball joint in the last lumbar frame. Resolve the
+// axial freedom separately from flexion and side swing. A femur
+// pushed just past the negative Y axis must use the nearer stop,
+// not flip suddenly between maximum flexion and extension.
+function hipCone(out,d,id,v,len,atStop=false){
+ const sign=side(id),range=clamp((s.mobility??100)*.01,.8,1.13)
+ const spread=Math.atan2(v.x*sign,Math.hypot(v.y,v.z))
+ const yaw=clamp(spread,-.53*range,.87*range)
+ const low=-.56*range,high=Math.min(2.38,2.22*range)
+ let lift=Math.atan2(v.z,v.y)
+ if(lift<(low+high)*.5-Math.PI)lift+=Math.PI*2
+ if(atStop&&lift<high-.28)return false
+ const pitch=atStop?high:clamp(lift,low,high)
+ if(!atStop&&pitch===lift&&yaw===spread)return false
+ const r=len*Math.cos(yaw)
+ bodyVector(out,d,sign*len*Math.sin(yaw),Math.cos(pitch)*r,Math.sin(pitch)*r,false,278)
+ return true
+}
 function solveChain(c){
  const {edges,id,free}=c,loose=free||c.overhang
  if(id>=5)kneeReaction(c)
@@ -1259,16 +1277,7 @@ function solveChain(c){
    const h=nodeHeight(id,a)
    const v=bodyVector(relativeBone,mount,b.x-a.x,b.y-a.y,nodeHeight(id,b)-h,true,id<3?128:278)
    if(id>=5){
-    // A suspended thigh can flex towards the torso, but it cannot
-    // swing equally far behind it. The two legs have opposite abduction.
-    const direction=side(id),range=clamp((s.mobility??100)*.01,.8,1.13)
-    const along=Math.hypot(v.y,v.z),lift=Math.atan2(v.z,v.y)
-    const spread=Math.atan2(v.x*direction,along)
-    const pitch=clamp(lift,-.56*range,Math.min(2.38,2.22*range))
-    const yaw=clamp(spread,-.53*range,.87*range)
-    if(yaw!==spread||pitch!==lift){
-     const r=len*Math.cos(yaw)
-     bodyVector(v,mount,direction*len*Math.sin(yaw),Math.cos(pitch)*r,Math.sin(pitch)*r,false,278)
+    if(hipCone(v,mount,id,v,len)){
      const x=a.x+v.x-b.x,y=a.y+v.y-b.y,z=h+v.z-nodeHeight(id,b)
      const gain=Math.min(.78,7/Math.max(.01,Math.hypot(x,y,z)))
      b.x+=gain*x;b.y+=gain*y;b.lift=Math.max(b.lower??0,b.lift+gain*z)
@@ -1408,13 +1417,22 @@ function finishContacts(c){
 }
 function fixLength(c){
  for(const {a,b,len} of c.edges){
-  const dz=nodeHeight(c.id,b)-nodeHeight(c.id,a)
+  const height=nodeHeight(c.id,a)
+  let dz=nodeHeight(c.id,b)-height,lower=b.lower??0
+  // Closing a shortened femur can put the knee back below a deck
+  // just resolved by bedSupport. Keep the joint core above that
+  // plane and use the remaining length in the plane of contact.
+  if(c.id>=5&&!c.free&&c.overhang&&b.by===392&&a.by===278&&dz<0){
+   const deck=belowBed(b.x,b.y,height+dz)?wardFloorZ:mattressZ-2.1
+   lower=Math.max(lower,deck+12.5-bindHeight(c.id,b)-(b.z||0))
+   if(b.lift<lower){dz+=lower-b.lift;b.lift=lower}
+  }
   const dx=b.x-a.x,dy=b.y-a.y
   const d=Math.sqrt(dx*dx+dy*dy+dz*dz)
   if(d<.01)continue
   const k=len/d
   const t=(b.lift||0)+dz*(k-1)
-  if(t>=(b.lower??0)){
+  if(t>=lower){
    b.x=a.x+dx*k;b.y=a.y+dy*k;b.lift=t
   }else{
    const r=Math.sqrt(Math.max(0,len*len-dz*dz)/Math.max(.0001,dx*dx+dy*dy))

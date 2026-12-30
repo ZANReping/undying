@@ -375,7 +375,6 @@ function createContacts(){
   // second dynamic body pushing against the chest that carries it.
   if(a.c.socket&&(b.c?.socket||b.body&&!(b===head&&neckJoint.mark)))continue
   if(a.c===b.c&&Math.abs(a.i-b.i)<=1)continue
-  if(b.body&&!a.c.free&&a.c.id>=5&&a.i===0&&(b===body||b===skirt))continue
   if(b===skirt&&a.c.id>=5&&!a.c.free)continue
   sim.pairs.push([a,b])
  }
@@ -800,7 +799,13 @@ function closestContact(A,B,hit,padding=0){
  // allowed reaction gradually beyond the sleeve, in proportion to the
  // available lever. A hard switch lets the elbow punch through and
  // bounce back every time its support crosses that boundary.
- if(B.g.tag==='trunk'&&A.g.i===0&&!A.g.c.free){
+ if(B.g.tag==='trunk'&&A.g.thigh){
+  // The socket shares tissue with the pelvic rim. Taper out this
+  // allowance along the shaft instead of ignoring the whole femur.
+  const lever=lerp(A.g.e.a.by,A.g.e.b.by,k)-278
+  depth=Math.min(depth-24*footSoft(63,32,lever),.55*(lever-32))
+  if(depth<=hit.depth)return
+ }else if(B.g.tag==='trunk'&&A.g.i===0&&!A.g.c.free){
   depth=Math.min(depth,(k-(B.kind==='rib'?.39:.4))*32.5)
   if(depth<=hit.depth)return
  }
@@ -936,7 +941,7 @@ function applyContact(A,B,h){
  const high=B.body&&B.tag!=='rail'&&B.tag!=='pillow'
  // A constrained wrist being brought in from the side can ride up the
  // rounded garment instead of being forced sideways into the mattress.
- if(B.body&&A.tag!=='head'&&!(B.tag==='head'&&neckJoint.mark)&&(!high||z<0||grab?.c===A.c)){
+ if(B.body&&A.tag!=='head'&&!(A.thigh&&B.tag==='trunk')&&!(B.tag==='head'&&neckJoint.mark)&&(!high||z<0||grab?.c===A.c)){
   // Never resolve a torso contact into the bed. When there is space
   // above the arm, guide a held wrist over the fabric's silhouette.
   const slope=high?(grab?.c===A.c?.54:0):.64
