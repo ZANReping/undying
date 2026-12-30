@@ -3,14 +3,24 @@
 class SceneOutput{
  constructor(){
   if(typeof globalThis.createNativeRenderer==='function'){
+   const budget=sampleController(nativeTouch)
+   let count=budget(s)
    const renderer=globalThis.createNativeRenderer({antialias:true,alpha:true,stencil:true,
     preserveDrawingBuffer:true,powerPreference:s.economy?'low-power':'default',
-    sampleBudget:()=>s.economy||s.quality==='light'?1:s.quality==='sharp'||!nativeTouch?4:2})
+    sampleBudget:()=>count})
+   renderer.updateSamples=(interval,active,gpu)=>{
+    if(renderer.softwareRaster)return
+    const next=budget(s,interval,active,gpu)
+    if(count===next)return
+    count=next
+    renderer.refreshSamples()
+   }
    const render=renderer.render.bind(renderer),v=new THREE.Vector4()
    renderer.render=(scene,camera,id='figure')=>{
-    render(scene,camera)
     renderer.getViewport(v)
     const pass=id==='figure'?'world':id==='face'?'portrait':'studio'
+    globalThis.__beginPass(pass,v.z,v.w,v.x,v.y)
+    render(scene,camera)
     globalThis.__present(pass,v.z,v.w,id,!!s.pixel,v.x,v.y)
    }
    return renderer
@@ -134,10 +144,28 @@ function controlState(w){
  return item
 }
 const hudIds=('west east topControls showUI pinNote poseList binActions cleanPanel whiteLights lidTape bladeSetup toolProgress turnPad workbench pinchMode bladeDepth toolBoxPanel pinFilter toolDetails toolName inspectTool resumeTool recover sell reticle gripLine bladePin brushGuide float frameMeter').split(' ')
-function snapshot(){
+// Keep the full snapshot API for tools. Only the persistent Godot HUD reads
+// patches. Serialized comparisons also catch in-place style/dataset changes.
+const sent=new Map()
+function changed(key,value){
+ const json=JSON.stringify(value)
+ if(sent.get(key)===json)return undefined
+ sent.set(key,json)
+ return value
+}
+function snapshot(patch=false){
  const {width,height,left,top,span,x0,x1,y0,y1}=roomFrame
  const ui={}
- for(const id of hudIds){const node=el(id);if(node)ui[id]=controlState(node)}
+ for(const id of hudIds){
+  const node=el(id)
+  if(node){
+   const item=controlState(node)
+   ui[id]=patch?changed(id,item):item
+  }else if(patch&&sent.delete(id))ui[id]=null
+ }
+ const available=tools.map(([name,kind,desc,,,,,price],id)=>({id,name,kind,desc,price,locked:!unlocked(id)}))
+ const menu=dialog.open?controlState(panel):undefined
+ if(patch&&!dialog.open)sent.delete('$panel')
  const {pain,mind,health,coins,power,selected,pinned,folded,faceFolded,speechFolded,sound,quality,motion,detail,pixel,showPerf,economy,fastFrames}=s
  return JSON.stringify({pain,mind,health,coins,power,selected,pinned,folded,faceFolded,speechFolded,sound,quality,motion,detail,pixel,showPerf,economy,fastFrames,
   quiet:frameBudget.quiet&&frameBudget.period>32,
@@ -145,9 +173,9 @@ function snapshot(){
   drag:dragMode,move:!!avatar.controls.mode,down:isDown(),line:el('line').textContent,
   maxPain:vitalCap('pain'),maxMind:vitalCap('mind'),maxHealth:vitalCap('health'),
   pulse:tracePhase??0,amplitude:traceScale??1,frame:{width,height,left,top,span,x0,x1,y0,y1},
-  tools:tools.map(([name,kind,desc,,,,,price],id)=>({id,name,kind,desc,price,locked:!unlocked(id)})),
+  tools:patch?changed('$tools',available):available,
   guide:dialog.open?el('modelView')?.guide||undefined:undefined,
-  ui,dialog:!!dialog.open,panel:dialog.open?controlState(panel):undefined})
+  ui,dialog:!!dialog.open,panel:patch&&dialog.open?changed('$panel',menu):menu})
 }
 // Both boot paths use the same generator. In the application Godot presents
 // a loading screen between the original model construction phases.
@@ -167,6 +195,7 @@ ready=true
 simulation.last=0
 Object.assign(globalThis,{
  nativeReady:()=>ready,nativeSave:writeProgress,nativeState:snapshot,
+ nativeHud:()=>snapshot(true),
  nativeEvent:message=>handleInput(typeof message==='string'?JSON.parse(message):message),
  nativeTick(ms){
   for(const [id,task] of [...timers]){

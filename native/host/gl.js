@@ -128,6 +128,7 @@
   allocate(width,height)
   const renderer=new THREE.WebGLRenderer({...settings,canvas,context})
   renderer.softwareRaster=software
+  renderer.refreshSamples=()=>allocate(width,height)
   const resize=renderer.setSize
   renderer.setSize=function(w,h,css){
    allocate(Math.floor(w*this.getPixelRatio()),Math.floor(h*this.getPixelRatio()))

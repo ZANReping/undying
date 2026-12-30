@@ -360,10 +360,20 @@ func _update(force := false) -> void:
 			views[key]=texture
 			hud.set_view(key,texture)
 	if refresh:
-		var state=JSON.parse_string(vm.state())
+		var state=JSON.parse_string(vm.hud_patch())
 		if not state is Dictionary:
 			_fault(vm.failure() if vm.failure() else "界面状态无法读取")
 			return
+		if snapshot:
+			if not state.has("tools"): state.tools=snapshot.tools
+			if state.dialog and not state.has("panel"): state.panel=snapshot.panel
+			var controls: Dictionary=snapshot.ui
+			if not state.ui.is_empty():
+				controls=controls.duplicate()
+				for id in state.ui:
+					if state.ui[id]==null: controls.erase(id)
+					else: controls[id]=state.ui[id]
+			state.ui=controls
 		snapshot=state
 		var grain: bool=snapshot.get("pixel",false)
 		if (world.material!=null)!=grain:

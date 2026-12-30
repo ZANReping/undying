@@ -22,6 +22,27 @@ def adapt(name, src):
         src = replace_block(src, 'function outputLayer(', 'function updateSurfaceNormals',
                             'function showFace(){}\nfunction makeWardDisplay(){return {show(){},hold(){},resize(){}}}\n')
     if name == 'model.js':
+        # At low FPS a time-only throttle expires on every frame. Budget
+        # secondary cameras by frame as well, with a wall-clock deadline.
+        for marker, replacement in [
+            (' function cadence(dt,pacer){', ''' let passFrame=0,portraitFrame=-10,shadowFrame=-10
+ function cadence(dt,pacer){
+  passFrame++'''),
+            ('  configureTargets()\n  // Redistribute', '''  renderer.updateSamples?.(interval,samples>=6&&pressure>0&&!quietView&&!dialog.open,computeHeavy<.4)
+  configureTargets()
+  // Redistribute'''),
+            ('  const mobile=touch&&s.far!==false\n  // Cap readbacks', '''  const mobile=touch&&s.far!==false
+  if(loaded&&!quietView&&!change&&!express&&age>=0&&age<600&&
+     passFrame-portraitFrame<(interval>42?3:2))return
+  // Cap readbacks'''),
+            ('  lastPortrait=t;portraits++', '  portraitFrame=passFrame;lastPortrait=t;portraits++'),
+            ('   if(steady&&quietView', '''   if(steady&&slowScene&&!quietView&&s.far!==false&&t-lastShadow<400&&
+      (passFrame-shadowFrame<2||portraitFrame===passFrame&&passFrame-shadowFrame<3))return
+   if(steady&&quietView'''),
+            ('  shadowLayout=ward.fixtures.revision;', '  shadowFrame=passFrame;shadowLayout=ward.fixtures.revision;')
+        ]:
+            assert src.count(marker)==1, marker
+            src=src.replace(marker,replacement)
         src = replace_block(src, 'const renderer=new T.WebGLRenderer', 'const scene=new T.Scene()', 'const renderer=new SceneOutput()\n ')
         src = replace_block(src, 'const gl=renderer.getContext(),ext=', 'const scale=software?', 'const software=!!renderer.softwareRaster\n ')
         src = src.replace("const density=typeof devicePixelRatio==='number'?devicePixelRatio:1", "let density=0")
@@ -88,7 +109,7 @@ function sfx(n,surface=null,event){
         src = replace_block(src, ' scope.clearRect(', 'function makeFrameMeter()', '}\n')
         src = replace_block(src, 'let frameMeter=s.showPerf', 'const renderTiming=', 'let frameMeter=s.showPerf===true?makeFrameMeter():null\n')
         src = replace_block(src, " openPanel('实验设置'", ' displaySettings()', '''
- openPanel('实验设置','<p>原生版 30.20.3 · 网页存档兼容 '+document.documentElement.dataset.version+'　'+(canSave?'进度自动保存在本机。':'存档写入失败，请导出进度备份。')+'</p>')
+ openPanel('实验设置','<p>原生版 30.20.4 · 网页存档兼容 '+document.documentElement.dataset.version+'　'+(canSave?'进度自动保存在本机。':'存档写入失败，请导出进度备份。')+'</p>')
  button('导出存档',()=>globalThis.__platform?.('export')).id='exportSave'
  button('导入存档',()=>globalThis.__platform?.('import')).id='importSave'
  button('开源许可与素材',()=>globalThis.__platform?.('licenses')).id='notices'
@@ -124,5 +145,6 @@ def build(root: Path) -> str:
         if name in ('stream.js','archive.js','icons.js'):
             source = (HERE/name).read_text()
         statements.append(f'// {name}\n'+adapt(name, source))
+    statements.append((HERE/'samples.js').read_text())
     statements.append((HERE/'bridge.js').read_text())
     return ';\n'.join(statements[:1]) + ';\n' + statements[1] + '\n' + ';\n'.join(statements[2:]) + '\n}\n'

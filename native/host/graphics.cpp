@@ -38,6 +38,7 @@ bool Graphics::init(Isolate *i){
  i->SetData(1,this);
  expose(i,"__gfx",command,this);expose(i,"__resizeGL",resize,this);
  expose(i,"__present",present,this);expose(i,"__readPixel",read_color,this);
+ expose(i,"__beginPass",begin_pass,this);
  auto calls=v8::Object::New(i);
  auto a=i->GetCurrentContext();
  auto names=get(i,a->Global(),"__names").As<v8::Array>();
@@ -74,6 +75,7 @@ void Graphics::leave(){
  consume_changes(gl,sync);
 }
 void Graphics::release(Surface& p){
+ drop_target(p);
  if(p.fbo)gl.DeleteFramebuffers(1,&p.fbo);
  if(p.copy&&p.name)gl.DeleteTextures(1,&p.name);
  p.name=p.fbo=0;p.copy=false;
@@ -89,10 +91,14 @@ void Graphics::shutdown(){
  passes.clear();
  ctx.close();
 }
-bool Graphics::allocate(int x,int y){
+bool Graphics::allocate(int x,int y,bool fallback){
  if(!valid_size(x,y))return false;
- if(w==x&&h==y)return true;
+ if(w==x&&h==y&&(!fallback||!compact))return true;
  w=x;h=y;
+ // The staging FBO must be complete between passes, but on a shared
+ // context it only needs full-size storage if a direct attachment fails.
+ compact=!fallback&&ctx.shared&&(samples==1||(attach_ms&&store_ms));
+ if(compact)x=y=1;
  auto &g=gl;
  if(!fbo){g.GenFramebuffers(1,&fbo);g.GenRenderbuffers(1,&color);g.GenRenderbuffers(1,&depth);}
  g.BindFramebuffer(GL_FRAMEBUFFER,fbo);
@@ -147,6 +153,56 @@ bool Graphics::fit(Surface& p,int w,int h,bool adaptive){
  g.FramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,p.name,0);
  return g.CheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE;
 }
+void Graphics::drop_target(Surface& p){
+ if(p.render)gl.DeleteFramebuffers(1,&p.render);
+ if(p.depth)gl.DeleteRenderbuffers(1,&p.depth);
+ p.render=p.depth=0;p.render_samples=0;
+}
+// Render directly into the shared texture. Keep the read FBO separate:
+// on tile GPUs the multisample extension resolves when leaving the draw FBO.
+bool Graphics::bind_target(Surface& p){
+ if(p.copy||!ctx.shared||(samples>1&&(!attach_ms||!store_ms)))return false;
+ auto& g=gl;
+ if(p.render_samples!=samples){
+  drop_target(p);
+  p.render_samples=samples;
+  GLint prev=0;g.GetIntegerv(GL_RENDERBUFFER_BINDING,&prev);
+  g.GenFramebuffers(1,&p.render);
+  g.BindFramebuffer(GL_FRAMEBUFFER,p.render);
+  g.GenRenderbuffers(1,&p.depth);
+  g.BindRenderbuffer(GL_RENDERBUFFER,p.depth);
+  if(samples==1){
+   g.RenderbufferStorage(GL_RENDERBUFFER,GL_DEPTH24_STENCIL8,p.storage_w,p.storage_h);
+   g.FramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,p.name,0);
+  }else{
+   store_ms(GL_RENDERBUFFER,samples,GL_DEPTH24_STENCIL8,p.storage_w,p.storage_h);
+   attach_ms(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,p.name,0,samples);
+  }
+  g.FramebufferRenderbuffer(GL_FRAMEBUFFER,GL_DEPTH_STENCIL_ATTACHMENT,GL_RENDERBUFFER,p.depth);
+  g.BindRenderbuffer(GL_RENDERBUFFER,prev);
+  if(g.CheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE){
+   g.BindFramebuffer(GL_FRAMEBUFFER,fbo);
+   drop_target(p);
+   p.render_samples=samples; // Do not retry unsupported formats on every frame.
+   return false;
+  }
+ }else if(p.render)g.BindFramebuffer(GL_FRAMEBUFFER,p.render);
+ direct=p.render;
+ return direct!=0;
+}
+void Graphics::begin_pass(Info a){
+ auto& d=receiver<Graphics>(a);auto*i=a.GetIsolate();
+ if(!d.ctx.shared||(d.samples>1&&(!d.attach_ms||!d.store_ms)))return;
+ int w=iv(a,1),h=iv(a,2);
+ if(!d.ensure(i))return;
+ if(!iv(a,3)&&!iv(a,4)&&valid_size(w,h)&&w<=d.w&&h<=d.h){
+  auto pass=utf(i,a[0]);auto& p=d.passes[pass];
+  if(!d.fit(p,w,h,pass=="world")){fail(i,"Cannot prepare "+pass);return;}
+  if(d.bind_target(p))return;
+ }
+ if(!d.allocate(d.w,d.h,true)){fail(i,"Cannot prepare staging framebuffer");return;}
+ d.gl.BindFramebuffer(GL_FRAMEBUFFER,d.fbo);
+}
 void Graphics::present(Info a){
  auto& d=receiver<Graphics>(a);auto& g=d.gl;auto*i=a.GetIsolate();
  if(!d.ensure(i))return;
@@ -156,12 +212,30 @@ void Graphics::present(Info a){
   fail(i,"Invalid viewport "+pass+" "+std::to_string(w)+"x"+std::to_string(h)+" vs "+std::to_string(d.w)+"x"+std::to_string(d.h));return;
  }
  p.pixel=a[4]->BooleanValue(i);
+ if(d.direct){
+  if(d.direct!=p.render||w!=p.w||h!=p.h||x||y){
+   fail(i,"Unexpected viewport change during "+pass);return;
+  }
+  // Only the color is sampled by Godot. Discard transient attachments
+  // before the switch so tiled renderers need not store them to RAM.
+  if(d.ctx.es&&g.InvalidateFramebuffer){
+   const GLenum transient[]={GL_DEPTH_ATTACHMENT,GL_STENCIL_ATTACHMENT};
+   g.InvalidateFramebuffer(GL_FRAMEBUFFER,2,transient);
+  }
+  g.BindFramebuffer(GL_FRAMEBUFFER,d.fbo);
+  d.direct=0;
+  return;
+ }
  if(!d.fit(p,w,h,pass=="world")){fail(i,"UI target unavailable for "+pass);return;}
  GLint scissor=0;g.GetIntegerv(GL_SCISSOR_TEST,&scissor);
  if(scissor)g.Disable(GL_SCISSOR_TEST);
  g.BindFramebuffer(GL_READ_FRAMEBUFFER,d.fbo);
  g.BindFramebuffer(GL_DRAW_FRAMEBUFFER,p.fbo);
  g.BlitFramebuffer(x,y,x+w,y+h,0,0,w,h,GL_COLOR_BUFFER_BIT,GL_NEAREST);
+ if(d.ctx.es&&g.InvalidateFramebuffer){
+  const GLenum transient[]={GL_COLOR_ATTACHMENT0,GL_DEPTH_ATTACHMENT,GL_STENCIL_ATTACHMENT};
+  g.InvalidateFramebuffer(GL_READ_FRAMEBUFFER,3,transient);
+ }
  if(p.copy){
   g.BindFramebuffer(GL_READ_FRAMEBUFFER,p.fbo);
   godot::PackedByteArray pixels;pixels.resize(size_t(w)*h*4);
@@ -374,6 +448,10 @@ void Graphics::command(Info a){
    if(ext=="GL_EXT_texture_filter_anisotropic"||ext=="GL_ARB_texture_filter_anisotropic")anisotropic=true;
    if(ext=="GL_EXT_color_buffer_float")floatColor=true;
    if(ext=="GL_OES_texture_float_linear")linear=true;
+   if(d.ctx.es&&ext=="GL_EXT_multisampled_render_to_texture"){
+    d.attach_ms=reinterpret_cast<AttachMS>(d.ctx.lookup("glFramebufferTexture2DMultisampleEXT"));
+    d.store_ms=reinterpret_cast<StoreMS>(d.ctx.lookup("glRenderbufferStorageMultisampleEXT"));
+   }
   }
   float filter=0;if(anisotropic)g.GetFloatv(34047,&filter);
   set(i,caps,"floatColor",v8::Boolean::New(i,floatColor));
@@ -391,11 +469,11 @@ void Graphics::command(Info a){
   if(n>1){
    auto values=v8::Array::New(i,n);for(int h=0;h<n;h++)values->Set(i->GetCurrentContext(),h,v8::Integer::New(i,v[h])).Check();
    ret.Set(values);
-  }else if(a1==GL_FRAMEBUFFER_BINDING&&GLuint(v[0])==d.fbo)ret.SetNull();
+  }else if(a1==GL_FRAMEBUFFER_BINDING&&GLuint(v[0])==d.default_target())ret.SetNull();
   else ret.Set(v[0]);
   break;
  }
- case 2:{GLuint name=cint(2);g.BindFramebuffer(a1,name?name:d.fbo);break;}
+ case 2:{GLuint name=cint(2);g.BindFramebuffer(a1,name?name:d.default_target());break;}
  case 3:g.BindAttribLocation(a1,cint(2),utf(i,a[3]).c_str());break;
  case 4:case 5:{
   int length=0,size=0;GLenum type=0;char name[1024];

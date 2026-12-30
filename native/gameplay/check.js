@@ -1,6 +1,20 @@
 // Headless drawing targets. Keep all procedural texture dimensions, mesh
 // computations, and the same clock for animation, control events and deadlines.
 let gameClock=0
+{
+ const auto={quality:'auto'},pick=sampleController(true)
+ for(let j=0;j<40;j++){
+  assert.equal(pick(auto,40,false,true),2)
+  assert.equal(pick(auto,40,true,false),2)
+ }
+ for(let j=0;j<11;j++)assert.equal(pick(auto,35,true,true),2)
+ assert.equal(pick(auto,35,true,true),1)
+ for(let j=0;j<89;j++)assert.equal(pick(auto,17,true,true),1)
+ assert.equal(pick(auto,17,true,true),2)
+ assert.equal(pick({quality:'sharp'},50,true,true),4)
+ assert.equal(pick({economy:true},17,true,true),1)
+ assert.equal(sampleController(false)(auto,35,true,true),4)
+}
 const passes=new Set(),requests=[],sounds=[]
 if(typeof NativeCanvas==='undefined'){
 globalThis.Image=class{constructor(){this.width=this.height=this.naturalWidth=256}}
@@ -25,7 +39,25 @@ globalThis.submitScene=(scene,camera,pass,options)=>{
  assert(scene.children.length>0)
  passes.add(options.id)
 }
-const state=()=>JSON.parse(nativeState())
+let lastHud
+function state(){
+ const truth=JSON.parse(nativeState()),next=JSON.parse(nativeHud())
+ if(lastHud){
+  if(!next.tools)next.tools=lastHud.tools
+  if(next.dialog&&!next.panel)next.panel=lastHud.panel
+  const ui={...lastHud.ui}
+  for(const [key,value] of Object.entries(next.ui)){
+   if(value===null)delete ui[key]
+   else ui[key]=value
+  }
+  next.ui=ui
+ }
+ assert(Object.keys(next.ui).length===Object.keys(truth.ui).length)
+ for(const id in truth.ui)assert(JSON.stringify(next.ui[id])===JSON.stringify(truth.ui[id]),id)
+ for(const key of ['panel','tools'])assert(JSON.stringify(next[key])===JSON.stringify(truth[key]),key)
+ lastHud=next
+ return truth
+}
 const saved=()=>JSON.parse(nativeSave())
 function event(type,data={}){nativeEvent(JSON.stringify({type,...data}))}
 function frame(dt=34){nativeTick(gameClock+=dt)}
@@ -45,6 +77,7 @@ function button(text){
  return b.uid
 }
 function boot(json,touch){
+ lastHud=null
  nativeBoot(1280,720,touch,json)
  assert(nativeReady())
  frame()

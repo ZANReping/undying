@@ -1,8 +1,10 @@
-# 不死实验 · 原生版 30.20.3
+# 不死实验 · 原生版 30.20.4
 
-[获取各平台文件](https://github.com/ZANReping/undying/releases/tag/native-30.20.3) · [移植源码和构建方法](https://github.com/ZANReping/undying/tree/native-30.20.3/native)
+[获取各平台文件](https://github.com/ZANReping/undying/releases/tag/native-30.20.4) · [移植源码和构建方法](https://github.com/ZANReping/undying/tree/native-30.20.4/native)
 
 首次进入会加载角色、场景、衣物和图形管线。安装完成后游戏可离线运行。游戏不需要浏览器、Node.js 或单独安装 Godot。
+
+安卓可直接覆盖安装。建议先用「设置 → 画面与性能 → 自动」。持续拖动时如果绘制压力较高，自动模式会暂时关闭多重采样，轮廓可能出现轻微锯齿。连续操作恢复流畅后会重新开启。高清模式保留原来的采样设置。
 
 ## 选择设备
 

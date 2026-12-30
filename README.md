@@ -2,20 +2,20 @@
 
 中文单人 3D 游戏，提供网页版和原生客户端。角色弥生为虚构的成年不死人。含非色情的虚构血腥表现，可在设置里关闭血腥细节、音效和命中闪光。人体结构用于游戏演示。
 
-## 原生客户端 30.20.3 与网页版 3019.9
+## 原生客户端 30.20.4 与网页版 3019.9
 
-[在线游玩](https://undying-zan.zanreping.chatgpt.site)　·　[安装与迁移指南](native/INSTALL.md)　·　[原生工程与构建方法](native/README.md)　·　[校验文件](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.3-r1/SHA256SUMS.txt)
+[在线游玩](https://undying-zan.zanreping.chatgpt.site)　·　[安装与迁移指南](native/INSTALL.md)　·　[原生工程与构建方法](native/README.md)　·　[校验文件](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.4/SHA256SUMS.txt)
 
 | 平台 | 下载 | 使用方式 |
 |---|---|---|
-| Android | [签名 APK](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.3-r1/Undying-Android.apk) | Android 7.0 及以上，ARM64 或 x86-64，OpenGL ES 3.0 |
-| Windows | [Windows x64](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.3-r1/Undying-Windows.zip) | 完整解压后运行 Undying.exe，未做发布者签名 |
-| Linux | [Linux x86-64](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.3-r1/Undying-Linux.zip) | 支持 Ubuntu 22.04 和 Debian 12 的基础库，解压后运行 Undying.x86_64 |
-| macOS | [通用版](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.3-r1/Undying-macOS.zip) | Apple 芯片与 Intel，已做本地临时签名，未公证 |
+| Android | [签名 APK](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.4/Undying-Android.apk) | Android 7.0 及以上，ARM64 或 x86-64，OpenGL ES 3.0 |
+| Windows | [Windows x64](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.4/Undying-Windows.zip) | 完整解压后运行 Undying.exe，未做发布者签名 |
+| Linux | [Linux x86-64](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.4/Undying-Linux.zip) | 支持 Ubuntu 22.04 和 Debian 12 的基础库，解压后运行 Undying.x86_64 |
+| macOS | [通用版](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.4/Undying-macOS.zip) | Apple 芯片与 Intel，已做本地临时签名，未公证 |
 
 客户端包含游戏资源，安装后可离线启动。游戏采用 Godot、C++ 和内嵌 V8，保留原有 Three.js 场景和 JS 玩法。应用各自保存进度。
 
-30.20.3 减少了碰撞和衣物形变计算中的重复检查，修复了桌面版关闭鼠标悬停提示时的重复报错。存档格式与 30.20.2 相同。
+30.20.4 优化了原生画面传输、拖动时的小头像与阴影刷新，以及界面数据同步。安卓自动画质会根据持续绘制负载调整多重采样。存档格式与 30.20.3 相同。
 
 **安卓旧版用户请直接覆盖安装。** 自 30.20.2 起已修复部分文件管理器中导出 JSON 失败的问题。如果旧文件是 0 字节，请保留手机上的游戏数据，升级后重新导出并核对大小。空文件本身无法恢复进度。
 

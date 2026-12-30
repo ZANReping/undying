@@ -34,6 +34,7 @@ print(JSON.stringify(snapshots))
 """
     return ';\n'.join([
         prelude, (ROOT / 'three.min.js').read_text(),
+        (HERE / 'samples.js').read_text(),
         runpy.run_path(str(CORE / 'bundle.py'))['build'](ROOT),
         runpy.run_path(str(HERE / 'bundle.py'))['build'](ROOT),
         'const assets=' + json.dumps(data),

@@ -129,7 +129,7 @@ protected:
  static void _bind_methods(){
 #define BIND_API(k) ClassDB::bind_method(godot::D_METHOD(#k),&UndyingRuntime::k)
   BIND_API(prepare);BIND_API(load_stage);BIND_API(boot);BIND_API(step);BIND_API(state);
-  BIND_API(begin_boot);BIND_API(next_stage);BIND_API(world_size);
+  BIND_API(begin_boot);BIND_API(next_stage);BIND_API(world_size);BIND_API(hud_patch);
   BIND_API(save_json);BIND_API(image);BIND_API(pixels);BIND_API(drain);BIND_API(failure);
   BIND_API(device);BIND_API(shutdown);BIND_API(trim_memory);BIND_API(heap_bytes);
 #undef BIND_API
@@ -210,6 +210,7 @@ public:
   });
  }
  String state(){return read("nativeState");}
+ String hud_patch(){return read("nativeHud");}
  String save_json(){return read("nativeSave");}
  godot::Ref<godot::ImageTexture> image(const String &key){return graphics.image(key.utf8().get_data());}
  godot::Vector2i world_size()const{return graphics.world_size();}

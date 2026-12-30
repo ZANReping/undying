@@ -1,6 +1,10 @@
-# 不死实验 · 原生工程 30.20.3
+# 不死实验 · 原生工程 30.20.4
 
-[各平台安装与原有进度迁移](INSTALL.md)　·　[下载发行包](https://github.com/ZANReping/undying/releases/tag/native-30.20.3)　·　[网页源码](../README.md)
+[各平台安装与原有进度迁移](INSTALL.md)　·　[下载发行包](https://github.com/ZANReping/undying/releases/tag/native-30.20.4)　·　[网页源码](../README.md)
+
+## 30.20.4 渲染更新
+
+共享纹理支持直接绘制时，单采样和支持 EXT_multisampled_render_to_texture 的 OpenGL ES 设备可以跳过中间帧缓冲的颜色拷贝。其他路径仍使用原来的帧缓冲解析。高负载时，小头像和阴影在帧间错开更新，表情变化、灯光和模型变更可提前刷新。界面按控件传输增量，完整快照仍可用于调试。
 
 ## 工程边界
 
@@ -127,7 +131,7 @@ native/out/Linux/Undying.x86_64 -- --verify
 native/out/Linux/Undying.x86_64 --resolution 400x800 -- --verify --touch --check-idle --check-scale
 ```
 
-[原生发行文件归档](https://github.com/ZANReping/undying/tree/build-native-30.20.3-r1)与[本版源码](https://github.com/ZANReping/undying/tree/native-30.20.3-r1)使用独立标签。`native-builds` 分支保存发行文件、安装说明、测试记录和校验值。备份新版本时，先核对 `SHA256SUMS.txt`，再把清单列出的四个文件与清单、说明一起归档。通过发布链接重新下载并比对校验值，私钥与密码始终留在签名环境。
+[原生发行文件归档](https://github.com/ZANReping/undying/tree/build-native-30.20.4)与[本版源码](https://github.com/ZANReping/undying/tree/native-30.20.4)使用独立标签。`native-builds` 分支保存发行文件、安装说明、测试记录和校验值。备份新版本时，先核对 `SHA256SUMS.txt`，再把清单列出的四个文件与清单、说明一起归档。通过发布链接重新下载并比对校验值，私钥与密码始终留在签名环境。
 
 `--verify` 使用单独的测试存档，检查窗口、画面、菜单、工具栏、手势、切后台和重新读取存档，截图存放在应用数据目录的 `checks` 子目录。还可按 [核心测试说明](core/README.md) 编译 Linux 运行器，执行下列无窗口测试。
 
