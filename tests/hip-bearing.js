@@ -43,9 +43,56 @@
   folded(11-id,46,42,5)
   contactBounds()
  }
- function faces(id){
+ // A sound socket and consistently wound faces can still leave the
+ // two sides of the fold intersecting. Rasterize the rendered panels
+ // along the angle bisector. Exclude the intervening welded crease.
+ const stripe=251,rate=1.5,abdomen=new Float32Array(stripe*stripe),thigh=new Float32Array(stripe*stripe)
+ const projected=new Float32Array(P.length),seen=new Uint8Array(P.length/3)
+ function clearance(id,n){
+  const axis=bodyVector(new V(),d,0,1,0,false,278)
+  const base=vb(id,rig[id].main.nodes[0])
+  const shaft=vb(id,n).sub(base).normalize()
+  const sep=axis.clone().add(shaft).normalize()
+  const h=axis.clone().cross(shaft).normalize(),w=h.clone().cross(sep)
+  const pt=new V(),I=g.index.array
+  abdomen.fill(-Infinity);thigh.fill(Infinity);seen.fill(0)
+  for(let j=0;j<g.drawRange.count;j+=3){
+   let i=I[j],b=I[j+1],c=I[j+2]
+   if((reg[i]!==id&&reg[i]!==3)||reg[b]!==reg[i]||reg[c]!==reg[i])continue
+   const wall=reg[i]===3
+   const y=B[3*i+1],yb=B[3*b+1],yc=B[3*c+1]
+   if(wall?Math.max(y,yb,yc)>267||y<145:Math.min(y,yb,yc)<289||y>390)continue
+   for(let q=j;q<j+3;q++){
+    const m=I[q]
+    if(seen[m])continue
+    seen[m]=1
+    pt.fromArray(P,3*m).sub(base)
+    projected[3*m]=125+pt.dot(h)*rate
+    projected[3*m+1]=70+pt.dot(w)*rate
+    projected[3*m+2]=pt.dot(sep)
+   }
+   i*=3;b*=3;c*=3
+   const x=projected[i],y0=projected[i+1],z=projected[i+2]
+   const u=projected[b]-x,v=projected[b+1]-y0,s=projected[c]-x,t=projected[c+1]-y0
+   const det=u*t-v*s
+   if(Math.abs(det)<1e-8)continue
+   const left=Math.max(0,Math.ceil(x+Math.min(0,u,s))),right=Math.min(stripe-1,x+Math.max(0,u,s))
+   const bottom=Math.max(0,Math.ceil(y0+Math.min(0,v,t))),top=Math.min(stripe-1,y0+Math.max(0,v,t))
+   for(let l=bottom;l<=top;l++)for(let k=left;k<=right;k++){
+    const f=((k-x)*t-(l-y0)*s)/det,g=((l-y0)*u-(k-x)*v)/det
+    if(f<0||g<0||f+g>1)continue
+    const m=k+stripe*l,r=z+(projected[b+2]-z)*f+(projected[c+2]-z)*g
+    if(wall)abdomen[m]=Math.max(abdomen[m],r)
+    else thigh[m]=Math.min(thigh[m],r)
+   }
+  }
+  let min=Infinity
+  for(let m=0;m<abdomen.length;m++)min=Math.min(min,thigh[m]-abdomen[m])
+  return min
+ }
+ function faces(id,seam=5){
   const I=g.index.array,tri=[],watch=new Map(),pairs=[]
-  const ok=i=>B[i*3+1]>238&&B[i*3+1]<346&&(B[i*3]-314)*side(id)>5&&(reg[i]===id||reg[i]===3)
+  const ok=i=>B[i*3+1]>238&&B[i*3+1]<346&&(B[i*3]-314)*side(id)>seam&&(reg[i]===id||reg[i]===3)
   for(let j=0;j<g.drawRange.count;j+=3){
    if(!ok(I[j])||!ok(I[j+1])||!ok(I[j+2]))continue
    const normal=new V()
@@ -81,7 +128,7 @@
    grab={c,n,edge,k:1,x:n.x,y:n.y,startX:n.x,startY:n.y,spatial:true,height:n.lift,zero:n.lift,roll:0,raise:0}
    trackGrip(grab)
   }
-  let peak=0,slip=0,clear=Infinity,reverse=0,error=0
+  let peak=0,slip=0,clear=Infinity,reverse=0,error=0,gap=Infinity
   for(let i=0;i<122;i++){
    if(grab&&i<57){
     const f=bodyPoint(new V(),d,n.bx,167,8),w=Math.min(1,i/25)
@@ -97,18 +144,47 @@
    if(i<11)continue
    const hip=vb(id,root),knee=vb(id,n)
    const v=bodyVector(new V(),d,knee.x-hip.x,knee.y-hip.y,knee.z-hip.z,true,278)
-   peak=Math.max(peak,Math.acos(clamp(v.y/v.length(),-1,1))/D)
+   const angle=Math.acos(clamp(v.y/v.length(),-1,1))/D
+   peak=Math.max(peak,angle)
    slip=Math.max(slip,hip.distanceTo(pointAt(id,root)),Math.abs(v.length()-len))
    clear=Math.min(clear,knee.z-spineDeck(knee.x,knee.y,knee.z))
    if(fixed&&i>=49){
     error=a.anchors.rows[0].target.distanceTo(knee)
     assert(error<3,'pin fought a supporting contact')
    }
-   if(i%15===0)reverse=Math.max(reverse,check())
+   if(i%15===0){
+    reverse=Math.max(reverse,check())
+    if(angle>83)gap=Math.min(gap,clearance(id,n))
+   }
   }
-  console.log(args.join('/'),'peak',peak.toFixed(1),'clearance',clear.toFixed(1),'socket error',slip.toFixed(3),'folds',reverse)
+  console.log(args.join('/'),'peak',peak.toFixed(1),'clearance',clear.toFixed(1),'socket error',slip.toFixed(3),'folds',reverse,'gap',gap.toFixed(2))
+  assert(Number.isFinite(gap)&&gap>=0,'overlap between the rendered abdomen and thigh')
   assert(peak<135&&slip<.2&&clear>9.9)
   assert(error<1.3)
   assert.equal(reverse,0)
+ }
+ // Also exercise the final cloth under load. The inside and outside
+ // ends of the hem come under tension at different abduction angles.
+ for(const outfit of ['none.none.sun.lemon','gym','tee.denim.none.biker','classic','tee.none.none.biker']){
+  a.anchors.clear()
+  reset(false,outfit)
+  d.z=249;d.frame.q.setFromAxisAngle(new V(0,1,0),Math.PI)
+  refreshFrame(d)
+  let gap=Infinity,folds=0
+  for(const id of [5,6]){
+   const check=faces(id,0)
+   folded(11-id,0,0,0)
+   for(const spread of [-20,-10,0,20,28,40]){
+    for(const flex of [102,110,116,120,124,128]){
+     folded(id,flex,spread,flex*.3)
+     render()
+     gap=Math.min(gap,clearance(id,rig[id].main.nodes[1]))
+     folds+=check()
+    }
+   }
+  }
+  console.log(outfit,'72 deep hip poses, minimum gap',gap.toFixed(2),'reversed faces',folds)
+  assert(Number.isFinite(gap)&&gap>=0,'thigh passed into lower abdomen')
+  assert.equal(folds,0,'fold at the compressed hip or hem')
  }
 }
