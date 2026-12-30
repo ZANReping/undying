@@ -1095,17 +1095,20 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
   const thick=garment==='gym'||garment==='denim'||garment==='classic'
   const inner=thick?-1:4,outer=thick?16:18
   const flex=hipFlex(axis,a.sp)
-  const tangent=lerp(7.6,3,flex),slope=lerp(.381,.73,flex)
   for(const k of crease[id]){
    const y=bind[k+1],h=y-278
    if(y>cut-1||y<last+1)continue
    const x=bind[k]-314,w=(x-sideX)*ex+(bind[k+2]+3)*ez
    if(w<=inner)continue
-   const amount=weight*smooth(inner,outer,w)*smooth(0,tangent,abs(x))*smooth(37,7,abs(h))*
+   const bend=flex*smooth(21,6,abs(h))
+   const amount=weight*smooth(inner,outer,w)*smooth(0,lerp(7.6,3,bend),abs(x))*smooth(37,7,abs(h))*
     smooth(1,12,cut-y)*smooth(1,12,y-last)
    // Preserve a fraction of each course even at maximum flexion.
    const q=(p[k]-a.x)*ux+(p[k+1]-a.y)*uy+(p[k+2]-a.z)*uz
-   const shift=(h*slope-2*sine-q)*amount
+   // Limit extra arc length to the crease. Applying its derivative
+   // all the way up to the abdomen pulls that panel inside the body.
+   const arc=.381*h+(bend?2.44*bend*Math.tanh(h/7):0)
+   const shift=(arc-2*sine-q)*amount
    p[k]+=shift*ux;p[k+1]+=shift*uy;p[k+2]+=shift*uz
   }
  }
