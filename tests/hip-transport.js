@@ -5,7 +5,8 @@
  let t=0
  // The same sweep runs on the underlying joint, with an elastic
  // binding, a folded hem, and a woven or stretch trouser panel.
- for(const outfit of ['none.none.sun.lemon','gym','tee.denim.none.biker','classic','tee.none.none.biker']){
+ for(const outfit of ['none.none.sun.lemon','gym','tee.denim.none.biker','classic','tee.none.none.biker','none.none.blush.petal']){
+  const inseam=outfit==='none.none.blush.petal'
   resetCarrier()
   Object.assign(s,{outfit,motion:true,pain:0,marks:[]})
   markRevision++;rebuildRig()
@@ -33,7 +34,8 @@
   bend(6,0,0,0)
   const I=g.index.array,X=new V(),Y=new V(),Z=new V()
   for(const id of [5,6]){
-   const ok=i=>B[i*3+1]>241&&B[i*3+1]<338&&(B[i*3]-314)*side(id)>0&&(R[i]===id||R[i]===3)
+   const ok=i=>B[i*3+1]>241&&B[i*3+1]<338&&(B[i*3]-314)*side(id)>0&&(R[i]===id||R[i]===3)&&
+    (!inseam||B[i*3+1]<315&&Math.abs(rest.array[i*3])<22)
    const points=new Set(),edges=new Map(),adjacent=[],pairs=[]
    for(let j=0;j<g.drawRange.count;j+=3){
     if(!ok(I[j])||!ok(I[j+1])||!ok(I[j+2]))continue
@@ -46,14 +48,19 @@
      edges.set(x*P.length+y,n)
     }
    }
-   assert(points.size>4000)
+   assert(points.size>(inseam?1000:4000))
    const full=outfit==='none.none.sun.lemon'
-   const angles=full?[0,6,56,180]:[0,180]
-   for(const roll of angles)for(const spread of (full?[.1,20]:[.1,26,42])){
+   // A leg can lift across the body as well as away from it. The
+   // narrow inner rows used to reverse around 75–85 degrees here.
+   const angles=inseam?[0]:full?[0,6,56,180]:[0,180]
+   const swings=inseam?[-17,-26,-30,-32,-34.25]:full?[.1,20]:[.1,26,42]
+   const flex=inseam?[22,40,60,75,78,82,89.9,90,90.1,99,115,122,126,130,136]:
+    full?[89.9,90,90.1,98,107,115,120,126]:[89.9,90,90.1,98,107]
+   for(const roll of angles)for(const spread of swings){
     let prev=null;for(let i=0;i<6;i++)bend(id,89.9,spread,roll)
-    for(const angle of (full?[89.9,90,90.1,98,107,115,120,126]:[89.9,90,90.1,98,107])){
+    for(const angle of flex){
      bend(id,angle,spread,roll)
-     if(prev&&angle<91)for(const i of points)peak=Math.max(peak,X.fromArray(P,3*i).distanceTo(Y.fromArray(prev,3*i)))
+     if(prev&&angle>=90&&angle<91)for(const i of points)peak=Math.max(peak,X.fromArray(P,3*i).distanceTo(Y.fromArray(prev,3*i)))
      prev=P.slice()
      for(const [i,j,k,n] of adjacent){
       X.fromArray(P,3*i)

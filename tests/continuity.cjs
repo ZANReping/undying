@@ -65,6 +65,7 @@ const {position,rest,normal}=g.attributes,idsByPosition=new Map(),seams=[]
  process.argv.includes('--pin-part')?fs.readFileSync(require('node:path').join(__dirname,'pin-part.js'),'utf8'):
  process.argv.includes('--pin-outfits')?fs.readFileSync(require('node:path').join(__dirname,'pin-outfits.js'),'utf8'):
  process.argv.includes('--pin-objects')?fs.readFileSync(require('node:path').join(__dirname,'pin-objects.js'),'utf8'):
+ process.argv.includes('--seam-profile')?fs.readFileSync(require('node:path').join(__dirname,'seam-profile.js'),'utf8'):
  process.argv.includes('--thigh-contact')?fs.readFileSync(require('node:path').join(__dirname,'thigh-contact.js'),'utf8'):
  process.argv.includes('--shoulder-load')?fs.readFileSync(require('node:path').join(__dirname,'shoulder-load.js'),'utf8'):
  process.argv.includes('--hair-slide')?fs.readFileSync(require('node:path').join(__dirname,'hair-slide.js'),'utf8'):
