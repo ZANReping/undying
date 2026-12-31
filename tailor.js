@@ -1319,7 +1319,7 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
  for(let i=0;i<base;i++)if(bind[3*i+1]>303)innerCourse(3*i,region[i],abs(bind[3*i]-314),bind[3*i+1],bind[3*i+2])
  const core=innerCourses.length,medial=new Float32Array(core+crossCourses.length)
  medial.set(innerCourses);medial.set(crossCourses,core)
- const turnLoad=Float32Array.from(turns)
+ const innerBand=medial.subarray(0,core),turnLoad=Float32Array.from(turns)
  // Contact continues below the shared row. Follow each strip back to
  // its own stitch instead of matching vertices by their posed height.
  // Ease in later at the front to preserve the rounded turn of the hem.
@@ -1463,9 +1463,13 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
   // and back of the leg. Use a rounded surface in the same bisector
   // frame, tapering both in material space and at the edge of contact.
   const closing=b.s*b.cp-a.s*a.cp,tilt=b.sp-a.sp
-  const cross=smooth(.04,.31,closing)*smooth(.045,.24,abs(tilt))*smooth(.34,.7,Math.min(a.c*a.cp,b.c*b.cp))
+  // Use the rolling front contact only for a forward lift. A leg
+  // extending back also produces a height difference at the knees.
+  const forward=smooth(-.05,.085,Math.max(a.sp,b.sp))
+  const cross=smooth(.04,.31,closing)*smooth(.045,.24,abs(tilt))*smooth(.34,.7,Math.min(a.c*a.cp,b.c*b.cp))*forward
   if(!cross)return
   const front=smooth(.79,.46,abs(tilt)),lift=.5*(a.sp+b.sp)
+  const fadeIn=2.2-1.25*front,full=11-front
   for(let j=0;j<core;j+=4){
    const k=medial[j],weight=medial[j+1],d=weight<0?-1:1
    const x=p[k]-cx,y=p[k+1]-cy
@@ -1474,21 +1478,84 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
    const turn=smooth(0,18,h),reach=h+4*turn
    const z=p[k+2]-cz-lift*reach
    if(abs(z)>=24)continue
+   // A point on the front reaches contact earlier than one
+   // behind the axis. Ease this lead in below the shared edge.
+   const lead=(.36+.2*smooth(0,5,h))*front*z
+   if(h+lead<=fadeIn)continue
+   const start=smooth(fadeIn,full,h+lead)
    // Use the separation between the shafts for the slope, bounded
    // by the thickness of the soft contact once the axes cross.
    const slope=tilt*(9+.76*reach)/Math.max(.6*hip,hip-closing*reach)
    const edge=Math.max(0,abs(z)-6)
    const target=axis*turn-z*slope+d*(.022+edge*edge*.012)
-   // A point on the front reaches contact earlier than one
-   // behind the axis. Ease this lead in below the shared edge.
-   const lead=(.36+.2*smooth(0,5,h))*front*z
-   const start=smooth(2.2-1.25*front,11-front,h+lead)
-   const amount=cross*abs(weight)*start*smooth(56,33,h)*smooth(24,11,abs(z))*smooth(21,7,d*r)
    // At the end of the contact patch the front can still push
    // against the lower leg. Do not pull the separating faces back.
    const travel=target-r
+   if(d*travel<=0&&h>=39)continue
+   const amount=cross*abs(weight)*start*smooth(56,33,h)*smooth(24,11,abs(z))*smooth(21,7,d*r)
    const shift=6*amount*Math.tanh(travel/6)*(d*travel>0?1:smooth(39,23,h))
    p[k]+=nx*shift;p[k+1]+=ny*shift
+  }
+ }
+ // Carry the allowance with the rotating femur. A fixed sideways
+ // offset fights a leg sweeping across the pelvis: two neighbouring
+ // courses can collapse before the pressure against the other leg
+ // has even reached them. Keep the original width while distributing
+ // its motion between the side, length and depth of each opening.
+ const returnAxes=new Float64Array(6)
+ function orientReturn(i,r,scale){
+  const angle=r.s*r.cp,turn=angle*scale*smooth(.34,.62,i?angle:-angle)
+  const lift=turn*r.sp,inv=1/sqrt(1+lift*lift)
+  returnAxes[i]=sqrt(Math.max(0,1-turn*turn))*inv
+  returnAxes[i+1]=turn*inv
+  returnAxes[i+2]=lift*inv
+ }
+ function spreadReturn(list,a,b,left,right,scale){
+  orientReturn(0,a,scale);orientReturn(3,b,scale)
+  for(let j=0;j<list.length;j+=2){
+   const k=list[j],weight=list[j+1],u=weight<0?0:3
+   const amount=weight*(u?right:left)
+   p[k]+=returnAxes[u]*amount
+   p[k+1]+=returnAxes[u+1]*amount
+   p[k+2]+=returnAxes[u+2]*amount
+  }
+ }
+ // Under extension and adduction the short back courses can fold
+ // against their own root. Fair each loaded strip between two points
+ // on that same leg. Match the end tangents and leave both anchors,
+ // the shared pelvic row and the front of the leg in place.
+ const rearEnd=19,rearTracks=[],rearBlend=[]
+ for(let j=1;j<rearEnd;j++){
+  const t=j/rearEnd
+  rearBlend.push([smooth(1,.72,t),.4*t+.6*t*t*(3-2*t),.72*t*(1-t)*(1-t)*rearEnd/4,t*t*(t-1)*rearEnd/6])
+ }
+ for(let id=5;id<=6;id++){
+  const bands=pattern.legBands[id],tracks=rearTracks[id]=[]
+  for(let i=0;i<bands[0].length;i++){
+   const k=3*bands[0][i],weight=smooth(27,9,abs(rest[k]))*smooth(-4,-13,rest[k+2])
+   if(!weight)continue
+   const offsets=new Uint32Array(rearEnd+4)
+   for(let j=0;j<offsets.length;j++)offsets[j]=3*bands[j][i]
+   tracks.push({offsets,weight})
+  }
+ }
+ function flexRear(id,r,other){
+  const inward=side(id)*r.s*r.cp
+  const back=smooth(-.2,-.39,r.sp)
+  const folded=smooth(.04,-.45,other.c*other.cp)*smooth(.25,.6,other.sp)
+  const load=smooth(.065,.22,inward)*Math.max(back,.65*folded)
+  if(!load)return
+  const tracks=rearTracks[id]
+  for(let i=0;i<tracks.length;i++){
+   const {offsets:k,weight}=tracks[i],blend=load*weight
+   for(let c=0;c<3;c++){
+    const start=p[k[0]+c],span=p[k[rearEnd]+c]-start
+    const rise=p[k[4]+c]-start,tail=p[k[rearEnd+3]+c]-p[k[rearEnd-3]+c]
+    for(let j=1;j<rearEnd;j++){
+     const h=k[j]+c,w=rearBlend[j-1]
+     p[h]+=blend*w[0]*(start+span*w[1]+rise*w[2]+tail*w[3]-p[h])
+    }
+   }
   }
  }
  function settleInseam(frames,outer){
@@ -1516,7 +1583,9 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
   // The muscle belongs to its own leg. Only a compressive impulse
   // may act across the gap, never an increase in resting volume.
   const closing=speedL+speedR
-  const sideGain=smooth(.27,.59,facing)*smooth(.03,.2,closing)
+  // As the shafts cross, retire the extended band before its
+  // separating direction can point back through the opening.
+  const sideGain=smooth(.27,.59,facing)*smooth(.03,.2,closing)*smooth(.78,.57,Math.max(speedL,speedR))
   // Under oblique load a long, narrow scan triangle can straddle
   // the whole contact boundary. Widen the pressure falloff with
   // the angle between the shafts, only on the rolling contact.
@@ -1528,10 +1597,10 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
   const fromLeft=oblique*smooth(4,18,inwardL),fromRight=oblique*smooth(4,18,inwardR)
   const active=gain||sideGain||left||right
   const press=pool.ops?.pressThigh
-  if(active&&press&&p.buffer===loom.buffer&&medial.length+saddle.length<=loom.length){
+  if(active&&press&&p.buffer===loom.buffer&&limit+saddle.length<=loom.length){
    // Vertex offsets are exact in Float32 for the whole mesh pool.
-   loom.set(medial);loom.set(saddle,medial.length)
-   press(p.byteOffset,loom.byteOffset,limit,loom.byteOffset+4*medial.length,saddle.length,
+   loom.set(sideGain?medial:innerBand);loom.set(saddle,limit)
+   press(p.byteOffset,loom.byteOffset,limit,loom.byteOffset+4*limit,saddle.length,
     a.x,a.y,a.z,b.x,b.y,b.z,dx,dy,dz,ex,ey,ez,ia,ib,left,right,fromLeft,fromRight,gain,sideGain,falloff)
   }else if(active)for(let j=0;j<limit;j+=4){
    const k=medial[j],load=medial[j+1],sideLoad=medial[j+3],d=(load||sideLoad)<0?-1:1
@@ -1589,7 +1658,7 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
   // become perpendicular. Transfer to the transverse contact there.
   const upright=Math.min(a.c*a.cp,b.c*b.cp)
   const crossing=smooth(7,19,inward)*smooth(20,43,abs(dz-ez))*smooth(-.25,.1,upright)*smooth(.71,.33,upright)
-  if(crossing)for(let j=0;j<turnLoad.length;j+=2)p[turnLoad[j]]+=crossing*turnLoad[j+1]
+  if(crossing)spreadReturn(turnLoad,a,b,crossing,crossing,1)
   if(!seamAllowance?.length)return
   // When a raised leg crosses the centre, the short inside courses
   // can reverse order. Give each opening room along its own tangent.
@@ -1599,13 +1668,8 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
   if(shear){
    const left=smooth(10,27,inwardL)*smooth(.97,.6,a.c*a.cp)
    const right=smooth(10,27,inwardR)*smooth(.97,.6,b.c*b.cp)
-   if(left||right){
-    const fan=seamStencil.fan
-    for(let j=0;j<fan.length;j+=2){
-     const scale=fan[j+1]
-     p[fan[j]]+=scale*(scale<0?left:right)
-    }
-   }
+   // A longer lining takes part of the turn at the pelvis.
+   if(left||right)spreadReturn(seamStencil.fan,a,b,left,right,gussetDrivers ? .45 : 1)
    relaxPatch(seamStencil,7*shear,.69)
   }
   // As the two axes diverge, release the cloth to its individual
@@ -1620,22 +1684,26 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
   const fold=Math.max(forwardFold(a),forwardFold(b))*smooth(.27,.04,closing)
   const bend=Math.max(a.sp,b.sp)-Math.min(0,upright)
   const tension=lerp(stretch,smooth(.94,.5,bend),fold)
-  if(!tension)return
-  for(let j=0;j<seamAllowance.length;j+=4){
-   const k=seamAllowance[j]
-   p[k]+=tension*seamAllowance[j+1];p[k+1]+=tension*seamAllowance[j+2];p[k+2]+=tension*seamAllowance[j+3]
+  if(tension){
+   for(let j=0;j<seamAllowance.length;j+=4){
+    const k=seamAllowance[j]
+    p[k]+=tension*seamAllowance[j+1];p[k+1]+=tension*seamAllowance[j+2];p[k+2]+=tension*seamAllowance[j+3]
+   }
+   relaxPatch(seamStencil.front,4,.57*tension)
+   const support=Math.max(opened,compress,smooth(.38,.62,upright)*smooth(.48,.62,facing))
+   if(gussetDrivers&&support)shapeInseam(a,b,dx,dy,dz,ex,ey,ez,hip,support)
+   // The relaxed path is a property of each leg. Waiting for the far
+   // knee to open enough used to stretch a stationary thigh sideways.
+   const release=Math.max(opened,smooth(.71,.93,upright)*smooth(.16,0,closing))
+   if(release){
+    const layered=outer!=='none',knit=dressFit(s.outfit).visibleBottom==='biker'
+    const own=release*(layered?.12:knit?.45:1)
+    releaseMedial(a,5,own);releaseMedial(b,6,own)
+    supportHip(a,5,opened,layered,knit);supportHip(b,6,opened,layered,knit)
+   }
   }
-  relaxPatch(seamStencil.front,4,.57*tension)
-  const support=Math.max(opened,compress,smooth(.38,.62,upright)*smooth(.48,.62,facing))
-  if(gussetDrivers&&support)shapeInseam(a,b,dx,dy,dz,ex,ey,ez,hip,support)
-  // The relaxed path is a property of each leg. Waiting for the far
-  // knee to open enough used to stretch a stationary thigh sideways.
-  const release=Math.max(opened,smooth(.71,.93,upright)*smooth(.16,0,closing))
-  if(release){
-   const layered=outer!=='none',knit=dressFit(s.outfit).visibleBottom==='biker'
-   const own=release*(layered?.12:knit?.45:1)
-   releaseMedial(a,5,own);releaseMedial(b,6,own)
-   supportHip(a,5,opened,layered,knit);supportHip(b,6,opened,layered,knit)
+  if(!gussetDrivers){
+   flexRear(5,a,b);flexRear(6,b,a)
   }
  }
  // A deep fold shortens the inside of the hip. Project only the
@@ -2647,10 +2715,21 @@ function makeTailorSeams(pattern,bind,rest,p,N,region,pool){
   if(!left&&!right)return
   // The folded woven binding reaches the last fitted course.
   // Carry its tangent into the original mesh through the same weld.
-  const passes=garment==='classic'||garment==='denim'?4:2
+  const heavy=garment==='classic'||garment==='denim'
+  // The outer arc of a deeply flexed and adducted thigh puts a
+  // narrow row of the scan under shear, even in a thin garment.
+  // Continue across the weld only on the loaded side.
+  const diagonal=i=>{
+   if(heavy)return 1
+   const r=frames[i][278]
+   return footSoft(.4,.06,r.c*r.cp)*footSoft(.18,.45,side(i)*r.s*r.cp)*footSoft(.32,.62,r.sp)
+  }
+  const moreL=left*diagonal(5),moreR=right*diagonal(6)
+  const passes=moreL||moreR?4:2
   for(let pass=0;pass<passes;pass++){
+   const l=pass<2?left:moreL,r=pass<2?right:moreR
    for(let j=0,h=0;j<legEdge.length;j++,h+=3){
-    const i=legEdge[j],k=to[copy[i]],f=0.63*coeff[i]*(id[i]===5?left:right)
+    const i=legEdge[j],k=to[copy[i]],f=0.63*coeff[i]*(id[i]===5?l:r)
     let x=0,y=0,z=0
     const a=lo[i],b=lo[i+1]
     for(let v=a;v<b;v++){

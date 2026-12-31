@@ -146,6 +146,12 @@
   }
   return [overlap,bow,checked]
  }
+ // The quick check samples six crossed positions. The full replay
+ // renders every step, reverses once more and lets go while loaded.
+ const continuous=process.argv.includes('--continuous')
+ const path=[[6,0,0],[14,6,-2],[22,12,-3],[11,3,0],[3,2,0],[-6,2,2],[-13,3,3],
+   [-18,5,4],[-21,7,4],[-27,10,5],[-33,12,5],[-18,4,4],[-12,3,3],[3,2,2]]
+ if(continuous)path.push([-31,11,5])
  for(const [id,bed] of [[6,false],[5,false],[6,true],[5,true]]){
   init(bed)
   const [root,knee]=rig[id].main.nodes
@@ -155,9 +161,18 @@
   const screen=project(q.world.clone())
   C.beginGrip(q,313.5+screen.x,313.5-screen.y,1)
   const origin=q.world.clone()
-  let previous=new V(),peak=0,bow=0,count=0
-  for(const [x,y,z] of [[6,0,0],[14,6,-2],[22,12,-3],[11,3,0],[3,2,0],[-6,2,2],[-13,3,3],
-    [-18,5,4],[-21,7,4],[-27,10,5],[-33,12,5],[-18,4,4],[-12,3,3],[3,2,2]]){
+  let previous=new V(),peak=0,bow=0,count=0,released=0
+  function sample(crossed,free=false){
+   const [overlap,curve,checked]=section(id)
+   assert(checked>3500,'too few common samples between the two surfaces')
+   if(crossed){
+    const axis=node(id,knee).sub(node(id,root)).normalize()
+    assert(axis.x*side(id)<-.18&&axis.z>.16,'grab missed the raised crossing')
+   }
+   if(free)released=Math.max(released,overlap)
+   peak=Math.max(peak,overlap);bow=Math.max(bow,curve);count++
+  }
+  for(const [x,y,z] of path){
    const target=new V(side(id)*x,y,z)
    for(let j=1;j<=8;j++){
     const offset=previous.clone().lerp(target,j/8),lift=offset.z
@@ -167,18 +182,19 @@
     C.moveGrip(dest.x+313.5-grab.pointerX,313.5-dest.y-grab.pointerY)
     grab.raise+=lift-grab.height+grab.zero
     C.moveGrip(0,0);simulate()
+    if(continuous||j===8)render()
+    const crossed=j===8&&x<=-13
+    if(continuous||crossed)sample(crossed)
    }
    previous=target
-   render()
-   if(x<=-13){
-    const [overlap,curve,checked]=section(id)
-    const axis=node(id,knee).sub(node(id,root)).normalize()
-    assert(checked>3500&&axis.x*side(id)<-.18&&axis.z>.16,'grab missed the raised crossing')
-    peak=Math.max(peak,overlap);bow=Math.max(bow,curve);count++
-   }
   }
   letGo(grab,false);grab=null
+  if(continuous){
+   for(let i=0;i<24;i++){simulate();render();sample(false,true)}
+   console.log('release',id,bed?'bed':'floor','overlap',released.toFixed(3))
+   assert(released<.3,'contact folded back after releasing the grip')
+  }
   console.log('slide',id,bed?'bed':'floor',count,'overlap',peak.toFixed(3),'bow',bow.toFixed(3))
-  assert(count===6&&peak<.4&&bow<1,'penetration or a notch during the drag')
+  assert(count===(continuous?144:6)&&peak<.4&&bow<1,'penetration or a notch during the drag')
  }
 }

@@ -276,6 +276,15 @@
    for(const pitch of [30,32,34,35,36,37,38,40,42]){
     for(const yaw of [-42,-41,-40,-39,-38,-37,-35])for(const fixed of [-2,2,5,8])check(fixed,yaw,-3,pitch)
    }
+   // A difference in height also occurs in hip extension. Exercise
+   // both directions so that folding one leg back does not activate
+   // the forward crossing response or reverse the rear binding.
+   for(const pitch of [-34,-31,-26,105,119,129]){
+    for(const yaw of [-35,-30,-6,0])for(const fixed of [0,14]){
+     check(fixed,yaw,-3,pitch)
+     check(-yaw,-fixed,pitch,-3)
+    }
+   }
   }
   console.log(outfit,count,'poses, reversed',bad,'minimum adjacent face cosine',min.toFixed(3),'at',worst)
   assert.equal(bad,0)
