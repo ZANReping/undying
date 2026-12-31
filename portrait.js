@@ -222,6 +222,11 @@ function updateExpression(t,dt){
  // Repeated hits can exhaust mind before health. Use the same loss of
  // muscle control as the HUD, including a restored or latched collapse.
  const limp=isDown()
+ // The colour lingers after unloading. Recovery continues when the
+ // apparatus has been put away, and stops on loss of consciousness.
+ if(s.collarTint&&!limp&&!simulation.machine?.current?.tension){
+  s.collarTint=Math.max(0,s.collarTint-dt/4500)
+ }
  const f=faceState, loss=missingHemispheres(), vacant=loss===2, alive=!limp&&!vacant
  wakePose(t)
  const ease=(a,b,period)=>a+(b-a)*(1-Math.exp(-dt/period))
@@ -267,7 +272,8 @@ function updateExpression(t,dt){
   f.jaw=ease(f.jaw,(rest+relax)*(1-f.clench),f.clench>.2?30:waking.active?68:220)
  }
  const angle=neckJoint.mark?spine.head.turn:Math.atan2(spine.head.x-spine.neck.x,spine.neck.y-spine.head.y)
- const tracking=alive&&!!gazePointer.camera
+ const watch=alive&&typeof lookingThroughStock==='function'&&lookingThroughStock()
+ const tracking=alive&&!watch&&!!gazePointer.camera
  if(tracking){
   f.orientation=angle+gaze.x*.025
   projectGaze()
@@ -279,8 +285,11 @@ function updateExpression(t,dt){
  const slow=waking.focus
  const sighted=alive&&!(s.loose&&outsideBody('leftEye')&&outsideBody('rightEye'))
  const shut=!slow&&(f.blink>=.93||f.clench>=.59)
- const x=sighted?lerp(tx*.87+drift,-.196*waking.turn,slow):0
- const y=vacant?.21:sighted?lerp(ty*.77,.31*footSoft(74,516,waking.elapsed),slow):0
+ // Stay near the horizon. Brief upward glances use the normal eye
+ // response, so an interrupted glance can relax from the exact angle.
+ const glance=watch&&s.motion?footSoft(.81,.991,Math.sin(t*.00129+.45*Math.sin(t*.00211))):0
+ const x=!sighted?0:watch?drift*.29:lerp(tx*.87+drift,-.196*waking.turn,slow)
+ const y=vacant?.21:!sighted?0:watch?-.082-.77*glance:lerp(ty*.77,.31*footSoft(74,516,waking.elapsed),slow)
  if(!sighted||!shut){
   // A saccade precedes the slower neck response. Keep its extra range
   // entirely inside the eye shader so no joint gets a larger excursion.

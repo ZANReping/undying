@@ -10,16 +10,94 @@ const apparatusCatalog=Object.freeze({
  wheel:{name:'死亡之轮',price:2280,accent:'#f2c471',kind:'惯性转盘',action:'转动',
   hint:'拨动轮缘或点转动。开启投刀后点轮面投出飞刀，拖动刀柄可单独取回。',span:[356,136,142],view:[686,752,0,368,.22,1.36]},
  spit:{name:'转叉烤架',price:1980,accent:'#ff9871',kind:'旋转支架',action:'转动',
-  hint:'拖动曲柄手动翻转，或点转动让两面均匀受热。转动和炉火可分别开关。',span:[394,150,158],view:[794,578,0,203,.38,.84]},
+  hint:'放入前可选束带或穿轴固定。拖动曲柄手动翻转，转动和炉火可分别开关。',span:[394,150,158],view:[794,578,0,203,.38,.84]},
  maiden:{name:'铁处女',price:2080,accent:'#a4c8da',kind:'双扇铁门',action:'合门',
   hint:'拖动左右门扇控制开度，或点合门。移动途中可暂停或反向。',span:[245,88,208],view:[409,700,27,337,.13,1.38]}
 })
 const apparatusKeys=Object.keys(apparatusCatalog)
 // One machined profile drives the visible edge, the openings and the
 // sweep test. Device coordinates stay local when the room rotates.
-const stock={height:242,top:438,half:124,wrist:96,cant:20,stop:238}
+const stock={height:242,top:438,half:124,wrist:96,wristRadius:10.9,neckRadius:20,cant:20,stop:238}
 const suspension={x:-20,y:10,z:735,offset:18}
 function stockEdge(x){return -x*stock.cant/stock.half}
+// The central plate is dished behind the upper neck. The lower lip
+// projects slightly forward to meet the underside of the neck.
+function stockFace(x,z){
+ const w=footSoft(65,34,Math.abs(x))
+ return 7.4-w*(1.8+clamp(1.16*z,0,21.7))
+}
+function stockBack(x,z){
+ return stockFace(x,z)-14.8+footSoft(65,34,Math.abs(x))*(5.4+clamp(z*.2,0,3.8))
+}
+function stockRetreat(lift){return Math.min(21.7,lift*1.16)}
+// The loose ends slide over the front of the wood. Feather the edge
+// of each leaf so closing it cannot pop a strand across the opening.
+function stockHairPush(x,y,z,lift,pad){
+ if(y>14+pad||y< -57||Math.abs(x)>130||z< -55||z>lift+55)return 0
+ const weight=Math.max(footSoft(11,0,z)*footSoft(-55,-48,z),
+  footSoft(lift-13,lift,z)*footSoft(lift+55,lift+48,z))
+ if(!weight)return 0
+ const d=stockFace(x,z)+pad-y
+ if(d<=-3)return 0
+ // A monotonic soft stop preserves the order of overlapping strands.
+ const move=d<.25?(d+3)**2/6.5:1.625+.985*(d-.25)
+ return weight*move
+}
+function makeStockSurface(patient){
+ const {position,bindPoint,section}=patient.mesh.geometry.attributes
+ const R=patient.sections.regionAt,P=position.array,B=bindPoint.array,H=patient.locks.field
+ const group=[]
+ for(let i=0;i<position.count;i++){
+  const y=B[3*i+1],r=R[i]
+  if(section.array[4*i+3]>.5)continue
+  if(r===0&&(H[i]>0||y>neckLine&&y<116)||r===3&&y>neckLine&&y<119||
+   (r===1||r===2)&&Math.abs(y-joints[r][2])<28)group.push(i)
+ }
+ const scan=Uint32Array.from(group),ids=new Uint32Array(scan.length),saved=new Float32Array(3*scan.length)
+ let count=0
+ function revert(){
+  for(let j=0;j<count;j++){
+   const k=ids[j]
+   P[k]=saved[3*j];P[k+1]=saved[3*j+1];P[k+2]=saved[3*j+2]
+  }
+  count=0
+ }
+ function fit(m){
+  const c=Math.cos(m.bay.turn),s=Math.sin(m.bay.turn),base=m.root.position
+  const lift=93*(1-m.gate),neck=m.inStock&&!neckJoint.mark&&!trunk.upper.gone
+  for(const i of scan){
+   const r=R[i],k=3*i,wrist=r===1||r===2
+   if(wrist?!m.cuffs[r]||!m.targets[r].inStock:!neck)continue
+   const u=P[k]-base.x,v=P[k+1]-base.y,z=P[k+2]-base.z-stock.height
+   const x=c*u+s*v,y=c*v-s*u
+   let dx=0,dy=0,dz=0
+   if(wrist){
+    if(Math.abs(y)>15||z>lift+18||z< -18)continue
+    const a=x-side(r)*stock.wrist,b=z-clamp(z,0,lift),d=Math.hypot(a,b)
+    const excess=d-stock.wristRadius+1.25
+    if(excess<=0||d>19)continue
+    const load=footSoft(15,8.7,Math.abs(y))*footSoft(19,15,d)
+    const travel=load*(excess<1.7?excess**2/3.4:excess-.85)/d
+    dx=-a*travel;dz=-b*travel
+   }else if(H[i]>0){
+    dy=stockHairPush(x,y,z,lift,1.2)
+   }else{
+    // The shoulder side of the neckline bears on the rear lip.
+    if(y>10||y< -22||Math.abs(x)>40||z>0||z< -40)continue
+    const depth=y-stockBack(x,z)+1.45
+    if(depth<=0)continue
+    dy=-footSoft(16,stock.neckRadius,Math.hypot(x,z))*footSoft(neckLine,105,B[k+1])*
+     footSoft(10,5,y)*(depth<2?depth*depth*.25:depth-1)
+   }
+   if(!dx&&!dy&&!dz)continue
+   const j=count*3
+   ids[count++]=k;saved[j]=P[k];saved[j+1]=P[k+1];saved[j+2]=P[k+2]
+   P[k]+=c*dx-s*dy;P[k+1]+=s*dx+c*dy;P[k+2]+=dz
+  }
+  return !!count
+ }
+ return {version:patient.surfaceIndex.version,fit,revert}
+}
 const wheelCapacity=6
 // Twelve broad material zones share a continuous temperature field:
 // mean radiant dose and the first two directional coefficients in the
@@ -39,7 +117,10 @@ function readApparatusHeat(){
 }
 function coolApparatus(p,scale=0){
  const id=root(p)
- if(id===0||id===3)s.collarMark=(s.collarMark||0)*scale
+ if(id===0||id===3){
+  s.collarMark=(s.collarMark||0)*scale
+  s.collarTint=(s.collarTint||0)*scale
+ }
  if(!s.radiant)return
  const span=({0:[0,1],3:[1,4],4:[1,4],1:[4,6],2:[6,8],5:[8,10],6:[10,12]})[id]
  if(span)for(let j=span[0]*3;j<span[1]*3;j++)s.radiant[j]*=scale
@@ -87,7 +168,9 @@ function apparatusHearth(T){
     footSoft(404,220,at.z)*footSoft(73,128,at.z)
    if(!factor)continue
    const flux=m.heat*factor
-   const k=3*i,energy=Math.min(1.5-dose[k],flux/1420)
+   // 4.4 s of direct heat at full power versus 2.19 s at the nozzle.
+   // Ignition and orientation affect flux, never the final palette.
+   const k=3*i,energy=Math.min(1.5-dose[k],flux/264)
    dose[k]+=energy;dose[k+1]+=.48*energy*down.x;dose[k+2]+=.48*energy*down.z
    sum+=flux
   }
@@ -98,6 +181,7 @@ function apparatusHearth(T){
 function readApparatus(){
  readApparatusHeat()
  s.collarMark=Number.isFinite(s.collarMark)?clamp(s.collarMark,0,1):0
+ s.collarTint=Number.isFinite(s.collarTint)?clamp(s.collarTint,0,1):0
  const prior=s.apparatus
  const owned=apparatusKeys.filter(k=>Array.isArray(prior?.owned)&&prior.owned.includes(k))
  s.apparatus={owned,active:owned.includes(prior?.active)?prior.active:''}
@@ -223,7 +307,7 @@ function apparatusHarness(T){
   for(const n of [spine.head,spine.neck]){
    n.x=n.px=314;n.y=n.py=n===spine.head?56:111;n.elev=n.twist=0
   }
-  spine.head.cervical=null
+  spine.head.cervical=m.axial?{pitch:.48,nod:1.10,yaw:0,vp:0,vy:0,vn:0}:null
   pivot.set(0,f.cy-m.row,-m.depth).applyQuaternion(basis).add(origin)
   d.x=pivot.x-314;d.y=pivot.y-f.cy;d.z=pivot.z
   f.q.copy(basis);refreshFrame(d)
@@ -344,10 +428,10 @@ function apparatusHarness(T){
  // The stock is a split bearing. With the upper half raised nothing
  // pulls a lifted wrist back down. The material can slide along the slot.
  function aperture(p,center,slot){
-  const m=state,neck=slot===m,room=neck?2.65:2.45,depth=neck?5:5.25
+  const m=state,neck=slot===m,room=neck?2.65:stock.wristRadius-9.76,depth=neck?5:4.5
   const v=delta.subVectors(p,center).applyQuaternion(back)
   const lift=93*(1-m.gate)
-  const lip=neck?19:14
+  const lip=neck?stock.neckRadius:stock.wristRadius
   // Keep a lifted wrist out when the gate closes. Getting back into a
   // slot requires entering its open mouth, not merely passing behind it.
   if(!slot.inStock){
@@ -406,14 +490,14 @@ function apparatusHarness(T){
   delta.multiplyScalar(excess/l)
   react(d,rest,delta,.77,7)
  }
- // Each broad belt is an oval contact cage. Sample opposite flanks in
- // the moving belt frame. A slack run transmits neither force nor torque.
- // Axial travel is limited by the wider rib and hip contours at its ends.
- function belt(h){
+ // Both types of mount use unilateral contact in the rotating frame.
+ // Belts sample opposite flanks. A shaft has a central sliding guide
+ // and a narrower pair of drive contacts with a little angular play.
+ function bearing(h){
   const d=bodyShift(h.row)
   if(d.gone)return
-  for(const side of [-1,1]){
-   const x=side*h.width*.78
+  for(let i=0;i<(h.width?2:1);i++){
+   const x=(i?1:-1)*h.width*.78
    bodyPoint(rest,d,314+x,h.row,0)
    goal.set(x,h.row-state.row,-state.depth).applyQuaternion(basis).add(origin)
    delta.subVectors(rest,goal).applyQuaternion(inverse)
@@ -426,9 +510,23 @@ function apparatusHarness(T){
    react(d,rest,delta,.66,5,.55)
   }
  }
+ // The driven socket transmits a bounded torque, even with all four
+ // cuffs open. Only the angular velocity parallel to the shaft enters
+ // the clutch. The two swing axes remain free to respond to dragging.
+ function driveSocket(m){
+  const d=bodyShift(m.guides[2].row)
+  if(d.gone)return
+  bodyVector(sample,d,1,0,0,false,m.guides[2].row).applyQuaternion(inverse)
+  const lag=Math.atan2(sample.z,sample.x)
+  const twist=lag-clamp(lag,-.078,.078)
+  axis.set(0,1,0).applyQuaternion(basis)
+  const spin=d.frame.omega,slip=m.speed-spin.dot(axis)
+  const torque=clamp(.18*twist+.68*slip,-.027,.027)
+  spin.addScaledVector(axis,torque).clampLength(0,.12)
+ }
  function buckle(){
   const m=state
-  if(!m?.belts.length)return false
+  if(!m?.belts.length||m.axial)return false
   if(!m.buckled){
    frame()
    for(const h of m.belts){
@@ -457,7 +555,8 @@ function apparatusHarness(T){
   if(!m)return
   frame()
   for(let pass=0;pass<(m.key==='wheel'&&m.speed?9:5);pass++){
-   if(m.buckled)for(const h of m.belts)belt(h)
+   if(m.axial)for(const h of m.guides)bearing(h)
+   else if(m.buckled)for(const h of m.belts)bearing(h)
    if(m.key==='gallows')rope(pass)
    if(m.key==='guillotine'&&!neckJoint.mark&&!trunk.upper.gone){
     bodyPoint(rest,trunk.upper,spine.neck.x,neckLine,4)
@@ -468,6 +567,7 @@ function apparatusHarness(T){
     if(h&&(m.key!=='guillotine'||m.gate===1&&h.inStock))reach(h)
    }
   }
+  if(m.axial)driveSocket(m)
  }
  function shift(n,k){
   n.x+=delta.x*k;n.y+=delta.y*k;n.lift+=delta.z*k
@@ -507,7 +607,7 @@ function apparatusHarness(T){
     if(!aperture(p,at,h))continue
    }else{
     delta.subVectors(at,p)
-    const dist=delta.length(),clearance=id<3?1.1:1.35
+    const dist=delta.length(),clearance=state.key==='wheel'?(id<3?.68:.79):(id<3?1.1:1.35)
     if(dist<clearance){h.slip=0;continue}
     delta.multiplyScalar(1-clearance/dist)
    }
@@ -533,7 +633,7 @@ function apparatusHarness(T){
   if(!(id?h:state)?.inStock)return false
   const p=h?heldPoint(h):bodyPoint(rest,trunk.upper,spine.neck.x,neckLine,4)
   delta.subVectors(p,h?h.at:origin).applyQuaternion(back)
-  return Math.hypot(delta.x,delta.z)<(id?15:20)&&Math.abs(delta.y)<23
+  return Math.hypot(delta.x,delta.z)<(id?stock.wristRadius+1:stock.neckRadius+1)&&Math.abs(delta.y)<23
  }
  function release(push=0){
   if(!state)return
@@ -556,7 +656,7 @@ function makeApparatusState(T,key,bay){
  root.position.set(bay.x,bay.y,wardFloorZ)
  root.rotation.z=bay.turn
  const m={key,bay,root,rotation:q,row:neckLine,depth:0,center:new V(),
-  targets:{},cuffs:{},belts:[],buckled:false,aiming:false,flight:null,darts:[],angle:0,speed:0,brake:false,drive:false,
+  targets:{},cuffs:{},belts:[],buckled:false,axial:false,aiming:false,flight:null,darts:[],angle:0,speed:0,brake:false,drive:false,
   fire:false,heat:0,ticks:0,elapsed:0,load:0,exposure:0,distress:0,rigid:0,effort:0,tension:0,swing:0,sway:0,
   paid:0,drop:0,slack:0,feed:0,gate:0,goal:0,opening:false,
   blade:0,bladeV:0,lever:0,struck:false,waiting:false,engaged:false,release:false,
@@ -586,6 +686,11 @@ function makeApparatusState(T,key,bay){
   for(const id of [5,6])support(id,131,492,-3,[.12,0,1],[.32,.58,.8])
  }else if(key==='spit'){
   m.center.z=241;m.row=284
+  m.guides=[
+   {row:132,width:0,dx:2.6,dz:2.8,slide:17},
+   {row:197,width:0,dx:2.35,dz:2.6,slide:14},
+   {row:268,width:15,dx:1.85,dz:1.97,slide:5.3}
+  ]
   strap(170,37,29)
   strap(252,49,32,6,5,11)
   for(const id of [1,2])support(id,72,261,-5,[.7,.1,-.55],[.05,1,.04])
@@ -632,8 +737,10 @@ function makeApparatus(T,room,fixtures){
  function abandon(){
   if(!m)return
   drag=null;view=null
-  if(m.engaged)harness.release()
-  m.engaged=false
+  // The shop pauses simulation. Release the harness and clear queued
+  // actions synchronously, including a partly opened gate or moving door.
+  if(m.engaged)letOut(true)
+  clearMotion()
   art.dispose()
   m=art=null
   awake()
@@ -687,6 +794,11 @@ function makeApparatus(T,room,fixtures){
   return true
  }
  function fitCollar(patient){
+  if(m?.engaged&&m.key==='guillotine'){
+   if(m.lining?.version!==patient.surfaceIndex.version||!m.lining)m.lining=makeStockSurface(patient)
+   if(m.lining.fit(m))applied=m.lining
+   return !!applied
+  }
   if(!m?.engaged||m.key!=='gallows'||neckJoint.mark||trunk.upper.gone)return false
   const p=m.collar??={c:new V(),axis:new V(),u:new V(),v:new V(),back:new Q(),
    points:Array.from({length:26},()=>new V()),radii:new Float32Array(25)}
@@ -759,19 +871,19 @@ function makeApparatus(T,room,fixtures){
   }
   poseFrame()
   if(!harness.mount(m))return false
-  m.engaged=true;m.inStock=m.key==='guillotine';m.buckled=!!m.belts.length
+  m.engaged=true;m.inStock=m.key==='guillotine';m.buckled=!!m.belts.length&&!m.axial
   draw();inform('load')
   return true
  }
- function letOut(){
-  const speed=m.key==='guillotine'?0:m.key==='gallows'?.9:2.8
+ function letOut(stowing=false){
+  const speed=stowing||m.key==='guillotine'?0:m.key==='gallows'?.9:2.8
   harness.release(speed)
   clearDarts()
   m.cuffs={};m.buckled=m.release=m.engaged=false
   m.drive=m.fire=m.brake=false
   m.speed=0
   m.tension=m.ticks=m.load=m.exposure=m.distress=m.rigid=m.effort=m.slack=m.feed=m.paid=0
-  draw();awake();inform('release')
+  if(!stowing){draw();awake();inform('release')}
  }
  function unload(){
   if(!m?.engaged||m.release)return false
@@ -802,6 +914,60 @@ function makeApparatus(T,room,fixtures){
   d.vy+=amount*Math.sin(m.bay.turn)
   awake()
  }
+ // Both hands reach for the moving loop. The wrist stays below and
+ // in front of the throat, with the elbow pole outside the ribs. Only
+ // damped impulses are applied, never a grip or a position constraint.
+ const reachPalm=new V(),reachWrist=new V(),reachElbow=new V(),reachAxis=new V(),shoulder=new V()
+ const reachNodes=[reachElbow,reachWrist,reachPalm]
+ function seekLoop(c,phase){
+  const id=c.id,sig=side(id),d=trunk.upper,n=spine.neck
+  const root=c.nodes[0],wrist=c.nodes[2]
+  const a=c.edges[0].len,b=c.edges[1].len,hand=c.edges[2].len
+  const beat=phase*.65+sig*1.47,pull=.5+.5*Math.sin(beat)
+  // Use the same C7 frame as the loop, independent of display cadence.
+  bodyPoint(reachPalm,d,n.x+sig*(14+3*pull),n.y-5+2*Math.cos(beat),c7Z+7+3*pull)
+  bodyVector(reachWrist,d,sig*.81,.47+.16*pull,.39,false,113)
+  reachWrist.setLength(hand).add(reachPalm)
+  // Lift the forearms in front of the rib cage before closing in.
+  // A hand on the back side first sweeps out around its own shoulder.
+  undoBody(delta,d,wrist.x,wrist.y,nodeHeight(id,wrist),128)
+  const early=footSoft(140,226,delta.y),behind=footSoft(20,-6,delta.z)
+  bodyVector(vec,d,sig*(early*13+behind*27),early*31,early*49+behind*11,false,135)
+  reachWrist.add(vec)
+  reachPalm.add(vec)
+  shoulder.set(root.x,root.y,nodeHeight(id,root))
+  reachAxis.subVectors(reachWrist,shoulder)
+  const length=clamp(reachAxis.length(),Math.abs(a-b)+.25,a+b-.1)
+  const along=(a*a-b*b+length*length)/(2*length)
+  reachAxis.normalize()
+  bodyVector(reachElbow,d,sig*(1.05+.09*pull),.87,.69,false,128)
+  reachElbow.projectOnPlane(reachAxis).setLength(Math.sqrt(Math.max(0,a*a-along*along)))
+  reachElbow.addScaledVector(reachAxis,along).add(shoulder)
+  const gain=m.effort*(.86+.14*Math.cos(beat*.76))
+  // Align the flexion plane to the forearm, so the palm can face the
+  // loop without demanding an anatomically impossible sideways bend.
+  vec.subVectors(reachPalm,reachWrist).normalize()
+  delta.subVectors(reachElbow,reachWrist)
+  const palm=c.edges[2],xy=Math.hypot(vec.x,vec.y)
+  if(xy>.01){
+   const sideways=(vec.y*delta.x-vec.x*delta.y)/xy
+   const inward=xy*delta.z-(vec.x*delta.x+vec.y*delta.y)*vec.z/xy
+   let angle=wrap(Math.atan2(-sideways,inward)-(palm.mount||0))
+   if(Math.abs(angle)>1.68)angle-=Math.sign(angle)*Math.PI
+   palm.live=true
+   palm.rollV=clamp(.6*(palm.rollV||0)+gain*.16*(angle-(palm.roll||0)),-.14,.14)
+  }
+  for(let j=0;j<3;j++){
+   const p=c.nodes[j+1]
+   if(!p.invMass)continue
+   const target=reachNodes[j]
+   vec.set(target.x-p.x,target.y-p.y,target.z-nodeHeight(id,p))
+   vec.multiplyScalar(j===0?.077:.153).clampLength(0,j===0?3.8:6.2)
+   delta.set(p.x-p.px-d.vx,p.y-p.py-d.vy,(p.liftV||0)-d.vz)
+   vec.addScaledVector(delta,-.38).multiplyScalar(gain).clampLength(0,5.7)
+   p.px-=vec.x;p.py-=vec.y;p.liftV=(p.liftV||0)+vec.z
+  }
+ }
  // Respond to *measured* load. Changing the platform, lifting the body
  // or taking it out interrupts the reaction without a pending timer.
  function response(){
@@ -812,6 +978,7 @@ function makeApparatus(T,room,fixtures){
   if(t){
    m.exposure=Math.min(240,m.exposure+t)
    s.collarMark=Math.min(1,(s.collarMark||0)+.0045*t)
+   s.collarTint=Math.min(1,(s.collarTint||0)+t/486)
   }else m.exposure=Math.max(0,m.exposure-3)
   const reserve=Math.min(vitalScale('health'),vitalScale('mind'))
   const spent=footSoft(42,15,reserve)
@@ -834,11 +1001,13 @@ function makeApparatus(T,room,fixtures){
    const c=rig[id].main
    if(c.gone||c.free||grab?.c===c||c.socket)continue
    const upper=id<3,sign=side(id)
+   const reaching=upper&&m.effort>.001&&c.nodes.length===4&&c.nodes[3].by===joints[id][3]
+   if(reaching)seekLoop(c,phase)
    for(let j=0;j<c.edges.length;j++){
     const e=c.edges[j],n=e.b
     if(!n.invMass)continue
     const wave=phase*(upper?1.08:.79)+sign*1.39-j*.44
-    const motor=m.effort*(j===2?.36:1),pulse=Math.sin(wave)
+    const motor=reaching?0:m.effort*(j===2?.36:1),pulse=Math.sin(wave)
     const f=upper?.72:1.05
     vec.set(sign*(.35+f*pulse),f*Math.cos(wave)*(j===0?.77:1.28),upper?(j?.98:.3)+f*pulse:1.15*Math.sin(wave-.8))
     vec.multiplyScalar(motor).applyQuaternion(m.root.quaternion)
@@ -949,7 +1118,10 @@ function makeApparatus(T,room,fixtures){
   }
   return trace
  }
- function present({mesh,surfaceIndex}){
+ function present(patient){
+  const {mesh,surfaceIndex}=patient
+  if(m?.engaged&&m.key==='wheel')art.fitCuffs(patient)
+  if(m?.engaged&&m.axial)art.fitAxle(patient)
   if(m?.pendingDoor){
    // The collision pose (including the pressure from both leaves)
    // has just reached the displayed skin. Multiple substeps coalesce.
@@ -1122,7 +1294,11 @@ function makeApparatus(T,room,fixtures){
   if(action==='load')return load()
   if(action==='release')return unload()
   if(action==='reset'){reset();return true}
-  if(action==='belt'){
+  if(action==='straps'||action==='axle'){
+   if(m.key!=='spit'||m.engaged||drag)return false
+   m.axial=action==='axle'
+  }else if(action==='belt'){
+   if(m.axial)return false
    if(!harness.buckle()){inform('far');return false}
   }else if(action.startsWith('band')){
    const id=Number(action.slice(4))

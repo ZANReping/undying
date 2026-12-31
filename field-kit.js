@@ -870,7 +870,7 @@ function makeRopeContact(patient,bonds,a){
  // Intersect the triangles with three parallel planes. Each segment
  // supplies exact radii to the angular samples it crosses. This follows
  // a flat ankle, bent elbow or tapered arm without an enclosing cylinder.
- function fit(mid,axis,u,v,r,size,line,level){
+ function fit(mid,axis,u,v,r,size,line,level,profile){
   radius.fill(0)
   const lo=r*.42,hi=r*1.72+.63
   const dot=(i,e)=>P[i]*e.x+P[i+1]*e.y+P[i+2]*e.z
@@ -910,6 +910,16 @@ function makeRopeContact(patient,bonds,a){
    return radius[p+q]||radius[count+q]||radius[p+(q+count-1)%count]||radius[p+(q+1)%count]||r
   }
   let hits=0
+  // A broad leather strap needs all three sections. Reuse the same
+  // intersections instead of tracing each edge and centre separately.
+  if(profile){
+   for(let q=0;q<count;q++){
+    for(let k=0;k<3;k++)profile[k*count+q]=sample(k,q)
+    if(radius[count+q])hits++
+   }
+   contact.hits=hits
+   return
+  }
   for(let i=0;i<line.length;i++){
    const q=i%count,h=level??(2*i/(line.length-1)-1)
    const m=sample(1,q),b=sample(h<0?0:2,q)

@@ -804,7 +804,8 @@ function* assembleAvatar(stage=makeWardScene()){
   haze.near=controls.state.distance-90;haze.far=haze.near+1590
   waste.tick(t)
   const view=frame?frame.view(controls.camera):controls.camera
-  if(ward.machine?.current?.key==='wheel'||ward.machine?.current?.pendingDoor)ward.machine.present(patient)
+  const machine=ward.machine,device=machine?.current
+  if(device?.key==='wheel'||device?.axial||device?.pendingDoor)machine.present(patient)
   ward.update(t,view,patient.organs.state,patient.mesh,loose)
   const {monitor,supply}=ward.fixtures.byName
   pulse.visible=monitor.group.visible;warmth.visible=supply.group.visible

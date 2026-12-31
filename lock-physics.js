@@ -9,6 +9,8 @@ function hangLocks(T,sculpt){
  const spin=new T.Matrix3()
  const accel=new V(),u=new V(),v=new V(),w=new V(),q=new V(),force=new V()
  const contact=[],prev=new V(),shift=new V()
+ const plate=new T.Matrix4(),outward=new V(),shield={plate,lift:-1}
+ let lift=-1
  let before=-1,gap=Infinity,still=0,wrap=null,hat=null,held=null
  const stats={steps:0,moves:0,relaxed:false,pressed:0}
  // The first courses follow the combed scalp or the knot. Beyond them
@@ -191,6 +193,13 @@ function hangLocks(T,sculpt){
     }
    }
   }
+  if(lift>=0){
+   // Only free material can slide over the moving stock. Work in the
+   // same device frame as the contact on the scanned bob.
+   q.copy(p).applyMatrix4(plate)
+   const push=stockHairPush(q.x,q.y,q.z,lift,pad+.8)
+   if(push)p.addScaledVector(outward,Math.min(push,.16*o.d)*footSoft(0,.12,o.mobility))
+  }
   if(deck){
    const m=now.elements
    const x=m[0]*p.x+m[4]*p.y+m[8]*p.z+m[12]
@@ -212,6 +221,17 @@ function hangLocks(T,sculpt){
   const reset=before<0||elapsed<0||Math.abs(m[12]-last.elements[12])>260||
    Math.abs(m[13]-last.elements[13])>260||Math.abs(m[14]-last.elements[14])>260
   let moved=sampleBody()
+  const stockRig=simulation.machine?.current,previous=lift
+  lift=stockRig?.inStock&&stockRig.engaged&&!neckJoint.mark?93*(1-stockRig.gate):-1
+  if(lift!==previous)moved=true
+  if(lift>=0){
+   shield.lift=lift
+   const root=stockRig.root
+   plate.copy(root.matrix).invert().multiply(now)
+   plate.elements[14]-=stock.height
+   const e=plate.elements
+   outward.set(e[1],e[5],e[9]).normalize()
+  }
   if(!moved)for(let j=0;j<15;j++)if(Math.abs(last.elements[j]-m[j])>(j<12?.00012:.011)){moved=true;break}
   if(!reset&&!held&&!moved&&(still>12||elapsed===0)){
    before=t
@@ -366,7 +386,7 @@ function hangLocks(T,sculpt){
    held=pin
   }}
  }
- return {solve,fit,grip,stats,wake(){still=0},get gap(){return gap},get moving(){return still<=12}}
+ return {solve,fit,grip,stats,wake(){still=0},get shield(){return lift>=0?shield:null},get gap(){return gap},get moving(){return still<=12}}
 }
 
 // The styled sections keep their own surface for picking. A secondary
@@ -522,7 +542,7 @@ function makeCoiffure(T,parent,dyes,locks,rest,bind,plane,surfaceIndex){
   mesh.visible=!inside
   if(inside)return
   mesh.matrix.fromArray(m);mesh.matrixWorldNeedsUpdate=true
-  if(motion.solve(t,m))current.transport()
+  if(motion.solve(t,m))current.transport(motion.shield)
   traceMarks()
  }
  return {pose,refresh,anchor,get mesh(){return mesh},get sculpt(){return current},get motion(){return motion}}

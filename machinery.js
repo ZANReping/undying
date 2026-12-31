@@ -8,7 +8,7 @@ function makeApparatusModel(T,m,fixtures){
  const brass=0xcca064,gold=0xf6cf82,bronze=0x94603d,red=0xb94231,ivory=0xffe6b1
  const walnut=0x703a2b,oak=0x935039,grain=0xb1764b,leather=0x4a2c26
  const frame=group(root),links=[],hosts=[],animated=[],drivers=[]
- let refreshDarts,collar,pickDart
+ let refreshDarts,collar,pickDart,fitAxle
  const east=new V(1,0,0),north=new V(0,0,1),ref=new T.Quaternion()
  const mat=new T.Matrix4(),query=makeTriangleQuery(T)
  function link(action='body',x=0,y=0,z=0,parent=root){
@@ -82,13 +82,100 @@ function makeApparatusModel(T,m,fixtures){
    handle.rotation.y=.45+1.98*arm+.46*m.lever
   })
  }
+ // The rotating dial carries rigid buckles on swivels. Only the leather
+ // conforms to the changing wrist/ankle cross sections. Refit once per
+ // displayed mesh, outside the much faster constraint iterations.
+ const fittedBands=[]
+ function fittedCuff(c,id,h,axis,across,u,r){
+  const half=id<3?6.4:7.5,rows=[-1,-.94,-.81,-.67,0,.67,.81,.94,1]
+  const pivot=link('band'+id,0,0,0,c),clasp=link('band'+id,0,0,r,pivot)
+  const band=patch(pivot,leather,'leather',25,rows.length-1,(x,y,i,j)=>{
+   const a=tau*x,t=rows[j]
+   return [r*cos(a),half*t,r*sin(a),Math.abs(t)>.93?0x412425:Math.abs(t)>.8?brass:leather]
+  },true,true)
+  delete band.userData.tint
+  const geo=band.geometry,P=geo.attributes.position
+  P.setUsage(T.DynamicDrawUsage)
+  geo.attributes.normal.setUsage(T.DynamicDrawUsage)
+  geo.boundingSphere=new T.Sphere(new V(),28)
+  // The tongue and keepers move with the outside of the fitted band.
+  for(const d of [-1,1]){
+   box(clasp,brass,0,d*(half-.44),0,12,1.9,2.5,'metal',.46)
+   box(clasp,brass,5.4*d,0,-.65,2,half*2,2.7,'metal',.5)
+  }
+  box(clasp,steel,.8,0,.71,10,1.6,1.35,'metal',.39)
+  const basis=new T.Quaternion(),back=new T.Quaternion(),frame=new T.Matrix4()
+  const mid=new V(),along=new V(),radial=new V(),out=new V(),tip=new V()
+  const cs=new Float32Array(25),sn=new Float32Array(25)
+  const scan=new Float32Array(75),surface=new Float32Array(75)
+  for(let i=0;i<25;i++){cs[i]=cos(tau*i/25);sn[i]=sin(tau*i/25)}
+  let contact,previous=-1
+  function shape(){
+   for(let k=0;k<75;k++){
+    // Only round inward-facing corners. Keep enough clearance over
+    // the two bones on each side of an ankle even when the foot bends.
+    const one=scan[k],left=scan[k%25?k-1:k+24],right=scan[k%25<24?k+1:k-24]
+    surface[k]=clamp(Math.max(one-.12,.66*one+.17*(left+right))+.78,r*.62,r*1.66)
+   }
+   for(let j=0;j<rows.length;j++){
+    const t=rows[j],pad=Math.abs(t)>.97?-.23:Math.abs(t)>.79?.18:0
+    for(let i=0;i<25;i++){
+     const k=i+j*25,mid=surface[i+25]
+     const radius=lerp(mid,surface[i+(t>0?50:0)],Math.abs(t))+pad
+     P.setXYZ(k,radius*cs[i],t*half,radius*sn[i])
+    }
+   }
+   clasp.position.z=lerp(surface[31],surface[32],.25)+.27
+   P.needsUpdate=true;geo.computeVertexNormals()
+  }
+  function reset(){
+   pivot.position.setScalar(0)
+   pivot.quaternion.setFromRotationMatrix(frame.makeBasis(across,axis,u))
+   scan.fill(r-.78);shape();contact=null;previous=-1
+  }
+  reset()
+  drivers.push(()=>{
+   pivot.visible=!m.engaged||!!m.cuffs[id]
+   if(!m.engaged&&contact)reset()
+  })
+  fittedBands.push(patient=>{
+   const chain=h.chain,e=h.edge
+   if(!m.engaged||!m.cuffs[id]||!chain||!e||chain.gone)return
+   const version=patient.mesh.geometry.attributes.position.version
+   if(!contact||contact.version!==patient.surfaceIndex.version||contact.chain!==chain){
+    const data={region:id,bind:[314,joints[id][2],0]}
+    contact=makeRopeContact(patient,null,{data,chain})
+   }else if(previous===version)return
+   previous=version
+   const {a,b}=e
+   mid.set(a.x,a.y,nodeHeight(id,a))
+   tip.set(b.x,b.y,nodeHeight(id,b))
+   along.subVectors(tip,mid).normalize()
+   mid.lerp(tip,h.k)
+   // Sit just proximal to the hinge when that length still exists.
+   mid.addScaledVector(along,-Math.min(4.2,e.len*h.k))
+   basis.multiplyQuaternions(m.root.quaternion,m.rotation)
+   back.copy(basis).invert()
+   pivot.position.subVectors(mid,h.at).applyQuaternion(back)
+   along.applyQuaternion(back)
+   radial.crossVectors(along,north)
+   if(radial.lengthSq()<.0001)radial.crossVectors(along,east)
+   radial.normalize()
+   out.crossVectors(radial,along)
+   pivot.quaternion.setFromRotationMatrix(frame.makeBasis(radial,along,out))
+   contact.fit(mid,along.applyQuaternion(basis),radial.applyQuaternion(basis),out.applyQuaternion(basis),
+    r,half/1.94,null,null,scan)
+   shape()
+   pivot.updateWorldMatrix(true,true)
+  })
+ }
  function cuffs(p){
   // Stations use the same local targets as the two-link constraints.
   for(const [id,h] of Object.entries(m.targets)){
    const arm=id<3,sign=side(+id)
    const a=new V(h.x*sign,h.y-m.row,h.z-m.depth)
    const c=link('band'+id,a.x,a.y,a.z,p)
-   const r=arm?12.6:15.3
+   const r=m.key==='wheel'?(arm?9.45:10.75):(arm?12.6:15.3)
    // Open-backed strap. A released buckle retracts beside the slot
    // without taking the mounting plate or its pick target away.
    const axis=new V(sign*h.tip.x,h.tip.y,h.tip.z).normalize()
@@ -99,6 +186,11 @@ function makeApparatusModel(T,m,fixtures){
    base.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(across,axis,u))
    box(base,iron,0,0,-r-3,2*r+9,20,7,'metal',1.3)
    for(const d of [-1,1])box(base,brass,d*(r+2),0,-r*.68,5,14,r,'metal',1)
+   if(m.key==='wheel'){
+    pin(base,r+2,8,-r*.38,2.6)
+    fittedCuff(c,+id,h,axis,across,u,r)
+    continue
+   }
    const strap=link('band'+id,0,0,0,base)
    for(const side of [0,-1,1]){
     const edge=side*7
@@ -150,7 +242,10 @@ function makeApparatusModel(T,m,fixtures){
    drivers.push(()=>{sleeve.visible=m.engaged&&m.buckled})
   }
   if(m.key==='maiden')cuffs(cradle)
-  drivers.push(()=>{cradle.position.copy(m.center);cradle.quaternion.copy(m.rotation)})
+  drivers.push(()=>{
+   cradle.visible=!m.axial
+   cradle.position.copy(m.center);cradle.quaternion.copy(m.rotation)
+  })
  }
  // Separate hosts let a moving door update its original collision
  // boxes without re-capturing the frame or allocating new shapes.
@@ -222,7 +317,8 @@ function makeApparatusModel(T,m,fixtures){
  for(let i=links.length-1;i>=0;i--)capture(...links[i])
  capture(frame,'body')
  update()
- return {update,dispose,hosts,refreshDarts,collar,pickDart}
+ function fitCuffs(patient){for(const fit of fittedBands)fit(patient)}
+ return {update,dispose,hosts,refreshDarts,collar,pickDart,fitCuffs,fitAxle}
 
 
  function guillotine(){
@@ -231,8 +327,8 @@ function makeApparatusModel(T,m,fixtures){
   for(const d of [-1,1]){
    baseLeg(d*149,0,263,37)
    post(frame,d*149,0,25,539,32)
-   box(frame,gun,d*131,-12,365,7,8,338,'metal')
-   box(frame,brass,d*131,-7,365,1.6,2,321,'metal')
+   box(frame,gun,d*132,-16,365,8,38,338,'metal')
+   box(frame,brass,d*131,4,365,1.6,2,321,'metal')
    stripe(frame,oak,[d*149,-107,19],[d*149,0,161],9,'wood')
    stripe(frame,oak,[d*149,107,19],[d*149,0,161],9,'wood')
    box(frame,brass,d*149,0,565,35,34,12,'metal',2)
@@ -275,32 +371,64 @@ function makeApparatusModel(T,m,fixtures){
   seat.userData.stock=gate.userData.stock=true
   for(const sign of [1,-1]){
    const p=sign>0?gate:seat
-   const path=new T.Shape()
-   path.moveTo(-130,0)
-   for(const [x,r] of [[-stock.wrist,14],[0,19],[stock.wrist,14]]){
-    path.lineTo(x-r,0)
-    for(let i=1;i<=24;i++){
-     const a=pi*i/24
-     path.lineTo(x-r*cos(a),sign*r*sin(a))
-    }
+   // Sample the three circles exactly. Column strips also let the
+   // rear relief change depth without cutting through the end grain.
+   const edge=[[-130,0]]
+   function line(x){
+    const start=edge.at(-1)[0],n=Math.ceil((x-start)/4)
+    for(let i=1;i<=n;i++)edge.push([lerp(start,x,i/n),0])
+   }
+   for(const [x,r] of [[-stock.wrist,stock.wristRadius],[0,stock.neckRadius],[stock.wrist,stock.wristRadius]]){
+    line(x-r)
     const lip=[]
-    for(let i=0;i<=20;i++)lip.push([x-(r+1.9)*cos(i*pi/20),11,sign*(r+1.9)*sin(i*pi/20)])
-    tube(p,brass,lip,1.6,'metal')
+    for(let i=0;i<=24;i++){
+     const a=pi*i/24,u=x-(r+1.56)*cos(a),h=sign*(r+1.56)*sin(a)
+     if(i)edge.push([x-r*cos(a),sign*r*sin(a)])
+     lip.push([u,stockFace(u,h)+.46,h])
+    }
+    tube(p,brass,lip,1.28,'metal',false,32,7)
    }
-   path.lineTo(130,0);path.lineTo(130,sign*48);path.lineTo(-130,sign*48);path.closePath()
-   sheet(p,path,sign>0?oak:walnut,20,0,'wood',.9)
-   const k=p,off=0
-   solid(k,0,0,off+34*sign,260,20,28,1)
+   line(130)
+   const col=sign>0?oak:walnut
+   for(const front of [true,false]){
+    const depth=front?stockFace:stockBack
+    patch(p,col,'wood',edge.length-1,10,(u,v,i)=>{
+     const [x,r]=edge[i],z=lerp(r,48*sign,v)
+     return [x,depth(x,z),z]
+    },false,front===(sign>0))
+   }
+   for(const seam of [false,true]){
+    patch(p,walnut,'wood',edge.length-1,1,(u,v,i)=>{
+     const [x,r]=edge[i],z=seam?r:48*sign
+     return [x,lerp(stockBack(x,z),stockFace(x,z),v),z]
+    },false,seam===(sign>0))
+   }
+   // Contact blocks follow the same stepped depth on the two outer
+   // jaws, centre, and the narrow bridges above each wrist.
+   function block(x0,x1,z0,z1){
+    const x=(x0+x1)*.5,z=(z0+z1)*.5*sign
+    const a=stockFace(x,z),b=stockBack(x,z)
+    solid(p,x,(a+b)*.5,z,Math.abs(x1-x0),a-b,z1-z0,.8)
+   }
+   block(-21,21,21,48)
    for(const d of [-1,1]){
-    solid(k,d*51,0,off+10*sign,60,20,20,1)
-    solid(k,d*121,0,off+10*sign,18,20,20,1)
-    box(p,iron,d*120,0,24*sign,13,24,46,'metal',1.2)
-    for(const z of [10,35])pin(p,d*120,13,z*sign,3)
-    pin(p,d*48,11,19*sign,4)
+    const cap=stock.wristRadius+1,near=stock.wrist-cap,far=stock.wrist+cap
+    for(const [x0,x1] of [[21,37],[37,52],[52,66],[66,near],[far,130]]){
+     for(const [z0,z1] of [[0,9],[9,19],[19,48]])block(x0*d,x1*d,z0,z1)
+    }
+    block(near*d,far*d,cap,48)
+    box(p,iron,d*124,0,24*sign,13,19,47.9,'metal',1.1)
+    for(const z of [10,35])pin(p,d*124,10,z*sign,3)
+    pin(p,d*67,8,19*sign,4)
+    box(p,bronze,d*92,8,43*sign,49,1.6,3,'metal')
    }
-   box(p,bronze,0,11,43*sign,247,2,3,'metal')
+   const rim=Array.from({length:42},(_,i)=>{
+    const x=-68+136*i/41,z=43*sign
+    return [x,stockFace(x,z)+.6,z]
+   })
+   tube(p,bronze,rim,1.43,'metal',false,42,6)
   }
-  const blade=link('primary',0,-16,stock.top),w=stock.half
+  const blade=link('primary',0,-30,stock.top),w=stock.half
   const edge=[[-w,stockEdge(-w)],[w,stockEdge(w)]]
   sheet(blade,[...edge,[w,66],[-w,66]],steel,5,0)
   sheet(blade,[...edge,[w,stockEdge(w)+9],[-w,stockEdge(-w)+9]],0xe7eee9,1,3.1,'metal',.12)
@@ -312,12 +440,14 @@ function makeApparatusModel(T,m,fixtures){
   solid(blade,0,0,39,w*2,5,48,1)
   solid(blade,0,0,9,w*2,5,17,1,new T.Quaternion().setFromAxisAngle(new V(0,1,0),Math.atan2(stock.cant,w)))
   loop(frame,bronze,0,-17,543,18,18,4)
-  const cord=link('body',0,-19,531)
+  const cord=link('body',0,-30,531)
   rod(cord,grain,[0,0,0],[0,0,-1],2.5,'cloth')
   lever(151,32,280)
   drivers.push(()=>{
    blade.position.z=stock.top-m.blade
-   gate.position.z=stock.height+93*(1-m.gate)
+   const lift=93*(1-m.gate)
+   gate.position.z=stock.height+lift
+   gate.position.y=-stockRetreat(lift)
    cord.scale.z=22+m.blade
   })
  }
@@ -649,7 +779,54 @@ function makeApparatusModel(T,m,fixtures){
     stripe(rotor,steel,[end,dy,-39],[d*217,dy,-39],4)
    }
   }
-  // Support from behind with two rails, not a pole through the avatar.
+  // Telescoping centre shaft with an articulated end coupling. The
+  // rotor and both mount types share the same external bearings.
+  const carrier=link('crank',0,0,0,rotor),shaft=link('crank',0,0,0,carrier)
+  carrier.name='axle'
+  for(const d of [-1,1]){
+   stripe(carrier,gun,[d*309,0,0],[d*275,0,0],7)
+   for(const end of [276,296])stripe(carrier,brass,[d*end,0,0],[d*(end+4),0,0],8.4)
+   oval(carrier,steel,d*275,0,0,6.8,6.8,6.8,'metal',12)
+  }
+  const stem=new V(-154,0,0),end=new V(-275,0,0)
+  stripe(shaft,steel,stem.toArray(),[275,0,0],2.8)
+  for(const x of [49,53,255])stripe(shaft,brass,[x,0,0],[x+2.4,0,0],3.55)
+  const direction=new V()
+  function segment(name,r){
+   const o=link('crank',0,0,0,shaft)
+   o.name=name
+   stripe(o,steel,[0,0,0],[1,0,0],r)
+   return (a,b)=>{
+    o.position.copy(a)
+    direction.subVectors(b,a)
+    o.scale.x=Math.max(.01,direction.length())
+    o.quaternion.setFromUnitVectors(east,direction.normalize())
+   }
+  }
+  const central=segment('shaftGuide',1.92),exit=segment('shaftTip',1.92),drive=segment('shaftDrive',2.82)
+  const joint=link('crank',0,0,0,shaft)
+  oval(joint,brass,0,0,0,4.65,4.65,4.65,'metal',12)
+  const band={},lip=new V(),front=new V(),knuckle=new V(),back=new T.Quaternion()
+  fitAxle=patient=>{
+   if(axleInPlace()){
+    const f=patient.face
+    lipSection(band,.57,f.open,f.tension,f.lip,f.bite,f.bias,f.blank,f.lipPin)
+    const y=.5*(band.lower+band.upper)
+    if(!f.margin(lip,.57,y))lip.set(.545,.955*(y-52),29.1)
+    back.copy(m.root.quaternion).invert()
+    lip.applyMatrix4(patient.skull.matrix).sub(m.root.position).applyQuaternion(back)
+     .sub(m.center).applyAxisAngle(east,-m.angle)
+    front.set(0,0,1).transformDirection(patient.skull.matrix).applyQuaternion(back).applyAxisAngle(east,-m.angle)
+    knuckle.copy(lip).addScaledVector(front,31)
+   }else{
+    // No joint follows a detached head.
+    lip.set(-202,0,0);knuckle.set(-241,0,0)
+   }
+   central(stem,lip);exit(lip,knuckle);drive(knuckle,end)
+   joint.position.copy(knuckle)
+   shaft.updateWorldMatrix(true,true)
+  }
+  // Side rails stay available for independent wrist and ankle straps.
   for(const d of [-1,1]){
    stripe(rotor,gun,[-288,22*d,-40],[277,22*d,-40],5.5)
    solid(rotor,-5.5,22*d,-40,565,11,11,4)
@@ -679,6 +856,7 @@ function makeApparatusModel(T,m,fixtures){
   // Avoid compiling an extra lighting variant on every ignition.
   drivers.push(()=>{
    rotor.rotation.x=m.angle;knob.rotation.y=m.fire?1.15:-1.15
+   carrier.visible=m.axial;shaft.visible=m.axial&&m.engaged
    flame.visible=coals.visible=m.heat>.001
    const t=m.elapsed*.16
    light.intensity=m.heat*(1.29+.085*sin(t)+.1*sin(1.7*t))
@@ -857,16 +1035,22 @@ function makeApparatusModel(T,m,fixtures){
     const [a,b]=mask(x,509,1.5)
     stripe(p,pewter,[a,b,506.5],[a,b,513],.7)
    }
-   // Each contact point originates on the actual inner casting, with
-   // separate sockets and dark forged stems visible while open.
-   for(const [x,z,len] of [[29,102,36],[23,153,37],[26,206,34],[16,255,43],
-    [28,291,44],[62,302,28],[20,341,35],[68,366,38],[22,394,40],
-    [51,425,43],[17,447,36],[24,476,32]]){
-    const [a,b]=map(x,z)
-    m.contacts.push({leaf:p,x:a,y:b,z,length:len})
-    rod(p,pewter,[a,b+2,z],[a,b-5,z],8.1,'metal',7,9)
-    rod(p,black,[a,b-5,z],[a,b-9,z],6.2,'metal',5.6,9)
-    rod(p,steel,[a,b-9,z],[a,b-len,z],5.6,'metal',.26,8)
+   // Stagger the sockets across the actual width of each door.
+   // A single lathed profile per point keeps sockets, ferrules and
+   // tapered steel in the door's one indexed metal draw.
+   for(let j=0;j<15;j++){
+    const row=96+27*j,n=row<240&&j%2?2:3
+    for(let i=0;i<n;i++){
+     const z=row+(i%2?3:-3),x=(i+(j%2?.66:.4))*w(z)/n
+     const [a,b]=map(x,z),len=clamp(lining(x,z)*.77+3+2*Math.sin(i*7+j),25,46)
+     m.contacts.push({leaf:p,x:a,y:b,z,length:len})
+     const profile=[[-2,4.5,iron],[2,4.5,pewter],[3,3.4,edge],[3.2,2.7,black],
+      [6,2.65,gun],[6.3,2.15,steel],[len,.13,ivory]]
+     patch(p,steel,'metal',7,profile.length-1,(u,v,i,k)=>{
+      const [depth,r,c]=profile[k]
+      return [a+r*cos(tau*u),b-depth,z+r*sin(tau*u),c]
+     },true)
+    }
    }
   }
   drivers.push(()=>{

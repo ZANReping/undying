@@ -50,7 +50,7 @@
   m.deploy('')
   s.marks=[];s.coma=false;s.health=s.mind=100;s.pain=0
   s.training=baseTraining()
-  delete s.fatalReserve;delete s.radiant;delete s.collarMark
+  delete s.fatalReserve;delete s.radiant;delete s.collarMark;delete s.collarTint
   markRevision++
   resetCarrier()
   for(const id of ids)delete rig[id]
@@ -176,6 +176,7 @@
   assert.equal(f.parts.length,cleanCount)
  }
  const guillotine=open('guillotine')
+ assert(!m.command('axle')&&stock.wristRadius<12)
  m.command('primary')
  assert(!m.command('primary'),'unlatched operation')
  step(29);m.command('primary');step(32)
@@ -192,6 +193,30 @@
   assert(knee.z>33&&knee.z<56&&Math.abs(slope)<.19&&toe.y<ankle.y&&ankle.y<knee.y,'kneeling')
  }
  m.command('gate');step(30)
+ {
+  assert(lookingThroughStock())
+  const v=new V(),p=headPose()
+  placeHeadPoint(v,p,0,0,1)
+  v.sub(p).applyQuaternion(guillotine.root.quaternion.clone().invert())
+  assert(v.y>.982&&Math.abs(v.z)<.13,'head not facing forward '+v.toArray())
+  const samples=[]
+  for(let j=0;j<140;j++){
+   updateExpression(now+=46,46);samples.push(gaze.y)
+  }
+  assert(Math.min(...samples)<-.38&&Math.max(...samples)>-.16,'missing glances')
+  paint()
+  const R=a.patient.sections.regionAt,P=g.attributes.position
+  const frame=guillotine.root.matrix.clone().invert()
+  let overlap=0
+  for(const i of new Set(g.index.array.subarray(0,g.drawRange.count))){
+   if(R[i]!==0&&R[i]!==1&&R[i]!==2)continue
+   v.fromBufferAttribute(P,i).applyMatrix4(frame)
+   const {x,y}=v,z=v.z-stock.height
+   if(Math.abs(z)>48||Math.abs(x)>130||y<=stockBack(x,z)||y>=stockFace(x,z))continue
+   if(Math.hypot(x,z)>stock.neckRadius&&Math.hypot(Math.abs(x)-stock.wrist,z)>stock.wristRadius)overlap++
+  }
+  assert(overlap<4,'head or wrists in closed stock '+overlap)
+ }
  assert.equal(apparatusCommands(guillotine).extra[1],'落刃')
  m.begin('lever',310,310,C);m.move(310,337);step(2)
  assert(guillotine.lever>0&&!guillotine.bladeV)
@@ -201,6 +226,7 @@
  assert(!guillotine.bladeV)
  m.begin('lever',310,310,C);m.move(310,337);m.end();step(30)
  assert(neckJoint.mark&&isDown())
+ assert(!lookingThroughStock())
  const swept=effects.flatMap(e=>e.marks)
  assert.deepEqual(swept.map(q=>q.id),[2,0,1])
  for(const id of [1,2]){
@@ -240,10 +266,20 @@
  assert(gallows.tension&&gallows.drop>101&&gallows.drop<110)
  assert(effects.filter(e=>e.type==='tension').length===2)
  assert(gallows.effort>0&&gallows.distress>.8&&s.collarMark>.1)
+ assert(s.collarTint>.04&&s.collarTint<.5)
+ for(const id of [1,2]){
+  const c=rig[id].main
+  const inShoulders=n=>undoBody(new V(),trunk.upper,n.x,n.y,nodeHeight(id,n),128)
+  const hand=inShoulders(c.nodes[2]).lerp(inShoulders(c.nodes[3]),.84)
+  assert(hand.distanceTo(new V(314+14*side(id),102,16))<24,'hand missed collar '+id)
+ }
  assert(gallows.collar.contact.hits>=20&&gallows.collar.contact.count>0)
  assert(a.patient.face.uniforms.eyeRotation.value.elements[5]<-.32)
  const cinch=a.patient.mesh.geometry.getAttribute('cinch')
  assert(cinch.array.some(v=>v>0))
+ const bind=g.attributes.bindPoint
+ for(let i=0;i<cinch.count;i++)if(cinch.getY(i)&&a.patient.sections.regionAt[i]===0)
+  assert(bind.getZ(i)<16,'chin in collar')
  const before=gallows.swing
  assert(m.command('swing'));step(9)
  assert(Math.abs(gallows.swing-before)>.005)
@@ -254,6 +290,9 @@
   const hp=s.health
   step(51);paint()
   assert(d.z>base+45&&gallows.slack>45&&!gallows.tension&&gallows.load<.01&&m.loaded)
+  const tint=s.collarTint
+  updateExpression(now+=120,120)
+  assert(s.collarTint<tint,'colour persisted under no load')
   assert(!cinch.array.some(v=>v>0))
   assert.equal(s.health,hp,'slack rope caused damage')
   grab=null;step(47);paint()
@@ -278,6 +317,9 @@
  updateExpression(now+130,130);paint()
  assert(expression()[0]>strained[0]&&expression()[0]<-.18)
  const last=effects.length;step(45);assert.equal(effects.length,last)
+ const tint=s.collarTint
+ updateExpression(now+=200,200);assert.equal(s.collarTint,tint)
+ coolApparatus(0);assert(!s.collarTint&&!s.collarMark)
  release()
  updateExpression(now,0)
  assert(!cinch.array.some(v=>v>0),'residual compression')
@@ -299,6 +341,18 @@
  assert(!effects.length)
  m.command('clear');assert(!wheel.darts.length)
  seat();idleSleep()
+ {
+  const fitted=[]
+  wheel.root.traverseVisible(o=>{
+   if(o.material?.name!=='leather'||!o.userData.apparatus?.startsWith('band'))return
+   const P=o.geometry.attributes.position,radii=[]
+   for(let i=0;i<P.count;i++)if(Math.abs(P.getY(i))<.01)radii.push(Math.hypot(P.getX(i),P.getZ(i)))
+   assert(radii.length>=20&&Math.max(...radii)-Math.min(...radii)>.4,'rigid circular cuff')
+   assert(radii.reduce((a,b)=>a+b)/radii.length<11.3,'loose cuff')
+   fitted.push(o)
+  })
+  assert.equal(fitted.length,4)
+ }
  const center=at(0,0,365)
  m.begin('rotor',center[0]+114,center[1],C)
  m.move(center[0]+102,center[1]+45);m.end();step()
@@ -411,6 +465,7 @@
 
 
  const spit=open('spit');seat()
+ assert(!spit.axial&&spit.buckled&&!m.command('axle'))
  m.begin('crank',340,300,C);m.move(340,319);step(4);m.end()
  assert(spit.angle>.2)
  m.command('brake');step(32)
@@ -447,7 +502,32 @@
  assert(m.command('heat'))
  release()
 
+ const driven=open('spit')
+ assert(m.command('axle')&&driven.axial);seat()
+ assert(!driven.buckled&&!m.command('belt')&&!m.command('straps'))
+ const axle=driven.root.getObjectByName('axle')
+ assert(axle.visible&&axle.getObjectByName('shaftTip').parent.visible)
+ for(const id of ids)assert(m.command('band'+id)&&!driven.cuffs[id])
+ m.command('primary')
+ for(let i=0;i<12;i++){
+  step(23);paint()
+  const inverse=driven.root.quaternion.clone().multiply(driven.rotation).invert()
+  const upright=bodyVector(new V(),trunk.upper,1,0,0,false,196).applyQuaternion(inverse)
+  assert(upright.x>.949,'shaft lost the body with open cuffs '+upright.toArray())
+  const face=a.patient.face,band={},lip=new V()
+  assert(face.open>=.85&&axleInPlace())
+  lipSection(band,.57,face.open,face.tension,face.lip,face.bite,face.bias,face.blank,face.lipPin)
+  assert(face.margin(lip,.57,.5*(band.upper+band.lower)))
+  lip.applyMatrix4(a.patient.skull.matrixWorld)
+  assert(axle.getObjectByName('shaftTip').getWorldPosition(new V()).distanceTo(lip)<.12,'slipping shaft')
+ }
+ assert(m.unload()&&!axleInPlace()&&!axle.getObjectByName('shaftTip').parent.visible)
+ assert(m.command('straps')&&!axle.visible&&m.load()&&driven.buckled)
+ release()
+
  const maiden=open('maiden');seat();idleSleep()
+ assert.equal(maiden.contacts.length,84)
+ assert.equal(new Set(maiden.contacts.map(p=>p.z)).size,30)
  m.begin('doorL',200,350,C);m.move(242,349);m.end()
  assert(maiden.gate>.35&&maiden.gate<.5&&maiden.waiting)
  const held=maiden.gate

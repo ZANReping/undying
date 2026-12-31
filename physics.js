@@ -1210,7 +1210,14 @@ function planarWeight(c,n){
  if(c.id<3)return n.by===311?1.6:n.locked?.36:1
  return n.locked ? .14 : .59
 }
-function freeElbowLimit(){return 2.28*clamp((s.mobility??100)*.01,.75,1.15)}
+function freeElbowLimit(e){
+ // Active flexion can bring the forearm closer to the biceps. The
+ // player, detached chains and the ordinary hanging limit are unchanged.
+ const reach=e&&e.id<3&&rig[e.id]?.main?.edges[1]===e&&grab?.c!==rig[e.id].main?
+  simulation.machine?.current?.effort||0:0
+ const factor=clamp((s.mobility??100)*.01,.75,1.15)
+ return Math.min(2.67,2.28*factor+.35*footSoft(0,.38,reach))
+}
 // The angle between two projections is unreliable when the hand hangs
 // almost vertically. Constrain the 3D angle at the carpus and elbow
 // using the gradients of the two unit directions.
@@ -1223,7 +1230,7 @@ function spaceBend(p,e,attached=false){
  const t=clamp((x*u+y*v+h*w)/(l*m),-1,1)
  if(t<-.943)return
  const limit=b.by===263?articulation.wristLimit(e,x,y,h,u,v,w,attached,m,t):
-  attached?2.39*clamp((s.mobility??100)*.01,.76,1.075):freeElbowLimit()
+  attached?2.39*clamp((s.mobility??100)*.01,.76,1.075):freeElbowLimit(e)
  const err=t+Math.cos(limit)
  if(err<=0)return
  let ax=(u/m-t*x/l)/l,ay=(v/m-t*y/l)/l,az=(w/m-t*h/l)/l

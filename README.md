@@ -2,7 +2,7 @@
 
 中文单人 3D 游戏，提供网页版和原生客户端。角色弥生为虚构的成年不死人。含非色情的虚构血腥表现，可在设置里关闭血腥细节、音效和命中闪光。人体结构用于游戏演示。
 
-## 原生客户端 30.20.5 与网页版 3019.27
+## 原生客户端 30.20.5 与网页版 3019.28
 
 [在线游玩](https://undying-zan.zanreping.chatgpt.site)　·　[安装与迁移指南](native/INSTALL.md)　·　[原生工程与构建方法](native/README.md)　·　[校验文件](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.5/SHA256SUMS.txt)
 
@@ -15,7 +15,7 @@
 
 客户端包含游戏资源，安装后可离线启动。游戏采用 Godot、C++ 和内嵌 V8，保留原有 Three.js 场景和 JS 玩法。应用各自保存进度。
 
-网页版 3019.27 仍用 1/60 秒的固定步长。每帧按实测耗时安排补算，触屏的参考预算为 18 毫秒，其他设备为 22 毫秒。每帧最多执行 6 次实际求解，含休眠检查最多处理 12 步。最后一次实际求解会完成接触修正，单次复杂碰撞可能超过预算。超过上限或预算的整步会丢弃，只把不足一步的时间留给下一帧。持续过载时动作可能变慢。切回前台会重置时钟。
+网页版 3019.28 仍用 1/60 秒的固定步长。每帧按实测耗时安排补算，触屏的参考预算为 18 毫秒，其他设备为 22 毫秒。每帧最多执行 6 次实际求解，含休眠检查最多处理 12 步。最后一次实际求解会完成接触修正，单次复杂碰撞可能超过预算。超过上限或预算的整步会丢弃，只把不足一步的时间留给下一帧。持续过载时动作可能变慢。切回前台会重置时钟。
 
 头部接触面按附近的实际采样范围更新，超出边界时会补齐整张接触面。头部、分段躯干和四肢的接触检测会批量处理候选点，仍按原精度计算最终接触位置。腔壁和器官贴合复用投影缓冲区。肢体分段后，衣物会按袖口或裤腿所属的关节继续批量计算。浏览器不支持 WebAssembly 时保留逐点计算。
 
@@ -31,6 +31,20 @@
 展开「碰撞耗时明细」可查看各类碰撞每帧的平均值和 P95。详细计时只在快速性能测试期间开启。JSON 的 `collisionMs`、`collisionP95Ms` 是物理时间中的分项，不要再与物理总耗时相加。`partsMs` 单独列出伤口、断面与碎片、器官与腔壁、腔体碰撞面更新和接触面投影。`work` 记录头部局部修正、检测与复用次数、分区休眠和形变缓存命中，以及预算丢步 `budgetDrops` 和长停顿丢步 `stallDrops`。分区次数按部件累计，一帧可能出现多次。报告沿用 v2 格式，新字段在早期版本中不存在。
 
 「接触面计算明细」中的 `surfaceMs` 与 `surfaceP95Ms` 记录生成头部接触面、头部采样、躯干采样和肢体间采样的平均值与 P95。这些时间已包含在碰撞耗时内。`work` 中的 `headWindows`、`headFull` 统计局部和完整接触面生成次数，`headExpanded` 是其中从局部扩至完整的次数。`batchPoints`、`prunedPoints`、`scalarPoints` 和 `interiorProbes` 分别记录批量处理、提前排除、逐点处理的点数与内部探测次数。`settings.freeChains` 和 `settings.bodyBands` 记录开始时的独立肢体链数和躯干分段数。
+
+### 网页版 3019.28
+
+[试用五台装置](https://undying-zan.zanreping.chatgpt.site/?trial=30&focus=apparatus)　·　[试用烤架穿轴模式](https://undying-zan.zanreping.chatgpt.site/?trial=30&focus=spit&mount=axle)　试用不会改动正常存档。
+
+在「商店 → 刑具」直接点「收起」，会先取下角色，再移走装置。操作面板右上角的关闭按钮仍然只收起面板。
+
+- 断头台的腕孔收窄，枷板在后脑处留出弧面。角色抬头平视，偶尔向上看。手动拖动头部时，视线和颈部动作会让位给拖动。
+- 绞刑架的绳圈承重后，角色会尝试用双手去抓绳圈。勒痕集中在颈部，面色会逐渐由青转紫。角色清醒时，卸力后面色会逐渐恢复。
+- 死亡之轮的束带会随手腕和脚踝的实际轮廓变化，单条束带仍可单独解开。
+- 烤架空载时可选「束带固定」或「穿轴固定」。取下角色后可再切换。两种模式均可单独调节四肢束带。炉火使用与喷火器相同的受热材质，升温更慢，音量随火势连续变化。
+- 铁处女的两扇门共装有 84 根细刺。每根独立判断接触，同一次关门的伤害上限不变。
+
+运行 `node tests/continuity.cjs --apparatus` 检查装置和操作面板，运行 `node tests/hearth-audio.cjs` 检查声音循环、静音和切到后台后的恢复。
 
 ### 网页版 3019.27
 
@@ -70,7 +84,7 @@
 | 转叉烤架 | 1,980 | 拖动曲柄或点「转动」翻转支架。点火与停转分别控制。 |
 | 铁处女 | 2,080 | 拖动一侧门扇带动双门，或使用开合、暂停和继续按钮。 |
 
-右栏「刑具」展开或收起操作面板。点装置名重新对准，点束带图标可分别调节轮盘和烤架上的四条束带。收起面板时转动、加热等动作仍会继续。点「取下角色」后，可在商店收起装置或免费更换另一台已购装置。一次布置一台，旧存档无需转换。重载保留购买和布置选择，装置恢复空载、停机状态。
+右栏「刑具」展开或收起操作面板。点装置名重新对准，点束带图标可分别调节轮盘和烤架上的四条束带。收起面板时转动、加热等动作仍会继续。在商店点「收起」可自动取下角色并收回装置，随后可免费更换另一台已购装置。一次布置一台，旧存档无需转换。重载保留购买和布置选择，装置恢复空载、停机状态。
 
 `node tests/continuity.cjs --apparatus` 覆盖商店、存档、六种场景有床和无床的布置、交互点拾取、手脚约束、转盘惯性、投掷命中、开合联锁和取下后的重力。使用游戏网格和物理步进，替代浏览器界面及显卡绘制。
 
@@ -167,7 +181,7 @@
 
 ### 网页版和模型下载
 
-[下载离线 HTML](https://github.com/ZANReping/undying/raw/backup-r30-3019.27/play/Undying.html) · [轻量包](https://github.com/ZANReping/undying/raw/backup-r30-3019.27/play/Undying-R30-lite.zip) · [模型及全部发布文件的还原说明](https://github.com/ZANReping/undying/tree/backup-r30-3019.27)
+[下载离线 HTML](https://github.com/ZANReping/undying/raw/backup-r30-3019.28/play/Undying.html) · [轻量包](https://github.com/ZANReping/undying/raw/backup-r30-3019.28/play/Undying-R30-lite.zip) · [模型及全部发布文件的还原说明](https://github.com/ZANReping/undying/tree/backup-r30-3019.28)
 
 在本地开发服务器打开 [实机指南](changes-r30.html)，可以先看动作和造型，再进入独立的试用存档。下载后游玩请直接打开 `Undying.html`。原来的角色、进度和衣橱搭配均可继续使用。
 
@@ -281,7 +295,7 @@ python3 tests/portable30.py dist --browser
 工程源码在 `main`，可用 `git clone --single-branch --branch main https://github.com/ZANReping/undying.git` 单独下载。发布文件在 `backups`。每次完成更新，先验证本地发布文件，再提交和推送源码及同名版本标签。执行下列命令时把版本号换成新版本，保留前一版标签。最后一步需要有该仓库写权限的 GitHub CLI 登录状态。它只上传选定的发布目录，校验远端内容并创建对应的 `backup-版本号` 标签。
 
 ```sh
-version=r30-3019.27
+version=r30-3019.28
 python3 tools/backup/release.py "$version" dist --verify-local
 git tag "$version"
 git push origin main "refs/tags/$version"

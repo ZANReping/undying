@@ -115,6 +115,17 @@ function seatCervical(b,g,lever,restGap){
  b.pitch=pitch*lo;b.yaw=yaw*lo;b.nod=nod*lo
  b.vp*=.45*lo;b.vy*=.45*lo;b.vn*=.45*lo
 }
+// Voluntary extension only while the neck rests in the open or closed
+// stock. Manual input and loss of muscle tone take priority.
+function lookingThroughStock(){
+ const m=simulation.machine?.current
+ return m?.key==='guillotine'&&m.engaged&&m.inStock&&!m.release&&!neckJoint.mark&&
+  !isDown()&&grab?.n!==spine.head&&missingHemispheres()<2
+}
+function axleInPlace(){
+ const m=simulation.machine?.current
+ return !!(m?.axial&&m.engaged&&!neckJoint.mark&&!trunk.upper.gone)
+}
 function advanceCervical(){
  const h=spine.head,d=trunk.upper,f=d.frame
  const held=grab?.n===h&&grab.spatial
@@ -139,6 +150,25 @@ function advanceCervical(){
  // more of the free swing transverse to the cervical column.
  let pitch=(-.30*g.z-.034*g.y)*arm*freedom+g.z*push
  let yaw=g.x*(.228*arm*freedom-push),aim
+ const watching=lookingThroughStock(),guided=axleInPlace()
+ if(watching){
+  // Resolve the front of the moving stock in the shoulder frame.
+  // Split elevation across the lower arc and occipital joint so the
+  // upper neck stays in its aperture even as the chest settles.
+  const a=simulation.machine.current.bay.turn
+  const forward=bodyVector(headProbe,d,-Math.sin(a),Math.cos(a),0,true,128)
+  aim=clamp(Math.atan2(-forward.y,forward.z)+.102,-.48,1.115)
+  pitch=.46*aim
+  yaw=clamp(forward.x*.35,-.12,.12)
+ }else if(guided){
+  const a=simulation.machine.current.bay.turn
+  const shaft=bodyVector(headProbe,d,-Math.cos(a),-Math.sin(a),0,true,128)
+  // Small radial play at the swivel allows the neck to deflect
+  // without locking the skull to a world-space pose.
+  aim=clamp(Math.atan2(-shaft.y,shaft.z)+.102,.52,1.105)
+  pitch=.43*aim+.055*pitch
+  yaw=clamp(.46*shaft.x+.095*yaw,-.22,.22)
+ }
  if(held){
   if(grab.neckNod==null)captureCervicalGrip(grab)
   const along=grab.y-(grab.startY??h.y),up=grab.height-(grab.zero||0)
@@ -148,16 +178,17 @@ function advanceCervical(){
   yaw=grab.neckYaw
   aim=grab.neckNod+.58*swing+moment
  }
- const drag=held?.59:.46+.13*freedom,k=held?.234:carried?.171:.017
+ const drag=held?.59:.46+.13*freedom,k=held?.234:watching?.139:carried?.171:.017
  b.vp=clamp((b.vp+(clamp(pitch,-.336,.49)-b.pitch)*k)*drag,-.052,.052)
  b.vy=clamp((b.vy+(clamp(yaw,-.263,.263)-b.yaw)*k)*drag,-.048,.048)
  b.pitch=clamp(b.pitch+b.vp,-.355,.52);b.yaw=clamp(b.yaw+b.vy,-.286,.286)
  // Distinguish a drag on the face from passive hanging. Under loading,
  // the upper joint can extend even when the lower link cannot descend.
- const target=held?aim:.48*b.pitch-.046*g.z*arm*freedom
- const nodTarget=clamp(clamp(target,b.pitch-.59,b.pitch+.835),-.694,.994)
+ const target=aim??(.48*b.pitch-.046*g.z*arm*freedom)
+ const limit=watching||guided?1.115:.994
+ const nodTarget=clamp(clamp(target,b.pitch-.59,b.pitch+.835),-.694,limit)
  b.vn=clamp((b.vn+(nodTarget-b.nod)*(held?.233:.153))*(held?.55:.60),-.066,.066)
- b.nod=clamp(b.nod+b.vn,-.72,1.014)
+ b.nod=clamp(b.nod+b.vn,-.72,Math.max(b.nod,limit+.02))
  if(gap<38)seatCervical(b,g,lever,restGap)
  if(!held&&Math.abs(b.pitch)+Math.abs(b.yaw)+Math.abs(b.vp)+Math.abs(b.vy)+Math.abs(b.nod)+Math.abs(b.vn)<.00001)h.cervical=null
 }

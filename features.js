@@ -594,11 +594,13 @@ function makeFeatures(T,scan,source,stamp,locks){
   }
   let bias=0
   if(face.inlet&&!held&&!bitePreview)face.open=Math.max(face.open,face.inlet)
+  const shaft=simulation.machine?.current?.axial&&axleInPlace()
+  if(shaft)face.open=Math.max(face.open,.86)
   face.jaw=face.open
   if(held?.zone==='mouth'){
    const pull=held.upper?-held.dy:held.dy
    const g=face.open
-   face.open=clamp(g+Math.tanh(pull*.31)*(.706-.24*bite),0,1)
+   face.open=clamp(g+Math.tanh(pull*.31)*(.706-.24*bite),shaft?.86:0,1)
    // Lip eversion exposes the gums before the mandible moves. Pull
    // the chin only a little with the lower lip, never with the upper.
    const delta=face.open-g

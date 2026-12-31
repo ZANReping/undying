@@ -2,7 +2,7 @@
 // One mono sample bank shared by all voices. Decoding never needs a live output
 // device. The live context is created/resumed on a user gesture (including iOS).
 const actionCues=(()=>{
- let buffer,loading,offset=0,output,ctx,serial=0
+ let buffer,loading,offset=0,output,ctx,serial=0,fireLoop=null
  let lastHurt=-Infinity,lastSwipe=-Infinity,seed=0x1aff59c1
  const previous=Object.create(null),live=new Set()
  const limit=matchMedia('(pointer:coarse)').matches?8:12
@@ -74,7 +74,7 @@ const actionCues=(()=>{
   v.node.stop(now+d)
  }
  function hush(voiceOnly=false){
-  if(!voiceOnly){serial++;lastSwipe=-Infinity}
+  if(!voiceOnly){serial++;lastSwipe=-Infinity;fireLoop=null}
   lastHurt=-Infinity
   for(const v of live)if(!voiceOnly||v.voice)fade(v)
  }
@@ -241,6 +241,25 @@ const actionCues=(()=>{
    if(finish&&session===serial&&loop&&i===17&&ctx.currentTime-start>.11)sound('drop',.16,.91)
   }}
  }
- return {prepare,wake,hush,hold,stroke,tool}
+ // Reuse the bank's crossfaded burner loop. Its lifetime follows the
+ // fire switch, independent of the occupant, damage ticks or open HUD.
+ function hearth(m){
+  if(!m?.fire||m.key!=='spit'||!s.sound||document.hidden){
+   if(fireLoop){fade(fireLoop,.14);fireLoop=null}
+   return
+  }
+  if(!fireLoop||!live.has(fireLoop)||ctx!==audio||ctx.state==='closed'){
+   if(!wake()||!buffer)return
+   fireLoop=sound('burn',.085,.81,0,5,true)
+   if(!fireLoop)return
+   fireLoop.heat=-1
+  }
+  const heat=clamp(m.heat,0,1)
+  if(heat===fireLoop.heat)return
+  fireLoop.heat=heat
+  fireLoop.vol.gain.setTargetAtTime(.085+.131*heat,ctx.currentTime,.12)
+  fireLoop.node.playbackRate.setTargetAtTime(.81+.084*heat,ctx.currentTime,.16)
+ }
+ return {prepare,wake,hush,hold,stroke,tool,hearth}
 })()
 function continuousSound(i,q){return actionCues.hold(i,q)}

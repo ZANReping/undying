@@ -429,7 +429,7 @@ function recover(source){
   pad.d.fill(0);pad.load.fill(0);pad.v.fill(0)
  }
  for(const course of Object.values(s.training))course.held=0
- Object.assign(s,{health:vitalCap('health'),mind:vitalCap('mind'),pain:0,coma:false,marks:[],loose:{},combo:0,last:-1,collarMark:0})
+ Object.assign(s,{health:vitalCap('health'),mind:vitalCap('mind'),pain:0,coma:false,marks:[],loose:{},combo:0,last:-1,collarMark:0,collarTint:0})
  delete s.radiant;delete s.heatedOutfit
  delete s.fatalReserve
  renewNails()
@@ -989,7 +989,11 @@ function animate(t){
   lightPanels=reduce;el('game').classList.toggle('activeScene',reduce)
  }
  showTurns()
- if(avatar.ward?.machine?.current)apparatusPanel?.meter(t)
+ const device=avatar.ward?.machine?.current
+ if(device){
+  if(device.key==='spit')actionCues.hearth(device)
+  apparatusPanel?.meter(t)
+ }
  avatar.cadence(frameBudget.elapsed,frameBudget)
  lastFrame=t
  if(frameMeter&&dialog.open)frameMeter.reset()
@@ -1493,7 +1497,7 @@ function frameTrial(){
   if(focus==='apparatus')return ()=>shop('apparatus')
   if(apparatusKeys.includes(focus))return ()=>{
    purchaseApparatus(focus);hud()
-   apparatusPanel.place(focus)
+   if(apparatusPanel.place(focus)&&focus==='spit'&&query.get('mount')==='axle')avatar.ward.machine.command('axle')
   }
   if(focus==='scenes')return ()=>shop('scenes')
   if(focus==='coats'){

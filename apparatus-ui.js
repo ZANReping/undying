@@ -50,7 +50,7 @@ function apparatusShop(){
  const machine=avatar.ward.machine
  panel.insertAdjacentHTML('beforeend','<div id="apparatusNotice" role="status"></div><div id="apparatusList"></div>')
  const list=el('apparatusList'),status=el('apparatusNotice')
- status.textContent=machine.loaded?'请先在操作栏取下角色，再收起或更换装置。':'一次布置一台。已购装置可免费更换，放入角色后手动启动。'
+ status.textContent=machine.loaded?'收起时会自动取下角色。要更换装置，请先收起当前装置。':'一次布置一台。已购装置可免费更换，放入角色后手动启动。'
  function refresh(){
   el('shopCoins').textContent=money(s.coins)
   for(const item of list.children){
@@ -63,7 +63,7 @@ function apparatusShop(){
    use.setAttribute('aria-label',use.textContent+name)
    item.querySelector('.value').innerHTML=current?'已布置':owned?'已购':'<i>'+icon('coin')+'</i>'+money(price)
    stow.hidden=!current
-   stow.disabled=machine.loaded
+   stow.setAttribute('aria-label',(machine.loaded?'取下角色并收起':'收起')+name)
   }
  }
  for(const key of apparatusKeys){
@@ -84,9 +84,13 @@ function apparatusShop(){
    }else if(!apparatusPanel.place(key))status.textContent=machine.loaded?'请先取下角色。':'附近空间不足。请将可移动设备归位或收起部分设备。'
   }
   row.querySelector('.stow').onclick=()=>{
-   if(machine.loaded||machine.current?.key!==key)return
-   machine.deploy('');avatar.controls.reset()
-   status.textContent='已收起'+name+'。'
+   if(machine.current?.key!==key)return
+   const occupied=machine.loaded
+   avatar.controls.cancel()
+   machine.deploy('')
+   // Keep the released character in frame, even in a distant bay.
+   if(!occupied)avatar.controls.reset()
+   status.textContent=(occupied?'已取下角色并收起':'已收起')+name+'。'
    refresh();save();sfx(-1)
   }
  }
@@ -128,6 +132,7 @@ function apparatusCommands(m){
   op=['primary',!m.brake&&turning?(wheel?'刹车':'停转'):'转动']
   extra=wheel?['aim',m.aiming?'退出投刀':'投刀']:['heat',m.fire?'熄火':'点火']
   if(m.brake||turning||m.fire)message=m.fire?(turning?'翻转加热':'加热中'):m.brake?'减速中':m.speed<0?'反转中':'转动中'
+  else if(!wheel&&m.engaged)message=m.axial?'穿轴固定':'束带固定'
  }
  if(m.release)message='取下中'
  return {op,extra,message}
@@ -142,6 +147,7 @@ function installApparatus(){
  const track=el('apparatusTrack').firstElementChild
  const volley=el('apparatusVolley'),[reverse,ammo,clear]=volley.children
  const straps=el('apparatusBands'),keys=Array.from(straps.children)
+ const mount=el('apparatusMount'),modes=Array.from(mount.children)
  let lastMeter=-Infinity,bar=-1
  function visible(show){
   dock.hidden=!(show&&machine.current)
@@ -156,6 +162,7 @@ function installApparatus(){
  function update(reason){
   const m=machine.current
   rail.classList.toggle('holding',!!m)
+  if(typeof actionCues!=='undefined')actionCues.hearth(m)
   if(!m){visible(false);return}
   const spec=apparatusCatalog[m.key],cmd=apparatusCommands(m)
   dock.style.setProperty('--accent',spec.accent)
@@ -163,6 +170,8 @@ function installApparatus(){
   focus.setAttribute('aria-label','对准'+spec.name)
   const supported=m.engaged&&(m.key==='wheel'||m.belts.length>0)
   if(!supported||m.aiming)straps.hidden=true
+  mount.hidden=m.key!=='spit'||m.engaged
+  if(!mount.hidden)for(const b of modes)b.setAttribute('aria-pressed',(b.dataset.action==='axle')===m.axial)
   volley.hidden=!m.aiming
   if(m.aiming){
    ammo.textContent='余 '+(wheelCapacity-m.darts.length)+' 把'
@@ -177,7 +186,7 @@ function installApparatus(){
   el('apparatusBuckle').setAttribute('aria-expanded',!straps.hidden)
   if(supported)for(const b of keys){
    if(b.dataset.action==='belt'){
-    b.hidden=!m.belts.length
+    b.hidden=!m.belts.length||m.axial
     b.setAttribute('aria-pressed',!!m.buckled)
     b.disabled=!!m.release
     continue
@@ -234,13 +243,15 @@ function installApparatus(){
    machine.resize(controls)
    say(machine.current.aiming?'点轮面投刀，拖动刀柄逐把拔回，点「收回」全部取回。':'已退出投刀，可拖动轮缘和束带。')
   }
+  if(action==='axle'||action==='straps')say(machine.current.axial?'已选择穿轴固定。手脚束带仍可单独松开。':'已选择束带固定。')
   if(action==='load'){
-   frame();say(apparatusCatalog[machine.current.key].hint)
+   frame()
+   say(machine.current.key==='spit'?'拖动曲柄或点「转动」翻转。取下角色后可更换固定方式。':apparatusCatalog[machine.current.key].hint)
   }
   if(action==='belt')say(machine.current.buckled?'已扣上躯干束带。':'已松开躯干束带。')
   if(action.startsWith('band'))say(machine.current.cuffs[action.slice(4)]?'已扣紧束带。':'已松开束带，可自由拖动。')
  }
- for(const b of [seat,op,option,reverse,clear,...keys])b.onclick=act
+ for(const b of [seat,op,option,reverse,clear,...keys,...modes])b.onclick=act
  focus.onclick=()=>frame()
  el('apparatusOverview').onclick=()=>{
   frame(true)
@@ -271,7 +282,6 @@ function installApparatus(){
    if(isDown())say('等待手动恢复。')
   }
   if(type==='blade'||type==='door')sfx(2,marks[0],{cut:type==='blade'?'break':'',hurt:0})
-  if(type==='heat')sfx(5,marks[0],{hurt:0})
   if(type==='dart')sfx(0,marks[0],{hurt:0})
   log(apparatusCatalog[m.key].name,power?'+'+power+' kWh':'已触发')
   hud();save()

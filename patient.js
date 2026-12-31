@@ -45,7 +45,7 @@ function* bindPatient(T,parent,skull){
  const eyes=makeEyes(T,skull,face,showDetail),dentition=makeMouth(T,skull,face)
  const ink=makeInk(T)
  const hairFrame={value:new T.Matrix3()}
- const fireDose={value:new Float32Array(36)},fireActive={value:0},heatedFabric={value:0},neckTrace={value:0}
+ const fireDose={value:new Float32Array(36)},fireActive={value:0},heatedFabric={value:0},neckTrace={value:new T.Vector2()}
  const footR={value:new T.Vector4()},footL={value:new T.Vector4()}
  const creaseR={value:new T.Vector4()},creaseL={value:new T.Vector4()}
  const deepR={value:new T.Vector4()},deepL={value:new T.Vector4()}
@@ -114,7 +114,8 @@ function* bindPatient(T,parent,skull){
      dx-=w*handSign*shift;
     }
     vec2 radial=vec2(dx,hitPage.y);
-    broil=clamp(flux.x+dot(radial,flux.yz)/max(6.,length(radial)),0.,1.);
+    float direction=dot(radial,flux.yz)/max(6.,length(radial));
+    broil=clamp(flux.x+direction*(1.-smoothstep(.94,1.44,flux.x)),0.,1.);
    }
    earShade=max(0.,fillWeight-1.);
    // Opposing surfaces occlude diffuse light only at the actual fold.
@@ -157,7 +158,8 @@ function* bindPatient(T,parent,skull){
     uniform float customDress,lowerDress;
    #endif
    uniform vec4 garmentLayers;
-   uniform float neckTrace,heatedFabric;
+   uniform vec2 neckTrace;
+   uniform float heatedFabric;
    varying float broil;
    uniform vec3 cranialPlane;
    uniform vec2 recoveryTint;
@@ -441,11 +443,22 @@ function* bindPatient(T,parent,skull){
    if((showDetail>.5||weaveDamage.z>11.) && ${apertureTest})discard;
    float tension=smoothstep(0.,.21,-weaveDamage.w);
    float tissueWeight=tension;
-   if(effect.x>.001||abs(effect.w)>.002){
+   // Combine thermal dose before shading. The torch and hearth share
+   // albedo, fibres, relief, gloss and the reduced-detail palette.
+   vec4 surfaceEffect=effect;
+   float woven=weaveDamage.x;
+   if(broil>.0001&&sectionPoint.w<.5&&woven>-.48){
+    float heat=broil*(1.-lockWeight)*mix(1.,heatedFabric,clothMask);
+    if(heat>max(0.,effect.w)){
+     surfaceEffect.w=heat;
+     if(effect.x<=.001)woven=clothMask;
+    }
+   }
+   if(surfaceEffect.x>.001||abs(surfaceEffect.w)>.002){
     if(weaveDamage.x<-.48){
      tissueWeight=paintLocks(raw,effect,diffuseColor.rgb,wet,microHeight);
     }else{
-     tissueWeight=paintTissue(track,effect,diffuseColor.rgb,wet,microHeight,garment);
+     tissueWeight=paintTissue(track,surfaceEffect,diffuseColor.rgb,wet,microHeight,garment,woven);
      lockWeight*=1.-tissueWeight;
     }
    }
@@ -462,26 +475,27 @@ function* bindPatient(T,parent,skull){
     microHeight+=bite*(.12*welt-.21*imprint);
     tissueWeight=max(tissueWeight,bite*(1.-smoothstep(2.5,4.8,d)));
    }
-   // As pressure fades, the residual mark stays on the neck chart.
-   // Neither the hair nor a collar worn over it inherits the mark.
-   if(neckTrace>.001&&tile<.5&&sectionPoint.w<.5&&abs(track.y-102.)<11.){
-    float d=abs(track.y-102.+.046*track.z);
-    float skin=(1.-smoothstep(15.,22.,abs(track.x-314.)))*(1.-clothMask)*(1.-lockWeight);
-    float line=1.-smoothstep(1.65,4.15,d);
-    float rim=(1.-smoothstep(2.8,8.6,d))*(.77+.15*sin(2.9*track.x+.7*track.z));
-    float level=neckTrace*skin;
-    diffuseColor.rgb*=1.-level*(vec3(.19,.39,.32)*line+vec3(.029,.32,.21)*rim);
-    microHeight+=level*(.06*rim-.175*line);
-   }
-   if(broil>.0001&&sectionPoint.w<.5){
-    float heat=broil*(1.-lockWeight)*mix(1.,heatedFabric,clothMask);
-    float toast=smoothstep(.02,.62,heat);
-    float charred=smoothstep(.38,1.,heat);
-    // Keep the scan and weave detail under a broad colour ramp.
-    vec3 toastColor=diffuseColor.rgb*vec3(.77,.285,.125)+vec3(.042,.012,.004);
-    vec3 ash=diffuseColor.rgb*vec3(.145,.067,.046)+vec3(.013,.008,.009);
-    diffuseColor.rgb=mix(mix(diffuseColor.rgb,toastColor,toast),ash,charred);
-    wet*=1.-.76*toast;
+   // The jaw and the front of the neck share rows in the head scan.
+   // Apply the same depth gates as the physical loop in bind space.
+   if(tile<.5&&sectionPoint.w<.5&&track.y<118.&&max(neckTrace.x,neckTrace.y)>.001){
+    float skin=(1.-clothMask)*(1.-lockWeight)*(1.-smoothstep(.02,.28,abs(zone)));
+    if(neckTrace.x>.001&&track.y>94.&&track.z<16.&&track.z> -26.){
+     float tube=(1.-smoothstep(12.,16.,track.z))*smoothstep(-26.,-18.,track.z);
+     tube*=1.-smoothstep(13.5,17.,abs(track.x-314.));
+     float d=abs(track.y-103.6+.046*track.z);
+     float line=1.-smoothstep(1.65,4.15,d);
+     float rim=(1.-smoothstep(2.8,8.6,d))*(.77+.15*sin(2.9*track.x+.7*track.z));
+     float level=neckTrace.x*skin*tube;
+     diffuseColor.rgb*=1.-level*(vec3(.19,.39,.32)*line+vec3(.029,.32,.21)*rim);
+     microHeight+=level*(.06*rim-.175*line);
+    }
+    if(neckTrace.y>.001){
+     float faceMask=smoothstep(1.,21.,raw.z)*(1.-smoothstep(89.,101.,raw.y));
+     faceMask*=skin*smoothstep(20.,42.,raw.y)*(1.-smoothstep(29.,37.,abs(raw.x)));
+     float cool=smoothstep(.01,.54,neckTrace.y),violet=smoothstep(.37,.99,neckTrace.y);
+     vec3 tone=mix(vec3(.51,.83,.98),vec3(.59,.34,.73),violet);
+     diffuseColor.rgb*=mix(vec3(1.),tone,cool*faceMask);
+    }
    }
    if(hasInk>.5){
     vec2 paintUV=hitUV;
@@ -1871,7 +1885,7 @@ function* bindPatient(T,parent,skull){
   fabric.restore()
   showDetail.value=s.detail?1:0
   recoveryTint.value.set(waking.elapsed*.49,waking.shade)
-  neckTrace.value=s.collarMark||0
+  neckTrace.value.set(s.collarMark||0,s.collarTint||0)
   fireActive.value=s.radiant?1:0
   if(s.radiant)fireDose.value.set(s.radiant)
   heatedFabric.value=s.heatedOutfit===s.outfit?1:0

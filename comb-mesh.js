@@ -152,7 +152,7 @@ function carveLocks(T,paths){
   }
   return q
  }
- function transport(){
+ function transport(shield){
   for(const g of guides){
    const nodes=g.nodes
    for(let j=0;j<nodes.length;j++){
@@ -172,7 +172,16 @@ function carveLocks(T,paths){
    for(let j=0;j<12;j++)m[j]=u[j]+(v[j]-u[j])*t
    for(let k=r.loc*3;k<r.end*3;k+=3){
     const i=positions0[k],j=positions0[k+1],l=positions0[k+2]
-    const x=m[0]*i+m[3]*j+m[6]*l+m[9],y=m[1]*i+m[4]*j+m[7]*l+m[10],z=m[2]*i+m[5]*j+m[8]*l+m[11]
+    let x=m[0]*i+m[3]*j+m[6]*l+m[9],y=m[1]*i+m[4]*j+m[7]*l+m[10],z=m[2]*i+m[5]*j+m[8]*l+m[11]
+    // The guides resolve the bulk of the contact. A wide ribbon
+    // can still overhang at its edges. Resolve it before bounds/picks.
+    if(shield){
+     const e=shield.plate.elements,d=e[1]*x+e[5]*y+e[9]*z+e[13]
+     if(d<15){
+      const travel=stockHairPush(e[0]*x+e[4]*y+e[8]*z+e[12],d,e[2]*x+e[6]*y+e[10]*z+e[14],shield.lift,1)
+      x+=e[1]*travel;y+=e[5]*travel;z+=e[9]*travel
+     }
+    }
     out[k]=x;out[k+1]=y;out[k+2]=z
     min.x=Math.min(min.x,x);max.x=Math.max(max.x,x);min.y=Math.min(min.y,y);max.y=Math.max(max.y,y);min.z=Math.min(min.z,z);max.z=Math.max(max.z,z)
     const nx=normals0[k],ny=normals0[k+1],nz=normals0[k+2]

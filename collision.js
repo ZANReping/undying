@@ -1165,7 +1165,9 @@ function rimContact(A,B,out){
  return true
 }
 function besideHead(A,B){
- return B.core&&A.e&&!A.c.free&&A.c.id<3&&A.i<2
+ // Fingers reaching around a loaded collar part the soft hair tips.
+ // Retain the jaw, skull and nape as solid contacts.
+ return B.core&&A.e&&!A.c.free&&A.c.id<3&&(A.i<2||simulation.machine?.current?.effort>0&&grab?.c!==A.c)
 }
 function narrowPair(A,B,hit){
  if(B.e&&A.c.after&&A.c.after===B.c.before&&rimContact(A,B,hit))return

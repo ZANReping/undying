@@ -1299,7 +1299,7 @@ float paintFabric(vec2 uv,vec4 q,inout vec3 c,inout float wet,inout float relief
  wet=mix(wet,gloss,amount);
  return amount;
 }
-float paintTissue(vec3 p,vec4 q,inout vec3 c,inout float sheen,inout float relief,float style){
+float paintTissue(vec3 p,vec4 q,inout vec3 c,inout float sheen,inout float relief,float style,float fabricAmount){
  float k=clamp(q.x,0.,1.),h=q.y;
  vec2 uv=vec2(.88*p.x+.37*p.z,p.y+.215*p.z);
  float fog=mottling(.38*uv),grain=mottling(uv*3.8)-.5;
@@ -1310,7 +1310,7 @@ float paintTissue(vec3 p,vec4 q,inout vec3 c,inout float sheen,inout float relie
   c=mix(c,cool,max(k,.76*min(1.,abs(q.w)*1.62)));
   relief=0.;sheen=0.;return weight;
  }
- if(weaveDamage.x>.48)return paintFabric(uv,q,c,sheen,relief,style);
+ if(fabricAmount>.48)return paintFabric(uv,q,c,sheen,relief,style);
  if(weaveDamage.z<-.4){
   float loss=clamp(k*(.86+.29*fog+.36*grain),0.,1.);
   vec3 margin=mix(c,vec3(.84,.509,.43),.52);
