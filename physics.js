@@ -820,8 +820,8 @@ function freeFall(c,n){
 // Use the same shoulder frame for a supported and a hanging arm.
 const anchorPoint={},relativeBone={}
 // The shoulder blade turns on the ribs and carries the outer end of
-// the clavicle. Use the humerus in chest coordinates, independent of
-// gravity or the camera. The proximal arm, contacts and pins all use
+// the clavicle. Measure elevation in chest coordinates. Only the
+// unsupported hanging load uses world gravity. Contacts and pins use
 // this origin. A detached shoulder has no leverage on the girdle.
 function shoulderPlane(forward){return footSoft(.67,.32,Math.abs(forward))}
 function overheadReach(down,forward){
@@ -829,11 +829,13 @@ function overheadReach(down,forward){
  // motion towards the head needs superior and lateral travel.
  return footSoft(.12,-.98,down)*shoulderPlane(forward)
 }
+function bladeTravel(down,lift){return lift*footSoft(-.19,-.95,down)}
 // Sample the shoulder once at integration. Four successive pin passes
 // can rotate the carrier, but must not advance the joint four times.
 const nextGirdle={}
 function sampleGirdle(out,c,n,shift){
- out.clavicle=out.bladeSlide=0
+ const previous=Math.min(0,c.clavicle||0)
+ out.clavicle=out.bladeSlide=out.protraction=0
  // A split through the shoulder blade interrupts the glide surface,
  // just as it does for the armhole. The upper fragment owns the socket.
  if(c.free||c.socket||!c.edges.length||trunk.cuts[0]?.y<166)return
@@ -841,27 +843,49 @@ function sampleGirdle(out,c,n,shift){
  if(len<8)return
  const v=bodyVector(relativeBone,shift,b.x-n.x,b.y-n.y,nodeHeight(id,b)-nodeHeight(id,n),true,128)
  const length=Math.hypot(v.x,v.y,v.z)
- if(length<1||v.y>=.12*length)return
+ if(length<1)return
  const down=v.y/length
+ // The upper arm drives most of the rotation. A straight elbow
+ // transmits the last part of an overhead reach or a downward pull.
+ let extension=0
+ if(c.edges[1]&&(down>.54||down<-.19)){
+  const fore=c.edges[1],w=fore.b,z=nodeHeight(id,b)
+  const line=(b.x-n.x)*(w.x-b.x)+(b.y-n.y)*(w.y-b.y)+(z-nodeHeight(id,n))*(nodeHeight(id,w)-z)
+  extension=footSoft(.86,.997,line/Math.max(length*fore.len,.01))
+ }
+ if(down>=.12){
+  // Only a trailing, extended arm loads the shoulder downwards.
+  // Let the load fade when the elbow or wrist comes to rest.
+  const w=c.edges[1]?.b
+  const free=c.overhang&&!b.supported&&!b.floorLoad&&!w?.supported&&!w?.floorLoad
+  const gravity=free?footSoft(.46,.95,(nodeHeight(id,n)-nodeHeight(id,b))/length):0
+  const pull=Math.max(c.traction||0,.38*gravity)
+  const target=-.055*pull*extension*footSoft(.54,.97,down)*footSoft(8,32,len)
+  const angle=lerp(previous,target,.38)
+  out.clavicle=angle<-.0002?angle:0
+  return
+ }
  const lift=overheadReach(down,v.z/length)*footSoft(8,32,len)
- out.clavicle=.28*lift
- out.bladeSlide=11.4*footSoft(-.19,-.95,down)*lift
+ const rotation=bladeTravel(down,lift)
+ out.clavicle=.28*lift+.122*rotation*(.72+.28*extension)
+ out.bladeSlide=11.4*rotation
+ out.protraction=9.2*rotation*footSoft(.01,.4,v.z/length)
 }
 function limbOrigin(out,c,n,shift,joint=c){
  const id=c.id,d=side(id),sway=id<3?spine.neck.x-314:0
  bodyPoint(out,shift,n.bx+sway*.91,n.by+sway*d*.36,bindHeight(id,n))
  if(id>2||!joint.clavicle)return out
- // The clavicle swings through 16 degrees. Its outward projection
- // shortens as the blade slides round the ribs near full elevation.
- const rise=32*Math.sin(joint.clavicle)
- const glide=joint.bladeSlide+32*(Math.cos(joint.clavicle)-1)
- const v=bodyVector(relativeBone,shift,d*glide,-rise,0,false,128)
+ // Preserve the clavicle length as the blade slides and the outer
+ // end of the shoulder girdle comes up and around the ribs.
+ const rise=32*Math.sin(joint.clavicle),forward=joint.protraction
+ const glide=joint.bladeSlide+Math.sqrt(32*32-rise*rise-forward*forward)-32
+ const v=bodyVector(relativeBone,shift,d*glide,-rise,forward,false,128)
  out.x+=v.x;out.y+=v.y;out.z+=v.z
  return out
 }
 function anchorRoot(c,n,shift){
  const h=bindHeight(c.id,n)
- if(c.id<3)sampleGirdle(c,c,n,shift)
+ if(c.id<3){sampleGirdle(c,c,n,shift);c.traction=0}
  limbOrigin(anchorPoint,c,n,shift)
  n.px=n.x=anchorPoint.x
  n.py=n.y=anchorPoint.y
@@ -1324,7 +1348,7 @@ function shoulderCorrection(e,yaw,forward){
  const top=Math.PI-e.rest*mirror
  // In forward flexion the humerus tracks slightly out from the ribs.
  // The cone opens continuously as the arm comes alongside the ear.
- const hi=Math.min(top+.14,(top+.035-.12*(1-shoulderPlane(forward)))*range)
+ const hi=Math.min(top+.14,(top+.105-.19*(1-shoulderPlane(forward)))*range)
  const lo=(-.38-.76*footSoft(.08,.87,forward))*range
  let delta=wrap(yaw-e.rest)*mirror
  if(delta<(lo+hi)*.5-Math.PI)delta+=Math.PI*2
@@ -1368,7 +1392,7 @@ function solveChain(c){
     // and can keep the wrist suspended when a supporting arm leaves.
     const d=side(id)
     const load=shoulderReach((nodeHeight(id,b)-nodeHeight(id,a))/len,-d*(b.x-a.x)/len,(b.y-a.y)/len)
-    a.lift=trunk.upper.z+6*load
+    a.lift=trunk.upper.z+6*load+(c.protraction||0)
     a.liftV=0
    }
    const fix=shoulderCorrection(e,angle,(nodeHeight(id,b)-nodeHeight(id,a))/len)
@@ -1530,7 +1554,11 @@ function armTension(c,e,k,x,y,z){
  const stretch=footSoft(.84,1.02,span/length)
  if(!stretch)return
  const v=bodyVector(relativeBone,limbBase(c.id),x,y,z,true,128)
- const load=stretch*footSoft(.07,.82,-v.y/span)
+ // Accumulate a peak for the next integration, independent of how
+ // many constraint projections the grip and pins require this tick.
+ const drawn=stretch*footSoft(.51,.95,v.y/span)
+ if(drawn)c.traction=Math.max(c.traction||0,drawn)
+ const load=stretch*footSoft(.07,.82,-v.y/span)+.72*drawn
  if(!load)return
  const r=upper.len/span
  const dx=a.x+r*x-b.x,dy=a.y+r*y-b.y,dz=base+r*z-nodeHeight(c.id,b)

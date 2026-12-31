@@ -6,7 +6,7 @@
  const V=THREE.Vector3,P=position.array,R=rest.array,reg=a.patient.sections.regionAt
  const base=a.patient.scanned,d=trunk.upper,deg=Math.PI/180
  const B=g.attributes.bindPoint.array
- let clock=2780,checks=0,maxWidth=0,maxArea=0
+ let clock=2780,checks=0,maxWidth=0,maxArea=0,maxDrift=0,maxSlope=0
  const render=()=>a.render(clock+=83)
  function step(n){while(n--)simulate()}
  function init(outfit,bed){
@@ -46,10 +46,10 @@
   }
   assert(crest.length>12&&triangles.length>3000)
  }
- // Sixteen units below the shared stitch, with eight samples per unit.
- const rows=128
- const envelope=[new Float64Array(rows),new Float64Array(rows)]
- function assess(){
+ // The contact patch occupies the first 16 units. Continue through
+ // the next 24 to catch a pinched tip even if the seam is closed.
+ const envelope=[new Float64Array(320),new Float64Array(320)]
+ function assess(profile=false){
   if(!points.length)mapPanel()
   const center=bodyPoint(new V(),d,314,278,0)
   for(const [i,v] of points)bodyVector(v,d,P[3*i]-center.x,P[3*i+1]-center.y,P[3*i+2]-center.z,true,278)
@@ -61,6 +61,7 @@
   let cosine=1
   for(const [n,m] of adjacent)cosine=Math.min(cosine,n.dot(m))
   function inspect(tilt,yaw){
+   const rows=profile?320:128
    const u=Math.cos(tilt*deg),v=Math.sin(tilt*deg)
    const c=Math.cos(yaw*deg),b=Math.sin(yaw*deg)
    const x=q=>q.x*c+q.z*b
@@ -82,10 +83,17 @@
    let peak=0,area=0
    for(let i=0;i<rows;i++){
     const gap=envelope[0][i]+envelope[1][i]
+    if(profile&&i>=8){
+     const prev=envelope[0][i-8]+envelope[1][i-8]
+     const slope=Math.abs(Math.max(0,gap)-Math.max(0,prev))
+     assert(slope<.8,'abrupt release of contact at row '+i+' '+slope)
+     maxSlope=Math.max(maxSlope,slope)
+    }
     peak=Math.max(peak,gap);area+=Math.max(0,gap)/8
    }
    return [peak,area]
   }
+  if(profile)return inspect(0,0)
   return [...inspect(0,0),...inspect(6,0),...inspect(-6,0),...inspect(0,12),...inspect(0,-12),cosine]
  }
  function orient(l,r,f,h){
@@ -135,6 +143,7 @@
   }
   assert(tested>50)
   inspect('rest')
+  assess(true)
   // Probe the posed mesh after a real grab and release as well as the
   // deterministic scans. The second leg is free throughout the drag.
   const c=rig[id].main,edge=c.edges[0],n=edge.b
@@ -151,6 +160,26 @@
   }
   orient(-8,9,3,0)
   assert(assess()[0]>4,'separated legs were drawn together')
+  // Abduction can move the common stitch, but it must not tow the
+  // neighbouring leg across empty space. Measure both directions.
+  for(const fixed of [5,6]){
+   orient(0,0,0,0);assess(true)
+   const stationary=points.filter(([i])=>reg[i]===fixed&&Math.abs(B[3*i]-314)<20&&
+    B[3*i+1]>268&&B[3*i+1]<319).map(([,v])=>[v,v.clone()])
+   assert(stationary.length>1500)
+   let opening=assess()[0]
+   assert(opening>.25,'parallel thighs pulled together')
+   for(const [angle,flex] of [[3,0],[10,0],[16,20],[28,0],[40,20],[45,0],[52,24],[55,0],[68,0]]){
+    if(fixed===5)orient(0,angle,0,flex)
+    else orient(-angle,0,flex,0)
+    const data=assess()
+    assert(data[0]>opening&&data.at(-1)>0,'asymmetric opening folded or stuck at '+angle)
+    opening=data[0]
+    for(const [v,ref] of stationary)maxDrift=Math.max(maxDrift,v.distanceTo(ref))
+    assert(maxDrift<.05,'opposite leg shifted by '+maxDrift)
+   }
+  }
  }
  console.log(checks,'contact views, max front gap',maxWidth.toFixed(3),'max area',maxArea.toFixed(3))
+ console.log('Worst release slope',maxSlope.toFixed(3),'stationary thigh drift',maxDrift.toFixed(4))
 }

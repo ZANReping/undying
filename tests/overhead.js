@@ -28,15 +28,35 @@
   })
  }
  const toWorld=v=>new V(v.x,-v.y,v.z)
- function reach(id,arc,hand,upright=false){
+ // Check the rendered shoulder independently of the bones. The first
+ // ring used to turn edge-on, leaving a hook even at 180 degrees.
+ let minSpan=Infinity,maxHook=0
+ function contour(id){
+  if(dressFit(s.outfit).blouse)return
+  const P=position.array,[r,e]=rig[id].main.nodes,h=nodeHeight(id,r)
+  const local=(x,y,z)=>bodyVector(new V(),d,x-r.x,y-r.y,z-h,true,128)
+  const axis=local(e.x,e.y,nodeHeight(id,e))
+  const out=new V(-axis.y,axis.x,0).normalize().multiplyScalar(side(id))
+  const band=i=>a.patient.pattern.armholes.arms[id].bands[i].map(j=>
+   local(P[3*j],P[3*j+1],P[3*j+2]).dot(out))
+  const first=band(0),rim=Math.max(...first)
+  minSpan=Math.min(minSpan,rim-Math.min(...first))
+  maxHook=Math.max(maxHook,Math.abs(rim-Math.max(...band(20))))
+  assert(minSpan>15&&maxHook<5,'upper arm collapsed or hooked '+[minSpan,maxHook])
+ }
+ const project=v=>v.project(C.camera).multiplyScalar(313.5)
+ function pick(id,hand,depth){
   const c=rig[id].main,node=c.nodes[hand?3:2]
-  const to=new V(node.x,node.y,nodeHeight(id,node)+(upright?0:8))
+  const to=new V(node.x,node.y,nodeHeight(id,node)+depth)
   const q=pts.closest(to,35,k=>k===id,false)
   assert(q?.n,'wrist or palm should be pickable')
-  const project=v=>v.project(C.camera).multiplyScalar(313.5)
   const screen=project(q.world.clone())
   C.beginGrip(q,313.5+screen.x,313.5-screen.y,1)
   const distance=c.edges.slice(0,c.edges.indexOf(grab.edge)).reduce((sum,e)=>sum+e.len,0)+grab.edge.len*grab.k
+  return {c,q,to,distance}
+ }
+ function reach(id,arc,hand,upright=false){
+  const {q,to,distance}=pick(id,hand,upright?0:8)
   const ox=314+d.x,oy=128+d.y
   const offset=q.world.clone().sub(toWorld(to))
   const stop=bodyPoint(new V(),d,314+side(id)*54,128-distance-13,-3)
@@ -52,6 +72,7 @@
   }
   wait(30);render()
   assert(angles(id).every(deg=>deg>(upright?160:164)),'arm stopped short while dragging '+id+' '+angles(id))
+  contour(id)
   assert(C.pinDrag())
  }
  function inspectSleeves(){
@@ -81,6 +102,7 @@
   console.log({bed,arc,hand,lift:show(lift),slip:show(slip)})
   assert(lift.every(deg=>deg>164),'elbow folded after raising the other arm')
   assert(slip.length===2&&slip.every(v=>v<3.5),'pin drift')
+  contour(1);contour(2)
   if(outfit==='sailor')inspectSleeves()
   a.anchors.clear();wait(15);render()
   assert(!a.anchors.rows.length&&!grab)
@@ -101,6 +123,7 @@
   const lift=[...angles(1),...angles(2)]
   console.log(kind,'lift',lift.map(v=>+v.toFixed(2)))
   assert(lift.every(deg=>deg>164),'wrist stuck below head in '+kind)
+  contour(1);contour(2)
   assert(a.anchors.rows.length===2)
   a.anchors.clear();U.release();wait(15);render()
  }
@@ -130,6 +153,7 @@
    }
    for(let j=0;j<30;j++){anchorRoot(c,root,d);solveChain(c)}
    fixLength(c)
+   assert(c.clavicle>.36&&c.clavicle<.42&&c.bladeSlide>11,'girdle did not turn at full extension')
    assert(angles(id).every(deg=>deg>179.5),'shoulder limited by camera coordinates at '+pitch)
    for(const {a,b,len} of c.edges){
     world.set(a.x-b.x,a.y-b.y,nodeHeight(id,a)-nodeHeight(id,b))
@@ -138,4 +162,64 @@
   }
  }
  console.log('OK  bilateral overhead reach in eight chest orientations')
+ console.log('Minimum shoulder span',minSpan.toFixed(2),'outer edge offset',maxHook.toFixed(2))
+ // Reverse the direction. An outstretched arm can pull the shoulder
+ // down, but support at the elbow and slack in the grip remove load.
+ for(const id of [1,2]){
+  const c=rig[id].main,[root,e,w]=c.nodes
+  c.overhang=true
+  const down=(pitch,tension,bent=false)=>{
+   d.frame.q.setFromAxisAngle(sideAxis,pitch*Math.PI/180);refreshFrame(d)
+   bodyVector(axis,d,0,1,0,false,128)
+   base.set(root.x,root.y,nodeHeight(id,root))
+   for(const edge of c.edges){
+    const n=edge.b
+    base.addScaledVector(bent&&n===w?sideAxis:axis,edge.len)
+    n.x=base.x;n.y=base.y;n.lift=base.z-bindHeight(id,n);n.z=0;n.floorLoad=0
+   }
+   if(tension){
+    const target=world.set(w.x,w.y,nodeHeight(id,w)).addScaledVector(axis,6)
+    armTension(c,c.edges[1],1,target.x,target.y,target.z)
+   }
+   anchorRoot(c,root,d)
+   assert(!c.bladeSlide&&c.clavicle>=-.0551&&c.clavicle<=0)
+   return -c.clavicle
+  }
+  e.supported=w.supported=false
+  for(let j=0;j<16;j++)down(-90,false)
+  assert(-c.clavicle>.018,'no depression under gravity')
+  w.supported=true
+  for(let j=0;j<16;j++)down(-90,false)
+  assert(!c.clavicle,'load persisted on a supported wrist')
+  w.supported=false
+  for(let j=0;j<16;j++)down(0,true)
+  const loaded=-c.clavicle,released=down(0,false)
+  assert(loaded>.05&&released>0&&released<loaded,'grip failed to load or unload gradually')
+  for(let j=0;j<16;j++)down(-90,false,true)
+  assert(!c.clavicle,'bent elbow transmitted the full hanging load')
+ }
+ // Repeat the downward stretch through the real camera, first at
+ // the wrist on the floor, then on a palm over the mattress.
+ for(const bed of [false,true])for(const id of [1,2]){
+  init(bed)
+  const {c,q,distance}=pick(id,bed,7)
+  const dx=c.nodes[0].x+side(id)*6-grab.startX,dy=c.nodes[0].y+distance+27-grab.startY
+  for(let i=1;i<=70;i++){
+   const t=footSoft(0,48,i),pos=q.world
+   const dst=project(new V(pos.x+dx*t,pos.y-dy*t,pos.z+8*t))
+   C.moveGrip(dst.x+313.5-grab.pointerX,313.5-dst.y-grab.pointerY)
+   const prev=c.clavicle
+   simulate()
+   assert(Math.abs(prev-c.clavicle)<.025,'sudden shoulder drop')
+   if(i%12===0)render()
+  }
+  render()
+  assert(c.clavicle<-.04&&angles(id).every(deg=>deg<12),'arm did not straighten at side')
+  assert(!rig[3-id].main.clavicle,'other shoulder pulled down')
+  assert(C.pinDrag());wait(16);render()
+  assert(c.clavicle<-.03,'wrist pin lost the pull')
+  a.anchors.clear();wait(16);render()
+  assert(!c.clavicle,'shoulder remained depressed after release')
+ }
+ console.log('OK  downward grip, pin and release on floor and bed')
 }

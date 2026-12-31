@@ -40,10 +40,12 @@
    if(id<3){
     // Measure from the animated end of the clavicle. Still require
     // an exact attachment, including the depth of the chest frame.
-    const {clavicle,bladeSlide}=rig[id].main
-    assert(clavicle>=0&&clavicle<=.28&&bladeSlide>=0&&bladeSlide<=11.4)
-    const x=side(id)*(bladeSlide-32*(1-Math.cos(clavicle)))
-    r.add(bodyVector(new V(),d,x,-32*Math.sin(clavicle),0,false,128))
+    const {clavicle,bladeSlide,protraction}=rig[id].main
+    assert(clavicle>=-.0551&&clavicle<=.42&&bladeSlide>=0&&bladeSlide<=11.4)
+    assert(protraction>=0&&protraction<=9.2)
+    const horizontal=32*Math.cos(clavicle)
+    const x=side(id)*(bladeSlide+Math.sqrt(horizontal**2-protraction**2)-32)
+    r.add(bodyVector(new V(),d,x,-32*Math.sin(clavicle),protraction,false,128))
    }
    const gap=r.distanceTo(new V(n.x,n.y,nodeHeight(id,n)))
    assert(gap<.03,'detached socket '+[id,gap])
