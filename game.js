@@ -967,7 +967,11 @@ for(const event of ['pointerdown','pointermove','pointerup','pointercancel','key
 // A background tab has no input or display frames to catch up on.
 document.addEventListener('visibilitychange',()=>{
  if(document.hidden){webBenchmark?.finish('hidden',false);lastFrame=-1;simulation.last=0;simulation.lag=0;frameMeter?.reset()}
- else frameBudget.request(performance.now(),true)
+ else{
+  const studio=el('instrumentView')?.controls
+  if(studio)studio.drawn=null
+  frameBudget.request(performance.now(),true)
+ }
 })
 function animate(t){
  if(!ready)return
@@ -1817,7 +1821,7 @@ async function startWard(){
   setupModel(part.value);installTurns();installApparatus()
   wardLoader.progress('maps')
   reason='贴图载入失败。请检查资源文件，或刷新页面重试。'
-  await Promise.all([materialReady,instrumentAtlas.decode()])
+  await materialReady
   manager.onLoad=manager.onError=undefined
   reason='3D 画面初始化失败。请更新浏览器或显卡驱动后重试。'
   wardLoader.progress('light')

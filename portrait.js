@@ -31,6 +31,7 @@ function endAwakening(){
 }
 function beginAwakening(t){
  slackFace.active=false
+ slackFace.drawn.ready=false
  endAwakening()
  const slow=s.motion&&!(typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches)
  const f=faceState
@@ -136,25 +137,29 @@ function projectGaze(){
  gaze.tx=Math.tanh(k*(yy*r-xy*s)/span)
  gaze.ty=Math.tanh(k*(xx*s-xy*r)/(span*1.32))
 }
-// A resting eye has no tracking motor. The lids, mandible and coupled
-// globes settle independently in skull coordinates. No state enters a save.
+// Sample the face after reflexes and gaze limits, before external grips.
+// This survives an impact and any number of physics steps between draws.
+// Nothing here enters the save. A restored passive face is already at rest.
 const slackFace={active:false,x:0,y:0,skew:0,lip:0,tone:0,
+ drawn:{ready:false,x:0,y:0,lids:[0,0],open:0,lip:0,bite:0,tension:0,blank:0},
  vx:0,vy:0,vskew:0,vlip:0,vtone:0,vblink:0,vjaw:0}
 function yieldFace(t){
  const p=slackFace,f=faceState,h=headPose(),first=!p.active
  if(first){
+  const last=p.drawn
   p.active=true
-  p.x=clamp(gaze.x+f.leadX,-1,1);p.y=clamp(gaze.y+f.leadY,-1,1)
+  p.x=last.x;p.y=last.y
+  f.blink=(last.lids[0]+last.lids[1])*.5
+  p.skew=(last.lids[1]-last.lids[0])*.5
+  f.jaw=last.open;p.lip=last.lip
   // With the face straight up, retain a small common resting bias in
   // the last direction of attention. Never roll the eyes independently.
   p.side=Math.sign(Math.abs(p.x)>.14?p.x:Math.abs(h.sr)>.14?h.sr:f.biteSide)||1
-  // End the active reflex on loss of vitality, including the last
-  // hit of a long sequence. Never carry the jaw lock or a queued
-  // blink into passive motion. Enter from the current lid, not a
-  // synthetic full blink if consciousness had already been lost.
+  // Stop generating impulses immediately. The visible contraction
+  // fades independently, including an asymmetrical blink or a clench.
   f.clench=f.biteForce=f.flinch=f.stress=0;f.biteAge=Infinity
   p.last=p.start=t
-  p.skew=p.lip=p.tone=0
+  p.tone=0
   p.vblink=p.vjaw=p.vx=p.vy=p.vtone=p.vskew=p.vlip=0
   p.dx=p.dy=p.dz=p.ax=p.ay=p.az=p.period=0
   f.started=t-1000;f.sealed=true
@@ -190,7 +195,9 @@ function yieldFace(t){
  function settle(body,name,speed,target,ms,delay=0){
   // Exact critically damped step. A suspended tab or slow frame
   // cannot overshoot the travel allowed by the eyelid or jaw.
-  const h=s.motion?clamp(age-delay,0,elapsed):ms*20,q=h/ms,decay=Math.exp(-q)
+  const h=first&&!p.drawn.ready?ms*20:clamp(age-delay,0,elapsed)
+  if(!h)return
+  const q=h/ms,decay=Math.exp(-q)
   const delta=body[name]-target,a=p[speed]+delta/ms
   body[name]=target+(delta+h*a)*decay
   p[speed]=(p[speed]-q*a)*decay
@@ -200,11 +207,14 @@ function yieldFace(t){
  }
  settle(p,'tone','vtone',1,78)
  settle(f,'blink','vblink',clamp(.706+.123*gy+.034*gz,.53,.865),120,53)
- settle(p,'skew','vskew',clamp(.025*gx+.012*p.side,-.036,.036),111,54)
+ // Use the same response for both lids. Even a fully shut single lid
+ // will stay within its own range as the mean and difference relax.
+ settle(p,'skew','vskew',clamp(.025*gx+.012*p.side,-.036,.036),120,53)
  settle(f,'jaw','vjaw',clamp(.259+.126*gy+.051*gz,.157,.422),110,12)
  settle(p,'lip','vlip',clamp(.34*gx,-.42,.42),114,41)
  settle(p,'x','vx',.89*Math.tanh(1.66*gx+.63*side),97,42)
- settle(p,'y','vy',.75*Math.tanh(1.39*gy+.106),119,35)
+ const down=.75*Math.tanh(1.39*gy+.106)
+ settle(p,'y','vy',down*(down<0?.096/.126:1),119,35)
  f.clench=0
 }
 

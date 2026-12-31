@@ -499,15 +499,19 @@ function makeFeatures(T,scan,source,stamp,locks){
  // Iris tracking is independent of the face mesh, even on display
  // frames between two updates of a resting carrier.
  face.trackGaze=()=>{
-  const f=faceState,passive=isDown(),blank=passive?0:face.blank
-  // Both meshes invert this rotation to sample the original iris. The
-  // upper lid leaves less clearance above the pupil than below it.
-  const gx=passive&&slackFace.active?slackFace.x:clamp(gaze.x+f.leadX,-1,1)
-  const gy=passive&&slackFace.active?slackFace.y:clamp(gaze.y+f.leadY,-1,1)
-  const limit=Math.min(1,1.19/Math.max(.01,Math.hypot(gx,gy)))
-  const roll=passive?0:simulation.machine?.current?.distress||0
-  const a=-gx*.165*limit*(1-blank)*(1-roll)
-  const b=lerp(lerp(gy*limit*(gy<0?.096:.126),.21*.065,blank),-.49,roll)
+  const f=faceState,last=slackFace.drawn,passive=isDown()
+  if(!passive){
+   // Save the angles actually sampled by both eyes. A reflex can roll
+   // them well outside the usual tracking range. Limit voluntary gaze
+   // only, so the passive spring can travel back through the full arc.
+   const gx=clamp(gaze.x+f.leadX,-1,1),gy=clamp(gaze.y+f.leadY,-1,1)
+   const limit=Math.min(1,1.19/Math.max(.01,Math.hypot(gx,gy)))
+   const roll=simulation.machine?.current?.distress||0,blank=face.blank
+   last.x=gx*limit*(1-blank)*(1-roll)
+   last.y=lerp(lerp(gy*limit*(gy<0?.096:.126),.21*.065,blank),-.49,roll)/.126
+  }
+  const direction=passive&&slackFace.active?slackFace:last
+  const a=-direction.x*.165,b=direction.y*.126
   const c=Math.cos(a),sA=Math.sin(a),r=Math.cos(b),t=Math.sin(b)
   rotation.set(c,0,sA,sA*t,r,-c*t,-sA*r,t,c*r)
  }
@@ -515,11 +519,13 @@ function makeFeatures(T,scan,source,stamp,locks){
   const f=faceState,passive=isDown()
   // Passive lids and a relaxed jaw remain poseable with a precision
   // grip. A missing eye still uses its existing socket/seal animation.
-  const tone=passive&&slackFace.active?slackFace.tone:0
+  const last=slackFace.drawn,relaxing=passive&&slackFace.active
+  const tone=relaxing?slackFace.tone:0
+  const record=!passive&&lidPreview==null&&!bitePreview
   const blank=s.motion?f.vacant:[0,.34,1][missingHemispheres()]
   // Relax the raised corners of the resting mouth. Use the same seam
   // for geometry, dental arches, shader and precision hit tests.
-  face.blank=face.uniforms.defocus.value=lerp(blank,.827,tone)
+  face.blank=face.uniforms.defocus.value=passive?lerp(last.blank,.827,tone):blank
   contacts.update()
   const hurtAt=contacts.load
   const held=face.pincer
@@ -543,18 +549,20 @@ function makeFeatures(T,scan,source,stamp,locks){
    pinAt.setComponent(k,pin.x);pinLoad.setComponent(k,pin.y)
   }
   const grip=!passive&&missingHemispheres()<2?(bitePreview?1:f.clench||0):0
-  const bite=grip+.58*grip*(1-grip)
+  const bite=passive?last.bite*(1-tone):grip+.58*grip*(1-grip)
   const strain=passive?0:simulation.machine?.current?.distress||0
-  const stress=passive?0:Math.max(bite,.82*strain,(1-blank)*(1-tone)*clamp(f.stress*.9+.65*reaction.pull+.84*f.flinch+.44*bite,0,1))
+  const stress=passive?last.tension*(1-tone):Math.max(bite,.82*strain,(1-blank)*clamp(f.stress*.9+.65*reaction.pull+.84*f.flinch+.44*bite,0,1))
   for(let i=0;i<2;i++){
    const d=i?1:-1,hurt=hurtAt[i]
-   const flinch=passive?0:f.flinch*(reaction.side===d?1.28:.82)
-   const blink=f.blink+d*(passive&&slackFace.active?slackFace.skew:waking.skew)
-   const natural=clamp(blink+flinch+.21*(bitePreview?0:stress)+.56*hurt*(passive?0:1-tone),0,1)
    const droop=absent.getComponent(i)*.324
-   const active=Math.max(lidPreview??lerp(lerp(natural,.12,strain),1,droop),smooth(.06,.552,bite))
-   const vacant=lerp(.258+d*.018+.09*hurt,1,droop)
-   const lid=lerp(active,vacant,blank*(1-tone))
+   let lid=last.lids[i]
+   if(!passive){
+    const flinch=f.flinch*(reaction.side===d?1.28:.82)
+    const natural=clamp(f.blink+d*waking.skew+flinch+.21*(bitePreview?0:stress)+.56*hurt,0,1)
+    const active=Math.max(lidPreview??lerp(lerp(natural,.12,strain),1,droop),smooth(.06,.552,bite))
+    lid=lerp(active,lerp(.258+d*.018+.09*hurt,1,droop),blank)
+    if(record)last.lids[i]=lid
+   }else if(relaxing)lid=lerp(clamp(f.blink+d*slackFace.skew,0,1),1,droop*tone)
    // Retain each material edge independently. A second strip on the
    // same socket must never relax the first, or freeze the other eye.
    resting[i]=lid
@@ -573,9 +581,17 @@ function makeFeatures(T,scan,source,stamp,locks){
   }
   face.tension=stress
   face.bite=clenched.value=bite
-  face.lip=clamp(hurtAt[3]-hurtAt[4]+.25*bite*f.biteSide+tone*slackFace.lip,-1,1)
+  const lip=passive?(relaxing?slackFace.lip:last.lip):.25*bite*f.biteSide
+  face.lip=clamp(hurtAt[3]-hurtAt[4]+lip,-1,1)
   const lock=1-smooth(0,.64,bite)
-  face.open=lerp(lock*clamp(f.jaw+.32*strain+stress*(.119+.061*f.breath)+.25*hurtAt[2]*(passive?0:1-tone),0,1),.244,blank*(1-tone))
+  face.open=passive?(relaxing?f.jaw:last.open):
+   lerp(lock*clamp(f.jaw+.32*strain+stress*(.119+.061*f.breath)+.25*hurtAt[2],0,1),.244,blank)
+  // Sample intrinsic motion once. Inlets, taped lids and live grips
+  // remain independent constraints and must not be applied twice.
+  if(record){
+   last.tension=stress;last.bite=bite;last.open=face.open
+   last.blank=blank;last.lip=lip;last.ready=true
+  }
   let bias=0
   if(face.inlet&&!held&&!bitePreview)face.open=Math.max(face.open,face.inlet)
   face.jaw=face.open

@@ -264,10 +264,22 @@
  s.health=12
  m.command('primary');step(78);paint()
  assert(gallows.rigid>.5&&!gallows.effort&&!isDown())
- step(70);paint()
+ // Physics can drop the motor contribution before the next presentation.
+ // The last rendered angles, lids and jaw must still be the starting pose.
+ const expression=()=>{
+  const f=a.patient.face
+  return [f.uniforms.eyeRotation.value.elements[5],...f.eyes,f.open,f.jaw,f.tension]
+ }
+ const strained=expression()
+ assert(strained[0]<-.32&&strained[3]>.3)
+ step(70);updateExpression(now+58,58);paint()
  assert(isDown()&&!gallows.effort&&!gallows.distress&&!gallows.rigid)
+ expression().forEach((v,i)=>assert(Math.abs(v-strained[i])<1e-6,'lost expression '+i))
+ updateExpression(now+130,130);paint()
+ assert(expression()[0]>strained[0]&&expression()[0]<-.18)
  const last=effects.length;step(45);assert.equal(effects.length,last)
  release()
+ updateExpression(now,0)
  assert(!cinch.array.some(v=>v>0),'residual compression')
  function idleSleep(){
   for(let j=0;j<360&&!restIsland.asleep;j++)step()

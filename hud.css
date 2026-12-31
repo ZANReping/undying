@@ -308,7 +308,7 @@ body{
  touch-action:none;background-color:#cddfff0c
 }
 #quickTools.sliding,#quickTools.sliding>*{cursor:grabbing}
-#quickTools canvas,.tool canvas{display:block;width:90%;height:auto;pointer-events:none;filter:drop-shadow(0 3px 3px #03061170)}
+#quickTools .toolSprite,.tool .toolSprite{width:90%;filter:drop-shadow(0 3px 3px #03061170)}
 #game #quickTools [aria-pressed=true],#game .tool.selected{background:radial-gradient(ellipse at 50% 120%,#e4b86346,transparent),#ffe1a014;
  box-shadow:inset 0 0 0 1.6px #f6d188,inset 0 2px 8px #ffe1ac24,0 2px 12px #dda74425}
 #game :is([data-quick],[data-edge])>i,.tool>i{position:absolute;top:4px;left:4px;--symbol:14px;color:#ebf4ff}
@@ -454,12 +454,12 @@ body{
 .section-title button{font-size:13px;gap:5px;border:1px solid #fff2;padding:0 9px;height:36px;--symbol:16px;background:#fff1;flex:none}
 #tools{position:relative;max-height:min(47dvh,455px);overflow-y:auto;overscroll-behavior:contain;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));
  gap:7px;min-height:0;scroll-padding-block:4px;touch-action:pan-y;scrollbar-width:thin;scrollbar-color:#ffffff54 transparent}
-.toolSlot{position:relative;height:100px}
+.toolSlot{position:relative;--slotH:100px;height:var(--slotH)}
 #game .tool{width:100%;height:100%;background-color:#d2e4ff0d;border:1px solid #ecf4ff24;border-radius:17px;
  display:flex;flex-direction:column;gap:1px;font-size:13px;color:#f4f7ff;justify-content:flex-end;padding-bottom:9px;line-height:1.2}
 #game .tool>i{top:9px;left:8px}
-.tool canvas{width:65%;max-width:69px;max-height:70%;object-fit:contain}
-.tool.locked canvas{opacity:.56}
+.tool .toolSprite{width:min(65%,calc(var(--slotH) * .63))}
+.tool.locked .toolSprite{opacity:.56}
 #game .tool.locked{color:var(--muted)}
 #game .pin{position:absolute;right:0;top:0;width:36px;height:36px;align-items:flex-start;justify-content:flex-end;padding:7px;z-index:1;
  color:#c3cfe1bb;border-radius:0 14px 0 16px}
@@ -470,7 +470,7 @@ body{
 @media(max-width:585px){
  #toolBoxPanel{padding:10px}
  #tools{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
- .toolSlot{height:clamp(80px,23vw,102px)}
+ .toolSlot{--slotH:clamp(80px,23vw,102px)}
  #game .tool{border-radius:14px;font-size:12px;padding-bottom:7px}
  .section-title{font-size:15px}
  .section-title button{--symbol:16px;font-size:12px;height:34px;padding:0 7px}
@@ -483,7 +483,7 @@ body{
  .section-title{margin-bottom:6px}
  .section-title button{height:31px}
  #game .tool{font-size:12px;padding-bottom:6px}
- .toolSlot{height:77px}
+ .toolSlot{--slotH:77px}
 }
 
 /* Context menus and the physical tool controls. */

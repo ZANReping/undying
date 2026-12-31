@@ -1,4 +1,4 @@
-"""Produce the twelve transparent toolbar renderings from their in-game meshes."""
+"""Render tools 14–25 and bundle all three original toolbar sheets."""
 from pathlib import Path
 import sys
 import os
@@ -41,9 +41,16 @@ with sync_playwright() as pw:
     }""")
     assert not errors,errors
     browser.close()
-    start='const extraInstruments=new Image()'
+    start='const toolSheets=['
     p=ROOT/'icons.js'
-    body=p.read_text().split(start)[0]
-    p.write_text(body.rstrip()+'\n'+start+"\nextraInstruments.src='"+src+"'\n")
+    body,marker,_=p.read_text().partition(start)
+    if not marker:
+        raise ValueError('Missing tool sheet table')
+    def webp(name):
+        data=(ROOT/'assets'/name).read_bytes()
+        return 'data:image/webp;base64,'+base64.b64encode(data).decode('ascii')
+    sheets=[(0,4,3,webp('instruments.webp')),(12,1,1,webp('tweezers.webp')),(13,3,4,src)]
+    rows=[f" {{first:{first},cols:{w},rows:{h},src:'{url}'}}" for first,w,h,url in sheets]
+    p.write_text(body+start+'\n'+',\n'.join(rows)+'\n]\n')
     Path(sys.argv[1]).with_name('new-tools.webp').write_bytes(base64.b64decode(src.split(',')[1]))
     print('Rendered in-game tools 14–25',len(src))

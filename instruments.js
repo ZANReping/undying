@@ -693,13 +693,15 @@ function makeToolStudio(T,kit){
   if(play)info.clock+=dt
   const u=info.clock,key=[i,yaw,pitch,zoom,roll,u].join('/')
   if(key===info.drawn)return
-  info.drawn=key
+  const ctx=view.getContext('2d')
+  if(!ctx||ctx.isContextLost?.())return
   const model=kit.get(i),obj=model.root,owner=obj.parent
   v.copy(obj.position);axis.copy(obj.quaternion)
   scene.add(obj);obj.position.set(0,0,0);obj.quaternion.identity()
   const span=view.width/view.height
-  const w=Math.min(r.domElement.width,view.width),h=Math.round(w/span)
+  const w=Math.min(r.domElement.width,Math.floor(r.domElement.height*span),view.width),h=Math.round(w/span)
   try{
+   if(!w||!h)return
    if(!model.centre){
     model.animate(0,0,0)
     const box=new T.Box3().setFromObject(obj,true)
@@ -720,13 +722,13 @@ function makeToolStudio(T,kit){
    // a high DPI canvas, bilinear sampling reaches one row beyond h.
    r.setViewport(0,0,w,h);r.setScissor(0,0,w+2,h+2);r.setScissorTest(true)
    r.render(scene,cam)
-   const ctx=view.getContext('2d')
    ctx.clearRect(0,0,view.width,view.height)
    ctx.drawImage(r.domElement,0,r.domElement.height-h,w,h,0,0,view.width,view.height)
   }finally{
    scene.remove(obj);if(owner)owner.add(obj)
    obj.position.copy(v);obj.quaternion.copy(axis)
   }
+  info.drawn=key
  }
 }
 function openInstrument(){
@@ -743,6 +745,8 @@ function openInstrument(){
   </div>`)
  const view=el('instrumentView')
  const state=view.controls={play:s.motion,clock:0,last:performance.now()}
+ // A paused display still needs a fresh copy when its backing store returns.
+ view.addEventListener('contextrestored',()=>{state.drawn=null})
  function home(){
   const angle=[-.34,-.29,.68,-.27,-.18,-.2,-.25,-.153,-.24,-.53,-.35,-.35,-.35,.23,-.39,-.49,-.41,-.37,-.42,-.32,-.25,-.61,-.46,-.31,-.52][state.i]
   Object.assign(state,{yaw:.24,pitch:.23,roll:angle,zoom:1,drawn:null})

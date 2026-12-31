@@ -242,7 +242,7 @@ function* assembleAvatar(stage=makeWardScene()){
  const anchors=simulation.anchors=typeof makeWorldPins==='function'?makeWorldPins(T,model,patient,loose,ward,
   workshop?.points||makeTouchPoints(T,model,patient,loose,ward),headwear,coats):null
  const waste=makeDisposal(T,ward,patient,loose,remnants,workshop,field,headwear,coats)
- let hairStudy=false,hatFit=null,poseTime=-Infinity,poseBlink=-1,poseJaw=0,poseBite=0,poseStamp='',poseEpoch=-1,poseRoll=0,poseTilt=0,poseTurn=0
+ let hairStudy=false,hatFit=null,poseTime=-Infinity,poseBlink=-1,poseJaw=0,poseBite=0,poseTone=0,poseStamp='',poseEpoch=-1,poseRoll=0,poseTilt=0,poseTurn=0
  // headPose returns scratch storage. Posing a carrier also requests a
  // head in *local* coordinates. Cache the world transform we actually
  // display, never that last request from inside the solver.
@@ -277,6 +277,7 @@ function* assembleAvatar(stage=makeWardScene()){
   // cuff setting does not change the skin, shoes or underlying outfit.
   const stamp=fitToken(false)+'|'+cupSize()+'|'+patient.dyes.version+'|'+s.detail+'|'+(s.sectionOrgans!==false)+'|'+markRevision+'|'+s.motion+'|'+(s.health<=0?2:+isDown())
   const face=faceState
+  const tone=slackFace.active?slackFace.tone:0
   // A quiet island solves a periodic contact check, then goes back
   // to sleep. Refresh the slow pose on the first following display
   // frame rather than stacking a full upload on top of that check.
@@ -294,11 +295,11 @@ function* assembleAvatar(stage=makeWardScene()){
    !dialog.open&&!inside&&!grab&&drift<.014&&!loose.moving&&!loose.held&&!patient.precision.current&&
    !patient.nails?.pulling&&!patient.footwear?.moving&&!patient.footwear?.hold&&!waking.active&&
    t>=poseTime&&t-poseTime<wait&&Math.abs(face.blink-poseBlink)<.035&&
-   Math.abs(face.clench-poseBite)<.025&&Math.abs(face.jaw-poseJaw)<.025
+   Math.abs(face.clench-poseBite)<.025&&Math.abs(face.jaw-poseJaw)<.025&&Math.abs(tone-poseTone)<.025
   if(!reuse){
    patient.update(t,s.outfit==='sailor',lidPreview,inside,bitePreview)
    poseTime=t;poseStamp=dialog.open?'':stamp;poseEpoch=restIsland.epoch
-   poseBlink=face.blink;poseBite=face.clench;poseJaw=face.jaw
+   poseBlink=face.blink;poseBite=face.clench;poseJaw=face.jaw;poseTone=tone
    poseRoll=f.roll;poseTilt=f.tilt;poseTurn=f.turn
   }else patient.face.trackGaze()
   const profile=simulation.profile
@@ -516,7 +517,7 @@ function* assembleAvatar(stage=makeWardScene()){
  const cropIndex=new T.BufferAttribute(new Uint32Array(source.attributes.position.count*4),1)
  crop.setIndex(cropIndex)
  let cropVersion=-1,lastPortrait=-Infinity,portraits=0
- let prevBite=0,prevBlink=-1,prevJaw=0,prevX=0,prevY=0,prevTurn=0,prevRevision=-1,prevPixel=false,prevStatus
+ let prevBite=0,prevLeft=-1,prevRight=-1,prevJaw=0,prevX=0,prevY=0,prevTurn=0,prevRevision=-1,prevPixel=false,prevStatus
  // The inset and its enlarged view are relative to the shoulders.
  // Preserve head movement within the neck's range. A larger tilt carries
  // the camera along too, so it cannot end up looking down on the crown.
@@ -536,11 +537,14 @@ function* assembleAvatar(stage=makeWardScene()){
   shot(ctx,faceCenter.x,faceCenter.y,faceCenter.z,117,0,0,false,1,0,0,faceBasis)
  }
  function inset(t){
-  const blink=faceState.blink,jaw=faceState.jaw,age=t-lastPortrait
+  // The tracking target may already be neutral while the displayed
+  // eyes and expression are still moving. Sample the actual face.
+  const {eyes,bite,jaw}=patient.face,age=t-lastPortrait
+  const direction=slackFace.active?slackFace:slackFace.drawn
   const distant=controls.state.distance>2260||patient.footwear?.hold
   const status=s.health<=0?2:+isDown(),change=prevRevision!==markRevision||s.pixel!==prevPixel||status!==prevStatus
-  const express=Math.abs(faceState.clench-prevBite)>.042||Math.abs(blink-prevBlink)>.055||Math.abs(jaw-prevJaw)>.06
-  const move=Math.abs(gaze.x-prevX)+Math.abs(gaze.y-prevY)+Math.abs(faceState.orientation-prevTurn)*6
+  const express=Math.abs(bite-prevBite)>.042||Math.abs(eyes[0]-prevLeft)>.055||Math.abs(eyes[1]-prevRight)>.055||Math.abs(jaw-prevJaw)>.06
+  const move=Math.abs(direction.x-prevX)+Math.abs(direction.y-prevY)+Math.abs(faceState.orientation-prevTurn)*6
   const hauling=busyPose()
   const loaded=slowScene&&s.far!==false
   const mobile=touch&&s.far!==false
@@ -548,7 +552,7 @@ function* assembleAvatar(stage=makeWardScene()){
   // changed status or topology. Keep at least two samples per blink.
   if(simulation.webLoad&&!change&&!express&&age>=0&&age<(move>.022?121:292))return
   if(mobile&&!change&&age>=0&&age<(loaded||economy?76:49))return
-  const due=distant?360:move>.022?(loaded?122:hauling||economy?96:software?83:mobile?68:32):
+  const due=distant&&!(status&&move>.022)?360:move>.022?(loaded?122:hauling||economy?96:software?83:mobile?68:32):
    quietView?600:software?510:economy?320:loaded?252:164
   if(age>=0&&!change&&!express&&age<due)return
   const {x,y,z}=skull.position
@@ -584,7 +588,8 @@ function* assembleAvatar(stage=makeWardScene()){
    if(s.pixel)showFace(closeup.canvas)
   }finally{body.geometry=source}
   lastPortrait=t;portraits++
-  prevBite=faceState.clench;prevBlink=blink;prevJaw=jaw;prevTurn=faceState.orientation;prevX=gaze.x;prevY=gaze.y
+  prevBite=bite;prevLeft=eyes[0];prevRight=eyes[1];prevJaw=jaw
+  prevTurn=faceState.orientation;prevX=direction.x;prevY=direction.y
   prevRevision=markRevision;prevPixel=s.pixel;prevStatus=status
  }
  const neuroStudies=[],midline=[new T.Plane(new T.Vector3(-1,0,0),314)]
