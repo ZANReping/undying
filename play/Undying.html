@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-version="3019.18">
+<html lang="zh-CN" data-version="3019.19">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#060a13">
@@ -58660,6 +58660,27 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
   slot.ready|=flag
   return slot.data
  }
+ // Allow the front of the cloth to turn under the seam gradually.
+ // The original flat pattern has far more rows along the two openings
+ // than at their junction. Narrowing the join alone makes a deep V.
+ // Bake the extra path length once, in the same frame as the pattern.
+ let seamAllowance,seamStencil,gussetDrivers
+ function turnAllowance(list,k,row,x,y,z,length,extended){
+  const v=z+2.4,w=abs(x)
+  const extra=extended?0:length*smooth(250,272,row.y)*smooth(317,279,row.y)*
+   smooth(14,2.5,abs(row.x))*bell((row.z+2.4)/15)
+  const u=y+extra-265
+  // A rounded turn, tangent to both panels. Only take up inward
+  // slack. Preserve the outside contour and the original edge UVs.
+  const radius=Math.cbrt(abs(u/(16.3+length))**3+abs(v/24.7)**3)
+  const slack=1-radius,soft=.064
+  const pad=slack<=-soft?0:slack>=soft?slack:(slack+soft)**2/(4*soft)
+  const weight=smooth(-4,8,z)*smooth(258,270,y+extra)*smooth(301,288,y+extra)*smooth(13,4,w)
+  const gain=.96*weight*pad/Math.max(.25,radius)
+  const fan=(extended?2.6:1.8)*row.anchor*smooth(0,10,v)*smooth(20,11,z)*
+   smooth(295,283,y+extra)*smooth(11,3,abs(row.x))
+  if(extra||gain||fan)list.push(k,Math.sign(row.x)*fan,extra+gain*u,gain*v)
+ }
  function cut(fit){
   cachedLegs=false
   lastStyle=null;panelsFor=null
@@ -58671,6 +58692,10 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
   const bottom=garmentCodes[fit.visibleBottom]>4
   const out={x:0,y:0,z:0}
   const up=cutNumber(fit,true),down=cutNumber(fit,false)
+  const extended=fit.visibleBottom==='petal'||fit.visibleBottom==='lemon'
+  const drivers=extended?[[],[]]:null
+  const length=fit.skirt||fit.visibleBottom==='none'?0:extended?7.1:fit.outerBottom==='none'?4.5:2.7
+  const allowance=[]
   for(let j=0;j<rows.length;j++){
    const {x,y,z,id}=rows[j],k=(base+j)*3
    const shape=y<218.5?upper:lower
@@ -58694,11 +58719,13 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
    // Carry the shared cloth course past the top of the notch. Ease
    // the adjoining rows over a wider span so the turn stays welded
    // during a stride, without adding a rigid quad between the legs.
-   if((fit.visibleBottom==='petal'||fit.visibleBottom==='lemon')&&id>=3&&
-      y>250&&y<317&&abs(x)<14){
-    const course=smooth(250,272,y)*smooth(317,279,y)*smooth(14,2.5,abs(x))
-    Y+=7.1*course*bell((z+2.4)/15)
-    X*=1-.73*course*smooth(8,2.4,abs(x))*bell((z+2.4)/13)
+   if(length&&id>=3&&y>250&&y<317&&abs(x)<14){
+    if(extended){
+     const course=smooth(250,272,y)*smooth(317,279,y)*smooth(14,2.5,abs(x))
+     Y+=length*course*bell((z+2.4)/15)
+     X*=1-.73*course*smooth(8,2.4,abs(x))*bell((z+2.4)/13)
+    }
+    turnAllowance(allowance,k,rows[j],X,Y,Z,length,extended)
    }
    if(top&&(id<3||id===3&&y<282)){
     out.x=X;out.y=Y;out.z=Z
@@ -58771,9 +58798,18 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
     clothAxes[off]=u;clothAxes[off+1]=id===3?0:local[k+1]
     clothAxes[off+2]=id===3?z0-sz:local[k+2]
     clothAxes[off+3]=Math.sign(u)*Math.min(1,abs(u)/(arm?11:24))
-    clothAxes[off+5]=weights[j]*(1-.57*posterior)*(1-.74*apron)
+    // The back of a longer gusset hangs from the pelvis. Transfer
+    // rotation to the two legs gradually across the bias of the cloth.
+    const gusset=extended&&hint>=5?smooth(28,7,abs(x))*smooth(268,276,y)*
+     smooth(320,296,y)*smooth(16,-10,z):0
+    const drive=weights[j]*(1-.57*posterior)*(1-.74*apron)
+    clothAxes[off+5]=drive
+    if(gusset&&drive)drivers[hint-5].push(off+5,drive,drive*.9*gusset)
    }
   }
+  gussetDrivers=drivers?.map(values=>({data:Float64Array.from(values),load:0}))
+  seamAllowance=Float32Array.from(allowance)
+  if(seamAllowance.length)seamStencil??=hipPatch(true)
   geo.attributes.bindPoint.needsUpdate=true
   geo.attributes.section.needsUpdate=true
  }
@@ -59077,12 +59113,13 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
   // away. A common separating plane then projects thigh skin through
   // the back of the hip. Let the local capsule contacts take over.
   const facing=(dx*ex+dy*ey+dz*ez)*sqrt(ia*ib)
-  const gain=smooth(.75,6,Math.max(hx*dx+hy*dy+hz*dz,-hx*ex-hy*ey-hz*ez)/hip)*smooth(.42,.88,facing)
+  const inwardL=(hx*dx+hy*dy+hz*dz)/hip,inwardR=-(hx*ex+hy*ey+hz*ez)/hip
+  const inward=Math.max(inwardL,inwardR)
+  const gain=smooth(.75,6,inward)*smooth(.42,.88,facing)
   const parallel=smooth(.74,.96,facing)
   const span=Math.hypot(f.x-g.x,f.y-g.y,f.z-g.z)
   const muscle=parallel*smooth(60,49,span)*(1.48+.62*smooth(50,43,span))
-  if(!gain&&!muscle)return
-  for(let j=0;j<medial.length;j+=3){
+  if(gain||muscle)for(let j=0;j<medial.length;j+=3){
    const k=medial[j],load=medial[j+1],d=load<0?-1:1
    const x=p[k],y=p[k+1],z=p[k+2]
    // Signed distance to the local bisector of the two swept axes.
@@ -59123,6 +59160,33 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
    const push=load*Math.min((shift-volume)*pressure,8*sqrt(squared))/squared
    p[k]+=push*nx;p[k+1]+=push*ny;p[k+2]+=push*nz
   }
+  if(!seamAllowance?.length)return
+  // When a raised leg crosses the centre, the short inside courses
+  // can reverse order. Give each opening room along its own tangent.
+  // The first row is welded to the pelvis, so its lateral weight is 0.
+  const upright=Math.min(a.c*a.cp,b.c*b.cp)
+  const shear=gussetDrivers?smooth(2,14,inward)*smooth(.97,.5,upright):0
+  if(shear){
+   const left=smooth(10,27,inwardL)*smooth(.97,.6,a.c*a.cp)
+   const right=smooth(10,27,inwardR)*smooth(.97,.6,b.c*b.cp)
+   if(left||right){
+    const fan=seamStencil.fan
+    for(let j=0;j<fan.length;j+=2){
+     const scale=fan[j+1]
+     p[fan[j]]+=scale*(scale<0?left:right)
+    }
+   }
+   relaxPatch(seamStencil,7*shear,.69)
+  }
+  // As the two axes diverge, release the cloth to its individual
+  // leg frames. Everything here precedes the final pelvis transform.
+  const tension=smooth(.48,.84,facing)*smooth(88,61,span)*smooth(.28,.82,upright)
+  if(!tension)return
+  for(let j=0;j<seamAllowance.length;j+=4){
+   const k=seamAllowance[j]
+   p[k]+=tension*seamAllowance[j+1];p[k+1]+=tension*seamAllowance[j+2];p[k+2]+=tension*seamAllowance[j+3]
+  }
+  relaxPatch(seamStencil.front,4,.57*tension)
  }
  // A deep fold shortens the inside of the hip. Project only the
  // compressed courses onto the tangent bisecting pelvis and femur.
@@ -59311,32 +59375,52 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
  // drive their incident edges almost parallel while the two thighs have
  // different inclinations. Work on the original welded triangles only.
  let hipStencil
+ function hipPatch(seam){
+  const near=new Map()
+  for(let i=0;i<index.length;i+=3)for(let o=0;o<3;o++){
+   const k=3*index[i+o]
+   if(k<3*base)continue
+   const {x,y,z}=rows[k/3-base]
+   if(seam?(y<=260||y>=313||abs(x)>=20||z<=-27):
+    (y<231||y>316||abs(x)>67||abs(x)>12&&z< -19))continue
+   if(!near.has(k))near.set(k,new Set())
+   near.get(k).add(3*index[i+(o+1)%3]).add(3*index[i+(o+2)%3])
+  }
+  const links=[],lookup=[],gain=[],weights=[],fan=[],front=[],tension=[]
+  for(const [k,h] of near){
+   const {x,y,z}=rows[k/3-base]
+   if(seam){
+    const w=smooth(260,277,y)*smooth(313,293,y)*smooth(20,12,abs(x))*smooth(-27,-13,z)
+    if(w<=.001)continue
+    const {id,anchor}=rows[k/3-base]
+    if(id===5||id===6){
+     const t=anchor*smooth(19,5,abs(x))*smooth(304,290,y)*smooth(-13,-4,z)*smooth(23,14,z)
+     if(t)fan.push(k,4.6*side(id)*t)
+    }
+    const turn=smooth(269,276,y)*smooth(303,289,y)*smooth(16,6,abs(x))*smooth(-5,5,z)*smooth(22,17,z)
+    if(turn>.001){front.push(k,links.length,h.size);tension.push(turn)}
+    weights.push(w)
+   }else{
+    const w=smooth(231,248,y)*smooth(317,306,y)*smooth(67,54,abs(x))*Math.max(smooth(-19,-7,z),smooth(12,3,abs(x)))
+    const f=smooth(-7,7,x)
+    gain.push(w,f,smooth(.5,.2,abs(f-.5)))
+   }
+   lookup.push(k,links.length,h.size);links.push(...h)
+  }
+  const patch={indices:Int32Array.from(lookup),links:Int32Array.from(links),gain:Float32Array.from(gain),
+   load:seam?Float32Array.from(weights):new Float64Array(lookup.length/3),
+   fan:Float32Array.from(fan),buf:new Float32Array(lookup.length)}
+  // The common case needs just the front turn. Both passes operate
+  // sequentially, so share the neighbour table and scratch memory.
+  if(seam)patch.front={indices:Int32Array.from(front),load:Float32Array.from(tension),links:patch.links,buf:patch.buf}
+  return patch
+ }
  function spreadHip(frames,pressure){
   const gain=id=>smooth(dressFit(s.outfit).visibleBottom==='gym'?.16:.38,-.49,frames[id][278].c*frames[id][278].cp)*smooth(.23,.64,frames[id][278].sp)
   const l=gain(5),r=gain(6)
   if(!l&&!r)return
-  if(!hipStencil){
-   const near=new Map()
-   for(let i=0;i<index.length;i+=3)for(let o=0;o<3;o++){
-    const k=3*index[i+o]
-    if(k<3*base)continue
-    const {x,y}=rows[k/3-base]
-    if(y<231||y>316||abs(x)>67||abs(x)>12&&rows[k/3-base].z<-19)continue
-    if(!near.has(k))near.set(k,new Set())
-    near.get(k).add(3*index[i+(o+1)%3]).add(3*index[i+(o+2)%3])
-   }
-   const links=[],lookup=[],gain=[]
-   for(const [k,h] of near){
-    const {x,y}=rows[k/3-base]
-    const w=smooth(231,248,y)*smooth(317,306,y)*smooth(67,54,abs(x))*Math.max(smooth(-19,-7,rows[k/3-base].z),smooth(12,3,abs(x)))
-    lookup.push(k,links.length,h.size);links.push(...h)
-    const f=smooth(-7,7,x)
-    gain.push(w,f,smooth(.5,.2,abs(f-.5)))
-   }
-   hipStencil={indices:Int32Array.from(lookup),links:Int32Array.from(links),gain:Float32Array.from(gain),
-    load:new Float64Array(lookup.length/3),buf:new Float32Array(lookup.length)}
-  }
-  const {indices,links,gain:weights,load,buf}=hipStencil
+  hipStencil??=hipPatch(false)
+  const {indices,gain:weights,load}=hipStencil
   const cut=trunk.cuts.at(-1)?.y||0,till5=rig[5].mark?.y||500,till6=rig[6].mark?.y||500
   // The common seam must carry the more flexed side's load. Store
   // the interpolation weights once and only relax further in contact.
@@ -59346,9 +59430,11 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
    const bend=lerp(lerp(l,r,f),maximum,weights[i+2]*pressure)
    load[h]=.76*weights[i]*bend*smooth(2,9,y-cut)*smooth(3,10,end-y)
   }
-  const passes=4+7*smooth(0,.8,pressure)
+  relaxPatch(hipStencil,4+7*smooth(0,.8,pressure))
+ }
+ function relaxPatch({indices,links,load,buf},passes,strength=1){
   for(let pass=0;pass<passes;pass++){
-   const amount=Math.min(1,passes-pass)
+   const amount=strength*Math.min(1,passes-pass)
    for(let i=0,h=0;i<indices.length;i+=3,h++){
     const k=indices[i],n=indices[i+2],u=load[h]*amount
     if(!u){buf[i]=buf[i+1]=buf[i+2]=0;continue}
@@ -59580,6 +59666,17 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
  const garment=pool.ops&&fittedBlock()
  function skin(frames,tc,ts,breath,out,reuse=false){
   const grading=out!==p
+  // Only a leg swinging inward loads its side of the gusset. Always
+  // start from the cut pattern so successive frames cannot add strain.
+  // Update the same sparse weights for the JS and WebAssembly paths.
+  if(gussetDrivers&&!reuse)for(let id=5;id<=6;id++){
+   const d=gussetDrivers[id-5],f=frames[id][278]
+   const load=grading||rig[id].mark?.y<334?0:smooth(.1,.35,side(id)*f.s*f.cp)
+   if(d.load===load)continue
+   d.load=load
+   const values=d.data
+   for(let i=0;i<values.length;i+=3)clothAxes[values[i]]=values[i+1]-load*values[i+2]
+  }
   pelvicFrame(frames)
   // The mounted limb carries its material axes through the spine's
   // rotation. Only distribute the remaining swing-frame correction
