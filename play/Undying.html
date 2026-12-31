@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-version="3019.23">
+<html lang="zh-CN" data-version="3019.24">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#060a13">
@@ -58271,6 +58271,7 @@ function shoulderShare(w,y,arm){
 function makeArmSweep(pattern,bind,p){
  const {arms,collar,sides,frontN,backN,shoulderN:cap,bridgeN}=pattern.armholes
  const ringN=cap+bridgeN,last=32,short=pattern.armholes.shortReturn
+ const frontSpan=20,backSpan=13
  const blend=new Float32Array(4*last)
  for(let i=0;i<last;i++){
   const u=i/last,v=1-u
@@ -58292,7 +58293,7 @@ function makeArmSweep(pattern,bind,p){
     const lower=i>=collar.length,row=lower?sides[i-collar.length]:collar[i]
     const col=lower?(id===2?frontN:frontN+bridgeN+backN):start
     const at=j=>3*row[(col+(q===1?(lower?bridgeN:cap):0)+q*j+row.length)%row.length]
-    const size=(q===1)===(id===1)?20:13
+    const size=(q===1)===(id===1)?frontSpan:backSpan
     const work=[]
     for(let j=1;j<size;j++)work.push(at(j),footSoft(size,0,j))
     rows.push([at(0),new Float32Array(work)])
@@ -58316,7 +58317,93 @@ function makeArmSweep(pattern,bind,p){
   }
   fit.push({shell,rib,arc,bands,fair,overhead:0,change:new Float32Array(3*fair.length),mix:Float32Array.from(mix),tmp:new Float32Array(mix.length)})
  }
- function sweep(id,r,tc,ts){
+ // The fitted top and exposed skin share triangles, including the trim
+ // and pick coordinates. Trace the first covered course on each side
+ // of the armhole in the same material chart as the visible garment.
+ function panelSupport(id,outfit){
+  const sign=side(id),origin=id===2?frontN:0
+  const edge=new Float32Array(frontSpan+bridgeN+backSpan),points=[]
+  const at=(row,j)=>row[(row.length+origin+sign*j)%row.length]
+  const row=i=>pattern.rows[i-pattern.base]
+  const saddle=row(sides[0][0]).y,neck=row(collar[0][0]).y,end=row(sides.at(-1)[0]).y
+  for(let i=0;i<edge.length;i++){
+   let previous=0,previousY=saddle
+   edge[i]=end
+   for(const ring of sides){
+    const {x,y,z}=row(at(ring,i-frontSpan))
+    const dist=panelEdges(x,y,z,3,outfit.key)
+    if(dist>=0){
+     edge[i]=previous<0?lerp(y,previousY,dist/(dist-previous)):y
+     break
+    }
+    previous=dist;previousY=y
+   }
+  }
+  for(let i=1;i<edge.length;i++){
+   // Share tension between adjacent columns at a cup corner. A high
+   // side panel has less exposed length available than a narrow band.
+   let height=0,sum=0
+   for(let m=Math.max(0,i-6);m<=Math.min(i+6,edge.length-1);m++){
+    const weight=Math.exp(-((m-i)**2)/8)
+    height+=weight*edge[m];sum+=weight
+   }
+   const j=i-frontSpan,away=Math.max(0,-j,j-bridgeN)
+   // Courses are denser at the front. Spread the pull by length in
+   // the material chart, so a few short edges do not take all of it.
+   const root=row(at(sides[0],j<0?0:bridgeN)),point=row(at(sides[0],j))
+   const distance=away?Math.hypot(point.x-root.x,point.z-root.z):0
+   // A high rear edge has a shorter run to the shoulder blade.
+   // Spread its transition up the yoke before the two charts meet.
+   const line=height/sum,rise=footSoft(saddle+10,saddle+4,line)
+   const rear=footSoft(-1,2,j-bridgeN)
+   const pivot=Math.max(neck,saddle-distance*(.8+1.65*rear*rise))
+   const margin=.85+1.65*footSoft(saddle+8,saddle+15,line)+1.75*rise
+   const stop=Math.max(pivot+1.5,line-margin)
+   const room=footSoft(saddle,lerp(saddle,end,.75),stop)
+   const start=pivot+Math.max(0,stop-pivot-8)*room*room*footSoft(6,0,away)
+   const add=v=>{
+    const t=clamp((row(v).y-start)/(stop-start),0,1)
+    const w=lerp(t,t*t*(3-2*t),.45)
+    if(w>0)points.push(3*v,w,0,0,0)
+   }
+   // The yoke uses the long shoulder arc instead of the short rib
+   // bridge. Leave the common edge and all arm vertices free to turn.
+   if(away)for(const ring of collar)add(at(ring,j>0?j+cap-bridgeN:j))
+   for(const ring of sides)add(at(ring,j))
+  }
+  const clearance=edge[frontSpan+(bridgeN>>1)]-saddle
+  return {points:Float32Array.from(points),tension:.25*footSoft(12,8,clearance)}
+ }
+ function capturePanel(id,outfit){
+  if(outfit.outerTop!=='none'||outfit.innerTop==='none')return
+  const arm=fit[id]
+  if(arm.top!==outfit.innerTop){
+   arm.support=panelSupport(id,outfit)
+   arm.top=outfit.innerTop
+  }
+  // Current rib fit already includes the pressure, cup motion, breath
+  // and shoulder straps. Never constrain these against the rest pose.
+  const list=arm.support.points
+  for(let i=0;i<list.length;i+=5){
+   const k=list[i]
+   list[i+2]=p[k];list[i+3]=p[k+1];list[i+4]=p[k+2]
+  }
+  return arm.support
+ }
+ function supportPanel(list,tc,ts){
+  // Limit only the extra travel from unfolding the axilla. Let the
+  // free edge open transversely in the rib frame. Fully supported
+  // cloth can still give a little, with no hard stop or pose switch.
+  const give=.66
+  for(let i=0;i<list.length;i+=5){
+   const k=list[i],w=list[i+1]
+   const x=list[i+2]-p[k],y=list[i+3]-p[k+1],z=list[i+4]-p[k+2]
+   const f=w*(1-give/Math.sqrt(give*give+x*x+y*y+z*z))
+   const lateral=.55*(1-w)*(tc*x+ts*y)
+   p[k]+=f*(x-tc*lateral);p[k+1]+=f*(y-ts*lateral);p[k+2]+=f*z
+  }
+ }
+ function sweep(id,r,tc,ts,outfit){
   const d=side(id),{shell,rib,arc,bands,fair,change}=fit[id]
   const tx=-r.s*r.cp,ty=r.c*r.cp,tz=r.sp
   const dx=d*(tc*tx+ts*ty),dy=tc*ty-ts*tx
@@ -58343,6 +58430,14 @@ function makeArmSweep(pattern,bind,p){
   const sx=nx*(1.1+.32*overhead)-ts*1.14,sy=ny*(1.1+.32*overhead)+tc*1.14
   const deflect=7.3+1.83*high-27.7*overhead,align=.72*overhead
   const unfoldRibs=footSoft(.04,.7,overhead)
+  const panel=capturePanel(id,outfit)
+  // When the gap to the top is short, share tension with the inside
+  // of the fold. Project the rib support up to the level of the
+  // armhole before fitting the arc, preserving the shoulder joint.
+  // As the arm crosses back inwards, the side seam loses tension.
+  const tension=panel?.tension?panel.tension*footSoft(-.4,0,dx):0
+  const mid=bridgeN>>1,k0=rib[short][mid],drop=bind[k0+1]-bind[rib[0][mid]+1]
+  const anchorX=p[k0]+ts*drop,anchorY=p[k0+1]-tc*drop
   for(let u=0;u<fair.length;u++){
    const k=fair[u][0]
    change[u*3]=p[k];change[u*3+1]=p[k+1];change[u*3+2]=p[k+2]
@@ -58353,7 +58448,10 @@ function makeArmSweep(pattern,bind,p){
    // Spread the folds in depth at the two ends of the rib bridge.
    // Keep the exposed crown round as the bridge turns underneath it.
    const depth=14.55+6.6*overhead*footSoft(-.27,-.91,lateral)
-   const X=ox+ex*reach,Y=oy+ey*reach,Z=oz+face*depth
+   // The front and back returns meet the side panel sooner than
+   // the middle of the arch. Share more load at those two corners.
+   const pull=tension*(1-lateral)*(.5+1.2*face*face)
+   const X=lerp(ox+ex*reach,anchorX,pull),Y=lerp(oy+ey*reach,anchorY,pull),Z=oz+face*depth
    const along=Math.hypot(p[b]-X,p[b+1]-Y,p[b+2]-Z)
    const angle=a+(.7-.66*high+.39*overhead)*footSoft(-.13,-1,lateral)+high*(.26+.09*overhead)*footSoft(.26,1,lateral)
    const c=Math.cos(angle),s=Math.sin(angle),curve=along*.97
@@ -58432,6 +58530,9 @@ function makeArmSweep(pattern,bind,p){
     const k=mix[i];p[k]=tmp[i];p[k+1]=tmp[i+1];p[k+2]=tmp[i+2]
    }
   }
+  // Apply after smoothing so the moving shoulder cannot transfer
+  // its displacement back across the supported edge.
+  if(panel)supportPanel(panel.points,tc,ts)
   return strength
  }
  // Linear blends of two nearly opposite skin frames can have a zero
@@ -58525,7 +58626,7 @@ function makeArmSweep(pattern,bind,p){
   if(outfit.blouse||trunk.cuts.some(q=>q.y<166))return
   for(let id=1;id<=2;id++){
    if(rig[id].cuts.some(m=>m.y<178))continue
-   raised[id]=Math.max(raised[id],sweep(id,frames[id][128],tc,ts))
+   raised[id]=Math.max(raised[id],sweep(id,frames[id][128],tc,ts,outfit))
   }
  }
  unfold.preserve=preserve
