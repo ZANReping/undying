@@ -42,7 +42,7 @@
  }
  function drift(look,id,neutral){
   const F=g.index.array,region=a.patient.sections.regionAt,section=g.attributes.section.array
-  const arm=id<3,d=side(id),full=look==='sailor',light=look==='underwear'
+  const arm=id<3,d=side(id),full=look==='sailor',light=dressFit(look).outerTop==='none'
   let before=0,now=0,areaChange=0,count=0
   for(let t=0;t<g.drawRange.count;t+=3){
    const i=F[t],j=F[t+1],k=F[t+2]
@@ -77,11 +77,16 @@
   }
   assert(peak<.13,look+' changed cut while held '+peak)
  }
- for(const look of ['sailor','classic','gym','underwear']){
+ // --garments --tops exercises each armhole cut with the same live
+ // grips and limits as the original four full outfits.
+ const tops=process.argv.includes('--tops')
+ const looks=['sailor','classic','gym','underwear']
+ if(tops)looks.push('none.none.blush.petal','none.none.sun.lemon','none.none.tank.biker')
+ for(const look of looks){
   start(look)
   const fit=look!=='sailor',neutral=p.slice(0,a.patient.vertexCount*3)
   const tests=[[1,270,45,109,-.24,.63,1],[1,195,81,32,-.51,.15,2],[2,358,45,109,.24,.63,1]]
-  tests.push([5,212,350,120,.29,.56,1],[6,416,350,120,-.29,.56,1],[5,170,309,30,0,.03,1])
+  if(!tops)tests.push([5,212,350,120,.29,.56,1],[6,416,350,120,-.29,.56,1],[5,170,309,30,0,.03,1])
   const line=[],sizes=[]
   for(const [id,x,y,raise,roll,k,index] of tests){
    start(look)
@@ -100,7 +105,7 @@
    assert(p99<2.17&&peak<(fit?2.84:3.51),look+' '+id+' '+line)
   }
   console.log('OK ',look,'area change, signed and absolute %',sizes.join(' '))
-  console.log('OK ',look,'shoulder and pelvis extension p99/peak',line.join(' '))
+  console.log('OK ',look,tops?'shoulder extension p99/peak':'shoulder and pelvis extension p99/peak',line.join(' '))
  }
  grab=null
 }

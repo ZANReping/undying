@@ -58,6 +58,7 @@ const {position,rest,normal}=g.attributes,idsByPosition=new Map(),seams=[]
  process.argv.includes('--release')?fs.readFileSync(require('node:path').join(__dirname,'release.js'),'utf8'):
  process.argv.includes('--cross-legs')?fs.readFileSync(require('node:path').join(__dirname,'cross-legs.js'),'utf8'):
  process.argv.includes('--axilla')?fs.readFileSync(require('node:path').join(__dirname,'axilla.js'),'utf8'):
+ process.argv.includes('--armhole-fit')?fs.readFileSync(require('node:path').join(__dirname,'armhole-fit.js'),'utf8'):
  process.argv.includes('--pin-worn')?fs.readFileSync(require('node:path').join(__dirname,'pin-worn.js'),'utf8'):
  process.argv.includes('--pin-locks')?fs.readFileSync(require('node:path').join(__dirname,'pin-locks.js'),'utf8'):
  process.argv.includes('--pin-body')?fs.readFileSync(require('node:path').join(__dirname,'pin-body.js'),'utf8'):
