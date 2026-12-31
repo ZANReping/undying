@@ -148,14 +148,20 @@
  }
  // The quick check samples six crossed positions. The full replay
  // renders every step, reverses once more and lets go while loaded.
- const continuous=process.argv.includes('--continuous')
+ const varied=process.argv.includes('--grip-range')
+ const continuous=varied||process.argv.includes('--continuous'),steps=varied?6:8
  const path=[[6,0,0],[14,6,-2],[22,12,-3],[11,3,0],[3,2,0],[-6,2,2],[-13,3,3],
    [-18,5,4],[-21,7,4],[-27,10,5],[-33,12,5],[-18,4,4],[-12,3,3],[3,2,2]]
  if(continuous)path.push([-31,11,5])
- for(const [id,bed] of [[6,false],[5,false],[6,true],[5,true]]){
+ // A grip nearer the hip gives the same pointer movement a much
+ // longer lever beyond the grip. Sweep four grip heights and vary
+ // the lift independently, including a low pass over the mattress.
+ const runs=varied?[[5,true,.27,.74,.5],[6,false,.375,.88,2.5],[5,false,.68,1.36,1.5],[6,true,.91,1.67,1]]:
+  [[6,false],[5,false],[6,true],[5,true]]
+ for(const [id,bed,grip=.43,travel=1,height=1] of runs){
   init(bed)
   const [root,knee]=rig[id].main.nodes
-  const to=node(id,root).lerp(node(id,knee),.43)
+  const to=node(id,root).lerp(node(id,knee),grip)
   const q=pts.closest(to.add(new V(0,0,23)),32,k=>k===id,false)
   assert(q?.edge)
   const screen=project(q.world.clone())
@@ -173,17 +179,17 @@
    peak=Math.max(peak,overlap);bow=Math.max(bow,curve);count++
   }
   for(const [x,y,z] of path){
-   const target=new V(side(id)*x,y,z)
-   for(let j=1;j<=8;j++){
-    const offset=previous.clone().lerp(target,j/8),lift=offset.z
+   const target=new V(side(id)*x*travel,y*travel,z*height)
+   for(let j=1;j<=steps;j++){
+    const offset=previous.clone().lerp(target,j/steps),lift=offset.z
     offset.z=0
     const dest=project(origin.clone().add(offset))
     grab.raise=lift
     C.moveGrip(dest.x+313.5-grab.pointerX,313.5-dest.y-grab.pointerY)
     grab.raise+=lift-grab.height+grab.zero
     C.moveGrip(0,0);simulate()
-    if(continuous||j===8)render()
-    const crossed=j===8&&x<=-13
+    if(continuous||j===steps)render()
+    const crossed=j===steps&&x<=-13
     if(continuous||crossed)sample(crossed)
    }
    previous=target
@@ -195,6 +201,6 @@
    assert(released<.3,'contact folded back after releasing the grip')
   }
   console.log('slide',id,bed?'bed':'floor',count,'overlap',peak.toFixed(3),'bow',bow.toFixed(3))
-  assert(count===(continuous?144:6)&&peak<.4&&bow<1,'penetration or a notch during the drag')
+  assert(count===(continuous?path.length*steps+24:6)&&peak<.4&&bow<1,'penetration or a notch during the drag')
  }
 }

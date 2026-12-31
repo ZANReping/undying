@@ -1470,12 +1470,17 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
   if(!cross)return
   const front=smooth(.79,.46,abs(tilt)),lift=.5*(a.sp+b.sp)
   const fadeIn=2.2-1.25*front,full=11-front
+  // The stronger the oblique load, the farther the line of contact
+  // rolls around the thigh. Round that transition over more of the
+  // projected radius, retaining clearance only under compression.
+  const shear=smooth(0.19,0.32,abs(tilt)*Math.max(-a.s*a.cp,b.s*b.cp))
+  const advance=4+11*shear,clearance=0.36*shear
   for(let j=0;j<core;j+=4){
    const k=medial[j],weight=medial[j+1],d=weight<0?-1:1
    const x=p[k]-cx,y=p[k+1]-cy
    const h=y*nx-x*ny,r=x*nx+y*ny
    if(h<=-10||h>=56||d*r>=21)continue
-   const turn=smooth(0,18,h),reach=h+4*turn
+   const turn=smooth(0,18,h),reach=h+advance*turn
    const z=p[k+2]-cz-lift*reach
    if(abs(z)>=24)continue
    // A point on the front reaches contact earlier than one
@@ -1487,7 +1492,7 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
    // by the thickness of the soft contact once the axes cross.
    const slope=tilt*(9+.76*reach)/Math.max(.6*hip,hip-closing*reach)
    const edge=Math.max(0,abs(z)-6)
-   const target=axis*turn-z*slope+d*(.022+edge*edge*.012)
+   const target=axis*turn-z*slope+d*(.022+edge*edge*.012+clearance*turn)
    // At the end of the contact patch the front can still push
    // against the lower leg. Do not pull the separating faces back.
    const travel=target-r
