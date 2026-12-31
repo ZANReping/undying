@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-version="3019.19">
+<html lang="zh-CN" data-version="3019.20">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#060a13">
@@ -7743,10 +7743,50 @@ function freeFall(c,n){
 }
 // Use the same shoulder frame for a supported and a hanging arm.
 const anchorPoint={},relativeBone={}
+// The shoulder blade turns on the ribs and carries the outer end of
+// the clavicle. Use the humerus in chest coordinates, independent of
+// gravity or the camera. The proximal arm, contacts and pins all use
+// this origin. A detached shoulder has no leverage on the girdle.
+function shoulderPlane(forward){return footSoft(.67,.32,Math.abs(forward))}
+function overheadReach(down,forward){
+ // Reaching forward protracts the shoulder. Only the remaining
+ // motion towards the head needs superior and lateral travel.
+ return footSoft(.12,-.98,down)*shoulderPlane(forward)
+}
+// Sample the shoulder once at integration. Four successive pin passes
+// can rotate the carrier, but must not advance the joint four times.
+const nextGirdle={}
+function sampleGirdle(out,c,n,shift){
+ out.clavicle=out.bladeSlide=0
+ // A split through the shoulder blade interrupts the glide surface,
+ // just as it does for the armhole. The upper fragment owns the socket.
+ if(c.free||c.socket||!c.edges.length||trunk.cuts[0]?.y<166)return
+ const {b,len}=c.edges[0],id=c.id
+ if(len<8)return
+ const v=bodyVector(relativeBone,shift,b.x-n.x,b.y-n.y,nodeHeight(id,b)-nodeHeight(id,n),true,128)
+ const length=Math.hypot(v.x,v.y,v.z)
+ if(length<1||v.y>=.12*length)return
+ const down=v.y/length
+ const lift=overheadReach(down,v.z/length)*footSoft(8,32,len)
+ out.clavicle=.28*lift
+ out.bladeSlide=11.4*footSoft(-.19,-.95,down)*lift
+}
+function limbOrigin(out,c,n,shift,joint=c){
+ const id=c.id,d=side(id),sway=id<3?spine.neck.x-314:0
+ bodyPoint(out,shift,n.bx+sway*.91,n.by+sway*d*.36,bindHeight(id,n))
+ if(id>2||!joint.clavicle)return out
+ // The clavicle swings through 16 degrees. Its outward projection
+ // shortens as the blade slides round the ribs near full elevation.
+ const rise=32*Math.sin(joint.clavicle)
+ const glide=joint.bladeSlide+32*(Math.cos(joint.clavicle)-1)
+ const v=bodyVector(relativeBone,shift,d*glide,-rise,0,false,128)
+ out.x+=v.x;out.y+=v.y;out.z+=v.z
+ return out
+}
 function anchorRoot(c,n,shift){
- const sway=c.id<3?spine.neck.x-314:0
  const h=bindHeight(c.id,n)
- bodyPoint(anchorPoint,shift,n.bx+sway*.91,n.by+sway*side(c.id)*.36,h)
+ if(c.id<3)sampleGirdle(c,c,n,shift)
+ limbOrigin(anchorPoint,c,n,shift)
  n.px=n.x=anchorPoint.x
  n.py=n.y=anchorPoint.y
  n.prevLift=n.lift=anchorPoint.z-h
@@ -8064,6 +8104,7 @@ function planarWeight(c,n){
  if(c.id<3)return n.by===311?1.6:n.locked?.36:1
  return n.locked ? .14 : .59
 }
+function freeElbowLimit(){return 2.28*clamp((s.mobility??100)*.01,.75,1.15)}
 // The angle between two projections is unreliable when the hand hangs
 // almost vertically. Constrain the 3D angle at the carpus and elbow
 // using the gradients of the two unit directions.
@@ -8076,7 +8117,7 @@ function spaceBend(p,e,attached=false){
  const t=clamp((x*u+y*v+h*w)/(l*m),-1,1)
  if(t<-.943)return
  const limit=b.by===263?articulation.wristLimit(e,x,y,h,u,v,w,attached,m,t):
-  attached?2.39*clamp((s.mobility??100)*.01,.76,1.075):2.28*clamp((s.mobility??100)*.01,.75,1.15)
+  attached?2.39*clamp((s.mobility??100)*.01,.76,1.075):freeElbowLimit()
  const err=t+Math.cos(limit)
  if(err<=0)return
  let ax=(u/m-t*x/l)/l,ay=(v/m-t*y/l)/l,az=(w/m-t*h/l)/l
@@ -8198,6 +8239,21 @@ function hipCone(out,d,id,v,len,atStop=false){
  bodyVector(out,d,sign*len*Math.sin(yaw),Math.cos(pitch)*r,Math.sin(pitch)*r,false,278)
  return true
 }
+// Both free space and mattress contact use the same arc in the rib
+// frame. Measure the overhead stop from vertical, allowing for the
+// outward angle already present in the bind pose. Choose the branch
+// around the allowed interval so passing the ear cannot flip the arm.
+function shoulderCorrection(e,yaw,forward){
+ const mirror=-side(e.id),range=clamp((s.mobility??100)*.01,.75,1.15)
+ const top=Math.PI-e.rest*mirror
+ // In forward flexion the humerus tracks slightly out from the ribs.
+ // The cone opens continuously as the arm comes alongside the ear.
+ const hi=Math.min(top+.14,(top+.035-.12*(1-shoulderPlane(forward)))*range)
+ const lo=(-.38-.76*footSoft(.08,.87,forward))*range
+ let delta=wrap(yaw-e.rest)*mirror
+ if(delta<(lo+hi)*.5-Math.PI)delta+=Math.PI*2
+ return (clamp(delta,lo,hi)-delta)*mirror
+}
 function solveChain(c){
  const {edges,id,free}=c,loose=free||c.overhang
  if(id>=5)kneeReaction(c)
@@ -8217,30 +8273,20 @@ function solveChain(c){
      b.x+=gain*x;b.y+=gain*y;b.lift=Math.max(b.lower??0,b.lift+gain*z)
     }
    }else{
-    const front=clamp(v.z/len,0,1)
     const phi=Math.atan2(-v.x,v.y)
-    const delta=wrap(phi-e.rest)*-side(id)
-    const limit=clamp(delta,-.4-.76*front,2.23+.23*front)
-    if(delta!==limit){
-     const yaw=e.rest-limit*side(id),r=Math.hypot(v.x,v.y)
+    const fix=shoulderCorrection(e,phi,v.z/len)
+    if(fix){
+     const yaw=phi+fix,r=Math.hypot(v.x,v.y)
      bodyVector(v,mount,-Math.sin(yaw)*r,Math.cos(yaw)*r,v.z,false,128)
      b.x=a.x+v.x;b.y=a.y+v.y;b.lift=h+v.z-bindHeight(id,b)
     }
    }
   }else if(mount&&id>=5&&j===1)mountedKnee(mount,edges[0],e,c.axial)
   else if(j&&(mount||loose&&id<3))spaceBend(edges[j-1],e)
-  else if((j||!free)&&!(free&&id>=5&&a.by===392)){
-   const ref=j?downAngle(edges[j-1].a,a)+e.rest-edges[j-1].rest:e.rest
-   // Use the anatomical joint even if an edge has been split off.
-   const arm=id<3,distal=a.by===joints[id][2],mirror=-side(id)
-   // The upper arm can reach up beside the head. Crossing the chest
-   // requires forward elevation and must keep the elbow below the neck.
-   // Reflect the same cone for both arms; do not treat adduction and
-   // abduction as symmetric rotations about the shoulder.
-   const shoulder=!j&&arm
+  else if(!j&&!free&&id<3){
    // A free-falling chain already inherits its socket from anchorRoot.
    // Applying the flat-bed reach offset again separates the two charts.
-   if(shoulder&&!loose&&!dressFit(s.outfit).blouse&&len>55){
+   if(!loose&&!dressFit(s.outfit).blouse&&len>55){
     // The shoulder follows the ribs forward without widening the
     // clavicle span. Moving the socket outwards steals wrist reach
     // and can keep the wrist suspended when a supporting arm leaves.
@@ -8249,8 +8295,16 @@ function solveChain(c){
     a.lift=trunk.upper.z+6*load
     a.liftV=0
    }
-   const front=shoulder?footSoft(.08,.87,(nodeHeight(id,b)-nodeHeight(id,a))/len):0
-   const [lo,hi]=!j?(arm?[-.38-.76*front,2.24+.22*front]:[-1.04,1.04]):
+   const fix=shoulderCorrection(e,angle,(nodeHeight(id,b)-nodeHeight(id,a))/len)
+   if(Math.abs(fix)>.0001){
+    bendLimit(null,e,fix)
+    angle=downAngle(a,b)
+   }
+  }else if((j||!free)&&!(free&&id>=5&&a.by===392)){
+   const ref=j?downAngle(edges[j-1].a,a)+e.rest-edges[j-1].rest:e.rest
+   // Use the anatomical joint even if an edge has been split off.
+   const arm=id<3,distal=a.by===joints[id][2],mirror=-side(id)
+   const [lo,hi]=!j?[-1.04,1.04]:
     distal?(arm?[-1.07,1.14]:[-.62,.73]):arm?[-2.32,1.75]:[-1.03,1.04]
    let delta=wrap(angle-ref)*mirror
    if(Math.abs(delta)>2.7&&Math.abs(e.preferred||0)>2.2&&e.preferred*delta<0){
@@ -8261,12 +8315,9 @@ function solveChain(c){
    const wanted=ref+clamp(delta,lo*range,hi*range)*mirror
    // A nearly vertical bone has no well-defined projected yaw. Fade
    // out the planar limit there to avoid flips around the vertical.
-   const q=shoulder?1:clamp((dist(a,b)/len-.34)*2.6,.09,1)
+   const q=clamp((dist(a,b)/len-.34)*2.6,.09,1)
    if(!(distal&&arm)&&Math.abs(wanted-angle)>.0001){
-    // Take the short route inside the allowed interval. Wrapping
-    // here can choose the forbidden path behind the shoulder.
-    const fix=shoulder?(clamp(delta,lo*range,hi*range)-delta)*mirror:wrap(wanted-angle)
-    bendLimit(edges[j-1],e,fix*q)
+    bendLimit(edges[j-1],e,wrap(wanted-angle)*q)
     angle=downAngle(a,b)
    }
   }
@@ -8390,6 +8441,26 @@ function alignGripLine(g){
  if(wa){a.x-=x*wa;a.y-=y*wa;a.lift-=z*wa}
  if(wb){b.x+=x*wb;b.y+=y*wb;b.lift+=z*wb}
 }
+// Pull through the elbow only when a grip or an anchor has used up
+// the slack in the arm. The tension vanishes with the external load.
+// This handles a wrist passing directly over its shoulder in projection.
+function armTension(c,e,k,x,y,z){
+ if(c.free||c.id>=3||e===c.edges[0]||!c.edges[1])return
+ const upper=c.edges[0],{a,b}=upper
+ const length=upper.len+(e===c.edges[1]?0:c.edges[1].len)+k*e.len
+ const base=nodeHeight(c.id,a)
+ x-=a.x;y-=a.y;z-=base
+ const span=Math.hypot(x,y,z)
+ const stretch=footSoft(.84,1.02,span/length)
+ if(!stretch)return
+ const v=bodyVector(relativeBone,limbBase(c.id),x,y,z,true,128)
+ const load=stretch*footSoft(.07,.82,-v.y/span)
+ if(!load)return
+ const r=upper.len/span
+ const dx=a.x+r*x-b.x,dy=a.y+r*y-b.y,dz=base+r*z-nodeHeight(c.id,b)
+ const w=load*Math.min(.22,2/Math.max(.1,Math.hypot(dx,dy,dz)))
+ b.x+=dx*w;b.y+=dy*w;b.lift=Math.max(b.lower??0,b.lift+dz*w)
+}
 function solveGrab(transfer=false){
  if(!grab||grab.c===spine)return
  alignGripLine(grab)
@@ -8420,6 +8491,32 @@ function solveGrab(transfer=false){
   dx+=p.rx-ay*u-ax*v;dy+=p.ry+ax*u-ay*v
   z+=p.rz-(p.v*h+w*l)/length
  }
+ // A straight pointer path can cross the shoulder. Inside the elbow's
+ // minimum reach, slide the wrist around the flexion cone. Ease off for
+ // a reach across the chest. Reachable targets get no steering.
+ if(grab.spatial&&e.id<3&&!grab.c.free&&grab.c.edges.length>=2){
+  const c=grab.c,upper=c.edges[0],lower=c.edges[1]
+  const wrist=e===lower?footSoft(.54,.93,k):e.a===lower.b?footSoft(.65,.04,k):0
+  if(wrist){
+   const root=upper.a,rz=nodeHeight(e.id,root)
+   const hh=z+lerp(bindHeight(e.id,a),bindHeight(e.id,b),k)-rz
+   const tx=x+dx-root.x,ty=y+dy-root.y
+   const bend=freeElbowLimit()
+   const l=upper.len,u=lower.len
+   const min2=l*l+u*u+2*l*u*Math.cos(bend)
+   const gap=min2-tx*tx-ty*ty-hh*hh
+   if(gap>0){
+    const q=limbBase(e.id),d=side(e.id)
+    const v=bodyVector(relativeBone,q,tx,ty,hh,true,128)
+    const sideX=d*v.x
+    const weight=wrist*footSoft(-15,4,sideX)*footSoft(56,20,Math.abs(v.z))
+    const shift=weight*gap/(Math.sqrt(gap+sideX*sideX)+Math.abs(sideX))
+    bodyVector(v,q,d*shift,0,0,false,128)
+    dx+=v.x;dy+=v.y;z+=v.z
+   }
+  }
+ }
+ if(grab.spatial&&e.id<3)armTension(grab.c,e,k,x+dx,y+dy,z+lerp(bindHeight(e.id,a),bindHeight(e.id,b),k))
  const d=Math.hypot(dx,dy)
  if(transfer&&grab.contacts){
   // Convert the unresolved pick displacement to a bounded pressure
@@ -8718,8 +8815,9 @@ function parkRemoteChains(sim,r){
   const d=limbBase(c.id)
   if(d.gone||d.vx||d.vy||d.vz||d.z&&!d.frame.grounded||d.frame.omega.lengthSq()>.000001||
      grab?.n===d||trunk.parts.length&&!readySegment(d))continue
-  const n=c.nodes[0],sway=c.id<3?spine.neck.x-314:0
-  bodyPoint(anchorPoint,d,n.bx+sway*.91,n.by+sway*side(c.id)*.36,bindHeight(c.id,n))
+  const n=c.nodes[0]
+  if(c.id<3)sampleGirdle(nextGirdle,c,n,d)
+  limbOrigin(anchorPoint,c,n,d,nextGirdle)
   if(Math.abs(n.x-anchorPoint.x)+Math.abs(n.y-anchorPoint.y)+
      Math.abs(nodeHeight(c.id,n)-anchorPoint.z)>.21)continue
   if(!c.nodes.some(v=>v.invMass&&(v.supported||v.floorLoad>0||!c.overhang&&v.lift<1)))continue
@@ -23358,6 +23456,37 @@ function createControls(T,model,ward){
    const base=lerp(bindHeight(g.c.id,a),bindHeight(g.c.id,b),g.k)
    const top=simulation.skin?.at(g.startX+shift.x,g.startY-shift.y)??-Infinity
    help=Math.max(Math.min(9,distance*.24),top+9-base-g.zero-shift.z)
+   // A hand can pass a rail before the wrist reaches it. Give the
+   // entire reach clearance over the actual tubes as the arm extends.
+   if(carry&&g.c.id<3&&!g.c.free&&bedPresent()&&base+g.zero>mattressZ-6){
+    const root=g.c.nodes[0],z=nodeHeight(g.c.id,root)
+    const dx=g.startX+shift.x-root.x,dy=g.startY-shift.y-root.y
+    const span=Math.hypot(dx,dy)
+    const reach=footSoft(56,109,span)*footSoft(mattressZ-5,mattressZ+9,z)
+    if(reach)for(let i=5;i<=13;i++){
+     const t=i*.1
+     const rail=fixtures.railHeight(root.x+t*dx,root.y+t*dy,8.5)
+     if(rail===-Infinity)continue
+     const extra=z+(rail+1-z)/t-base-g.zero-shift.z
+     const w=reach*footSoft(.4,.7,t)*footSoft(1.38,1.1,t)
+     help+=Math.max(0,extra-help)*w
+    }
+    // A relaxed palm can hang well below a raised wrist. Sample its
+    // leading edge before it reaches a tube, leaving the fingers free.
+    const tip=g.c.edges.at(-1)
+    const palm=tip.a.by===joints[g.c.id][2]
+    const wrist=palm?(g.edge===tip?1-g.k:g.edge.b===tip.a?footSoft(.36,.89,g.k):0):0
+    if(wrist&&reach){
+     const drop=Math.max(0,nodeHeight(g.c.id,tip.a)-nodeHeight(g.c.id,tip.b))
+     for(let i=1;i<=4;i++){
+      const u=i*.25,t=1+u*tip.len*wrist/span
+      const rail=fixtures.railHeight(root.x+t*dx,root.y+t*dy,10)
+      if(rail===-Infinity)continue
+      const extra=rail+3+drop*u*wrist-base-g.zero-shift.z
+      help+=Math.max(0,extra-help)*reach*wrist
+     }
+    }
+   }
    help=clamp(help,0,105)*footSoft(0,21,distance)*carry
   }else if(g.n.carrier||g.n.mark){
    const clearance=Math.max(0,-g.zero)
@@ -32597,6 +32726,13 @@ function shortsLine(jean,w,z){
  const side=footSoft(10,46,w)
  return jean?299.1-12.2*side+5.14*footSoft(1,-17,z):299.1-5.6*side+1.46*footSoft(1,-17,z)
 }
+// The rear allowance belongs on the seat. On the inside return it
+// would paint a second strip down each leg past the shared binding.
+// Leave the binding and its stitching clear of the last shared row.
+const briefReturn=282.65
+function returnWeight(w,z){
+ return footSoft(15,5,w)*footSoft(-24,-11,z)*footSoft(18,6,z)
+}
 function bottomEdge(x,y,z,id,fit,shift=0,by=y){
  if(id<3||!lowerPiece(fit,id,by,z))return null
  const cut=fit.visibleBottom
@@ -32623,6 +32759,7 @@ function bottomEdge(x,y,z,id,fit,shift=0,by=y){
   waist+=1.44*footSoft(13,43,w)+.84*curve
   leg-=(.72+1.33*front)*footSoft(12,37,w)+3.15*curve
  }
+ leg-=returnWeight(w,z)*Math.max(0,leg-briefReturn)
  return Math.min(y-waist,leg-y)
 }
 function bottomBell(x){return Math.exp(-x*x)}
@@ -32643,13 +32780,14 @@ function bottomGrade(fit,row,X,Y,Z,out){
  const rise=turn*(1-nz*nz),depth=(turn-gusset)*nz
  if(cut==='tank'||cut==='petal'||cut==='lemon'){
   const edge=bottomEdge(x,y,z,id,fit,shift)
-  if(edge<-6)return
+  if(edge<-8)return
   const bridge=footSoft(245,279,y)*(1-footSoft(5,25,w))
   const briefs=cut!=='tank'
   const returnFold=footSoft(28,12,w)*footSoft(252,274,y)
   const lip=briefs?.36*bell((edge-.88)/.92)+.12*bell((edge-2.06)/.62):
    (.6-.29*returnFold)*bell((edge-1.18)/1.17)+.18*bell((edge-2.84)/.7)
-  const seam=briefs?footSoft(-.83,.96,edge)*(.62+lip)-.088*bell((edge+.91)/.89):
+  const seam=briefs?lerp(footSoft(-.83,.96,edge)*(.62+lip)-.088*bell((edge+.91)/.89),
+   .62*footSoft(-8,3,edge),returnWeight(w,z)):
    footSoft(-1.2-.62*returnFold,1.3+.54*returnFold,edge)*(.77+lip)-
    (.14-.093*returnFold)*bell((edge+1.14)/1.36)
   // Match the single-piece suit's upper ease exactly on the common
@@ -33066,6 +33204,8 @@ void shadeBottom(vec3 p,vec3 track,vec4 sectionPoint,float part,vec4 layers,
   waist+=1.44*smoothstep(13.,43.,w)+.84*curve;
   leg-=(.72+1.33*front)*smoothstep(12.,37.,w)+3.15*curve;
  }
+ float inside=(1.-smoothstep(5.,15.,w))*smoothstep(-24.,-11.,p.z)*(1.-smoothstep(6.,18.,p.z));
+ leg-=inside*max(0.,leg-${briefReturn});
  float d=suit?arc-y:min(y-waist,leg-y);
  if(d< -3.)return;
  float line=suit?tape(d-1.32,1.17):tape(d-.93,.78);
@@ -55648,9 +55788,14 @@ function* bindPatient(T,parent,skull){
   // A leg's stencil reads only that side of the original scan. Cache
   // the finished knee and inner thigh, before join and garment loads.
   relax(pos,norm,fit.blouse,fit.skirt,rLeg,lLeg,surfaceIndex.version)
-  if(fit.blouse&&articulated(carrier)){
-   sleeveLimit??=sleeveStrain(rest,region.subarray(0,scanned),tris,scan.patches,pool)
-   sleeveLimit(pos)
+  if(fit.blouse){
+   const right=frames[1][128],left=frames[2][128],movingFrame=articulated(carrier)
+   const a=smooth(.32,-.66,right.c*right.cp)*shoulderPlane(right.sp)
+   const b=smooth(.32,-.66,left.c*left.cp)*shoulderPlane(left.sp)
+   if(movingFrame||a||b){
+    sleeveLimit??=sleeveStrain(rest,region.subarray(0,scanned),tris,scan.patches,pool)
+    sleeveLimit(pos,movingFrame,a,b)
+   }
   }
   rightLeg.apply(rLeg);leftLeg.apply(lLeg)
   const separate=trunk.parts.length
@@ -57026,16 +57171,59 @@ function sleeveStrain(rest,region,faces,patches,pool){
    mobility[i]=footSoft(18,33,w)*footSoft(107,123,y)*footSoft(187,158,y)
   }
  }
+ // The original blouse has separate sleeve and bodice charts. Their
+ // common boundary would stretch across the shoulder when the two
+ // frames nearly oppose. Weld the copies, then distribute movement
+ // along short material edges, tapering to zero at collar and cuff.
+ const near=new Map()
+ function join(a,b){
+  if(a===b||!mobility[a/3]||rest[a+1]>=180)return
+  if(!near.has(a))near.set(a,new Set())
+  near.get(a).add(b)
+ }
  for(const F of [faces,patches])for(let i=0;i<F.length;i+=3)for(let j=0;j<3;j++){
   const a=index[F[i+j]],b=index[F[i+(j+1)%3]]
   if(a<0||b<0||rest[a]*rest[b]<0)continue
+  join(a,b);join(b,a)
   group[rest[a]<0?1:2].edge(a,b,Math.hypot(rest[a]-rest[b],rest[a+1]-rest[b+1],rest[a+2]-rest[b+2]),mobility[a/3],mobility[b/3])
  }
  const enforce=[null,group[1].finish(),group[2].finish()],seams=[null,Int32Array.from(copy[1]),Int32Array.from(copy[2])]
- return function fit(P){
+ const panels=[null,[],[]]
+ for(const [k,around] of near){
+  if(around.size<3)continue
+  const rows=panels[rest[k]<0?1:2],i=rows.length
+  rows.push(k,.72*mobility[k/3]*footSoft(180,159,rest[k+1]),0)
+  let sum=0
+  for(const b of around){
+   const x=rest[k]-rest[b],y=rest[k+1]-rest[b+1],z=rest[k+2]-rest[b+2]
+   const w=1/(.42+x*x+y*y+z*z)
+   rows.push(b,w);sum+=w
+  }
+  rows[i+2]=rows.length
+  for(let j=i+4;j<rows.length;j+=2)rows[j]/=sum
+ }
+ const panel=[null,Float32Array.from(panels[1]),Float32Array.from(panels[2])]
+ function ease(P,rows,gain){
+  for(let pass=0;pass<6;pass++){
+   for(let i=0;i<rows.length;){
+    const k=rows[i],amount=gain*rows[i+1],end=rows[i+2]
+    let x=0,y=0,z=0
+    for(i+=3;i<end;i+=2){
+     const b=rows[i],w=rows[i+1]
+     x+=w*(P[b]-P[k]);y+=w*(P[b+1]-P[k+1]);z+=w*(P[b+2]-P[k+2])
+    }
+    P[k]+=amount*x;P[k+1]+=amount*y;P[k+2]+=amount*z
+   }
+  }
+ }
+ return function fit(P,movingFrame,right,left){
   if(trunk.cuts[0]?.y<193)return
   for(let id=1;id<=2;id++){
-   if(rig[id].mark?.y<193||!enforce[id](P))continue
+   if(rig[id].mark?.y<193)continue
+   const gain=id===1?right:left
+   if(gain)ease(P,panel[id],gain)
+   const strained=movingFrame&&enforce[id](P)
+   if(!strained&&!gain)continue
    const list=seams[id]
    for(let j=0;j<list.length;j+=2){
     const a=list[j],b=list[j+1]
@@ -57392,9 +57580,16 @@ function makePatterns(scan){
   const [rx,rz,ox,oz]=thighSection(y)
   return [d*(26-4*(y-278)/114+ox+rx*sin(v)),-3-11*(y-278)/114+oz+rz*cos(v)]
  }
+ // Keep the shared row in depth order, including its two end points.
+ // The two leg loops wind in opposite directions along this row.
+ const saddle=[seat[outerN],...bridge.slice().reverse(),seat[0]],inseams=[]
  for(const id of [5,6]){
   const {arc,d}=legs[id]
   arc.push(seat[id===6?outerN:0],...(d===1?bridge.slice().reverse():bridge))
+  const strips=arc.slice(outerN+1).map((root,i)=>({
+   root,side:d,u:d*(2*(i+1)/insideN-1),indices:[]
+  }))
+  inseams.push(...strips)
   const directions=arc.map((idx,i)=>{
    const a=i<outerN?lerp(-.943,PI+.943,i/outerN):lerp(PI+.943,2*PI-.943,(i-outerN)/insideN)
    const v=d>0?a:PI-a,p=pt(idx)
@@ -57424,6 +57619,7 @@ function makePatterns(scan){
     const pz=lerp(p.z,z,t)+start*roll-end*dz
     return vertex(id,px,py,pz,t,sin(v))
    })
+   for(let i=0;i<strips.length;i++)strips[i].indices.push(ring[outerN+1+i])
    row(prev,ring);prev=ring
   }
   row(prev,rim[id],true)
@@ -57496,7 +57692,7 @@ function makePatterns(scan){
   src[8*i]=x;src[8*i+1]=y;src[8*i+2]=z;src[8*i+7]=1
  })
  Object.assign(scan,{region,src,n:end})
- return {rows,rim,armholes,neckPhase,base,end,keep:new Uint32Array(saved),index:new Uint32Array(index)}
+ return {rows,rim,armholes,neckPhase,saddle,inseams,base,end,keep:new Uint32Array(saved),index:new Uint32Array(index)}
 }
 
 // Mix the actual scan with either half of the fitted model. Only a ring
@@ -58210,6 +58406,42 @@ function makeArmSweep(pattern,bind,p){
   for(let id=1;id<=2;id++)raised[id]=Math.max(raised[id],sweep(id,frames[id][128],tc,ts))
  }
  unfold.preserve=preserve
+ // A ring may keep its area even when one short course turns back
+ // into the previous ring. Keep the signed advance across each edge
+ // positive without changing the girth or pulling the rig into place.
+ unfold.fair=(id,r,pattern)=>{
+  if(pattern.blouse||r.c*r.cp>.55||trunk.cuts.some(m=>m.y<166)||rig[id].cuts.some(m=>m.y<178))return
+  const bands=fit[id].bands
+  const minStep=.08
+  for(let pass=0;pass<3;pass++){
+   let changed=false
+   for(let i=0;i<36;i++){
+    const ring=bands[i],next=bands[i+1]
+    let cx=0,cy=0,cz=0
+    for(let j=0;j<ringN;j++){
+     const k=3*ring[j]
+     cx+=p[k];cy+=p[k+1];cz+=p[k+2]
+    }
+    cx/=ringN;cy/=ringN;cz/=ringN
+    for(let j=0;j<ringN;j++){
+     const a=3*ring[j],b=3*ring[(j+1)%ringN],c=3*next[j]
+     const x=p[a],y=p[a+1],z=p[a+2],u=p[b]-x,v=p[b+1]-y,w=p[b+2]-z
+     const nx=(y-cy)*w-(z-cz)*v,ny=(z-cz)*u-(x-cx)*w,nz=(x-cx)*v-(y-cy)*u
+     const h=(p[c]-x)*nx+(p[c+1]-y)*ny+(p[c+2]-z)*nz
+     const n=nx*nx+ny*ny+nz*nz
+     if(n<1e-8||h>0&&h*h>minStep*minStep*n)continue
+     const shift=(minStep*Math.sqrt(n)-h)/n
+     // The first row is welded to the trunk. Share later corrections
+     // equally so a compressed course cannot push the whole arm.
+     const part=i?.5:0
+     p[a]-=nx*shift*part;p[a+1]-=ny*shift*part;p[a+2]-=nz*shift*part
+     p[c]+=nx*shift*(1-part);p[c+1]+=ny*shift*(1-part);p[c+2]+=nz*shift*(1-part)
+     changed=true
+    }
+   }
+   if(!changed)break
+  }
+ }
  return unfold
 
 }
@@ -58251,9 +58483,10 @@ function makeBackSurface(rows,base,p){
   if(abs(b.reach-reach)<.0005&&abs(b.y-y)<.0005&&abs(b.side-lateral)<.0005)return false
   b.reach=reach;b.y=y;b.side=lateral
   const lift=smooth(.89,-.86,y),out=smooth(-.5,.62,lateral)
-  const glide=reach*3.7+out*.78
-  b.x=18.3+glide+1.24*lift;b.height=139.5-6.3*lift-1.13*reach
-  const angle=.038+lift*(.48+.21*out)-.09*reach
+  const overhead=overheadReach(y,reach)
+  const glide=reach*3.7+out*.78+2.35*overhead
+  b.x=18.3+glide+1.24*lift;b.height=139.5-6.3*lift-1.13*reach-1.84*overhead
+  const angle=.038+lift*(.48+.21*out)-.09*reach+.34*overhead
   b.co=Math.cos(angle);b.sn=Math.sin(angle)
   b.gain=1-.22*reach+.16*lift
   return true
@@ -58710,7 +58943,11 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
    if(fit.outerBottom==='none'&&fit.lining!=='none'&&id>=3&&
       y>256&&y<296&&abs(x)<18){
     const edge=panelEdges(x,y,z,id,fit.key,rows[j].shift)
-    const lining=smooth(-9,3.2,edge)*smooth(256,274,y)*smooth(296,282,y)*smooth(18,2,abs(x))
+    // The padded turn is continuous under the binding. Fitting its
+    // volume to the narrow trim itself would invert the first rows.
+    const pad=smooth(-9,3.2,edge)
+    const turn=extended?lerp(pad,smooth(293,284,y),returnWeight(abs(x),z)):pad
+    const lining=turn*smooth(256,274,y)*smooth(296,282,y)*smooth(18,2,abs(x))
     // The centre course is lower than its neighbours even in the
     // pattern. Ease just that seam into the two adjacent courses.
     Y+=(.88+.4*bell(x/1.54))*lining*bell((z+2.4)/16.7)
@@ -58887,7 +59124,8 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
    }else skin(form(),1,0,0,reference)
    lastStyle=style
   }
-  const panel=makeFixedFit(id,style,rest,reference,region,base,end,weights,start,pool,panels)
+  const panel=makeFixedFit(id,style,rest,reference,region,base,end,weights,start,pool,panels,
+   id>=5&&dressFit(s.outfit).visibleBottom==='gym'?rows:null)
   fits.set(key,{start,panel})
   return panel
  }
@@ -59073,7 +59311,7 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
    const flex=style==='gym'?smooth(.3,-.35,axis)*smooth(.3,.76,r.sp):0
    for(let i=n,k=start-(span-1)*step;i<weights.length;i++,k+=3){
     // The narrow elastic on running shorts holds the edge length.
-    const band=style==='gym'?lerp(.025,1,Math.max(smooth(303,291,rest[k+1]),flex)):1
+    const band=style==='gym'?Math.max(smooth(303,291,rest[k+1]),flex):1
     const u=weights[i]*strength*band,h=i*3
     p[k]+=(spans[h]-p[k])*u
     p[k+1]+=(spans[h+1]-p[k+1])*u
@@ -59084,7 +59322,7 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
  // The two fitted panels can overlap when the knees pass one another.
  // Resolve their contact in the current hip frame so either leg can
  // slide above the other. Never separate the skeleton or pin a knee.
- const innerCourses=[],saddle=[]
+ const innerCourses=[],turns=[],saddle=pattern.saddle.map(i=>3*i)
  function innerCourse(k,id,u,y,z){
   if((id!==5&&id!==6)||y<=262||y>=368||u>=22)return
   const w=smooth(262,269,y)*smooth(0,1.1,u)*smooth(368,335,y)*smooth(22,11,u)
@@ -59092,15 +59330,59 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
   // boundary to avoid an annular ridge at the end of the panel.
   const belly=1-smooth(302,281,y)*smooth(2,13,abs(z+3))
   if(w)innerCourses.push(k,id===5?-w:w,smooth(280.4,296,y)*smooth(368,328,y)*belly)
+  if(k<base*3||!w||y>=321)return
+  // A deep crossover bears against the *front* of the opposite
+  // opening. Spread that load into the surrounding rows on each
+  // side, with zero travel at the common stitch and the scan join.
+  const taper=smooth(260,282,y)*smooth(321,297,y)*smooth(-27,-13,z)*smooth(24,9,z)
+  const share=taper*Math.max(smooth(0,7,u),smooth(276,295,y))*smooth(22,8,u)
+  if(share)turns.push(k,3.3*side(id)*share)
  }
  for(let j=0;j<rows.length;j++){
   const {x,y,id}=rows[j],k=3*(base+j),u=abs(x)
-  if(id===3&&u<.001&&y>269.61&&y<=281)saddle.push(k)
   innerCourse(k,id,u,y,rows[j].z)
  }
  for(let i=0;i<base;i++)if(bind[3*i+1]>303)innerCourse(3*i,region[i],abs(bind[3*i]-314),bind[3*i+1],bind[3*i+2])
- saddle.sort((a,b)=>bind[a+2]-bind[b+2])
- const medial=Float32Array.from(innerCourses)
+ const medial=Float32Array.from(innerCourses),turnLoad=Float32Array.from(turns)
+ // Contact continues below the shared row. Follow each strip back to
+ // its own stitch instead of matching vertices by their posed height.
+ // Ease in later at the front to preserve the rounded turn of the hem.
+ const contactStrips=[]
+ for(const {root,side,u,indices} of pattern.inseams){
+  const across=smooth(-1,-.55,u)*smooth(.455,-.09,u)
+  if(!across)continue
+  const front=smooth(-.55,.09,u),links=[]
+  for(let j=0;j<indices.length;j++){
+   const t=(j+1)/indices.length
+   const w=across*smooth(.111*front,.211+.222*front,t)*smooth(1,.915,t)
+   if(w)links.push(3*indices[j],w)
+  }
+  contactStrips.push({root:3*root,side,links:Float32Array.from(links)})
+ }
+ function closeInseam(a,b,dx,dy,dz,ex,ey,ez,hip,pressure){
+  // Project only across the bisector. The two sides slide freely in
+  // length and depth, even when the legs lean together or swap order.
+  const mid=saddle[saddle.length>>1],cx=p[mid],cy=p[mid+1],cz=p[mid+2]
+  const angle=.5*(Math.atan2(dx,dy)+Math.atan2(ex,ey))
+  const nx=cos(angle),ny=-sin(angle)
+  const axis=((a.x+b.x)*.5-cx)*nx+((a.y+b.y)*.5-cy)*ny
+  // An oblique load travels farther along the shared row. Ignore
+  // small depth differences from the pads when the legs lie level.
+  const lean=smooth(.065,.32,abs(ny)),reach=10+11*lean
+  const twist=.36*(dz-ez)/hip*lerp(smooth(2,10,abs(dz-ez)),1,lean)
+  for(let i=0;i<contactStrips.length;i++){
+   const {root,side,links}=contactStrips[i]
+   const x=p[root]-cx,y=p[root+1]-cy
+   const offset=.33*(x*nx+y*ny),along=.33*(y*nx-x*ny)
+   for(let j=0;j<links.length;j+=2){
+    const k=links[j],u=p[k]-cx,v=p[k+1]-cy,h=v*nx-u*ny
+    const plane=axis+twist*(p[k+2]-cz)*smooth(0,25,h)
+    const target=offset+(plane-offset)*smooth(0,reach,h-along)+side*(.001+.016*smooth(4,12,h))
+    const shift=(target-u*nx-v*ny)*links[j+1]*pressure
+    p[k]+=shift*nx;p[k+1]+=shift*ny
+   }
+  }
+ }
  function settleInseam(frames){
   if(!saddle.length||rig[5].mark?.y<334||rig[6].mark?.y<334||trunk.cuts.some(c=>c.y>261))return
   const a=frames[5][278],b=frames[6][278],f=frames[5][333],g=frames[6][333]
@@ -59160,11 +59442,15 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
    const push=load*Math.min((shift-volume)*pressure,8*sqrt(squared))/squared
    p[k]+=push*nx;p[k+1]+=push*ny;p[k+2]+=push*nz
   }
+  // The two closest-axis normals lose their leverage as the thighs
+  // become perpendicular. Transfer to the transverse contact there.
+  const upright=Math.min(a.c*a.cp,b.c*b.cp)
+  const crossing=smooth(7,19,inward)*smooth(20,43,abs(dz-ez))*smooth(-.25,.1,upright)*smooth(.71,.33,upright)
+  if(crossing)for(let j=0;j<turnLoad.length;j+=2)p[turnLoad[j]]+=crossing*turnLoad[j+1]
   if(!seamAllowance?.length)return
   // When a raised leg crosses the centre, the short inside courses
   // can reverse order. Give each opening room along its own tangent.
   // The first row is welded to the pelvis, so its lateral weight is 0.
-  const upright=Math.min(a.c*a.cp,b.c*b.cp)
   const shear=gussetDrivers?smooth(2,14,inward)*smooth(.97,.5,upright):0
   if(shear){
    const left=smooth(10,27,inwardL)*smooth(.97,.6,a.c*a.cp)
@@ -59187,6 +59473,8 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
    p[k]+=tension*seamAllowance[j+1];p[k+1]+=tension*seamAllowance[j+2];p[k+2]+=tension*seamAllowance[j+3]
   }
   relaxPatch(seamStencil.front,4,.57*tension)
+  const pressure=smooth(.38,.62,upright)*smooth(hip+6,hip,span)*smooth(.48,.62,facing)
+  if(gussetDrivers&&pressure)closeInseam(a,b,dx,dy,dz,ex,ey,ez,hip,pressure)
  }
  // A deep fold shortens the inside of the hip. Project only the
  // compressed courses onto the tangent bisecting pelvis and femur.
@@ -59533,6 +59821,7 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
   for(let id=1;id<=2;id++)if(raised[id])join.round(id,raised[id],false)
   for(let id=1;id<=2;id++)unfold.preserve(id,pattern)
   steady(frames,s.outfit,true)
+  for(let id=1;id<=2;id++)unfold.fair(id,frames[id][128],pattern)
   const sport=pattern.visibleBottom==='gym',binding=sport||pattern.visibleBottom==='classic'
   if(binding)for(const q of cuffs){
    for(let i=0,k=3*(base+q.from)+2;i<q.z.length;i++,k+=3)q.z[i]=p[k]
@@ -60182,7 +60471,7 @@ function makeTailorSeams(pattern,bind,rest,p,N,region,pool){
 // The auxiliary fit follows material coordinates. Each sample averages
 // a small neighbourhood on the same piece of fabric. Distances through
 // a seam are measured on the graded pattern, never on a deformed pose.
-function makeFixedFit(id,style,rest,bind,region,base,end,weights,firstRow,pool,panels){
+function makeFixedFit(id,style,rest,bind,region,base,end,weights,firstRow,pool,panels,sport){
  const full=style==='sailor',arm=id<3,d=id===1||id===5?-1:1
  const {abs,min,floor,sqrt}=Math
  const smooth=footSoft,grid=full?6.75:arm?6.25:7.5
@@ -60247,7 +60536,9 @@ function makeFixedFit(id,style,rest,bind,region,base,end,weights,firstRow,pool,p
   for(let i=0;i<from.length;i++){
    const k=from[i]
    if(region[k/3]!==id)continue
-   const h=rest[k+1]-rim
+   // Follow the curved elastic line used by the visible running
+   // shorts. A straight ring grips the wrong courses at the sides.
+   const h=rest[k+1]-rim+(sport?2.25*sport[k/3-base].shift:0)
    // Spread inner-sleeve strain over a longer bias-cut section.
    const a=arm?lerp(smooth(-10,-2,h),smooth(style==='classic'?-16:-21,-2,h),smooth(54,37,abs(rest[k])))*smooth(13.2,.27,h):0
    const t=smooth(284.8,303.25,rest[k+1])
@@ -60397,7 +60688,7 @@ function makeFixedFit(id,style,rest,bind,region,base,end,weights,firstRow,pool,p
    pool.ops.panelFit(p.byteOffset,at[0],from.length,at[1],at[2],at[3],at[4],at[5],nodes,
     at[6],at[7],at[8],E.length,compression,ease,scale)
   }else solve(p,ease)
-  keepBorder(p,ease*.964)
+  keepBorder(p,ease*(sport?.99:.964))
   for(let i=0,j=0;i<target.length;i++,j+=3){
    const n=target[i],k=from[n],u=3*n
    delta[j]=p[k]-input[u];delta[j+1]=p[k+1]-input[u+1];delta[j+2]=p[k+2]-input[u+2]
@@ -63115,8 +63406,8 @@ function makeWorldPins(T,model,patient,loose,ward,points,headwear,coats){
   }
  }
  function reach(r,d,fixed){
-  const c=r.chain,n=c.nodes[0],sway=c.id<3?spine.neck.x-314:0
-  bodyPoint(at,d,n.bx+sway*.91,n.by+sway*side(c.id)*.36,bindHeight(c.id,n))
+  const c=r.chain
+  limbOrigin(at,c,c.nodes[0],d)
   delta.subVectors(r.target,at)
   const gap=delta.length()
   if(gap<.001)return
@@ -63217,6 +63508,7 @@ function makeWorldPins(T,model,patient,loose,ward,points,headwear,coats){
    if(!lever(r))continue
    const {a,b}=e,k=r.k
    if(!final){
+    if(c.id<3)armTension(c,e,k,at.x+delta.x,at.y+delta.y,at.z+delta.z)
     const u=(1-k)*a.invMass,v=k*b.invMass,w=u*(1-k)+v*k
     const gain=.79/Math.max(.17,w)
     delta.clampLength(0,7)
