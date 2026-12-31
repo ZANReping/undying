@@ -1889,6 +1889,87 @@ void seat(float *p,float *n,const u32 *rows,const float *material,int count,
  out[0]=points;out[1]=peak;out[2]=side;out[3]=low;
 }
 
+// Keep the two Float32 boundaries of makeTailor.relaxPatch. Each pass
+// uses the incoming panel for every neighbour before writing positions.
+// Temporary arrays are views into the caller's synchronous transfer area.
+EXPORTED(relaxCourses)
+void relaxCourses(float *p,const u32 *groups,const u32 *links,const float *load,
+                  float *buf,u32 count,double passes,double strength){
+ for(u32 pass=0;pass<passes;pass++){
+  double amount=strength*lo(1,passes-pass);
+  for(u32 h=0,i=0;h<count;h++,i+=3){
+   u32 k=groups[i],a=groups[i+1],n=groups[i+2];
+   double u=load[h]*amount,x=0,y=0,z=0;
+   if(!u){buf[i]=buf[i+1]=buf[i+2]=0;continue;}
+   for(u32 end=a+n;a<end;a++){
+    u32 m=links[a];
+    x+=p[m];y+=p[m+1];z+=p[m+2];
+   }
+   buf[i]=(x/n-p[k])*u;buf[i+1]=(y/n-p[k+1])*u;buf[i+2]=(z/n-p[k+2])*u;
+  }
+  for(u32 i=0;i<3*count;i+=3){
+   u32 k=groups[i];
+   p[k]+=buf[i];p[k+1]+=buf[i+1];p[k+2]+=buf[i+2];
+  }
+ }
+}
+
+// Same projection as makeTailor.settleInseam. The weights and welded
+// edge indices are packed once per call, with no new persistent heap.
+// Keep coordinates and lever arms in double precision until each write.
+EXPORTED(pressThigh)
+void pressThigh(float *p,const float *row,u32 count,const float *seam,u32 size,
+                double x0,double y0,double z0,double x1,double y1,double z1,
+                double dx,double dy,double dz,double ex,double ey,double ez,
+                double ia,double ib,double left,double right,double fromLeft,double fromRight,
+                double gain,double sideGain,double falloff){
+ for(u32 j=0;j<count;j+=4){
+  u32 k=(u32)row[j];
+  double load=row[j+1],roll=row[j+3],d=(load?load:roll)<0?-1:1;
+  double y=p[k+1],z=p[k+2],other=d<0?fromRight:fromLeft;
+  double radius=load?(d<0?left:right)*row[j+2]:0;
+  if(radius&&other){
+   double vx=d<0?ex:dx,vy=d<0?ey:dy,vz=d<0?ez:dz;
+   double u=p[k]-(d<0?x1:x0),v=y-(d<0?y1:y0),w=z-(d<0?z1:z0);
+   double t=lo(1.65,hi(0,(u*vx+v*vy+w*vz)*(d<0?ib:ia)));
+   double rx=u-t*vx,ry=v-t*vy,rz=w-t*vz;
+   radius*=1-other*soft(34*34,29*29,rx*rx+ry*ry+rz*rz);
+  }
+  double x=p[k]-load*radius;
+  p[k]=x;
+  double pressure=hi(gain*__builtin_fabs(load),sideGain*__builtin_fabs(roll));
+  if(!pressure)continue;
+
+  double t=lo(1.65,hi(0,((x-x0)*dx+(y-y0)*dy+(z-z0)*dz)*ia));
+  double u=lo(1.65,hi(0,((x-x1)*ex+(y-y1)*ey+(z-z1)*ez)*ib));
+  double ax=x0+t*dx,ay=y0+t*dy,az=z0+t*dz;
+  double nx=x1+u*ex-ax,ny=y1+u*ey-ay,nz=z1+u*ez-az;
+  double sep2=nx*nx+ny*ny+nz*nz;
+  if(sep2<=16*16)continue;
+  double len=root(sep2),offset=0,anchor=0;
+  if(y<y0+17){
+   double dist=225,total=0;
+   for(u32 q=0;q<size;q+=2){
+    u32 h=(u32)seam[q];
+    double v=y-p[h+1],w=z-p[h+2],r=v*v+w*w,weight=1/((r+4)*(r+4));
+    dist=lo(dist,r);anchor+=p[h]*weight;total+=weight;
+   }
+   anchor/=total;
+   offset=soft(17,1,y-y0)*soft(225,12,dist);
+  }
+  double f=1-offset;
+  double gap=d*(offset*(x-anchor)*len+f*((x-ax)*nx+(y-ay)*ny+(z-az)*nz-.5*sep2));
+  double over=.016*len-gap,band=(.4+falloff*__builtin_fabs(roll))*len;
+  if(over<=-band)continue;
+  nx=f*nx+offset*len;ny*=f;nz*=f;
+  double sq=nx*nx+ny*ny+nz*nz;
+  if(sq<1)continue;
+  double shift=over>band?over:(over+band)*(over+band)/(4*band);
+  double push=d*lo(shift*pressure,8*root(sq))/sq*soft(16,36,len);
+  p[k]+=push*nx;p[k+1]+=push*ny;p[k+2]+=push*nz;
+ }
+}
+
 // Preserve face order and round the accumulator to Float32 after each
 // addition. Vertices shared with the original scan own separate normals.
 EXPORTED(panelNormals)

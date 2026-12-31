@@ -93,4 +93,92 @@
   a.anchors.clear()
  }
  assert(peak>90,'drag did not exercise the deep lateral fold')
+
+ // Rasterise both medial surfaces in the same sagittal slices. A
+ // negative clearance is penetration, even when the front view looks
+ // closed. Also measure the silhouette's deviation from a short chord.
+ function section(id){
+  const stitch=new V().fromArray(P,3*pt.saddle[pt.saddle.length>>1])
+  // Scan from 2 through 88 units below the seam. As contact rolls
+  // onto the front face it can extend past the fitted panel.
+  const I=g.index.array,local=[],w=188,h=172
+  const layers=[new Float64Array(w*h).fill(Infinity),new Float64Array(w*h).fill(Infinity)]
+  const point=t=>{
+   if(local[t])return local[t]
+   const q=new V().fromArray(P,3*t).sub(stitch)
+   bodyVector(q,d,q.x,q.y,q.z,true,278)
+   q.x*=side(reg[t]);q.y=2*q.y-4;q.z=2*q.z+84
+   return local[t]=q
+  }
+  for(let j=0;j<g.drawRange.count;j+=3){
+   const i=I[j],k=I[j+1],m=I[j+2],r=reg[i]
+   if(r<5||r>6||r!==reg[k]||r!==reg[m]||B[3*i+1]<260||B[3*i+1]>395)continue
+   const x=point(i),y=point(k),z=point(m)
+   const lo=Math.max(0,Math.ceil(Math.min(x.y,y.y,z.y))),hi=Math.min(h-1,Math.max(x.y,y.y,z.y))
+   const left=Math.max(0,Math.ceil(Math.min(x.z,y.z,z.z))),right=Math.min(w-1,Math.max(x.z,y.z,z.z))
+   if(lo>hi||left>right)continue
+   const u=y.y-x.y,v=y.z-x.z,l=z.y-x.y,n=z.z-x.z,det=u*n-l*v
+   if(Math.abs(det)<1e-8)continue
+   const surface=layers[r-5]
+   for(let row=lo;row<=hi;row++)for(let col=left;col<=right;col++){
+    const f=((row-x.y)*n-(col-x.z)*l)/det,t=((col-x.z)*u-(row-x.y)*v)/det
+    if(f<0||t<0||f+t>1)continue
+    const q=row*w+col
+    surface[q]=Math.min(surface[q],x.x+f*(y.x-x.x)+t*(z.x-x.x))
+   }
+  }
+  const contour=[]
+  let overlap=0,bow=0,checked=0
+  for(let i=0;i<h;i++){
+   let edge=Infinity
+   for(let j=i*w;j<(i+1)*w;j++){
+    const gap=layers[0][j]+layers[1][j]
+    if(Number.isFinite(gap))checked++
+    overlap=Math.max(overlap,-gap)
+    edge=Math.min(edge,layers[id-5][j])
+   }
+   contour.push(edge)
+   // Only the first 32 units have a nearly straight inner contour.
+   if(i>=20&&i<60){
+    const first=contour[i-20],mid=contour[i-10]
+    bow=Math.max(bow,Math.abs((first+edge)*.5-mid)/Math.hypot(1,(edge-first)/10))
+   }
+  }
+  return [overlap,bow,checked]
+ }
+ for(const [id,bed] of [[6,false],[5,false],[6,true],[5,true]]){
+  init(bed)
+  const [root,knee]=rig[id].main.nodes
+  const to=node(id,root).lerp(node(id,knee),.43)
+  const q=pts.closest(to.add(new V(0,0,23)),32,k=>k===id,false)
+  assert(q?.edge)
+  const screen=project(q.world.clone())
+  C.beginGrip(q,313.5+screen.x,313.5-screen.y,1)
+  const origin=q.world.clone()
+  let previous=new V(),peak=0,bow=0,count=0
+  for(const [x,y,z] of [[6,0,0],[14,6,-2],[22,12,-3],[11,3,0],[3,2,0],[-6,2,2],[-13,3,3],
+    [-18,5,4],[-21,7,4],[-27,10,5],[-33,12,5],[-18,4,4],[-12,3,3],[3,2,2]]){
+   const target=new V(side(id)*x,y,z)
+   for(let j=1;j<=8;j++){
+    const offset=previous.clone().lerp(target,j/8),lift=offset.z
+    offset.z=0
+    const dest=project(origin.clone().add(offset))
+    grab.raise=lift
+    C.moveGrip(dest.x+313.5-grab.pointerX,313.5-dest.y-grab.pointerY)
+    grab.raise+=lift-grab.height+grab.zero
+    C.moveGrip(0,0);simulate()
+   }
+   previous=target
+   render()
+   if(x<=-13){
+    const [overlap,curve,checked]=section(id)
+    const axis=node(id,knee).sub(node(id,root)).normalize()
+    assert(checked>3500&&axis.x*side(id)<-.18&&axis.z>.16,'grab missed the raised crossing')
+    peak=Math.max(peak,overlap);bow=Math.max(bow,curve);count++
+   }
+  }
+  letGo(grab,false);grab=null
+  console.log('slide',id,bed?'bed':'floor',count,'overlap',peak.toFixed(3),'bow',bow.toFixed(3))
+  assert(count===6&&peak<.4&&bow<1,'penetration or a notch during the drag')
+ }
 }

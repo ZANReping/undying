@@ -148,6 +148,21 @@
    }
    gaze.x=.65*Math.sin(.064*i);gaze.y=.53*Math.cos(.075*i)
   }
+ }else if(scenario==='crossing'){
+  // Roll the contact from the inner edge onto the face of the thigh,
+  // then lift it clear. Exercise both the sleeve of original triangles
+  // and the fitted rows in the accelerated and plain paths.
+  settle(30)
+  const c=rig[6].main,edge=c.edges[0],n=edge.b
+  grab={c,edge,n,k:1,x:n.x,y:n.y,startX:n.x,startY:n.y,spatial:true,
+   height:n.lift||0,zero:n.lift||0,raise:0,roll:0}
+  trackGrip(grab)
+  drag=i=>{
+   const t=(i+30)*2*Math.PI/(frames+30)
+   grab.x=grab.startX-18+55*Math.cos(t)
+   grab.y=grab.startY-12*(1-Math.cos(t))
+   grab.height=grab.zero+21*(1-Math.cos(t-.5))
+  }
  }else if(scenario==='lift'){
   settle(18)
   const p=bodyPoint(new V(),d,314,253,0)

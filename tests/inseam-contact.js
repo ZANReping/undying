@@ -17,7 +17,11 @@
   markRevision++;rebuildRig(true);step(25);render()
  }
  const points=[],crest=[],edges=[[],[]],triangles=[],adjacent=[]
- function mapPanel(){
+ function mapPanel(wide=false){
+  // Include both the patch and the original leg on the far side
+  // of the weld in the wide sweep. The scan uses a different rest
+  // frame, so classify it with the shared bind coordinates.
+  const width=wide?38:32,end=wide?377:351
   const seen=new Map(),I=g.index.array
   const vertex=i=>{
    if(!seen.has(i)){
@@ -29,8 +33,8 @@
   const neighbours=new Map()
   for(let j=0;j<g.drawRange.count;j+=3){
    const t=[I[j],I[j+1],I[j+2]]
-   if(!t.every(i=>reg[i]>=3&&reg[i]<=6&&B[3*i+1]>258&&B[3*i+1]<351&&Math.abs(B[3*i]-314)<32))continue
-   if(t.every(i=>i>=base&&Math.abs(R[3*i])<16&&R[3*i+1]<317)){
+   if(!t.every(i=>reg[i]>=3&&reg[i]<=6&&B[3*i+1]>258&&B[3*i+1]<end&&Math.abs(B[3*i]-314)<width))continue
+   if(wide||t.every(i=>i>=base&&Math.abs(R[3*i])<16&&R[3*i+1]<317)){
     const norm=new V()
     triangles.push([...t,norm])
     for(let h=0;h<3;h++){
@@ -49,10 +53,7 @@
  // The contact patch occupies the first 16 units. Continue through
  // the next 24 to catch a pinched tip even if the seam is closed.
  const envelope=[new Float64Array(320),new Float64Array(320)]
- function assess(profile=false){
-  if(!points.length)mapPanel()
-  const center=bodyPoint(new V(),d,314,278,0)
-  for(const [i,v] of points)bodyVector(v,d,P[3*i]-center.x,P[3*i+1]-center.y,P[3*i+2]-center.z,true,278)
+ function minCosine(){
   const X=new V(),Y=new V(),Z=new V()
   for(const [i,j,k,n] of triangles){
    X.fromArray(P,i*3)
@@ -60,6 +61,13 @@
   }
   let cosine=1
   for(const [n,m] of adjacent)cosine=Math.min(cosine,n.dot(m))
+  return cosine
+ }
+ function assess(profile=false){
+  if(!points.length)mapPanel()
+  const center=bodyPoint(new V(),d,314,278,0)
+  for(const [i,v] of points)bodyVector(v,d,P[3*i]-center.x,P[3*i+1]-center.y,P[3*i+2]-center.z,true,278)
+  const cosine=minCosine()
   function inspect(tilt,yaw){
    const rows=profile?320:128
    const u=Math.cos(tilt*deg),v=Math.sin(tilt*deg)
@@ -200,8 +208,76 @@
     const opening=7.5*Math.min(1,(Math.sin(swing*deg)/Math.sin(50*deg))**2)
     assert(dir*to.x>opening,'inner thigh stayed on the seam at '+[swing,pitch]+' '+to.x)
    }
+   // A tilted pair passes through equal angles while only one leg
+   // moves. The stationary side must not jump at the contact threshold.
+   const set=(left,right,flex,other)=>fixed===5?orient(left,right,flex,other):orient(-right,-left,other,flex)
+   const inner=points.filter(([i])=>reg[i]===fixed&&Math.abs(R[i*3])<20&&R[i*3+1]>265&&R[i*3+1]<318)
+   assert(inner.length>1500)
+   const snapshot=()=>{
+    const origin=bodyPoint(new V(),d,314,278,0)
+    return inner.map(([i])=>{
+     const v=new V().fromArray(P,3*i).sub(origin)
+     return bodyVector(v,d,v.x,v.y,v.z,true,278)
+    })
+   }
+   const drift=(u,v)=>u.reduce((n,x,j)=>Math.max(n,x.distanceTo(v[j])),0)
+   let jump=0,pull=0
+   for(const angle of [-15,-7,0,5]){
+    set(angle,angle-1,0,0)
+    const before=snapshot()
+    set(angle,angle-.2,0,0)
+    jump=Math.max(jump,drift(before,snapshot()))
+   }
+   // The other leg can swing out under an already raised thigh.
+   // Hold its pitch in the socket and measure the actual surface.
+   for(const pitch of [45,59,70,81,94]){
+    set(0,0,pitch,4)
+    const before=snapshot()
+    for(const swing of [13,25,41,58]){
+     set(0,swing,pitch,4)
+     pull=Math.max(pull,drift(before,snapshot()))
+     assert(assess().at(-1)>0,'fold when lifting and opening together '+[pitch,swing])
+    }
+   }
+   console.log(outfit,fixed,'near contact step',jump.toFixed(3),'raised thigh drift',pull.toFixed(3))
+   assert(jump<.55&&pull<.36,'unloaded inner thigh followed its neighbour')
   }
  }
  console.log(checks,'contact views, max front gap',maxWidth.toFixed(3),'max area',maxArea.toFixed(3))
  console.log('Worst release slope',maxSlope.toFixed(3),'stationary thigh drift',maxDrift.toFixed(4))
+
+ // Optional broader sweep includes adjacent courses beyond the binding.
+ // Run with --inseam-contact --sweep [--fit=tee.none.none.biker].
+ if(process.argv.includes('--sweep')){
+  const outfit=process.argv.find(v=>v.startsWith('--fit='))?.slice(6)||'none.none.blush.petal'
+  init(outfit,false)
+  for(const list of [points,crest,...edges,triangles,adjacent])list.length=0
+  mapPanel(true)
+  let min=1,count=0,bad=0,worst
+  function check(...angles){
+   orient(...angles)
+   const value=minCosine()
+   if(value<min){min=value;worst=angles}
+   if(!(value>0))bad++
+   count++
+  }
+  for(const pitch of [15,28,39,50,65,75,81,90,95,101,110,125]){
+   for(const fixed of [-18,-10,0,12])for(const swing of [3,15,25,41,58,82])check(fixed,swing,pitch,3)
+  }
+  for(const pitch of [-4,0,8,15,24,35,46]){
+   for(const fixed of [-25,-15,-9,2,12,20])for(const swing of [6,15,22,29,33,39])check(fixed,-swing,-3,pitch)
+  }
+  for(const pitch of [0,12,22,35,60,87,105]){
+   for(const swing of [0,9,18,29,38,53,75,90])for(const fixed of [-18,-10,0,15])check(fixed,swing,0,pitch)
+  }
+  // Follow the boundary of the rolling contact over the original
+  // scan. Long thin triangles can invert between coarse poses.
+  if(process.argv.includes('--roll')){
+   for(const pitch of [30,32,34,35,36,37,38,40,42]){
+    for(const yaw of [-42,-41,-40,-39,-38,-37,-35])for(const fixed of [-2,2,5,8])check(fixed,yaw,-3,pitch)
+   }
+  }
+  console.log(outfit,count,'poses, reversed',bad,'minimum adjacent face cosine',min.toFixed(3),'at',worst)
+  assert.equal(bad,0)
+ }
 }
