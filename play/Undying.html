@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-version="3019.27">
+<html lang="zh-CN" data-version="3019.28">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#060a13">
@@ -2419,20 +2419,23 @@ dialog:not([open])::backdrop{opacity:0;pointer-events:none}
 #game #apparatusDock #apparatusFocus{gap:5px;color:var(--accent);font-weight:650}
 #game #apparatusDock #apparatusOverview{font-size:13px;color:var(--ice);font-weight:600}
 #apparatusStatus{flex:1;min-width:0;text-align:center;font-size:13px;color:#e5edf9;white-space:nowrap}
-#apparatusControls,#apparatusBands,#apparatusVolley{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:5px}
+#apparatusControls,#apparatusBands,#apparatusVolley,#apparatusMount{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:5px}
+#apparatusMount{grid-template-columns:1fr 1fr;margin-top:5px}
 #apparatusBands{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);margin-top:5px}
 #game #apparatusDock #apparatusBands [hidden]{display:none}
 #apparatusVolley{grid-template-columns:1fr 1fr 1fr;align-items:center;text-align:center;font-size:13px;color:var(--champagne);margin-top:5px}
 #game #apparatusDock #apparatusVolley button{height:34px;font-size:14px}
 #apparatusList [hidden]{display:none!important}
-#game #apparatusDock :is(#apparatusControls,#apparatusBands,#apparatusVolley) button{
+#game #apparatusDock :is(#apparatusControls,#apparatusBands,#apparatusVolley,#apparatusMount) button{
  height:40px;border-radius:12px;font:inherit;border:1px solid #ffffff2b;background:#ffffff13;
  padding:0 3px;box-shadow:inset 0 1px 0 #ffffff12
 }
 #game #apparatusDock #apparatusOccupant{background:linear-gradient(#ffde99,#edbc62);color:#241a10;border-color:#fff1ca8c;font-weight:700}
 #game #apparatusDock #apparatusOccupant[data-action=release]{background:#c7e1ff22;border-color:#add5ff77;color:#d8eeff}
 #game #apparatusDock #apparatusControls button:not(:disabled):is(:hover,:focus-visible){filter:brightness(1.22)}
-#game #apparatusDock #apparatusBands button[aria-pressed=true]{background:#edbe6244;color:#ffe4ab;border-color:#edbe6299}
+#game #apparatusDock :is(#apparatusBands,#apparatusMount) button[aria-pressed=true]{background:#edbe6244;color:#ffe4ab;border-color:#edbe6299}
+#game #apparatusDock #apparatusMount button{height:36px;font-size:14px;gap:5px}
+#apparatusMount button[aria-pressed=true]::before{content:'✓';font-weight:700}
 #game #apparatusDock #apparatusBands button{min-width:0;padding:0 1px;white-space:nowrap;font-size:13px;height:34px}
 #apparatusBands button:before{content:'○';margin-right:3px;font-size:12px}
 #apparatusBands button[aria-pressed=true]:before{content:'●'}
@@ -2672,6 +2675,10 @@ const wardLoader=(()=>{
     <button id="apparatusOccupant"></button>
     <button id="apparatusOperate"></button>
     <button id="apparatusOption"></button>
+   </div>
+   <div id="apparatusMount" role="group" aria-label="烤架固定方式" hidden>
+    <button data-action="straps" aria-pressed="true">束带固定</button>
+    <button data-action="axle" aria-pressed="false">穿轴固定</button>
    </div>
    <div id="apparatusVolley" hidden>
     <button data-action="reverse">反转</button>
@@ -6252,6 +6259,17 @@ function seatCervical(b,g,lever,restGap){
  b.pitch=pitch*lo;b.yaw=yaw*lo;b.nod=nod*lo
  b.vp*=.45*lo;b.vy*=.45*lo;b.vn*=.45*lo
 }
+// Voluntary extension only while the neck rests in the open or closed
+// stock. Manual input and loss of muscle tone take priority.
+function lookingThroughStock(){
+ const m=simulation.machine?.current
+ return m?.key==='guillotine'&&m.engaged&&m.inStock&&!m.release&&!neckJoint.mark&&
+  !isDown()&&grab?.n!==spine.head&&missingHemispheres()<2
+}
+function axleInPlace(){
+ const m=simulation.machine?.current
+ return !!(m?.axial&&m.engaged&&!neckJoint.mark&&!trunk.upper.gone)
+}
 function advanceCervical(){
  const h=spine.head,d=trunk.upper,f=d.frame
  const held=grab?.n===h&&grab.spatial
@@ -6276,6 +6294,25 @@ function advanceCervical(){
  // more of the free swing transverse to the cervical column.
  let pitch=(-.30*g.z-.034*g.y)*arm*freedom+g.z*push
  let yaw=g.x*(.228*arm*freedom-push),aim
+ const watching=lookingThroughStock(),guided=axleInPlace()
+ if(watching){
+  // Resolve the front of the moving stock in the shoulder frame.
+  // Split elevation across the lower arc and occipital joint so the
+  // upper neck stays in its aperture even as the chest settles.
+  const a=simulation.machine.current.bay.turn
+  const forward=bodyVector(headProbe,d,-Math.sin(a),Math.cos(a),0,true,128)
+  aim=clamp(Math.atan2(-forward.y,forward.z)+.102,-.48,1.115)
+  pitch=.46*aim
+  yaw=clamp(forward.x*.35,-.12,.12)
+ }else if(guided){
+  const a=simulation.machine.current.bay.turn
+  const shaft=bodyVector(headProbe,d,-Math.cos(a),-Math.sin(a),0,true,128)
+  // Small radial play at the swivel allows the neck to deflect
+  // without locking the skull to a world-space pose.
+  aim=clamp(Math.atan2(-shaft.y,shaft.z)+.102,.52,1.105)
+  pitch=.43*aim+.055*pitch
+  yaw=clamp(.46*shaft.x+.095*yaw,-.22,.22)
+ }
  if(held){
   if(grab.neckNod==null)captureCervicalGrip(grab)
   const along=grab.y-(grab.startY??h.y),up=grab.height-(grab.zero||0)
@@ -6285,16 +6322,17 @@ function advanceCervical(){
   yaw=grab.neckYaw
   aim=grab.neckNod+.58*swing+moment
  }
- const drag=held?.59:.46+.13*freedom,k=held?.234:carried?.171:.017
+ const drag=held?.59:.46+.13*freedom,k=held?.234:watching?.139:carried?.171:.017
  b.vp=clamp((b.vp+(clamp(pitch,-.336,.49)-b.pitch)*k)*drag,-.052,.052)
  b.vy=clamp((b.vy+(clamp(yaw,-.263,.263)-b.yaw)*k)*drag,-.048,.048)
  b.pitch=clamp(b.pitch+b.vp,-.355,.52);b.yaw=clamp(b.yaw+b.vy,-.286,.286)
  // Distinguish a drag on the face from passive hanging. Under loading,
  // the upper joint can extend even when the lower link cannot descend.
- const target=held?aim:.48*b.pitch-.046*g.z*arm*freedom
- const nodTarget=clamp(clamp(target,b.pitch-.59,b.pitch+.835),-.694,.994)
+ const target=aim??(.48*b.pitch-.046*g.z*arm*freedom)
+ const limit=watching||guided?1.115:.994
+ const nodTarget=clamp(clamp(target,b.pitch-.59,b.pitch+.835),-.694,limit)
  b.vn=clamp((b.vn+(nodTarget-b.nod)*(held?.233:.153))*(held?.55:.60),-.066,.066)
- b.nod=clamp(b.nod+b.vn,-.72,1.014)
+ b.nod=clamp(b.nod+b.vn,-.72,Math.max(b.nod,limit+.02))
  if(gap<38)seatCervical(b,g,lever,restGap)
  if(!held&&Math.abs(b.pitch)+Math.abs(b.yaw)+Math.abs(b.vp)+Math.abs(b.vy)+Math.abs(b.nod)+Math.abs(b.vn)<.00001)h.cervical=null
 }
@@ -6999,6 +7037,11 @@ function updateExpression(t,dt){
  // Repeated hits can exhaust mind before health. Use the same loss of
  // muscle control as the HUD, including a restored or latched collapse.
  const limp=isDown()
+ // The colour lingers after unloading. Recovery continues when the
+ // apparatus has been put away, and stops on loss of consciousness.
+ if(s.collarTint&&!limp&&!simulation.machine?.current?.tension){
+  s.collarTint=Math.max(0,s.collarTint-dt/4500)
+ }
  const f=faceState, loss=missingHemispheres(), vacant=loss===2, alive=!limp&&!vacant
  wakePose(t)
  const ease=(a,b,period)=>a+(b-a)*(1-Math.exp(-dt/period))
@@ -7044,7 +7087,8 @@ function updateExpression(t,dt){
   f.jaw=ease(f.jaw,(rest+relax)*(1-f.clench),f.clench>.2?30:waking.active?68:220)
  }
  const angle=neckJoint.mark?spine.head.turn:Math.atan2(spine.head.x-spine.neck.x,spine.neck.y-spine.head.y)
- const tracking=alive&&!!gazePointer.camera
+ const watch=alive&&typeof lookingThroughStock==='function'&&lookingThroughStock()
+ const tracking=alive&&!watch&&!!gazePointer.camera
  if(tracking){
   f.orientation=angle+gaze.x*.025
   projectGaze()
@@ -7056,8 +7100,11 @@ function updateExpression(t,dt){
  const slow=waking.focus
  const sighted=alive&&!(s.loose&&outsideBody('leftEye')&&outsideBody('rightEye'))
  const shut=!slow&&(f.blink>=.93||f.clench>=.59)
- const x=sighted?lerp(tx*.87+drift,-.196*waking.turn,slow):0
- const y=vacant?.21:sighted?lerp(ty*.77,.31*footSoft(74,516,waking.elapsed),slow):0
+ // Stay near the horizon. Brief upward glances use the normal eye
+ // response, so an interrupted glance can relax from the exact angle.
+ const glance=watch&&s.motion?footSoft(.81,.991,Math.sin(t*.00129+.45*Math.sin(t*.00211))):0
+ const x=!sighted?0:watch?drift*.29:lerp(tx*.87+drift,-.196*waking.turn,slow)
+ const y=vacant?.21:!sighted?0:watch?-.082-.77*glance:lerp(ty*.77,.31*footSoft(74,516,waking.elapsed),slow)
  if(!sighted||!shut){
   // A saccade precedes the slower neck response. Keep its extra range
   // entirely inside the eye shader so no joint gets a larger excursion.
@@ -8291,7 +8338,14 @@ function planarWeight(c,n){
  if(c.id<3)return n.by===311?1.6:n.locked?.36:1
  return n.locked ? .14 : .59
 }
-function freeElbowLimit(){return 2.28*clamp((s.mobility??100)*.01,.75,1.15)}
+function freeElbowLimit(e){
+ // Active flexion can bring the forearm closer to the biceps. The
+ // player, detached chains and the ordinary hanging limit are unchanged.
+ const reach=e&&e.id<3&&rig[e.id]?.main?.edges[1]===e&&grab?.c!==rig[e.id].main?
+  simulation.machine?.current?.effort||0:0
+ const factor=clamp((s.mobility??100)*.01,.75,1.15)
+ return Math.min(2.67,2.28*factor+.35*footSoft(0,.38,reach))
+}
 // The angle between two projections is unreliable when the hand hangs
 // almost vertically. Constrain the 3D angle at the carpus and elbow
 // using the gradients of the two unit directions.
@@ -8304,7 +8358,7 @@ function spaceBend(p,e,attached=false){
  const t=clamp((x*u+y*v+h*w)/(l*m),-1,1)
  if(t<-.943)return
  const limit=b.by===263?articulation.wristLimit(e,x,y,h,u,v,w,attached,m,t):
-  attached?2.39*clamp((s.mobility??100)*.01,.76,1.075):freeElbowLimit()
+  attached?2.39*clamp((s.mobility??100)*.01,.76,1.075):freeElbowLimit(e)
  const err=t+Math.cos(limit)
  if(err<=0)return
  let ax=(u/m-t*x/l)/l,ay=(v/m-t*y/l)/l,az=(w/m-t*h/l)/l
@@ -12885,7 +12939,9 @@ function rimContact(A,B,out){
  return true
 }
 function besideHead(A,B){
- return B.core&&A.e&&!A.c.free&&A.c.id<3&&A.i<2
+ // Fingers reaching around a loaded collar part the soft hair tips.
+ // Retain the jaw, skull and nape as solid contacts.
+ return B.core&&A.e&&!A.c.free&&A.c.id<3&&(A.i<2||simulation.machine?.current?.effort>0&&grab?.c!==A.c)
 }
 function narrowPair(A,B,hit){
  if(B.e&&A.c.after&&A.c.after===B.c.before&&rimContact(A,B,hit))return
@@ -26572,7 +26628,7 @@ function carveLocks(T,paths){
   }
   return q
  }
- function transport(){
+ function transport(shield){
   for(const g of guides){
    const nodes=g.nodes
    for(let j=0;j<nodes.length;j++){
@@ -26592,7 +26648,16 @@ function carveLocks(T,paths){
    for(let j=0;j<12;j++)m[j]=u[j]+(v[j]-u[j])*t
    for(let k=r.loc*3;k<r.end*3;k+=3){
     const i=positions0[k],j=positions0[k+1],l=positions0[k+2]
-    const x=m[0]*i+m[3]*j+m[6]*l+m[9],y=m[1]*i+m[4]*j+m[7]*l+m[10],z=m[2]*i+m[5]*j+m[8]*l+m[11]
+    let x=m[0]*i+m[3]*j+m[6]*l+m[9],y=m[1]*i+m[4]*j+m[7]*l+m[10],z=m[2]*i+m[5]*j+m[8]*l+m[11]
+    // The guides resolve the bulk of the contact. A wide ribbon
+    // can still overhang at its edges. Resolve it before bounds/picks.
+    if(shield){
+     const e=shield.plate.elements,d=e[1]*x+e[5]*y+e[9]*z+e[13]
+     if(d<15){
+      const travel=stockHairPush(e[0]*x+e[4]*y+e[8]*z+e[12],d,e[2]*x+e[6]*y+e[10]*z+e[14],shield.lift,1)
+      x+=e[1]*travel;y+=e[5]*travel;z+=e[9]*travel
+     }
+    }
     out[k]=x;out[k+1]=y;out[k+2]=z
     min.x=Math.min(min.x,x);max.x=Math.max(max.x,x);min.y=Math.min(min.y,y);max.y=Math.max(max.y,y);min.z=Math.min(min.z,z);max.z=Math.max(max.z,z)
     const nx=normals0[k],ny=normals0[k+1],nz=normals0[k+2]
@@ -26690,6 +26755,8 @@ function hangLocks(T,sculpt){
  const spin=new T.Matrix3()
  const accel=new V(),u=new V(),v=new V(),w=new V(),q=new V(),force=new V()
  const contact=[],prev=new V(),shift=new V()
+ const plate=new T.Matrix4(),outward=new V(),shield={plate,lift:-1}
+ let lift=-1
  let before=-1,gap=Infinity,still=0,wrap=null,hat=null,held=null
  const stats={steps:0,moves:0,relaxed:false,pressed:0}
  // The first courses follow the combed scalp or the knot. Beyond them
@@ -26872,6 +26939,13 @@ function hangLocks(T,sculpt){
     }
    }
   }
+  if(lift>=0){
+   // Only free material can slide over the moving stock. Work in the
+   // same device frame as the contact on the scanned bob.
+   q.copy(p).applyMatrix4(plate)
+   const push=stockHairPush(q.x,q.y,q.z,lift,pad+.8)
+   if(push)p.addScaledVector(outward,Math.min(push,.16*o.d)*footSoft(0,.12,o.mobility))
+  }
   if(deck){
    const m=now.elements
    const x=m[0]*p.x+m[4]*p.y+m[8]*p.z+m[12]
@@ -26893,6 +26967,17 @@ function hangLocks(T,sculpt){
   const reset=before<0||elapsed<0||Math.abs(m[12]-last.elements[12])>260||
    Math.abs(m[13]-last.elements[13])>260||Math.abs(m[14]-last.elements[14])>260
   let moved=sampleBody()
+  const stockRig=simulation.machine?.current,previous=lift
+  lift=stockRig?.inStock&&stockRig.engaged&&!neckJoint.mark?93*(1-stockRig.gate):-1
+  if(lift!==previous)moved=true
+  if(lift>=0){
+   shield.lift=lift
+   const root=stockRig.root
+   plate.copy(root.matrix).invert().multiply(now)
+   plate.elements[14]-=stock.height
+   const e=plate.elements
+   outward.set(e[1],e[5],e[9]).normalize()
+  }
   if(!moved)for(let j=0;j<15;j++)if(Math.abs(last.elements[j]-m[j])>(j<12?.00012:.011)){moved=true;break}
   if(!reset&&!held&&!moved&&(still>12||elapsed===0)){
    before=t
@@ -27047,7 +27132,7 @@ function hangLocks(T,sculpt){
    held=pin
   }}
  }
- return {solve,fit,grip,stats,wake(){still=0},get gap(){return gap},get moving(){return still<=12}}
+ return {solve,fit,grip,stats,wake(){still=0},get shield(){return lift>=0?shield:null},get gap(){return gap},get moving(){return still<=12}}
 }
 
 // The styled sections keep their own surface for picking. A secondary
@@ -27203,7 +27288,7 @@ function makeCoiffure(T,parent,dyes,locks,rest,bind,plane,surfaceIndex){
   mesh.visible=!inside
   if(inside)return
   mesh.matrix.fromArray(m);mesh.matrixWorldNeedsUpdate=true
-  if(motion.solve(t,m))current.transport()
+  if(motion.solve(t,m))current.transport(motion.shield)
   traceMarks()
  }
  return {pose,refresh,anchor,get mesh(){return mesh},get sculpt(){return current},get motion(){return motion}}
@@ -27805,11 +27890,13 @@ function makeFeatures(T,scan,source,stamp,locks){
   }
   let bias=0
   if(face.inlet&&!held&&!bitePreview)face.open=Math.max(face.open,face.inlet)
+  const shaft=simulation.machine?.current?.axial&&axleInPlace()
+  if(shaft)face.open=Math.max(face.open,.86)
   face.jaw=face.open
   if(held?.zone==='mouth'){
    const pull=held.upper?-held.dy:held.dy
    const g=face.open
-   face.open=clamp(g+Math.tanh(pull*.31)*(.706-.24*bite),0,1)
+   face.open=clamp(g+Math.tanh(pull*.31)*(.706-.24*bite),shaft?.86:0,1)
    // Lip eversion exposes the gums before the mandible moves. Pull
    // the chin only a little with the lower lip, never with the upper.
    const delta=face.open-g
@@ -40093,7 +40180,7 @@ float paintFabric(vec2 uv,vec4 q,inout vec3 c,inout float wet,inout float relief
  wet=mix(wet,gloss,amount);
  return amount;
 }
-float paintTissue(vec3 p,vec4 q,inout vec3 c,inout float sheen,inout float relief,float style){
+float paintTissue(vec3 p,vec4 q,inout vec3 c,inout float sheen,inout float relief,float style,float fabricAmount){
  float k=clamp(q.x,0.,1.),h=q.y;
  vec2 uv=vec2(.88*p.x+.37*p.z,p.y+.215*p.z);
  float fog=mottling(.38*uv),grain=mottling(uv*3.8)-.5;
@@ -40104,7 +40191,7 @@ float paintTissue(vec3 p,vec4 q,inout vec3 c,inout float sheen,inout float relie
   c=mix(c,cool,max(k,.76*min(1.,abs(q.w)*1.62)));
   relief=0.;sheen=0.;return weight;
  }
- if(weaveDamage.x>.48)return paintFabric(uv,q,c,sheen,relief,style);
+ if(fabricAmount>.48)return paintFabric(uv,q,c,sheen,relief,style);
  if(weaveDamage.z<-.4){
   float loss=clamp(k*(.86+.29*fog+.36*grain),0.,1.);
   vec3 margin=mix(c,vec3(.84,.509,.43),.52);
@@ -48317,7 +48404,7 @@ function makeApparatusModel(T,m,fixtures){
  const brass=0xcca064,gold=0xf6cf82,bronze=0x94603d,red=0xb94231,ivory=0xffe6b1
  const walnut=0x703a2b,oak=0x935039,grain=0xb1764b,leather=0x4a2c26
  const frame=group(root),links=[],hosts=[],animated=[],drivers=[]
- let refreshDarts,collar,pickDart
+ let refreshDarts,collar,pickDart,fitAxle
  const east=new V(1,0,0),north=new V(0,0,1),ref=new T.Quaternion()
  const mat=new T.Matrix4(),query=makeTriangleQuery(T)
  function link(action='body',x=0,y=0,z=0,parent=root){
@@ -48391,13 +48478,100 @@ function makeApparatusModel(T,m,fixtures){
    handle.rotation.y=.45+1.98*arm+.46*m.lever
   })
  }
+ // The rotating dial carries rigid buckles on swivels. Only the leather
+ // conforms to the changing wrist/ankle cross sections. Refit once per
+ // displayed mesh, outside the much faster constraint iterations.
+ const fittedBands=[]
+ function fittedCuff(c,id,h,axis,across,u,r){
+  const half=id<3?6.4:7.5,rows=[-1,-.94,-.81,-.67,0,.67,.81,.94,1]
+  const pivot=link('band'+id,0,0,0,c),clasp=link('band'+id,0,0,r,pivot)
+  const band=patch(pivot,leather,'leather',25,rows.length-1,(x,y,i,j)=>{
+   const a=tau*x,t=rows[j]
+   return [r*cos(a),half*t,r*sin(a),Math.abs(t)>.93?0x412425:Math.abs(t)>.8?brass:leather]
+  },true,true)
+  delete band.userData.tint
+  const geo=band.geometry,P=geo.attributes.position
+  P.setUsage(T.DynamicDrawUsage)
+  geo.attributes.normal.setUsage(T.DynamicDrawUsage)
+  geo.boundingSphere=new T.Sphere(new V(),28)
+  // The tongue and keepers move with the outside of the fitted band.
+  for(const d of [-1,1]){
+   box(clasp,brass,0,d*(half-.44),0,12,1.9,2.5,'metal',.46)
+   box(clasp,brass,5.4*d,0,-.65,2,half*2,2.7,'metal',.5)
+  }
+  box(clasp,steel,.8,0,.71,10,1.6,1.35,'metal',.39)
+  const basis=new T.Quaternion(),back=new T.Quaternion(),frame=new T.Matrix4()
+  const mid=new V(),along=new V(),radial=new V(),out=new V(),tip=new V()
+  const cs=new Float32Array(25),sn=new Float32Array(25)
+  const scan=new Float32Array(75),surface=new Float32Array(75)
+  for(let i=0;i<25;i++){cs[i]=cos(tau*i/25);sn[i]=sin(tau*i/25)}
+  let contact,previous=-1
+  function shape(){
+   for(let k=0;k<75;k++){
+    // Only round inward-facing corners. Keep enough clearance over
+    // the two bones on each side of an ankle even when the foot bends.
+    const one=scan[k],left=scan[k%25?k-1:k+24],right=scan[k%25<24?k+1:k-24]
+    surface[k]=clamp(Math.max(one-.12,.66*one+.17*(left+right))+.78,r*.62,r*1.66)
+   }
+   for(let j=0;j<rows.length;j++){
+    const t=rows[j],pad=Math.abs(t)>.97?-.23:Math.abs(t)>.79?.18:0
+    for(let i=0;i<25;i++){
+     const k=i+j*25,mid=surface[i+25]
+     const radius=lerp(mid,surface[i+(t>0?50:0)],Math.abs(t))+pad
+     P.setXYZ(k,radius*cs[i],t*half,radius*sn[i])
+    }
+   }
+   clasp.position.z=lerp(surface[31],surface[32],.25)+.27
+   P.needsUpdate=true;geo.computeVertexNormals()
+  }
+  function reset(){
+   pivot.position.setScalar(0)
+   pivot.quaternion.setFromRotationMatrix(frame.makeBasis(across,axis,u))
+   scan.fill(r-.78);shape();contact=null;previous=-1
+  }
+  reset()
+  drivers.push(()=>{
+   pivot.visible=!m.engaged||!!m.cuffs[id]
+   if(!m.engaged&&contact)reset()
+  })
+  fittedBands.push(patient=>{
+   const chain=h.chain,e=h.edge
+   if(!m.engaged||!m.cuffs[id]||!chain||!e||chain.gone)return
+   const version=patient.mesh.geometry.attributes.position.version
+   if(!contact||contact.version!==patient.surfaceIndex.version||contact.chain!==chain){
+    const data={region:id,bind:[314,joints[id][2],0]}
+    contact=makeRopeContact(patient,null,{data,chain})
+   }else if(previous===version)return
+   previous=version
+   const {a,b}=e
+   mid.set(a.x,a.y,nodeHeight(id,a))
+   tip.set(b.x,b.y,nodeHeight(id,b))
+   along.subVectors(tip,mid).normalize()
+   mid.lerp(tip,h.k)
+   // Sit just proximal to the hinge when that length still exists.
+   mid.addScaledVector(along,-Math.min(4.2,e.len*h.k))
+   basis.multiplyQuaternions(m.root.quaternion,m.rotation)
+   back.copy(basis).invert()
+   pivot.position.subVectors(mid,h.at).applyQuaternion(back)
+   along.applyQuaternion(back)
+   radial.crossVectors(along,north)
+   if(radial.lengthSq()<.0001)radial.crossVectors(along,east)
+   radial.normalize()
+   out.crossVectors(radial,along)
+   pivot.quaternion.setFromRotationMatrix(frame.makeBasis(radial,along,out))
+   contact.fit(mid,along.applyQuaternion(basis),radial.applyQuaternion(basis),out.applyQuaternion(basis),
+    r,half/1.94,null,null,scan)
+   shape()
+   pivot.updateWorldMatrix(true,true)
+  })
+ }
  function cuffs(p){
   // Stations use the same local targets as the two-link constraints.
   for(const [id,h] of Object.entries(m.targets)){
    const arm=id<3,sign=side(+id)
    const a=new V(h.x*sign,h.y-m.row,h.z-m.depth)
    const c=link('band'+id,a.x,a.y,a.z,p)
-   const r=arm?12.6:15.3
+   const r=m.key==='wheel'?(arm?9.45:10.75):(arm?12.6:15.3)
    // Open-backed strap. A released buckle retracts beside the slot
    // without taking the mounting plate or its pick target away.
    const axis=new V(sign*h.tip.x,h.tip.y,h.tip.z).normalize()
@@ -48408,6 +48582,11 @@ function makeApparatusModel(T,m,fixtures){
    base.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(across,axis,u))
    box(base,iron,0,0,-r-3,2*r+9,20,7,'metal',1.3)
    for(const d of [-1,1])box(base,brass,d*(r+2),0,-r*.68,5,14,r,'metal',1)
+   if(m.key==='wheel'){
+    pin(base,r+2,8,-r*.38,2.6)
+    fittedCuff(c,+id,h,axis,across,u,r)
+    continue
+   }
    const strap=link('band'+id,0,0,0,base)
    for(const side of [0,-1,1]){
     const edge=side*7
@@ -48459,7 +48638,10 @@ function makeApparatusModel(T,m,fixtures){
    drivers.push(()=>{sleeve.visible=m.engaged&&m.buckled})
   }
   if(m.key==='maiden')cuffs(cradle)
-  drivers.push(()=>{cradle.position.copy(m.center);cradle.quaternion.copy(m.rotation)})
+  drivers.push(()=>{
+   cradle.visible=!m.axial
+   cradle.position.copy(m.center);cradle.quaternion.copy(m.rotation)
+  })
  }
  // Separate hosts let a moving door update its original collision
  // boxes without re-capturing the frame or allocating new shapes.
@@ -48531,7 +48713,8 @@ function makeApparatusModel(T,m,fixtures){
  for(let i=links.length-1;i>=0;i--)capture(...links[i])
  capture(frame,'body')
  update()
- return {update,dispose,hosts,refreshDarts,collar,pickDart}
+ function fitCuffs(patient){for(const fit of fittedBands)fit(patient)}
+ return {update,dispose,hosts,refreshDarts,collar,pickDart,fitCuffs,fitAxle}
 
 
  function guillotine(){
@@ -48540,8 +48723,8 @@ function makeApparatusModel(T,m,fixtures){
   for(const d of [-1,1]){
    baseLeg(d*149,0,263,37)
    post(frame,d*149,0,25,539,32)
-   box(frame,gun,d*131,-12,365,7,8,338,'metal')
-   box(frame,brass,d*131,-7,365,1.6,2,321,'metal')
+   box(frame,gun,d*132,-16,365,8,38,338,'metal')
+   box(frame,brass,d*131,4,365,1.6,2,321,'metal')
    stripe(frame,oak,[d*149,-107,19],[d*149,0,161],9,'wood')
    stripe(frame,oak,[d*149,107,19],[d*149,0,161],9,'wood')
    box(frame,brass,d*149,0,565,35,34,12,'metal',2)
@@ -48584,32 +48767,64 @@ function makeApparatusModel(T,m,fixtures){
   seat.userData.stock=gate.userData.stock=true
   for(const sign of [1,-1]){
    const p=sign>0?gate:seat
-   const path=new T.Shape()
-   path.moveTo(-130,0)
-   for(const [x,r] of [[-stock.wrist,14],[0,19],[stock.wrist,14]]){
-    path.lineTo(x-r,0)
-    for(let i=1;i<=24;i++){
-     const a=pi*i/24
-     path.lineTo(x-r*cos(a),sign*r*sin(a))
-    }
+   // Sample the three circles exactly. Column strips also let the
+   // rear relief change depth without cutting through the end grain.
+   const edge=[[-130,0]]
+   function line(x){
+    const start=edge.at(-1)[0],n=Math.ceil((x-start)/4)
+    for(let i=1;i<=n;i++)edge.push([lerp(start,x,i/n),0])
+   }
+   for(const [x,r] of [[-stock.wrist,stock.wristRadius],[0,stock.neckRadius],[stock.wrist,stock.wristRadius]]){
+    line(x-r)
     const lip=[]
-    for(let i=0;i<=20;i++)lip.push([x-(r+1.9)*cos(i*pi/20),11,sign*(r+1.9)*sin(i*pi/20)])
-    tube(p,brass,lip,1.6,'metal')
+    for(let i=0;i<=24;i++){
+     const a=pi*i/24,u=x-(r+1.56)*cos(a),h=sign*(r+1.56)*sin(a)
+     if(i)edge.push([x-r*cos(a),sign*r*sin(a)])
+     lip.push([u,stockFace(u,h)+.46,h])
+    }
+    tube(p,brass,lip,1.28,'metal',false,32,7)
    }
-   path.lineTo(130,0);path.lineTo(130,sign*48);path.lineTo(-130,sign*48);path.closePath()
-   sheet(p,path,sign>0?oak:walnut,20,0,'wood',.9)
-   const k=p,off=0
-   solid(k,0,0,off+34*sign,260,20,28,1)
+   line(130)
+   const col=sign>0?oak:walnut
+   for(const front of [true,false]){
+    const depth=front?stockFace:stockBack
+    patch(p,col,'wood',edge.length-1,10,(u,v,i)=>{
+     const [x,r]=edge[i],z=lerp(r,48*sign,v)
+     return [x,depth(x,z),z]
+    },false,front===(sign>0))
+   }
+   for(const seam of [false,true]){
+    patch(p,walnut,'wood',edge.length-1,1,(u,v,i)=>{
+     const [x,r]=edge[i],z=seam?r:48*sign
+     return [x,lerp(stockBack(x,z),stockFace(x,z),v),z]
+    },false,seam===(sign>0))
+   }
+   // Contact blocks follow the same stepped depth on the two outer
+   // jaws, centre, and the narrow bridges above each wrist.
+   function block(x0,x1,z0,z1){
+    const x=(x0+x1)*.5,z=(z0+z1)*.5*sign
+    const a=stockFace(x,z),b=stockBack(x,z)
+    solid(p,x,(a+b)*.5,z,Math.abs(x1-x0),a-b,z1-z0,.8)
+   }
+   block(-21,21,21,48)
    for(const d of [-1,1]){
-    solid(k,d*51,0,off+10*sign,60,20,20,1)
-    solid(k,d*121,0,off+10*sign,18,20,20,1)
-    box(p,iron,d*120,0,24*sign,13,24,46,'metal',1.2)
-    for(const z of [10,35])pin(p,d*120,13,z*sign,3)
-    pin(p,d*48,11,19*sign,4)
+    const cap=stock.wristRadius+1,near=stock.wrist-cap,far=stock.wrist+cap
+    for(const [x0,x1] of [[21,37],[37,52],[52,66],[66,near],[far,130]]){
+     for(const [z0,z1] of [[0,9],[9,19],[19,48]])block(x0*d,x1*d,z0,z1)
+    }
+    block(near*d,far*d,cap,48)
+    box(p,iron,d*124,0,24*sign,13,19,47.9,'metal',1.1)
+    for(const z of [10,35])pin(p,d*124,10,z*sign,3)
+    pin(p,d*67,8,19*sign,4)
+    box(p,bronze,d*92,8,43*sign,49,1.6,3,'metal')
    }
-   box(p,bronze,0,11,43*sign,247,2,3,'metal')
+   const rim=Array.from({length:42},(_,i)=>{
+    const x=-68+136*i/41,z=43*sign
+    return [x,stockFace(x,z)+.6,z]
+   })
+   tube(p,bronze,rim,1.43,'metal',false,42,6)
   }
-  const blade=link('primary',0,-16,stock.top),w=stock.half
+  const blade=link('primary',0,-30,stock.top),w=stock.half
   const edge=[[-w,stockEdge(-w)],[w,stockEdge(w)]]
   sheet(blade,[...edge,[w,66],[-w,66]],steel,5,0)
   sheet(blade,[...edge,[w,stockEdge(w)+9],[-w,stockEdge(-w)+9]],0xe7eee9,1,3.1,'metal',.12)
@@ -48621,12 +48836,14 @@ function makeApparatusModel(T,m,fixtures){
   solid(blade,0,0,39,w*2,5,48,1)
   solid(blade,0,0,9,w*2,5,17,1,new T.Quaternion().setFromAxisAngle(new V(0,1,0),Math.atan2(stock.cant,w)))
   loop(frame,bronze,0,-17,543,18,18,4)
-  const cord=link('body',0,-19,531)
+  const cord=link('body',0,-30,531)
   rod(cord,grain,[0,0,0],[0,0,-1],2.5,'cloth')
   lever(151,32,280)
   drivers.push(()=>{
    blade.position.z=stock.top-m.blade
-   gate.position.z=stock.height+93*(1-m.gate)
+   const lift=93*(1-m.gate)
+   gate.position.z=stock.height+lift
+   gate.position.y=-stockRetreat(lift)
    cord.scale.z=22+m.blade
   })
  }
@@ -48958,7 +49175,54 @@ function makeApparatusModel(T,m,fixtures){
     stripe(rotor,steel,[end,dy,-39],[d*217,dy,-39],4)
    }
   }
-  // Support from behind with two rails, not a pole through the avatar.
+  // Telescoping centre shaft with an articulated end coupling. The
+  // rotor and both mount types share the same external bearings.
+  const carrier=link('crank',0,0,0,rotor),shaft=link('crank',0,0,0,carrier)
+  carrier.name='axle'
+  for(const d of [-1,1]){
+   stripe(carrier,gun,[d*309,0,0],[d*275,0,0],7)
+   for(const end of [276,296])stripe(carrier,brass,[d*end,0,0],[d*(end+4),0,0],8.4)
+   oval(carrier,steel,d*275,0,0,6.8,6.8,6.8,'metal',12)
+  }
+  const stem=new V(-154,0,0),end=new V(-275,0,0)
+  stripe(shaft,steel,stem.toArray(),[275,0,0],2.8)
+  for(const x of [49,53,255])stripe(shaft,brass,[x,0,0],[x+2.4,0,0],3.55)
+  const direction=new V()
+  function segment(name,r){
+   const o=link('crank',0,0,0,shaft)
+   o.name=name
+   stripe(o,steel,[0,0,0],[1,0,0],r)
+   return (a,b)=>{
+    o.position.copy(a)
+    direction.subVectors(b,a)
+    o.scale.x=Math.max(.01,direction.length())
+    o.quaternion.setFromUnitVectors(east,direction.normalize())
+   }
+  }
+  const central=segment('shaftGuide',1.92),exit=segment('shaftTip',1.92),drive=segment('shaftDrive',2.82)
+  const joint=link('crank',0,0,0,shaft)
+  oval(joint,brass,0,0,0,4.65,4.65,4.65,'metal',12)
+  const band={},lip=new V(),front=new V(),knuckle=new V(),back=new T.Quaternion()
+  fitAxle=patient=>{
+   if(axleInPlace()){
+    const f=patient.face
+    lipSection(band,.57,f.open,f.tension,f.lip,f.bite,f.bias,f.blank,f.lipPin)
+    const y=.5*(band.lower+band.upper)
+    if(!f.margin(lip,.57,y))lip.set(.545,.955*(y-52),29.1)
+    back.copy(m.root.quaternion).invert()
+    lip.applyMatrix4(patient.skull.matrix).sub(m.root.position).applyQuaternion(back)
+     .sub(m.center).applyAxisAngle(east,-m.angle)
+    front.set(0,0,1).transformDirection(patient.skull.matrix).applyQuaternion(back).applyAxisAngle(east,-m.angle)
+    knuckle.copy(lip).addScaledVector(front,31)
+   }else{
+    // No joint follows a detached head.
+    lip.set(-202,0,0);knuckle.set(-241,0,0)
+   }
+   central(stem,lip);exit(lip,knuckle);drive(knuckle,end)
+   joint.position.copy(knuckle)
+   shaft.updateWorldMatrix(true,true)
+  }
+  // Side rails stay available for independent wrist and ankle straps.
   for(const d of [-1,1]){
    stripe(rotor,gun,[-288,22*d,-40],[277,22*d,-40],5.5)
    solid(rotor,-5.5,22*d,-40,565,11,11,4)
@@ -48988,6 +49252,7 @@ function makeApparatusModel(T,m,fixtures){
   // Avoid compiling an extra lighting variant on every ignition.
   drivers.push(()=>{
    rotor.rotation.x=m.angle;knob.rotation.y=m.fire?1.15:-1.15
+   carrier.visible=m.axial;shaft.visible=m.axial&&m.engaged
    flame.visible=coals.visible=m.heat>.001
    const t=m.elapsed*.16
    light.intensity=m.heat*(1.29+.085*sin(t)+.1*sin(1.7*t))
@@ -49166,16 +49431,22 @@ function makeApparatusModel(T,m,fixtures){
     const [a,b]=mask(x,509,1.5)
     stripe(p,pewter,[a,b,506.5],[a,b,513],.7)
    }
-   // Each contact point originates on the actual inner casting, with
-   // separate sockets and dark forged stems visible while open.
-   for(const [x,z,len] of [[29,102,36],[23,153,37],[26,206,34],[16,255,43],
-    [28,291,44],[62,302,28],[20,341,35],[68,366,38],[22,394,40],
-    [51,425,43],[17,447,36],[24,476,32]]){
-    const [a,b]=map(x,z)
-    m.contacts.push({leaf:p,x:a,y:b,z,length:len})
-    rod(p,pewter,[a,b+2,z],[a,b-5,z],8.1,'metal',7,9)
-    rod(p,black,[a,b-5,z],[a,b-9,z],6.2,'metal',5.6,9)
-    rod(p,steel,[a,b-9,z],[a,b-len,z],5.6,'metal',.26,8)
+   // Stagger the sockets across the actual width of each door.
+   // A single lathed profile per point keeps sockets, ferrules and
+   // tapered steel in the door's one indexed metal draw.
+   for(let j=0;j<15;j++){
+    const row=96+27*j,n=row<240&&j%2?2:3
+    for(let i=0;i<n;i++){
+     const z=row+(i%2?3:-3),x=(i+(j%2?.66:.4))*w(z)/n
+     const [a,b]=map(x,z),len=clamp(lining(x,z)*.77+3+2*Math.sin(i*7+j),25,46)
+     m.contacts.push({leaf:p,x:a,y:b,z,length:len})
+     const profile=[[-2,4.5,iron],[2,4.5,pewter],[3,3.4,edge],[3.2,2.7,black],
+      [6,2.65,gun],[6.3,2.15,steel],[len,.13,ivory]]
+     patch(p,steel,'metal',7,profile.length-1,(u,v,i,k)=>{
+      const [depth,r,c]=profile[k]
+      return [a+r*cos(tau*u),b-depth,z+r*sin(tau*u),c]
+     },true)
+    }
    }
   }
   drivers.push(()=>{
@@ -49196,16 +49467,94 @@ const apparatusCatalog=Object.freeze({
  wheel:{name:'死亡之轮',price:2280,accent:'#f2c471',kind:'惯性转盘',action:'转动',
   hint:'拨动轮缘或点转动。开启投刀后点轮面投出飞刀，拖动刀柄可单独取回。',span:[356,136,142],view:[686,752,0,368,.22,1.36]},
  spit:{name:'转叉烤架',price:1980,accent:'#ff9871',kind:'旋转支架',action:'转动',
-  hint:'拖动曲柄手动翻转，或点转动让两面均匀受热。转动和炉火可分别开关。',span:[394,150,158],view:[794,578,0,203,.38,.84]},
+  hint:'放入前可选束带或穿轴固定。拖动曲柄手动翻转，转动和炉火可分别开关。',span:[394,150,158],view:[794,578,0,203,.38,.84]},
  maiden:{name:'铁处女',price:2080,accent:'#a4c8da',kind:'双扇铁门',action:'合门',
   hint:'拖动左右门扇控制开度，或点合门。移动途中可暂停或反向。',span:[245,88,208],view:[409,700,27,337,.13,1.38]}
 })
 const apparatusKeys=Object.keys(apparatusCatalog)
 // One machined profile drives the visible edge, the openings and the
 // sweep test. Device coordinates stay local when the room rotates.
-const stock={height:242,top:438,half:124,wrist:96,cant:20,stop:238}
+const stock={height:242,top:438,half:124,wrist:96,wristRadius:10.9,neckRadius:20,cant:20,stop:238}
 const suspension={x:-20,y:10,z:735,offset:18}
 function stockEdge(x){return -x*stock.cant/stock.half}
+// The central plate is dished behind the upper neck. The lower lip
+// projects slightly forward to meet the underside of the neck.
+function stockFace(x,z){
+ const w=footSoft(65,34,Math.abs(x))
+ return 7.4-w*(1.8+clamp(1.16*z,0,21.7))
+}
+function stockBack(x,z){
+ return stockFace(x,z)-14.8+footSoft(65,34,Math.abs(x))*(5.4+clamp(z*.2,0,3.8))
+}
+function stockRetreat(lift){return Math.min(21.7,lift*1.16)}
+// The loose ends slide over the front of the wood. Feather the edge
+// of each leaf so closing it cannot pop a strand across the opening.
+function stockHairPush(x,y,z,lift,pad){
+ if(y>14+pad||y< -57||Math.abs(x)>130||z< -55||z>lift+55)return 0
+ const weight=Math.max(footSoft(11,0,z)*footSoft(-55,-48,z),
+  footSoft(lift-13,lift,z)*footSoft(lift+55,lift+48,z))
+ if(!weight)return 0
+ const d=stockFace(x,z)+pad-y
+ if(d<=-3)return 0
+ // A monotonic soft stop preserves the order of overlapping strands.
+ const move=d<.25?(d+3)**2/6.5:1.625+.985*(d-.25)
+ return weight*move
+}
+function makeStockSurface(patient){
+ const {position,bindPoint,section}=patient.mesh.geometry.attributes
+ const R=patient.sections.regionAt,P=position.array,B=bindPoint.array,H=patient.locks.field
+ const group=[]
+ for(let i=0;i<position.count;i++){
+  const y=B[3*i+1],r=R[i]
+  if(section.array[4*i+3]>.5)continue
+  if(r===0&&(H[i]>0||y>neckLine&&y<116)||r===3&&y>neckLine&&y<119||
+   (r===1||r===2)&&Math.abs(y-joints[r][2])<28)group.push(i)
+ }
+ const scan=Uint32Array.from(group),ids=new Uint32Array(scan.length),saved=new Float32Array(3*scan.length)
+ let count=0
+ function revert(){
+  for(let j=0;j<count;j++){
+   const k=ids[j]
+   P[k]=saved[3*j];P[k+1]=saved[3*j+1];P[k+2]=saved[3*j+2]
+  }
+  count=0
+ }
+ function fit(m){
+  const c=Math.cos(m.bay.turn),s=Math.sin(m.bay.turn),base=m.root.position
+  const lift=93*(1-m.gate),neck=m.inStock&&!neckJoint.mark&&!trunk.upper.gone
+  for(const i of scan){
+   const r=R[i],k=3*i,wrist=r===1||r===2
+   if(wrist?!m.cuffs[r]||!m.targets[r].inStock:!neck)continue
+   const u=P[k]-base.x,v=P[k+1]-base.y,z=P[k+2]-base.z-stock.height
+   const x=c*u+s*v,y=c*v-s*u
+   let dx=0,dy=0,dz=0
+   if(wrist){
+    if(Math.abs(y)>15||z>lift+18||z< -18)continue
+    const a=x-side(r)*stock.wrist,b=z-clamp(z,0,lift),d=Math.hypot(a,b)
+    const excess=d-stock.wristRadius+1.25
+    if(excess<=0||d>19)continue
+    const load=footSoft(15,8.7,Math.abs(y))*footSoft(19,15,d)
+    const travel=load*(excess<1.7?excess**2/3.4:excess-.85)/d
+    dx=-a*travel;dz=-b*travel
+   }else if(H[i]>0){
+    dy=stockHairPush(x,y,z,lift,1.2)
+   }else{
+    // The shoulder side of the neckline bears on the rear lip.
+    if(y>10||y< -22||Math.abs(x)>40||z>0||z< -40)continue
+    const depth=y-stockBack(x,z)+1.45
+    if(depth<=0)continue
+    dy=-footSoft(16,stock.neckRadius,Math.hypot(x,z))*footSoft(neckLine,105,B[k+1])*
+     footSoft(10,5,y)*(depth<2?depth*depth*.25:depth-1)
+   }
+   if(!dx&&!dy&&!dz)continue
+   const j=count*3
+   ids[count++]=k;saved[j]=P[k];saved[j+1]=P[k+1];saved[j+2]=P[k+2]
+   P[k]+=c*dx-s*dy;P[k+1]+=s*dx+c*dy;P[k+2]+=dz
+  }
+  return !!count
+ }
+ return {version:patient.surfaceIndex.version,fit,revert}
+}
 const wheelCapacity=6
 // Twelve broad material zones share a continuous temperature field:
 // mean radiant dose and the first two directional coefficients in the
@@ -49225,7 +49574,10 @@ function readApparatusHeat(){
 }
 function coolApparatus(p,scale=0){
  const id=root(p)
- if(id===0||id===3)s.collarMark=(s.collarMark||0)*scale
+ if(id===0||id===3){
+  s.collarMark=(s.collarMark||0)*scale
+  s.collarTint=(s.collarTint||0)*scale
+ }
  if(!s.radiant)return
  const span=({0:[0,1],3:[1,4],4:[1,4],1:[4,6],2:[6,8],5:[8,10],6:[10,12]})[id]
  if(span)for(let j=span[0]*3;j<span[1]*3;j++)s.radiant[j]*=scale
@@ -49273,7 +49625,9 @@ function apparatusHearth(T){
     footSoft(404,220,at.z)*footSoft(73,128,at.z)
    if(!factor)continue
    const flux=m.heat*factor
-   const k=3*i,energy=Math.min(1.5-dose[k],flux/1420)
+   // 4.4 s of direct heat at full power versus 2.19 s at the nozzle.
+   // Ignition and orientation affect flux, never the final palette.
+   const k=3*i,energy=Math.min(1.5-dose[k],flux/264)
    dose[k]+=energy;dose[k+1]+=.48*energy*down.x;dose[k+2]+=.48*energy*down.z
    sum+=flux
   }
@@ -49284,6 +49638,7 @@ function apparatusHearth(T){
 function readApparatus(){
  readApparatusHeat()
  s.collarMark=Number.isFinite(s.collarMark)?clamp(s.collarMark,0,1):0
+ s.collarTint=Number.isFinite(s.collarTint)?clamp(s.collarTint,0,1):0
  const prior=s.apparatus
  const owned=apparatusKeys.filter(k=>Array.isArray(prior?.owned)&&prior.owned.includes(k))
  s.apparatus={owned,active:owned.includes(prior?.active)?prior.active:''}
@@ -49409,7 +49764,7 @@ function apparatusHarness(T){
   for(const n of [spine.head,spine.neck]){
    n.x=n.px=314;n.y=n.py=n===spine.head?56:111;n.elev=n.twist=0
   }
-  spine.head.cervical=null
+  spine.head.cervical=m.axial?{pitch:.48,nod:1.10,yaw:0,vp:0,vy:0,vn:0}:null
   pivot.set(0,f.cy-m.row,-m.depth).applyQuaternion(basis).add(origin)
   d.x=pivot.x-314;d.y=pivot.y-f.cy;d.z=pivot.z
   f.q.copy(basis);refreshFrame(d)
@@ -49530,10 +49885,10 @@ function apparatusHarness(T){
  // The stock is a split bearing. With the upper half raised nothing
  // pulls a lifted wrist back down. The material can slide along the slot.
  function aperture(p,center,slot){
-  const m=state,neck=slot===m,room=neck?2.65:2.45,depth=neck?5:5.25
+  const m=state,neck=slot===m,room=neck?2.65:stock.wristRadius-9.76,depth=neck?5:4.5
   const v=delta.subVectors(p,center).applyQuaternion(back)
   const lift=93*(1-m.gate)
-  const lip=neck?19:14
+  const lip=neck?stock.neckRadius:stock.wristRadius
   // Keep a lifted wrist out when the gate closes. Getting back into a
   // slot requires entering its open mouth, not merely passing behind it.
   if(!slot.inStock){
@@ -49592,14 +49947,14 @@ function apparatusHarness(T){
   delta.multiplyScalar(excess/l)
   react(d,rest,delta,.77,7)
  }
- // Each broad belt is an oval contact cage. Sample opposite flanks in
- // the moving belt frame. A slack run transmits neither force nor torque.
- // Axial travel is limited by the wider rib and hip contours at its ends.
- function belt(h){
+ // Both types of mount use unilateral contact in the rotating frame.
+ // Belts sample opposite flanks. A shaft has a central sliding guide
+ // and a narrower pair of drive contacts with a little angular play.
+ function bearing(h){
   const d=bodyShift(h.row)
   if(d.gone)return
-  for(const side of [-1,1]){
-   const x=side*h.width*.78
+  for(let i=0;i<(h.width?2:1);i++){
+   const x=(i?1:-1)*h.width*.78
    bodyPoint(rest,d,314+x,h.row,0)
    goal.set(x,h.row-state.row,-state.depth).applyQuaternion(basis).add(origin)
    delta.subVectors(rest,goal).applyQuaternion(inverse)
@@ -49612,9 +49967,23 @@ function apparatusHarness(T){
    react(d,rest,delta,.66,5,.55)
   }
  }
+ // The driven socket transmits a bounded torque, even with all four
+ // cuffs open. Only the angular velocity parallel to the shaft enters
+ // the clutch. The two swing axes remain free to respond to dragging.
+ function driveSocket(m){
+  const d=bodyShift(m.guides[2].row)
+  if(d.gone)return
+  bodyVector(sample,d,1,0,0,false,m.guides[2].row).applyQuaternion(inverse)
+  const lag=Math.atan2(sample.z,sample.x)
+  const twist=lag-clamp(lag,-.078,.078)
+  axis.set(0,1,0).applyQuaternion(basis)
+  const spin=d.frame.omega,slip=m.speed-spin.dot(axis)
+  const torque=clamp(.18*twist+.68*slip,-.027,.027)
+  spin.addScaledVector(axis,torque).clampLength(0,.12)
+ }
  function buckle(){
   const m=state
-  if(!m?.belts.length)return false
+  if(!m?.belts.length||m.axial)return false
   if(!m.buckled){
    frame()
    for(const h of m.belts){
@@ -49643,7 +50012,8 @@ function apparatusHarness(T){
   if(!m)return
   frame()
   for(let pass=0;pass<(m.key==='wheel'&&m.speed?9:5);pass++){
-   if(m.buckled)for(const h of m.belts)belt(h)
+   if(m.axial)for(const h of m.guides)bearing(h)
+   else if(m.buckled)for(const h of m.belts)bearing(h)
    if(m.key==='gallows')rope(pass)
    if(m.key==='guillotine'&&!neckJoint.mark&&!trunk.upper.gone){
     bodyPoint(rest,trunk.upper,spine.neck.x,neckLine,4)
@@ -49654,6 +50024,7 @@ function apparatusHarness(T){
     if(h&&(m.key!=='guillotine'||m.gate===1&&h.inStock))reach(h)
    }
   }
+  if(m.axial)driveSocket(m)
  }
  function shift(n,k){
   n.x+=delta.x*k;n.y+=delta.y*k;n.lift+=delta.z*k
@@ -49693,7 +50064,7 @@ function apparatusHarness(T){
     if(!aperture(p,at,h))continue
    }else{
     delta.subVectors(at,p)
-    const dist=delta.length(),clearance=id<3?1.1:1.35
+    const dist=delta.length(),clearance=state.key==='wheel'?(id<3?.68:.79):(id<3?1.1:1.35)
     if(dist<clearance){h.slip=0;continue}
     delta.multiplyScalar(1-clearance/dist)
    }
@@ -49719,7 +50090,7 @@ function apparatusHarness(T){
   if(!(id?h:state)?.inStock)return false
   const p=h?heldPoint(h):bodyPoint(rest,trunk.upper,spine.neck.x,neckLine,4)
   delta.subVectors(p,h?h.at:origin).applyQuaternion(back)
-  return Math.hypot(delta.x,delta.z)<(id?15:20)&&Math.abs(delta.y)<23
+  return Math.hypot(delta.x,delta.z)<(id?stock.wristRadius+1:stock.neckRadius+1)&&Math.abs(delta.y)<23
  }
  function release(push=0){
   if(!state)return
@@ -49742,7 +50113,7 @@ function makeApparatusState(T,key,bay){
  root.position.set(bay.x,bay.y,wardFloorZ)
  root.rotation.z=bay.turn
  const m={key,bay,root,rotation:q,row:neckLine,depth:0,center:new V(),
-  targets:{},cuffs:{},belts:[],buckled:false,aiming:false,flight:null,darts:[],angle:0,speed:0,brake:false,drive:false,
+  targets:{},cuffs:{},belts:[],buckled:false,axial:false,aiming:false,flight:null,darts:[],angle:0,speed:0,brake:false,drive:false,
   fire:false,heat:0,ticks:0,elapsed:0,load:0,exposure:0,distress:0,rigid:0,effort:0,tension:0,swing:0,sway:0,
   paid:0,drop:0,slack:0,feed:0,gate:0,goal:0,opening:false,
   blade:0,bladeV:0,lever:0,struck:false,waiting:false,engaged:false,release:false,
@@ -49772,6 +50143,11 @@ function makeApparatusState(T,key,bay){
   for(const id of [5,6])support(id,131,492,-3,[.12,0,1],[.32,.58,.8])
  }else if(key==='spit'){
   m.center.z=241;m.row=284
+  m.guides=[
+   {row:132,width:0,dx:2.6,dz:2.8,slide:17},
+   {row:197,width:0,dx:2.35,dz:2.6,slide:14},
+   {row:268,width:15,dx:1.85,dz:1.97,slide:5.3}
+  ]
   strap(170,37,29)
   strap(252,49,32,6,5,11)
   for(const id of [1,2])support(id,72,261,-5,[.7,.1,-.55],[.05,1,.04])
@@ -49818,8 +50194,10 @@ function makeApparatus(T,room,fixtures){
  function abandon(){
   if(!m)return
   drag=null;view=null
-  if(m.engaged)harness.release()
-  m.engaged=false
+  // The shop pauses simulation. Release the harness and clear queued
+  // actions synchronously, including a partly opened gate or moving door.
+  if(m.engaged)letOut(true)
+  clearMotion()
   art.dispose()
   m=art=null
   awake()
@@ -49873,6 +50251,11 @@ function makeApparatus(T,room,fixtures){
   return true
  }
  function fitCollar(patient){
+  if(m?.engaged&&m.key==='guillotine'){
+   if(m.lining?.version!==patient.surfaceIndex.version||!m.lining)m.lining=makeStockSurface(patient)
+   if(m.lining.fit(m))applied=m.lining
+   return !!applied
+  }
   if(!m?.engaged||m.key!=='gallows'||neckJoint.mark||trunk.upper.gone)return false
   const p=m.collar??={c:new V(),axis:new V(),u:new V(),v:new V(),back:new Q(),
    points:Array.from({length:26},()=>new V()),radii:new Float32Array(25)}
@@ -49945,19 +50328,19 @@ function makeApparatus(T,room,fixtures){
   }
   poseFrame()
   if(!harness.mount(m))return false
-  m.engaged=true;m.inStock=m.key==='guillotine';m.buckled=!!m.belts.length
+  m.engaged=true;m.inStock=m.key==='guillotine';m.buckled=!!m.belts.length&&!m.axial
   draw();inform('load')
   return true
  }
- function letOut(){
-  const speed=m.key==='guillotine'?0:m.key==='gallows'?.9:2.8
+ function letOut(stowing=false){
+  const speed=stowing||m.key==='guillotine'?0:m.key==='gallows'?.9:2.8
   harness.release(speed)
   clearDarts()
   m.cuffs={};m.buckled=m.release=m.engaged=false
   m.drive=m.fire=m.brake=false
   m.speed=0
   m.tension=m.ticks=m.load=m.exposure=m.distress=m.rigid=m.effort=m.slack=m.feed=m.paid=0
-  draw();awake();inform('release')
+  if(!stowing){draw();awake();inform('release')}
  }
  function unload(){
   if(!m?.engaged||m.release)return false
@@ -49988,6 +50371,60 @@ function makeApparatus(T,room,fixtures){
   d.vy+=amount*Math.sin(m.bay.turn)
   awake()
  }
+ // Both hands reach for the moving loop. The wrist stays below and
+ // in front of the throat, with the elbow pole outside the ribs. Only
+ // damped impulses are applied, never a grip or a position constraint.
+ const reachPalm=new V(),reachWrist=new V(),reachElbow=new V(),reachAxis=new V(),shoulder=new V()
+ const reachNodes=[reachElbow,reachWrist,reachPalm]
+ function seekLoop(c,phase){
+  const id=c.id,sig=side(id),d=trunk.upper,n=spine.neck
+  const root=c.nodes[0],wrist=c.nodes[2]
+  const a=c.edges[0].len,b=c.edges[1].len,hand=c.edges[2].len
+  const beat=phase*.65+sig*1.47,pull=.5+.5*Math.sin(beat)
+  // Use the same C7 frame as the loop, independent of display cadence.
+  bodyPoint(reachPalm,d,n.x+sig*(14+3*pull),n.y-5+2*Math.cos(beat),c7Z+7+3*pull)
+  bodyVector(reachWrist,d,sig*.81,.47+.16*pull,.39,false,113)
+  reachWrist.setLength(hand).add(reachPalm)
+  // Lift the forearms in front of the rib cage before closing in.
+  // A hand on the back side first sweeps out around its own shoulder.
+  undoBody(delta,d,wrist.x,wrist.y,nodeHeight(id,wrist),128)
+  const early=footSoft(140,226,delta.y),behind=footSoft(20,-6,delta.z)
+  bodyVector(vec,d,sig*(early*13+behind*27),early*31,early*49+behind*11,false,135)
+  reachWrist.add(vec)
+  reachPalm.add(vec)
+  shoulder.set(root.x,root.y,nodeHeight(id,root))
+  reachAxis.subVectors(reachWrist,shoulder)
+  const length=clamp(reachAxis.length(),Math.abs(a-b)+.25,a+b-.1)
+  const along=(a*a-b*b+length*length)/(2*length)
+  reachAxis.normalize()
+  bodyVector(reachElbow,d,sig*(1.05+.09*pull),.87,.69,false,128)
+  reachElbow.projectOnPlane(reachAxis).setLength(Math.sqrt(Math.max(0,a*a-along*along)))
+  reachElbow.addScaledVector(reachAxis,along).add(shoulder)
+  const gain=m.effort*(.86+.14*Math.cos(beat*.76))
+  // Align the flexion plane to the forearm, so the palm can face the
+  // loop without demanding an anatomically impossible sideways bend.
+  vec.subVectors(reachPalm,reachWrist).normalize()
+  delta.subVectors(reachElbow,reachWrist)
+  const palm=c.edges[2],xy=Math.hypot(vec.x,vec.y)
+  if(xy>.01){
+   const sideways=(vec.y*delta.x-vec.x*delta.y)/xy
+   const inward=xy*delta.z-(vec.x*delta.x+vec.y*delta.y)*vec.z/xy
+   let angle=wrap(Math.atan2(-sideways,inward)-(palm.mount||0))
+   if(Math.abs(angle)>1.68)angle-=Math.sign(angle)*Math.PI
+   palm.live=true
+   palm.rollV=clamp(.6*(palm.rollV||0)+gain*.16*(angle-(palm.roll||0)),-.14,.14)
+  }
+  for(let j=0;j<3;j++){
+   const p=c.nodes[j+1]
+   if(!p.invMass)continue
+   const target=reachNodes[j]
+   vec.set(target.x-p.x,target.y-p.y,target.z-nodeHeight(id,p))
+   vec.multiplyScalar(j===0?.077:.153).clampLength(0,j===0?3.8:6.2)
+   delta.set(p.x-p.px-d.vx,p.y-p.py-d.vy,(p.liftV||0)-d.vz)
+   vec.addScaledVector(delta,-.38).multiplyScalar(gain).clampLength(0,5.7)
+   p.px-=vec.x;p.py-=vec.y;p.liftV=(p.liftV||0)+vec.z
+  }
+ }
  // Respond to *measured* load. Changing the platform, lifting the body
  // or taking it out interrupts the reaction without a pending timer.
  function response(){
@@ -49998,6 +50435,7 @@ function makeApparatus(T,room,fixtures){
   if(t){
    m.exposure=Math.min(240,m.exposure+t)
    s.collarMark=Math.min(1,(s.collarMark||0)+.0045*t)
+   s.collarTint=Math.min(1,(s.collarTint||0)+t/486)
   }else m.exposure=Math.max(0,m.exposure-3)
   const reserve=Math.min(vitalScale('health'),vitalScale('mind'))
   const spent=footSoft(42,15,reserve)
@@ -50020,11 +50458,13 @@ function makeApparatus(T,room,fixtures){
    const c=rig[id].main
    if(c.gone||c.free||grab?.c===c||c.socket)continue
    const upper=id<3,sign=side(id)
+   const reaching=upper&&m.effort>.001&&c.nodes.length===4&&c.nodes[3].by===joints[id][3]
+   if(reaching)seekLoop(c,phase)
    for(let j=0;j<c.edges.length;j++){
     const e=c.edges[j],n=e.b
     if(!n.invMass)continue
     const wave=phase*(upper?1.08:.79)+sign*1.39-j*.44
-    const motor=m.effort*(j===2?.36:1),pulse=Math.sin(wave)
+    const motor=reaching?0:m.effort*(j===2?.36:1),pulse=Math.sin(wave)
     const f=upper?.72:1.05
     vec.set(sign*(.35+f*pulse),f*Math.cos(wave)*(j===0?.77:1.28),upper?(j?.98:.3)+f*pulse:1.15*Math.sin(wave-.8))
     vec.multiplyScalar(motor).applyQuaternion(m.root.quaternion)
@@ -50135,7 +50575,10 @@ function makeApparatus(T,room,fixtures){
   }
   return trace
  }
- function present({mesh,surfaceIndex}){
+ function present(patient){
+  const {mesh,surfaceIndex}=patient
+  if(m?.engaged&&m.key==='wheel')art.fitCuffs(patient)
+  if(m?.engaged&&m.axial)art.fitAxle(patient)
   if(m?.pendingDoor){
    // The collision pose (including the pressure from both leaves)
    // has just reached the displayed skin. Multiple substeps coalesce.
@@ -50308,7 +50751,11 @@ function makeApparatus(T,room,fixtures){
   if(action==='load')return load()
   if(action==='release')return unload()
   if(action==='reset'){reset();return true}
-  if(action==='belt'){
+  if(action==='straps'||action==='axle'){
+   if(m.key!=='spit'||m.engaged||drag)return false
+   m.axial=action==='axle'
+  }else if(action==='belt'){
+   if(m.axial)return false
    if(!harness.buckle()){inform('far');return false}
   }else if(action.startsWith('band')){
    const id=Number(action.slice(4))
@@ -56427,7 +56874,7 @@ function* bindPatient(T,parent,skull){
  const eyes=makeEyes(T,skull,face,showDetail),dentition=makeMouth(T,skull,face)
  const ink=makeInk(T)
  const hairFrame={value:new T.Matrix3()}
- const fireDose={value:new Float32Array(36)},fireActive={value:0},heatedFabric={value:0},neckTrace={value:0}
+ const fireDose={value:new Float32Array(36)},fireActive={value:0},heatedFabric={value:0},neckTrace={value:new T.Vector2()}
  const footR={value:new T.Vector4()},footL={value:new T.Vector4()}
  const creaseR={value:new T.Vector4()},creaseL={value:new T.Vector4()}
  const deepR={value:new T.Vector4()},deepL={value:new T.Vector4()}
@@ -56496,7 +56943,8 @@ function* bindPatient(T,parent,skull){
      dx-=w*handSign*shift;
     }
     vec2 radial=vec2(dx,hitPage.y);
-    broil=clamp(flux.x+dot(radial,flux.yz)/max(6.,length(radial)),0.,1.);
+    float direction=dot(radial,flux.yz)/max(6.,length(radial));
+    broil=clamp(flux.x+direction*(1.-smoothstep(.94,1.44,flux.x)),0.,1.);
    }
    earShade=max(0.,fillWeight-1.);
    // Opposing surfaces occlude diffuse light only at the actual fold.
@@ -56539,7 +56987,8 @@ function* bindPatient(T,parent,skull){
     uniform float customDress,lowerDress;
    #endif
    uniform vec4 garmentLayers;
-   uniform float neckTrace,heatedFabric;
+   uniform vec2 neckTrace;
+   uniform float heatedFabric;
    varying float broil;
    uniform vec3 cranialPlane;
    uniform vec2 recoveryTint;
@@ -56823,11 +57272,22 @@ function* bindPatient(T,parent,skull){
    if((showDetail>.5||weaveDamage.z>11.) && ${apertureTest})discard;
    float tension=smoothstep(0.,.21,-weaveDamage.w);
    float tissueWeight=tension;
-   if(effect.x>.001||abs(effect.w)>.002){
+   // Combine thermal dose before shading. The torch and hearth share
+   // albedo, fibres, relief, gloss and the reduced-detail palette.
+   vec4 surfaceEffect=effect;
+   float woven=weaveDamage.x;
+   if(broil>.0001&&sectionPoint.w<.5&&woven>-.48){
+    float heat=broil*(1.-lockWeight)*mix(1.,heatedFabric,clothMask);
+    if(heat>max(0.,effect.w)){
+     surfaceEffect.w=heat;
+     if(effect.x<=.001)woven=clothMask;
+    }
+   }
+   if(surfaceEffect.x>.001||abs(surfaceEffect.w)>.002){
     if(weaveDamage.x<-.48){
      tissueWeight=paintLocks(raw,effect,diffuseColor.rgb,wet,microHeight);
     }else{
-     tissueWeight=paintTissue(track,effect,diffuseColor.rgb,wet,microHeight,garment);
+     tissueWeight=paintTissue(track,surfaceEffect,diffuseColor.rgb,wet,microHeight,garment,woven);
      lockWeight*=1.-tissueWeight;
     }
    }
@@ -56844,26 +57304,27 @@ function* bindPatient(T,parent,skull){
     microHeight+=bite*(.12*welt-.21*imprint);
     tissueWeight=max(tissueWeight,bite*(1.-smoothstep(2.5,4.8,d)));
    }
-   // As pressure fades, the residual mark stays on the neck chart.
-   // Neither the hair nor a collar worn over it inherits the mark.
-   if(neckTrace>.001&&tile<.5&&sectionPoint.w<.5&&abs(track.y-102.)<11.){
-    float d=abs(track.y-102.+.046*track.z);
-    float skin=(1.-smoothstep(15.,22.,abs(track.x-314.)))*(1.-clothMask)*(1.-lockWeight);
-    float line=1.-smoothstep(1.65,4.15,d);
-    float rim=(1.-smoothstep(2.8,8.6,d))*(.77+.15*sin(2.9*track.x+.7*track.z));
-    float level=neckTrace*skin;
-    diffuseColor.rgb*=1.-level*(vec3(.19,.39,.32)*line+vec3(.029,.32,.21)*rim);
-    microHeight+=level*(.06*rim-.175*line);
-   }
-   if(broil>.0001&&sectionPoint.w<.5){
-    float heat=broil*(1.-lockWeight)*mix(1.,heatedFabric,clothMask);
-    float toast=smoothstep(.02,.62,heat);
-    float charred=smoothstep(.38,1.,heat);
-    // Keep the scan and weave detail under a broad colour ramp.
-    vec3 toastColor=diffuseColor.rgb*vec3(.77,.285,.125)+vec3(.042,.012,.004);
-    vec3 ash=diffuseColor.rgb*vec3(.145,.067,.046)+vec3(.013,.008,.009);
-    diffuseColor.rgb=mix(mix(diffuseColor.rgb,toastColor,toast),ash,charred);
-    wet*=1.-.76*toast;
+   // The jaw and the front of the neck share rows in the head scan.
+   // Apply the same depth gates as the physical loop in bind space.
+   if(tile<.5&&sectionPoint.w<.5&&track.y<118.&&max(neckTrace.x,neckTrace.y)>.001){
+    float skin=(1.-clothMask)*(1.-lockWeight)*(1.-smoothstep(.02,.28,abs(zone)));
+    if(neckTrace.x>.001&&track.y>94.&&track.z<16.&&track.z> -26.){
+     float tube=(1.-smoothstep(12.,16.,track.z))*smoothstep(-26.,-18.,track.z);
+     tube*=1.-smoothstep(13.5,17.,abs(track.x-314.));
+     float d=abs(track.y-103.6+.046*track.z);
+     float line=1.-smoothstep(1.65,4.15,d);
+     float rim=(1.-smoothstep(2.8,8.6,d))*(.77+.15*sin(2.9*track.x+.7*track.z));
+     float level=neckTrace.x*skin*tube;
+     diffuseColor.rgb*=1.-level*(vec3(.19,.39,.32)*line+vec3(.029,.32,.21)*rim);
+     microHeight+=level*(.06*rim-.175*line);
+    }
+    if(neckTrace.y>.001){
+     float faceMask=smoothstep(1.,21.,raw.z)*(1.-smoothstep(89.,101.,raw.y));
+     faceMask*=skin*smoothstep(20.,42.,raw.y)*(1.-smoothstep(29.,37.,abs(raw.x)));
+     float cool=smoothstep(.01,.54,neckTrace.y),violet=smoothstep(.37,.99,neckTrace.y);
+     vec3 tone=mix(vec3(.51,.83,.98),vec3(.59,.34,.73),violet);
+     diffuseColor.rgb*=mix(vec3(1.),tone,cool*faceMask);
+    }
    }
    if(hasInk>.5){
     vec2 paintUV=hitUV;
@@ -58253,7 +58714,7 @@ function* bindPatient(T,parent,skull){
   fabric.restore()
   showDetail.value=s.detail?1:0
   recoveryTint.value.set(waking.elapsed*.49,waking.shade)
-  neckTrace.value=s.collarMark||0
+  neckTrace.value.set(s.collarMark||0,s.collarTint||0)
   fireActive.value=s.radiant?1:0
   if(s.radiant)fireDose.value.set(s.radiant)
   heatedFabric.value=s.heatedOutfit===s.outfit?1:0
@@ -71554,7 +72015,7 @@ function makeRopeContact(patient,bonds,a){
  // Intersect the triangles with three parallel planes. Each segment
  // supplies exact radii to the angular samples it crosses. This follows
  // a flat ankle, bent elbow or tapered arm without an enclosing cylinder.
- function fit(mid,axis,u,v,r,size,line,level){
+ function fit(mid,axis,u,v,r,size,line,level,profile){
   radius.fill(0)
   const lo=r*.42,hi=r*1.72+.63
   const dot=(i,e)=>P[i]*e.x+P[i+1]*e.y+P[i+2]*e.z
@@ -71594,6 +72055,16 @@ function makeRopeContact(patient,bonds,a){
    return radius[p+q]||radius[count+q]||radius[p+(q+count-1)%count]||radius[p+(q+1)%count]||r
   }
   let hits=0
+  // A broad leather strap needs all three sections. Reuse the same
+  // intersections instead of tracing each edge and centre separately.
+  if(profile){
+   for(let q=0;q<count;q++){
+    for(let k=0;k<3;k++)profile[k*count+q]=sample(k,q)
+    if(radius[count+q])hits++
+   }
+   contact.hits=hits
+   return
+  }
   for(let i=0;i<line.length;i++){
    const q=i%count,h=level??(2*i/(line.length-1)-1)
    const m=sample(1,q),b=sample(h<0?0:2,q)
@@ -72413,7 +72884,8 @@ function* assembleAvatar(stage=makeWardScene()){
   haze.near=controls.state.distance-90;haze.far=haze.near+1590
   waste.tick(t)
   const view=frame?frame.view(controls.camera):controls.camera
-  if(ward.machine?.current?.key==='wheel'||ward.machine?.current?.pendingDoor)ward.machine.present(patient)
+  const machine=ward.machine,device=machine?.current
+  if(device?.key==='wheel'||device?.axial||device?.pendingDoor)machine.present(patient)
   ward.update(t,view,patient.organs.state,patient.mesh,loose)
   const {monitor,supply}=ward.fixtures.byName
   pulse.visible=monitor.group.visible;warmth.visible=supply.group.visible
@@ -75126,7 +75598,7 @@ const actionBank={url:'data:audio/mpeg;base64,SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2Zj
 // One mono sample bank shared by all voices. Decoding never needs a live output
 // device. The live context is created/resumed on a user gesture (including iOS).
 const actionCues=(()=>{
- let buffer,loading,offset=0,output,ctx,serial=0
+ let buffer,loading,offset=0,output,ctx,serial=0,fireLoop=null
  let lastHurt=-Infinity,lastSwipe=-Infinity,seed=0x1aff59c1
  const previous=Object.create(null),live=new Set()
  const limit=matchMedia('(pointer:coarse)').matches?8:12
@@ -75198,7 +75670,7 @@ const actionCues=(()=>{
   v.node.stop(now+d)
  }
  function hush(voiceOnly=false){
-  if(!voiceOnly){serial++;lastSwipe=-Infinity}
+  if(!voiceOnly){serial++;lastSwipe=-Infinity;fireLoop=null}
   lastHurt=-Infinity
   for(const v of live)if(!voiceOnly||v.voice)fade(v)
  }
@@ -75365,7 +75837,26 @@ const actionCues=(()=>{
    if(finish&&session===serial&&loop&&i===17&&ctx.currentTime-start>.11)sound('drop',.16,.91)
   }}
  }
- return {prepare,wake,hush,hold,stroke,tool}
+ // Reuse the bank's crossfaded burner loop. Its lifetime follows the
+ // fire switch, independent of the occupant, damage ticks or open HUD.
+ function hearth(m){
+  if(!m?.fire||m.key!=='spit'||!s.sound||document.hidden){
+   if(fireLoop){fade(fireLoop,.14);fireLoop=null}
+   return
+  }
+  if(!fireLoop||!live.has(fireLoop)||ctx!==audio||ctx.state==='closed'){
+   if(!wake()||!buffer)return
+   fireLoop=sound('burn',.085,.81,0,5,true)
+   if(!fireLoop)return
+   fireLoop.heat=-1
+  }
+  const heat=clamp(m.heat,0,1)
+  if(heat===fireLoop.heat)return
+  fireLoop.heat=heat
+  fireLoop.vol.gain.setTargetAtTime(.085+.131*heat,ctx.currentTime,.12)
+  fireLoop.node.playbackRate.setTargetAtTime(.81+.084*heat,ctx.currentTime,.16)
+ }
+ return {prepare,wake,hush,hold,stroke,tool,hearth}
 })()
 function continuousSound(i,q){return actionCues.hold(i,q)}
 </script>
@@ -76034,7 +76525,7 @@ function apparatusShop(){
  const machine=avatar.ward.machine
  panel.insertAdjacentHTML('beforeend','<div id="apparatusNotice" role="status"></div><div id="apparatusList"></div>')
  const list=el('apparatusList'),status=el('apparatusNotice')
- status.textContent=machine.loaded?'请先在操作栏取下角色，再收起或更换装置。':'一次布置一台。已购装置可免费更换，放入角色后手动启动。'
+ status.textContent=machine.loaded?'收起时会自动取下角色。要更换装置，请先收起当前装置。':'一次布置一台。已购装置可免费更换，放入角色后手动启动。'
  function refresh(){
   el('shopCoins').textContent=money(s.coins)
   for(const item of list.children){
@@ -76047,7 +76538,7 @@ function apparatusShop(){
    use.setAttribute('aria-label',use.textContent+name)
    item.querySelector('.value').innerHTML=current?'已布置':owned?'已购':'<i>'+icon('coin')+'</i>'+money(price)
    stow.hidden=!current
-   stow.disabled=machine.loaded
+   stow.setAttribute('aria-label',(machine.loaded?'取下角色并收起':'收起')+name)
   }
  }
  for(const key of apparatusKeys){
@@ -76068,9 +76559,13 @@ function apparatusShop(){
    }else if(!apparatusPanel.place(key))status.textContent=machine.loaded?'请先取下角色。':'附近空间不足。请将可移动设备归位或收起部分设备。'
   }
   row.querySelector('.stow').onclick=()=>{
-   if(machine.loaded||machine.current?.key!==key)return
-   machine.deploy('');avatar.controls.reset()
-   status.textContent='已收起'+name+'。'
+   if(machine.current?.key!==key)return
+   const occupied=machine.loaded
+   avatar.controls.cancel()
+   machine.deploy('')
+   // Keep the released character in frame, even in a distant bay.
+   if(!occupied)avatar.controls.reset()
+   status.textContent=(occupied?'已取下角色并收起':'已收起')+name+'。'
    refresh();save();sfx(-1)
   }
  }
@@ -76112,6 +76607,7 @@ function apparatusCommands(m){
   op=['primary',!m.brake&&turning?(wheel?'刹车':'停转'):'转动']
   extra=wheel?['aim',m.aiming?'退出投刀':'投刀']:['heat',m.fire?'熄火':'点火']
   if(m.brake||turning||m.fire)message=m.fire?(turning?'翻转加热':'加热中'):m.brake?'减速中':m.speed<0?'反转中':'转动中'
+  else if(!wheel&&m.engaged)message=m.axial?'穿轴固定':'束带固定'
  }
  if(m.release)message='取下中'
  return {op,extra,message}
@@ -76126,6 +76622,7 @@ function installApparatus(){
  const track=el('apparatusTrack').firstElementChild
  const volley=el('apparatusVolley'),[reverse,ammo,clear]=volley.children
  const straps=el('apparatusBands'),keys=Array.from(straps.children)
+ const mount=el('apparatusMount'),modes=Array.from(mount.children)
  let lastMeter=-Infinity,bar=-1
  function visible(show){
   dock.hidden=!(show&&machine.current)
@@ -76140,6 +76637,7 @@ function installApparatus(){
  function update(reason){
   const m=machine.current
   rail.classList.toggle('holding',!!m)
+  if(typeof actionCues!=='undefined')actionCues.hearth(m)
   if(!m){visible(false);return}
   const spec=apparatusCatalog[m.key],cmd=apparatusCommands(m)
   dock.style.setProperty('--accent',spec.accent)
@@ -76147,6 +76645,8 @@ function installApparatus(){
   focus.setAttribute('aria-label','对准'+spec.name)
   const supported=m.engaged&&(m.key==='wheel'||m.belts.length>0)
   if(!supported||m.aiming)straps.hidden=true
+  mount.hidden=m.key!=='spit'||m.engaged
+  if(!mount.hidden)for(const b of modes)b.setAttribute('aria-pressed',(b.dataset.action==='axle')===m.axial)
   volley.hidden=!m.aiming
   if(m.aiming){
    ammo.textContent='余 '+(wheelCapacity-m.darts.length)+' 把'
@@ -76161,7 +76661,7 @@ function installApparatus(){
   el('apparatusBuckle').setAttribute('aria-expanded',!straps.hidden)
   if(supported)for(const b of keys){
    if(b.dataset.action==='belt'){
-    b.hidden=!m.belts.length
+    b.hidden=!m.belts.length||m.axial
     b.setAttribute('aria-pressed',!!m.buckled)
     b.disabled=!!m.release
     continue
@@ -76218,13 +76718,15 @@ function installApparatus(){
    machine.resize(controls)
    say(machine.current.aiming?'点轮面投刀，拖动刀柄逐把拔回，点「收回」全部取回。':'已退出投刀，可拖动轮缘和束带。')
   }
+  if(action==='axle'||action==='straps')say(machine.current.axial?'已选择穿轴固定。手脚束带仍可单独松开。':'已选择束带固定。')
   if(action==='load'){
-   frame();say(apparatusCatalog[machine.current.key].hint)
+   frame()
+   say(machine.current.key==='spit'?'拖动曲柄或点「转动」翻转。取下角色后可更换固定方式。':apparatusCatalog[machine.current.key].hint)
   }
   if(action==='belt')say(machine.current.buckled?'已扣上躯干束带。':'已松开躯干束带。')
   if(action.startsWith('band'))say(machine.current.cuffs[action.slice(4)]?'已扣紧束带。':'已松开束带，可自由拖动。')
  }
- for(const b of [seat,op,option,reverse,clear,...keys])b.onclick=act
+ for(const b of [seat,op,option,reverse,clear,...keys,...modes])b.onclick=act
  focus.onclick=()=>frame()
  el('apparatusOverview').onclick=()=>{
   frame(true)
@@ -76255,7 +76757,6 @@ function installApparatus(){
    if(isDown())say('等待手动恢复。')
   }
   if(type==='blade'||type==='door')sfx(2,marks[0],{cut:type==='blade'?'break':'',hurt:0})
-  if(type==='heat')sfx(5,marks[0],{hurt:0})
   if(type==='dart')sfx(0,marks[0],{hurt:0})
   log(apparatusCatalog[m.key].name,power?'+'+power+' kWh':'已触发')
   hud();save()
@@ -77039,7 +77540,7 @@ function recover(source){
   pad.d.fill(0);pad.load.fill(0);pad.v.fill(0)
  }
  for(const course of Object.values(s.training))course.held=0
- Object.assign(s,{health:vitalCap('health'),mind:vitalCap('mind'),pain:0,coma:false,marks:[],loose:{},combo:0,last:-1,collarMark:0})
+ Object.assign(s,{health:vitalCap('health'),mind:vitalCap('mind'),pain:0,coma:false,marks:[],loose:{},combo:0,last:-1,collarMark:0,collarTint:0})
  delete s.radiant;delete s.heatedOutfit
  delete s.fatalReserve
  renewNails()
@@ -77599,7 +78100,11 @@ function animate(t){
   lightPanels=reduce;el('game').classList.toggle('activeScene',reduce)
  }
  showTurns()
- if(avatar.ward?.machine?.current)apparatusPanel?.meter(t)
+ const device=avatar.ward?.machine?.current
+ if(device){
+  if(device.key==='spit')actionCues.hearth(device)
+  apparatusPanel?.meter(t)
+ }
  avatar.cadence(frameBudget.elapsed,frameBudget)
  lastFrame=t
  if(frameMeter&&dialog.open)frameMeter.reset()
@@ -78103,7 +78608,7 @@ function frameTrial(){
   if(focus==='apparatus')return ()=>shop('apparatus')
   if(apparatusKeys.includes(focus))return ()=>{
    purchaseApparatus(focus);hud()
-   apparatusPanel.place(focus)
+   if(apparatusPanel.place(focus)&&focus==='spit'&&query.get('mount')==='axle')avatar.ward.machine.command('axle')
   }
   if(focus==='scenes')return ()=>shop('scenes')
   if(focus==='coats'){
