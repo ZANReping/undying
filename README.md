@@ -2,7 +2,7 @@
 
 中文单人 3D 游戏，提供网页版和原生客户端。角色弥生为虚构的成年不死人。含非色情的虚构血腥表现，可在设置里关闭血腥细节、音效和命中闪光。人体结构用于游戏演示。
 
-## 原生客户端 30.20.5 与网页版 3019.21
+## 原生客户端 30.20.5 与网页版 3019.22
 
 [在线游玩](https://undying-zan.zanreping.chatgpt.site)　·　[安装与迁移指南](native/INSTALL.md)　·　[原生工程与构建方法](native/README.md)　·　[校验文件](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.5/SHA256SUMS.txt)
 
@@ -15,7 +15,7 @@
 
 客户端包含游戏资源，安装后可离线启动。游戏采用 Godot、C++ 和内嵌 V8，保留原有 Three.js 场景和 JS 玩法。应用各自保存进度。
 
-网页版 3019.21 仍用 1/60 秒的固定步长。每帧按实测耗时安排补算，触屏的参考预算为 18 毫秒，其他设备为 22 毫秒。每帧最多执行 6 次实际求解，含休眠检查最多处理 12 步。最后一次实际求解会完成接触修正，单次复杂碰撞可能超过预算。超过上限或预算的整步会丢弃，只把不足一步的时间留给下一帧。持续过载时动作可能变慢。切回前台会重置时钟。
+网页版 3019.22 仍用 1/60 秒的固定步长。每帧按实测耗时安排补算，触屏的参考预算为 18 毫秒，其他设备为 22 毫秒。每帧最多执行 6 次实际求解，含休眠检查最多处理 12 步。最后一次实际求解会完成接触修正，单次复杂碰撞可能超过预算。超过上限或预算的整步会丢弃，只把不足一步的时间留给下一帧。持续过载时动作可能变慢。切回前台会重置时钟。
 
 头部接触面按附近的实际采样范围更新，超出边界时会补齐整张接触面。头部、分段躯干和四肢的接触检测会批量处理候选点，仍按原精度计算最终接触位置。腔壁和器官贴合复用投影缓冲区。肢体分段后，衣物会按袖口或裤腿所属的关节继续批量计算。浏览器不支持 WebAssembly 时保留逐点计算。
 
@@ -31,6 +31,15 @@
 展开「碰撞耗时明细」可查看各类碰撞每帧的平均值和 P95。详细计时只在快速性能测试期间开启。JSON 的 `collisionMs`、`collisionP95Ms` 是物理时间中的分项，不要再与物理总耗时相加。`partsMs` 单独列出伤口、断面与碎片、器官与腔壁、腔体碰撞面更新和接触面投影。`work` 记录头部局部修正、检测与复用次数、分区休眠和形变缓存命中，以及预算丢步 `budgetDrops` 和长停顿丢步 `stallDrops`。分区次数按部件累计，一帧可能出现多次。报告沿用 v2 格式，新字段在早期版本中不存在。
 
 「接触面计算明细」中的 `surfaceMs` 与 `surfaceP95Ms` 记录生成头部接触面、头部采样、躯干采样和肢体间采样的平均值与 P95。这些时间已包含在碰撞耗时内。`work` 中的 `headWindows`、`headFull` 统计局部和完整接触面生成次数，`headExpanded` 是其中从局部扩至完整的次数。`batchPoints`、`prunedPoints`、`scalarPoints` 和 `interiorProbes` 分别记录批量处理、提前排除、逐点处理的点数与内部探测次数。`settings.freeChains` 和 `settings.bodyBands` 记录开始时的独立肢体链数和躯干分段数。
+
+### 网页版 3019.22
+
+[查看交叉腿、单腿外展和上举时的新旧网格](tests/mobility-3019.22.webp)
+
+- 向外拉动一条腿时，髋部按腿骨转动的方向展开。大腿内侧沿各自的网格滑动，静止侧不再分担外展侧的拉力。两膝交叉时，接触计算从两侧髋关节开始，减少腿根漏缝。
+- 上举时肩胛先向外滑，再向上转动。上臂与前臂可以贴近头侧，腋下的轮廓沿肋骨向下过渡。抓住手腕或手掌即可操作。
+- 厚短裤的包边在屈髋时沿布料分散弯折。裙装形变和法线计算复用临时缓冲区，避免切换外套和裙装后耗尽加速模块的预留内存。
+- 用 `node tests/continuity.cjs --hip-reach` 复现从地面和床上拖动并固定膝盖。`--hip-transport --lateral` 扫描左右两侧的外展和屈髋角度。`--inseam-contact` 检查交叉时的透底、单侧外展时对侧的偏移。`--overhead` 同时测量上臂角度、肘部弯曲、固定偏差和腋下外缘。
 
 ### 网页版 3019.21
 
@@ -95,7 +104,7 @@
 
 ### 网页版和模型下载
 
-[下载离线 HTML](https://github.com/ZANReping/undying/raw/backup-r30-3019.21/play/Undying.html) · [轻量包](https://github.com/ZANReping/undying/raw/backup-r30-3019.21/play/Undying-R30-lite.zip) · [模型及全部发布文件的还原说明](https://github.com/ZANReping/undying/tree/backup-r30-3019.21)
+[下载离线 HTML](https://github.com/ZANReping/undying/raw/backup-r30-3019.22/play/Undying.html) · [轻量包](https://github.com/ZANReping/undying/raw/backup-r30-3019.22/play/Undying-R30-lite.zip) · [模型及全部发布文件的还原说明](https://github.com/ZANReping/undying/tree/backup-r30-3019.22)
 
 在本地开发服务器打开 [实机指南](changes-r30.html)，可以先看动作和造型，再进入独立的试用存档。下载后游玩请直接打开 `Undying.html`。原来的角色、进度和衣橱搭配均可继续使用。
 
@@ -209,7 +218,7 @@ python3 tests/portable30.py dist --browser
 工程源码在 `main`，可用 `git clone --single-branch --branch main https://github.com/ZANReping/undying.git` 单独下载。发布文件在 `backups`。每次完成更新，先验证本地发布文件，再提交和推送源码及同名版本标签。执行下列命令时把版本号换成新版本，保留前一版标签。最后一步需要有该仓库写权限的 GitHub CLI 登录状态。它只上传选定的发布目录，校验远端内容并创建对应的 `backup-版本号` 标签。
 
 ```sh
-version=r30-3019.21
+version=r30-3019.22
 python3 tools/backup/release.py "$version" dist --verify-local
 git tag "$version"
 git push origin main "refs/tags/$version"

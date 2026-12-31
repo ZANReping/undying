@@ -341,6 +341,17 @@ function createContacts(){
   p.jaw=clamp((y+r-25)/15,0,1)*clamp((z+r-16)/10,0,1)*clamp((29-Math.abs(x))/19,0,1)
   connect(head,p,p,r)
  }
+ // A shaft sliding beside the head bears against the skull under
+ // the hair. Keep the original outer envelope for the hand and
+ // general contacts. Fit the inner spheres only when needed.
+ if(!neckJoint.mark){
+  const core=head.core={points:[],spans:[],dirty:true}
+  for(const [x,y,z,r] of skullCore){
+   const p=point(core,0,x,y,z)
+   p.jaw=clamp((y+r-25)/15,0,1)*clamp((z+r-16)/10,0,1)*clamp((29-Math.abs(x))/19,0,1)
+   connect(core,p,p,r).g=head
+  }
+ }
  const body=group('trunk')
  // Keep the upper cap of the neck on its own side of the cut plane.
  const neckPad=neckJoint.mark?[neckLine+11,0,4,11]:[106,0,4,14]
@@ -547,6 +558,7 @@ function contactBounds(again=false){
    const reuse=again&&!g.off
    if(tag==='head'){
     if(!neckJoint.body.gone&&reuseCollider(g,reuse,frame.x,frame.y,frame.z,frame.tilt,frame.turn,frame.roll,frame.lag,faceState.jaw,0,0))continue
+    if(g.core)g.core.dirty=true
    }else if(tag==='trunk'&&reuse&&!trunk.parts.length&&!sim.gone&&!(sim.bonds?.mask&1)){
     // Carrier and spine integration precede the constraint loop. Only
     // the limbs move within its iterations. Never skip narrow contacts.
@@ -945,7 +957,7 @@ function applyContact(A,B,h){
  if(B.body&&A.tag!=='head'&&!(A.thigh&&B.tag==='trunk')&&!(B.tag==='head'&&neckJoint.mark)&&(!high||z<0||grab?.c===A.c)){
   // Never resolve a torso contact into the bed. When there is space
   // above the arm, guide a held wrist over the fabric's silhouette.
-  const slope=high?(grab?.c===A.c?.54:0):.64
+  const slope=high?(grab?.c===A.c&&!besideHead(A,B)?.54:0):.64
   if(z<slope){
    if(x*x+y*y<.00001)x=side(A.c.id)
    const t=Math.sqrt((1-slope*slope)/(x*x+y*y))
@@ -1152,6 +1164,9 @@ function rimContact(A,B,out){
  }
  return true
 }
+function besideHead(A,B){
+ return B.core&&A.e&&!A.c.free&&A.c.id<3&&A.i<2
+}
 function narrowPair(A,B,hit){
  if(B.e&&A.c.after&&A.c.after===B.c.before&&rimContact(A,B,hit))return
  // A placed leg carries weight. Its mate, whether grabbed at the
@@ -1222,9 +1237,19 @@ function narrowPair(A,B,hit){
  // A height field describes a garment laid flat. At steep inclines
  // the neck and shoulders need their actual three-dimensional normals.
  const bearing=skin&&A.tag==='head'&&B.tag==='trunk'&&Math.abs(trunk.upper.frame.m.elements[5])<.56&&spine.head.z>B.z0+16
+ const core=besideHead(A,B)?B.core:null
+ if(core?.dirty){
+  const f=headPose()
+  for(const q of core.spans){
+   const p=q.a,jaw=p.jaw*faceState.jaw,r=q.r
+   placeHeadPoint(p,f,p.u,p.v+jaw*1.88,p.h-jaw*.86)
+   q.x0=p.x-r;q.x1=p.x+r;q.y0=p.y-r;q.y1=p.y+r;q.z0=p.z-r;q.z1=p.z+r
+  }
+  core.dirty=false
+ }
  // A free head can land on a limb. Projecting the limb upward
  // through its top surface would drive the head through the deck.
- const head=skin&&A.e&&B.tag==='head'&&!neckJoint.mark&&A.z1>headPose().z
+ const head=!core&&skin&&A.e&&B.tag==='head'&&!neckJoint.mark&&A.z1>headPose().z
  // The pleated lining encloses the attached legs. Its top surface is
  // external support for hands and loose items, never for its own shins.
  // Retain actual abdominal / gluteal contacts on the fitted body spans.
@@ -1237,7 +1262,7 @@ function narrowPair(A,B,hit){
  // Cull the second group once for this pair. A palm high on the
  // trunk touches only a few ribs, regardless of the digit count.
  // Preserve span order so contacts of equal depth resolve identically.
- const bs=B.spans,spanCandidates=B.candidates
+ const bs=core?core.spans:B.spans,spanCandidates=B.candidates
  let count=0
  for(let j=0;j<bs.length;j++){
   const b=bs[j]

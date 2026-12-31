@@ -114,7 +114,11 @@
   render()
  }
  const pressed=[[5,-5,0,0],[14,6,0,0],[20,13,0,0],[25,18,0,0],[26,12,0,0],
-  [31,22,6,2],[24,12,9,0],[4,-31,0,23],[4,-29,0,28],[6,-31,0,39]]
+  [31,22,6,2],[24,12,9,0],[4,-31,0,23],[4,-29,0,28],[6,-31,0,39],
+  // Both knees cross the midline and one rises above the other.
+  // The axes diverge again beyond the proximal contact.
+  [18,-21,-11,35],[15,-25,-12,26],[23,-23,-13,26],[14,-25,-8,43],
+  [16,-27,-4,32],[20,-26,-9,19],[12,-18,-4,26],[14,-25,0,21]]
  avatar=a
  simulation.webBudget=18
  for(const [outfit,id,bed] of [['none.none.blush.petal',5,false],['none.none.sun.lemon',6,true]]){
@@ -169,14 +173,32 @@
    assert(stationary.length>1500)
    let opening=assess()[0]
    assert(opening>.25,'parallel thighs pulled together')
+   const stationaryCheck=()=>{
+    for(const [v,ref] of stationary)maxDrift=Math.max(maxDrift,v.distanceTo(ref))
+    assert(maxDrift<.05,'opposite leg shifted by '+maxDrift)
+   }
    for(const [angle,flex] of [[3,0],[10,0],[16,20],[28,0],[40,20],[45,0],[52,24],[55,0],[68,0]]){
     if(fixed===5)orient(0,angle,0,flex)
     else orient(-angle,0,flex,0)
     const data=assess()
     assert(data[0]>opening&&data.at(-1)>0,'asymmetric opening folded or stuck at '+angle)
     opening=data[0]
-    for(const [v,ref] of stationary)maxDrift=Math.max(maxDrift,v.distanceTo(ref))
-    assert(maxDrift<.05,'opposite leg shifted by '+maxDrift)
+    stationaryCheck()
+   }
+   // Swing through horizontal with the knee above the support. Track
+   // the moving side as well: the first strip must leave the seam
+   // without dragging the stationary leg or sticking to its skin.
+   const dir=fixed===5?1:-1,strip=a.patient.pattern.inseams.find(t=>t.side===dir&&t.u===0)
+   const from=new V(),to=new V()
+   for(const swing of [30,39,50,64])for(const pitch of [58,72,82,90,98,108]){
+    if(fixed===5)orient(0,swing,0,pitch)
+    else orient(-swing,0,pitch,0)
+    assert(assess().at(-1)>0,'folded panel at '+[swing,pitch])
+    stationaryCheck()
+    from.fromArray(P,3*strip.root);to.fromArray(P,3*strip.indices[17]).sub(from)
+    bodyVector(to,d,to.x,to.y,to.z,true,278)
+    const opening=7.5*Math.min(1,(Math.sin(swing*deg)/Math.sin(50*deg))**2)
+    assert(dir*to.x>opening,'inner thigh stayed on the seam at '+[swing,pitch]+' '+to.x)
    }
   }
  }

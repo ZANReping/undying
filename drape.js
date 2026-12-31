@@ -61,7 +61,14 @@ function makeDrape(rest,bind,region,faces,p,N,src,patches,pool){
  // mapping is no longer needed after stitching, so reuse it for lookup.
  for(let i=0;i<rows.length;i++)mapping[rows[i]/3]=3*i
  for(let i=0;i<neighbors.length;i++)neighbors[i]=mapping[neighbors[i]/3]
- let correction=pool.take(Float32Array,3*rows.length),tmp=pool.take(Float32Array,correction.length)
+ // Both scratch fields are overwritten before every fairing pass.
+ // Neither survives a call to fit/project, including the normal pass.
+ // Share the mesh batch so switching to fitted sleeves after a skirt
+ // does not exhaust the fixed Wasm heap and disable acceleration.
+ const width=3*rows.length,stage=pool.ops&&pool.transfer
+ const fieldAt=i=>stage&&2*width<=stage.length?
+  new Float32Array(stage.buffer,stage.byteOffset+i*width*4,width):pool.take(Float32Array,width)
+ let correction=fieldAt(0),tmp=fieldAt(1)
  // Store the welded triangle corners as compact row numbers. The
  // relaxation scratch can accumulate normals once the pose is done.
  // Larger custom garments continue to use their full JS indices.

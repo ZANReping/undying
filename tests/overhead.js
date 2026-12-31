@@ -30,7 +30,7 @@
  const toWorld=v=>new V(v.x,-v.y,v.z)
  // Check the rendered shoulder independently of the bones. The first
  // ring used to turn edge-on, leaving a hook even at 180 degrees.
- let minSpan=Infinity,maxHook=0
+ let minSpan=Infinity,maxHook=0,maxFlare=0
  function contour(id){
   if(dressFit(s.outfit).blouse)return
   const P=position.array,[r,e]=rig[id].main.nodes,h=nodeHeight(id,r)
@@ -43,6 +43,12 @@
   minSpan=Math.min(minSpan,rim-Math.min(...first))
   maxHook=Math.max(maxHook,Math.abs(rim-Math.max(...band(20))))
   assert(minSpan>15&&maxHook<5,'upper arm collapsed or hooked '+[minSpan,maxHook])
+  // A straight arm can still have a nearly horizontal shelf below it.
+  // Track the outer rib contour from the lifted fold towards the waist.
+  const wall=a.patient.pattern.armholes.sides
+  const lateral=ring=>Math.max(...ring.map(j=>side(id)*local(P[3*j],P[3*j+1],P[3*j+2]).x))
+  maxFlare=Math.max(maxFlare,Math.abs(lateral(wall[0])-lateral(wall[12])))
+  assert(maxFlare<6.5,'underarm flares away from the rib cage '+maxFlare)
  }
  const project=v=>v.project(C.camera).multiplyScalar(313.5)
  function pick(id,hand,depth){
@@ -55,14 +61,14 @@
   const distance=c.edges.slice(0,c.edges.indexOf(grab.edge)).reduce((sum,e)=>sum+e.len,0)+grab.edge.len*grab.k
   return {c,q,to,distance}
  }
- function reach(id,arc,hand,upright=false){
+ function reach(id,arc,hand,upright=false,width=54){
   const {q,to,distance}=pick(id,hand,upright?0:8)
   const ox=314+d.x,oy=128+d.y
   const offset=q.world.clone().sub(toWorld(to))
-  const stop=bodyPoint(new V(),d,314+side(id)*54,128-distance-13,-3)
+  const stop=bodyPoint(new V(),d,314+side(id)*width,128-distance-13,-3)
   for(let i=1;i<=(upright?66:60);i++){
    const t=footSoft(0,upright?60:57,i)
-   const x=lerp(grab.startX,ox+side(id)*54,t)+side(id)*Math.sin(Math.PI*t)*(arc?distance*.86:0)
+   const x=lerp(grab.startX,ox+side(id)*width,t)+side(id)*Math.sin(Math.PI*t)*(arc?distance*.86:0)
    const y=lerp(grab.startY,oy-distance-14,t)
    const dest=project(upright?toWorld(to.clone().lerp(stop,t)).add(offset):
     new V(q.world.x+x-grab.startX,q.world.y-(y-grab.startY),q.world.z+9*t))
@@ -153,7 +159,9 @@
    }
    for(let j=0;j<30;j++){anchorRoot(c,root,d);solveChain(c)}
    fixLength(c)
-   assert(c.clavicle>.36&&c.clavicle<.42&&c.bladeSlide>11,'girdle did not turn at full extension')
+   // Measure the resulting socket, not just the slide of the scapula.
+   const lateral=side(id)*(root.x-314)
+   assert(c.clavicle>.36&&c.clavicle<.42&&lateral>39&&lateral<46,'girdle stopped wide at full extension '+lateral)
    assert(angles(id).every(deg=>deg>179.5),'shoulder limited by camera coordinates at '+pitch)
    for(const {a,b,len} of c.edges){
     world.set(a.x-b.x,a.y-b.y,nodeHeight(id,a)-nodeHeight(id,b))
@@ -162,7 +170,7 @@
   }
  }
  console.log('OK  bilateral overhead reach in eight chest orientations')
- console.log('Minimum shoulder span',minSpan.toFixed(2),'outer edge offset',maxHook.toFixed(2))
+ console.log('Minimum shoulder span',minSpan.toFixed(2),'outer edge offset',maxHook.toFixed(2),'rib flare',maxFlare.toFixed(2))
  // Reverse the direction. An outstretched arm can pull the shoulder
  // down, but support at the elbow and slack in the grip remove load.
  for(const id of [1,2]){
@@ -222,4 +230,17 @@
   assert(!c.clavicle,'shoulder remained depressed after release')
  }
  console.log('OK  downward grip, pin and release on floor and bed')
+ // Lift close to the ear. An arm sliding under the hair used to hit
+ // the entire hair envelope and buckle, particularly on the pillow.
+ for(const [bed,id,width] of [[false,2,42],[false,2,30],[false,1,20],[true,2,32],[true,1,36]]){
+  init(bed)
+  reach(id,false,false,false,width);wait(23);render()
+  const [o,e,w]=rig[id].main.nodes.map(n=>new V(n.x,n.y,nodeHeight(id,n)))
+  const bent=e.clone().sub(o).angleTo(w.sub(e))*180/Math.PI
+  const [lift]=angles(id),pin=a.anchors.rows[0],slip=pin.target.distanceTo(pin.site.pos)
+  console.log('ear reach',bed,id,width,'elevation',lift.toFixed(2),'elbow',bent.toFixed(2),'slip',slip.toFixed(2))
+  assert(lift>170&&bent<14&&slip<3.5,'elbow or pin displaced beside the head')
+  contour(id)
+  a.anchors.clear()
+ }
 }

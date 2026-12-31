@@ -281,7 +281,10 @@ function makePatterns(scan){
    const [wide,depth,center]=profile(trunk,h)
    return vertex(3,wide*sin(phi),h,center+depth*cos(phi),0)
   })
-  if(y<=154)armholes.sides.push(ring)
+  // High elevation draws the underarm farther down the lateral
+  // rib cage than the return used by a lowered upper arm.
+  if(y===154)armholes.shortReturn=armholes.sides.length
+  if(y<=165)armholes.sides.push(ring)
   row(prev,ring);prev=ring
  }
  // Upper arms transition to the exact scanned circumference just above
@@ -371,6 +374,9 @@ function makePatterns(scan){
    return {p,v,x,z,dx:23*(x1-x),dz:23*(z1-z),open,across,roll}
   })
   let prev=arc
+  // Retain the course order so the medial skin can follow this femur
+  // through a wide swing without sampling the opposite leg.
+  const bands=legs[id].bands=[arc]
   for(let j=1;j<=45;j++){
    const f=clamp(j/23,0,1),t=smooth(0,1,f)
    const start=f*(1-f)**2,end=f*f*(1-f)
@@ -385,6 +391,7 @@ function makePatterns(scan){
     return vertex(id,px,py,pz,t,sin(v))
    })
    for(let i=0;i<strips.length;i++)strips[i].indices.push(ring[outerN+1+i])
+   bands.push(ring)
    row(prev,ring);prev=ring
   }
   row(prev,rim[id],true)
@@ -457,7 +464,7 @@ function makePatterns(scan){
   src[8*i]=x;src[8*i+1]=y;src[8*i+2]=z;src[8*i+7]=1
  })
  Object.assign(scan,{region,src,n:end})
- return {rows,rim,armholes,neckPhase,saddle,inseams,base,end,keep:new Uint32Array(saved),index:new Uint32Array(index)}
+ return {rows,rim,armholes,neckPhase,saddle,inseams,legBands:[,,,,,legs[5].bands,legs[6].bands],base,end,keep:new Uint32Array(saved),index:new Uint32Array(index)}
 }
 
 // Mix the actual scan with either half of the fitted model. Only a ring

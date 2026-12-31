@@ -868,8 +868,11 @@ function sampleGirdle(out,c,n,shift){
  const lift=overheadReach(down,v.z/length)*footSoft(8,32,len)
  const rotation=bladeTravel(down,lift)
  out.clavicle=.28*lift+.122*rotation*(.72+.28*extension)
- out.bladeSlide=11.4*rotation
- out.protraction=9.2*rotation*footSoft(.01,.4,v.z/length)
+ // The scapula initially glides out, then turns upward around the
+ // ribs. Continuing the lateral slide to full elevation leaves the
+ // humerus too far from the ear even with a straight elbow.
+ out.bladeSlide=rotation*(7.8-5.1*footSoft(.16,1,rotation))
+ out.protraction=12.3*rotation*footSoft(.015,.29,v.z/length)
 }
 function limbOrigin(out,c,n,shift,joint=c){
  const id=c.id,d=side(id),sway=id<3?spine.neck.x-314:0

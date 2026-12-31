@@ -2,11 +2,14 @@
 // back facing the bed. All measurements are on the final posed mesh.
 {
  const V=THREE.Vector3,R=a.patient.sections.regionAt,B=g.attributes.bindPoint.array,P=position.array
+ // --hip-transport --lateral also checks the exterior over a broad
+ // sweep from a small abduction to a nearly horizontal split.
+ const lateral=process.argv.includes('--lateral')
  let t=0
  // The same sweep runs on the underlying joint, with an elastic
  // binding, a folded hem, and a woven or stretch trouser panel.
  for(const outfit of ['none.none.sun.lemon','gym','tee.denim.none.biker','classic','tee.none.none.biker','none.none.blush.petal']){
-  const inseam=outfit==='none.none.blush.petal'
+  const inseam=!lateral&&outfit==='none.none.blush.petal'
   resetCarrier()
   Object.assign(s,{outfit,motion:true,pain:0,marks:[]})
   markRevision++;rebuildRig()
@@ -52,9 +55,11 @@
    const full=outfit==='none.none.sun.lemon'
    // A leg can lift across the body as well as away from it. The
    // narrow inner rows used to reverse around 75–85 degrees here.
-   const angles=inseam?[0]:full?[0,6,56,180]:[0,180]
-   const swings=inseam?[-17,-26,-30,-32,-34.25]:full?[.1,20]:[.1,26,42]
-   const flex=inseam?[22,40,60,75,78,82,89.9,90,90.1,99,115,122,126,130,136]:
+   const angles=lateral||inseam?[0]:full?[0,6,56,180]:[0,180]
+   const swings=lateral?[15,23,29,35,38,42,46,52,57,59,62,65,74,81]:
+    inseam?[-17,-26,-30,-32,-34.25]:full?[.1,20]:[.1,26,42]
+   const flex=lateral?[89.9,90,90.1,94,98,105,110,116,125,139,86,75,64,50,0]:
+    inseam?[22,40,60,75,78,82,89.9,90,90.1,99,115,122,126,130,136]:
     full?[89.9,90,90.1,98,107,115,120,126]:[89.9,90,90.1,98,107]
    for(const roll of angles)for(const spread of swings){
     let prev=null;for(let i=0;i<6;i++)bend(id,89.9,spread,roll)
