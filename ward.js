@@ -553,6 +553,7 @@ function createWard(T,scene,renderer,software){
  for(const p of props.list)batch(p.group)
  fixed.visible=bedPresent()
  const station=makeWardStation(T,{room,cart:cartRight,fixtures,box,add,print,cylinder,material,glow,batch,steel,rubber,trim,dark,enamel,brass})
+ const machine=simulation.machine=typeof makeApparatus==='function'?makeApparatus(T,room,fixtures):null
  simulation.props=props
  const query=makeTriangleQuery(T)
  room.traverse(o=>{
@@ -631,7 +632,7 @@ function createWard(T,scene,renderer,software){
    crt.material.map.needsUpdate=true
   }
  }
- return {room,bed:fixed,syncEquipment,update,fixtures,pillow,props,contacts,bedShade,station,location}
+ return {room,bed:fixed,syncEquipment,update,fixtures,pillow,props,contacts,bedShade,station,location,machine}
 }
 
 // One receiver-space field, in table coordinates. The blanket and its

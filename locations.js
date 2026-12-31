@@ -39,6 +39,7 @@ function enterLocation(id,moveCamera=true){
  controls.cancel()
  s.locations.active=id
  avatar.ward.location.sync()
+ if(avatar.ward.machine?.current)avatar.ward.machine.restore()
  if(moveCamera){
   const [x,y,z,turn,tilt,distance]=settingsCatalog[id].view
   controls.toggle(false)

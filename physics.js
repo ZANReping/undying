@@ -224,6 +224,7 @@ function integrateTrunk(){
 }
 function integrateSpine(){
  for(const d of trunk.bands)if(!d.gone&&!d.parked){
+  if(d===trunk.upper&&simulation.machine?.loaded)continue
   const held=grab?.n===d
   advanceBow(d,held)
   if(held&&grab.bodyTurn?.material)followSpineGrip(d,grab.bodyTurn)
@@ -1716,6 +1717,9 @@ function distantItem(p,margin){
 // motor and the actual body must have settled. Release, support loss
 // or a hand drag immediately returns to the full contact solve.
 function balancedPose(d){
+ // A stopped fixture supports the carrier even above the floor. Keep
+ // the normal per-node drift, skin revision and collision wake tests.
+ if(simulation.machine?.loaded&&d===trunk.upper)return !simulation.machine.moving
  const h=simulation.postures?.active
  if(!h||h.body!==d||h.refitStep!=null||h.rebalance||h.tick<h.steps+13||h.links.some(l=>l.free||l.returning))return false
  // Use the same bearing test as the balance motor. A load distributed
@@ -1776,6 +1780,7 @@ function remoteSkinTolerance(c){
 function sleepBlocker(idle){
  const sim=simulation,r=restIsland,d=trunk.upper
  if(s.physicsSleep===false)return 'disabled'
+ if(sim.machine?.moving)return 'motor'
  if(grab||sim.hinge)return 'grip'
  if(d.frame.bow?.travel>.00025)return 'trunk'
  const balanced=balancedPose(d)
@@ -2162,6 +2167,9 @@ function letGo(g,coast){
 
 function simulate(idle=false,intermediate=false){
  const sim=simulation,profiler=sim.profile
+ const machine=sim.machine
+ if(machine?.active)machine.advance()
+ const mounted=machine?.loaded
  let stamp=0
  sim.turnover?.step()
  sim.postures?.advance()
@@ -2219,13 +2227,13 @@ function simulate(idle=false,intermediate=false){
   if(k<1)grab={...raw,x:raw.handleX,y:raw.handleY,height:raw.handleHeight}
   if(sim.bonds?.mask&1)grab=sim.bonds.limitGrip(grab)
  }
- const zones=idle&&canParkRegions(sim,r)
+ const zones=!mounted&&idle&&canParkRegions(sim,r)
  if(sim.webBudget&&(trunk.parts.length||neckJoint.mark)){
   parkSegments(sim,zones)
   if(zones)wakeNearProps(sim,true)
  }
  if(profiler)stamp=performance.now()
- if(sim.postures?.active||!bedPresent()||trunk.parts.length||neckJoint.mark||grab?.n===trunk.upper||trunk.upper.z||trunk.upper.vz||trunk.upper.vx||trunk.upper.vy||turned(trunk.upper))integrateTrunk()
+ if(!mounted&&(sim.postures?.active||!bedPresent()||trunk.parts.length||neckJoint.mark||grab?.n===trunk.upper||trunk.upper.z||trunk.upper.vz||trunk.upper.vx||trunk.upper.vy||turned(trunk.upper)))integrateTrunk()
  sim.compressed=0;sim.contacts=0;sim.roomContacts=0;sim.skullContact=false
  bodyTissue.startLoads()
  integrateSpine()
@@ -2273,6 +2281,7 @@ function simulate(idle=false,intermediate=false){
    solveChain(c);limitTravel(c)
   }
   if(supports)supports.limbs()
+  if(mounted&&(!i||i===digits||i===iterations-1))machine.project()
   if(i===digits){
    if(profiler)stamp=performance.now()
    advanceDigits('exact')
@@ -2297,6 +2306,7 @@ function simulate(idle=false,intermediate=false){
   }
  }
  if(supports)supports.limbs(true)
+ if(mounted)machine.project()
  sim.profile?.mark('constraints')
  if(profiler)stamp=performance.now()
  contactBounds('exact')
@@ -2393,6 +2403,7 @@ function simulate(idle=false,intermediate=false){
   contactBounds('exact')
   if(profiler)profiler.timed('bounds',stamp)
  }
+ if(mounted&&sim.skullContact){machine.project();contactBounds('exact')}
  sim.sweeping=false
  if(profiler)stamp=performance.now()
  simulation.props?.tick()

@@ -261,6 +261,7 @@ function trunkPart(y,cap){
 function bodyShift(y){return trunkPart(y)||trunk.upper}
 function pelvisShift(){return trunk.parts.at(-1)||trunk.upper}
 function resetCarrier(){
+ simulation.machine?.reset()
  simulation.anchors?.clear()
  simulation.postures?.release()
  bodyTissue.reset()
@@ -319,6 +320,7 @@ function sawSite(q){
 }
 const spine={neck:vec(314,111),head:vec(314,56),base:vec(314,230)}
 function toggleDrag(on){
+ if(!on)simulation.machine?.cancelAim()
  actions.cancel()
  dragMode=on;grab=null
  el('drag').classList.toggle('active',on)

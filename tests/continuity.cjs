@@ -18,14 +18,14 @@ if(phone){
  globalThis.window={devicePixelRatio,matchMedia:()=>({matches:true}),addEventListener(){}}
 }
 const gripLine={firstElementChild:{style:{}}}
-const el=id=>id==='gripLine'?gripLine:phone?{classList:{remove(){},toggle(){}}}:{},s={outfit:'sailor',marks:[],health:100,mind:100,motion:true}
+const el=id=>id==='gripLine'?gripLine:phone?{classList:{remove(){},toggle(){}}}:process.argv.includes('--apparatus')?{addEventListener(){}}:{},s={outfit:'sailor',marks:[],health:100,mind:100,motion:true}
 const cut=p=>s.marks.find(m=>m.id==p)
 const hitAt=-5000,heal=false,flashPoint=[0,0]
 let markRevision=0
 const damage={},dialog={},path=()=>{},oval=()=>{}
 THREE.TextureLoader.prototype.load=()=>new THREE.Texture()
 THREE.WebGLRenderer=class{constructor(){this.capabilities={};this.shadowMap={};this.domElement={}}getContext(){return {getExtension(){return null}}}setSize(){}setClearColor(){}setScissorTest(){}setScissor(){}setViewport(){}render(scene){scene.updateMatrixWorld()}}
-eval('\x22use strict\x22;\n'+['post','kernels','portrait','refinements','physics','feet','articulation','collision','interior-contact','support','figure','segments','body-tissue','neck','fixtures','linen','props','liquid','archive','remnants','clinic','waste','ward','turnover','posture','camera','rigdata','scan','sections','fragments','auricle','salon','coiffe','comb-mesh','lock-physics','features','mouth','optical','eyes','airway','neuro-model','cranial','surface','loddata','distance','anatomy','hair-map','hair','strand-map','tresses','layers','blouses','bottoms','organ-model','viscera','intestinal','chest-wall','cavities','envelope','organs','loose','opening','tissue','precision','wardrobe','shoe-shapes','shoe-contact','hosiery','footwear','loose-wear','inks','tights','facings','fabric','trims','lacquer','craft','locations','interiors','woodland','millinery','coat-room','coat-pattern','coat','atelier','patient','extremities','drape','patterns','cutwork','tailor','knit','instruments','instrument-fx','touchpoints','pins','adhesive','elastic','bonds','runoff','liquid-column','etch','solutions','probes','eraser','workshop','field-kit','model','actions','handles'].map(f=>fs.readFileSync(require('node:path').join(__dirname,'..',f+'.js'),'utf8')).join('\n')+`
+eval('\x22use strict\x22;\n'+['post','kernels','portrait','refinements','physics','feet','articulation','collision','interior-contact','support','figure','segments','body-tissue','neck','fixtures','linen','props','liquid','archive','remnants','clinic','waste','ward','turnover','posture','camera','rigdata','scan','sections','fragments','auricle','salon','coiffe','comb-mesh','lock-physics','features','mouth','optical','eyes','airway','neuro-model','cranial','surface','loddata','distance','anatomy','hair-map','hair','strand-map','tresses','layers','blouses','bottoms','organ-model','viscera','intestinal','chest-wall','cavities','envelope','organs','loose','opening','tissue','precision','wardrobe','shoe-shapes','shoe-contact','hosiery','footwear','loose-wear','inks','tights','facings','fabric','trims','lacquer','craft','machinery','apparatus','locations','interiors','woodland','millinery','coat-room','coat-pattern','coat','atelier','patient','extremities','drape','patterns','cutwork','tailor','knit','instruments','instrument-fx','touchpoints','pins','adhesive','elastic','bonds','runoff','liquid-column','etch','solutions','probes','eraser','workshop','field-kit','model','actions','handles'].map(f=>fs.readFileSync(require('node:path').join(__dirname,'..',f+'.js'),'utf8')).join('\n')+`
 rebuildRig()
 const a=createAvatar()
 
@@ -57,6 +57,7 @@ const {position,rest,normal}=g.attributes,idsByPosition=new Map(),seams=[]
  process.argv.includes('--seat-contact')?fs.readFileSync(require('node:path').join(__dirname,'seat-contact.js'),'utf8'):
  process.argv.includes('--release')?fs.readFileSync(require('node:path').join(__dirname,'release.js'),'utf8'):
  process.argv.includes('--cross-legs')?fs.readFileSync(require('node:path').join(__dirname,'cross-legs.js'),'utf8'):
+ process.argv.includes('--apparatus')?['../training.js','../apparatus-ui.js','apparatus.js'].map(file=>fs.readFileSync(require('node:path').join(__dirname,file),'utf8')).join('\n'):
  process.argv.includes('--axilla')?fs.readFileSync(require('node:path').join(__dirname,'axilla.js'),'utf8'):
  process.argv.includes('--armhole-fit')?fs.readFileSync(require('node:path').join(__dirname,'armhole-fit.js'),'utf8'):
  process.argv.includes('--pin-worn')?fs.readFileSync(require('node:path').join(__dirname,'pin-worn.js'),'utf8'):

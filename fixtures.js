@@ -173,7 +173,7 @@ function createFixtures(T,room){
   const near=nearby(g)
   for(let i=0;i<near.length;i++){
    const p=near[i]
-   if(disjoint(g,p))continue
+   if(disjoint(g,p)||p.machine&&p.ignore(g))continue
    h.depth=0
    overlap(g,p,h)
    if(h.depth<=.002)continue

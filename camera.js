@@ -154,6 +154,7 @@ function createControls(T,model,ward){
  }
  function resize(){
   if(!active.size&&!carrying&&postures.active)postures.resize()
+  else if(!active.size&&!carrying&&ward.machine?.current)ward.machine.resize({state,camera,place})
   if(home&&!active.size&&!carrying&&!grab&&state.center.equals(base)&&!state.roll&&
      state.turn===home.turn&&state.tilt===home.tilt&&state.distance===home.distance)reset()
  }
@@ -266,6 +267,9 @@ function createControls(T,model,ward){
    if(equipment&&s.selected===12&&!dragMode&&front.object.userData.pinch){
     return {patch:front.object,triangle:front.face,world:front.point,distance:front.distance,p:-1}
    }
+   if(equipment&&dragMode&&front.object.userData.apparatus){
+    return {machine:front.object.userData.apparatus,world:front.point,distance:front.distance}
+   }
    const item=equipment&&fixtures.owner(front.object)
    if(item?.kind==='coat'&&intent==='zipAim'){
     const z=item.cloth?.fabric.zip
@@ -316,6 +320,14 @@ function createControls(T,model,ward){
    q={x:314+p.x,y:p.y,p:id,c:rig[id].main,edge:e,k:clamp((p.y-e.a.by)/e.len,.15,1),n:e.b}
   }
   return {...q,world:pt,owner:o}
+ }
+ function blockedEntry(distance){
+  barriers.length=roomHits.length=0
+  ward.room.traverseVisible(o=>{
+   if(o.isMesh&&!o.userData.apparatus&&!o.userData.nonPicking&&!o.material.transparent&&inRay(o))barriers.push(o)
+  })
+  const front=ray.intersectObjects(barriers,false,roomHits)[0]
+  return !!front&&front.distance<distance
  }
  function offset(x,y,depth){
   const k=2*depth*Math.tan(camera.fov*Math.PI/360)/627
@@ -500,6 +512,7 @@ function createControls(T,model,ward){
   grab=null;target.style.cursor=mode?'move':dragMode?'grab':'crosshair'
  }
  function cancel(){
+  ward.machine?.end(true)
   forgetGaze()
   avatar?.workshop?.end(false)
   if(carrying?.zip)avatar.coats.endZip(true)
@@ -507,8 +520,12 @@ function createControls(T,model,ward){
   active.clear();last=null;gesture='';ignoreClick=true;release();actions.cancel()
  }
  function currentHandle(){return typeof actions==='undefined'?null:actions.handles.current}
- function canPin(){return !!simulation.anchors?.available(grab,carrying,currentHandle())}
+ function canPin(){
+  if(ward.machine?.loaded&&grab&&!grab.c?.free&&!grab.loose)return false
+  return !!simulation.anchors?.available(grab,carrying,currentHandle())
+ }
  function pinDrag(){
+  if(!canPin())return false
   const h=currentHandle(),pins=simulation.anchors
   const data=pins?.capture(grab,carrying,h)
   if(!data)return false
@@ -812,6 +829,7 @@ function createControls(T,model,ward){
    target.setPointerCapture(e.pointerId)
    reticle.style.display='none'
    if(active.size>=2){
+    if(gesture==='machine')ward.machine.end(true)
     if(gesture==='work')avatar.workshop.end(true)
     if(gesture==='pickRod')beginProp(last.pick,last.x,last.y)
     const c=actions.handles.current
@@ -850,6 +868,17 @@ function createControls(T,model,ward){
    const q=mode?null:hit(x,y,true,e.button===0?'tool':'manual')
    if(e.button===1||e.shiftKey&&!(q&&(dragMode||e.button===2))||mode&&e.button===2)gesture='pan'
    else if(e.ctrlKey||e.altKey)gesture=e.ctrlKey?'roll':'orbit'
+   else if(!mode&&dragMode&&e.button===0&&ward.machine?.current?.aiming&&
+    (q?.machine||ward.machine.loaded&&q?.n&&!q.loose&&!q.c?.free)){
+    gesture='machine';ward.machine.begin('throw',x,y,{camera})
+   }
+   else if(q?.machine){
+    if(e.button===0){gesture='machine';ward.machine.begin(q.machine,x,y,{camera})}
+    else gesture='orbit'
+   }
+   else if(!mode&&dragMode&&e.button===0&&ward.machine?.loaded&&q?.n===trunk.upper){
+    gesture='machine';ward.machine.begin('carrier',x,y,{camera})
+   }
    else if(!mode&&dragMode&&q?.station&&e.button===0){
     gesture='station';last.control=q
    }
@@ -934,6 +963,7 @@ function createControls(T,model,ward){
      last=now;return
     }
     const dx=x-last.x,dy=y-last.y
+    if(gesture==='machine'){ward.machine.move(x,y);return}
     if(gesture==='station'){
      if(dx*dx+dy*dy<49)return
      const pick=last.control
@@ -954,6 +984,11 @@ function createControls(T,model,ward){
     }else if(gesture==='tool'||gesture==='handle')actions.move(x,y,hit,e)
     else if(gesture==='drag'&&grab){
      moveGrip(dx,dy,e)
+     const device=ward.machine
+     if(device?.current&&!device.loaded&&grab.c===spine){
+      grab.mount=device.accepts(grab,cast(x,y),blockedEntry)?device.current:null
+      if(grab.mount)hoverLabel(x,y,'松开放入'+apparatusCatalog[grab.mount.key].name,true)
+     }
     }else if(gesture==='pan'){pan(dx,dy);place()}
     else if(gesture==='roll'){state.roll=wrap(state.roll+dx*.0075);place()}
     else if(gesture==='orbit')orbit(dx,dy)
@@ -964,6 +999,16 @@ function createControls(T,model,ward){
     target.style.cursor='crosshair';reticle.style.display='none';return
    }
    const q=hit(x,y,true)
+   if(dragMode&&ward.machine?.current?.aiming&&(q?.machine||q?.n&&ward.machine.loaded)){
+    target.style.cursor='crosshair'
+    hoverLabel(x,y,'轮盘 · 投刀',true)
+    return
+   }
+   if(q?.machine){
+    target.style.cursor='grab'
+    hoverLabel(x,y,apparatusHint(q.machine,ward.machine.current),true)
+    return
+   }
    if(!dragMode&&benchTool(s.selected)){
     avatar.workshop.hover(x,y,q)
     target.style.cursor=q?'crosshair':'grab';reticle.style.display='none'
@@ -1015,7 +1060,8 @@ function createControls(T,model,ward){
    }
    const h=fineGrip()
    if(h&&(h.look||e.altKey||e.shiftKey))actions.handles.rebase(...point(e))
-   if(gesture==='station'){
+   if(gesture==='machine')ward.machine.end()
+   else if(gesture==='station'){
     const [x,y]=point(e),k=last.control.station
     if((x-last.x)**2+(y-last.y)**2<49&&hit(x,y,true)?.station===k)triggerStation(k)
    }
@@ -1025,7 +1071,10 @@ function createControls(T,model,ward){
     avatar.workshop.begin(x,y,hit(x,y,true),e)
    }
    else if(gesture==='tool'||gesture==='handle')actions.end(...point(e),hit,e)
-   gesture='';last=null;release(true)
+   const insert=gesture==='drag'&&grab?.mount&&grab.mount===ward.machine?.current&&
+    ward.machine.accepts(grab,cast(...point(e)),blockedEntry)
+   gesture='';last=null;release(!insert)
+   if(insert&&ward.machine.load())ward.machine.focus({camera,state,place})
   }
   target.onclick=e=>{
    if(mode||dragMode||e.detail&&ignoreClick)return

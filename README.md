@@ -2,7 +2,7 @@
 
 中文单人 3D 游戏，提供网页版和原生客户端。角色弥生为虚构的成年不死人。含非色情的虚构血腥表现，可在设置里关闭血腥细节、音效和命中闪光。人体结构用于游戏演示。
 
-## 原生客户端 30.20.5 与网页版 3019.24
+## 原生客户端 30.20.5 与网页版 3019.25
 
 [在线游玩](https://undying-zan.zanreping.chatgpt.site)　·　[安装与迁移指南](native/INSTALL.md)　·　[原生工程与构建方法](native/README.md)　·　[校验文件](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.5/SHA256SUMS.txt)
 
@@ -15,7 +15,7 @@
 
 客户端包含游戏资源，安装后可离线启动。游戏采用 Godot、C++ 和内嵌 V8，保留原有 Three.js 场景和 JS 玩法。应用各自保存进度。
 
-网页版 3019.24 仍用 1/60 秒的固定步长。每帧按实测耗时安排补算，触屏的参考预算为 18 毫秒，其他设备为 22 毫秒。每帧最多执行 6 次实际求解，含休眠检查最多处理 12 步。最后一次实际求解会完成接触修正，单次复杂碰撞可能超过预算。超过上限或预算的整步会丢弃，只把不足一步的时间留给下一帧。持续过载时动作可能变慢。切回前台会重置时钟。
+网页版 3019.25 仍用 1/60 秒的固定步长。每帧按实测耗时安排补算，触屏的参考预算为 18 毫秒，其他设备为 22 毫秒。每帧最多执行 6 次实际求解，含休眠检查最多处理 12 步。最后一次实际求解会完成接触修正，单次复杂碰撞可能超过预算。超过上限或预算的整步会丢弃，只把不足一步的时间留给下一帧。持续过载时动作可能变慢。切回前台会重置时钟。
 
 头部接触面按附近的实际采样范围更新，超出边界时会补齐整张接触面。头部、分段躯干和四肢的接触检测会批量处理候选点，仍按原精度计算最终接触位置。腔壁和器官贴合复用投影缓冲区。肢体分段后，衣物会按袖口或裤腿所属的关节继续批量计算。浏览器不支持 WebAssembly 时保留逐点计算。
 
@@ -31,6 +31,24 @@
 展开「碰撞耗时明细」可查看各类碰撞每帧的平均值和 P95。详细计时只在快速性能测试期间开启。JSON 的 `collisionMs`、`collisionP95Ms` 是物理时间中的分项，不要再与物理总耗时相加。`partsMs` 单独列出伤口、断面与碎片、器官与腔壁、腔体碰撞面更新和接触面投影。`work` 记录头部局部修正、检测与复用次数、分区休眠和形变缓存命中，以及预算丢步 `budgetDrops` 和长停顿丢步 `stallDrops`。分区次数按部件累计，一帧可能出现多次。报告沿用 v2 格式，新字段在早期版本中不存在。
 
 「接触面计算明细」中的 `surfaceMs` 与 `surfaceP95Ms` 记录生成头部接触面、头部采样、躯干采样和肢体间采样的平均值与 P95。这些时间已包含在碰撞耗时内。`work` 中的 `headWindows`、`headFull` 统计局部和完整接触面生成次数，`headExpanded` 是其中从局部扩至完整的次数。`batchPoints`、`prunedPoints`、`scalarPoints` 和 `interiorProbes` 分别记录批量处理、提前排除、逐点处理的点数与内部探测次数。`settings.freeChains` 和 `settings.bodyBands` 记录开始时的独立肢体链数和躯干分段数。
+
+### 网页版 3019.25
+
+[试用刑具商店](https://undying-zan.zanreping.chatgpt.site/?trial=30&focus=apparatus) · [直接试用死亡之轮](https://undying-zan.zanreping.chatgpt.site/?trial=30&focus=wheel)
+
+在「商店 → 刑具」购买后点「布置」。点「放入角色」，也可以先点「同框」同时看到角色与装置，把躯干拖到装置入口，出现「松开放入」后松手。请先复原缺失的部位。放入会结束当前姿势并解除角色身上的固定点。机关由玩家手动启动。
+
+| 装置 | 金币 | 操作 |
+| --- | ---: | --- |
+| 断头台 | 1,680 | 头和双手分别对准三孔。合枷后拉下红柄，升刃后可以开枷。 |
+| 绞刑架 | 1,380 | 打开踏板，拖动身体后松手，或点「摆动」。合踏板时会先收回悬挂。 |
+| 死亡之轮 | 2,280 | 拨动轮缘后松手，或点「转动」。点「投刀」后从正面点选轮面。可反转、刹车或收回六把飞刀。 |
+| 转叉烤架 | 1,980 | 拖动曲柄或点「转动」翻转支架。点火与停转分别控制。 |
+| 铁处女 | 2,080 | 拖动一侧门扇带动双门，或使用开合、暂停和继续按钮。 |
+
+右栏「刑具」展开或收起操作面板。点装置名重新对准，点束带图标可分别调节轮盘和烤架上的四条束带。收起面板时转动、加热等动作仍会继续。点「取下角色」后，可在商店收起装置或免费更换另一台已购装置。一次布置一台，旧存档无需转换。重载保留购买和布置选择，装置恢复空载、停机状态。
+
+`node tests/continuity.cjs --apparatus` 覆盖商店、存档、六种场景有床和无床的布置、交互点拾取、手脚约束、转盘惯性、投掷命中、开合联锁和取下后的重力。使用游戏网格和物理步进，替代浏览器界面及显卡绘制。
 
 ### 网页版 3019.24
 
@@ -125,7 +143,7 @@
 
 ### 网页版和模型下载
 
-[下载离线 HTML](https://github.com/ZANReping/undying/raw/backup-r30-3019.24/play/Undying.html) · [轻量包](https://github.com/ZANReping/undying/raw/backup-r30-3019.24/play/Undying-R30-lite.zip) · [模型及全部发布文件的还原说明](https://github.com/ZANReping/undying/tree/backup-r30-3019.24)
+[下载离线 HTML](https://github.com/ZANReping/undying/raw/backup-r30-3019.25/play/Undying.html) · [轻量包](https://github.com/ZANReping/undying/raw/backup-r30-3019.25/play/Undying-R30-lite.zip) · [模型及全部发布文件的还原说明](https://github.com/ZANReping/undying/tree/backup-r30-3019.25)
 
 在本地开发服务器打开 [实机指南](changes-r30.html)，可以先看动作和造型，再进入独立的试用存档。下载后游玩请直接打开 `Undying.html`。原来的角色、进度和衣橱搭配均可继续使用。
 
@@ -239,7 +257,7 @@ python3 tests/portable30.py dist --browser
 工程源码在 `main`，可用 `git clone --single-branch --branch main https://github.com/ZANReping/undying.git` 单独下载。发布文件在 `backups`。每次完成更新，先验证本地发布文件，再提交和推送源码及同名版本标签。执行下列命令时把版本号换成新版本，保留前一版标签。最后一步需要有该仓库写权限的 GitHub CLI 登录状态。它只上传选定的发布目录，校验远端内容并创建对应的 `backup-版本号` 标签。
 
 ```sh
-version=r30-3019.24
+version=r30-3019.25
 python3 tools/backup/release.py "$version" dist --verify-local
 git tag "$version"
 git push origin main "refs/tags/$version"
@@ -557,6 +575,7 @@ R29 提供单文件游戏、源码和试用目录。离线使用时，将 `Undyi
 
 | 场景 | 地址参数 | 操作 |
 | --- | --- | --- |
+| 刑具商店 | `?trial=30&focus=apparatus` | 试用提供 12,000 金币。将 `focus` 换成 `guillotine`、`gallows`、`wheel`、`spit`、`maiden` 可直接布置对应装置，不影响正常存档。 |
 | 分层衣橱 | `?trial=29&focus=wardrobe&dress=tunic.indigo.blush.petal&edit=outerTop` | 试穿长衫与褶裙。将 `edit` 换成 `outerBottom`、`innerTop` 或 `innerBottom` 可直接定位其他行。 |
 | 袜子展开 | `?trial=29&focus=knit` | 抓住袜口，抬高、横拖再松手。 |
 | 全身翻转 | `?trial=29&focus=turnover&dress=gym` | 按住腰部，另一指点「左右翻」，或按空格。 |

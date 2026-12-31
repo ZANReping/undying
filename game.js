@@ -29,7 +29,7 @@ const tools=[
  ['橡皮擦','清除','轻点移除固定物，按住滑动擦去刺青和颜料。可调范围和擦除对象。',0,0,0,0,0]
 ]
 const clamp=(n,a=0,b=100)=>Math.min(b,Math.max(a,n))
-const initial=()=>({solvent:false,nailLoss:[],tweezerDrag:false,clinic:{},roomHidden:{},coins:0,power:0,training:baseTraining(),folded:false,faceFolded:false,speechFolded:false,pain:0,mind:100,health:100,unlocked:[],pinned:[],marks:[],log:[],total:0,combo:0,last:-1,level:0,taps:0,ending:0,selected:0,sound:true,hurtVoice:true,economy:false,fastFrames:false,quality:'auto',showPerf:false,physicsSleep:true,sectionOrgans:true,motion:true,detail:true,coma:false,cycles:0,far:true,pixel:false,softness:100,mobility:100,cup:'C',outfit:'sailor',palette:0,designs:{},tights:0,footwear:barePair(),lookbook:[],blade:0,loose:{}})
+const initial=()=>({solvent:false,nailLoss:[],tweezerDrag:false,clinic:{},roomHidden:{},apparatus:{owned:[],active:''},coins:0,power:0,training:baseTraining(),folded:false,faceFolded:false,speechFolded:false,pain:0,mind:100,health:100,unlocked:[],pinned:[],marks:[],log:[],total:0,combo:0,last:-1,level:0,taps:0,ending:0,selected:0,sound:true,hurtVoice:true,economy:false,fastFrames:false,quality:'auto',showPerf:false,physicsSleep:true,sectionOrgans:true,motion:true,detail:true,coma:false,cycles:0,far:true,pixel:false,softness:100,mobility:100,cup:'C',outfit:'sailor',palette:0,designs:{},tights:0,footwear:barePair(),lookbook:[],blade:0,loose:{}})
 const key='undying-v2'
 // Optional test session for the release link. Do not read, overwrite
 // or reset normal progress, including when the player changes equipment.
@@ -39,7 +39,7 @@ if(trial){
  s.unlocked=[4,5,6,7];s.solvent=true
  const focus=new URLSearchParams(location.search).get('focus')
  const label=['wardrobe','coats','footwear','nails','headwear','hair','eyes','brows'].includes(focus)?'衣橱试穿':
-  focus==='postures'?'姿势体验':
+  focus==='postures'?'姿势体验':focus==='apparatus'||apparatusKeys.includes(focus)?'刑具体验':
   focus==='scenes'||locationKeys.includes(focus)?'场景体验':'工具试用'
  document.title=label+' · 不死实验'
  $('#brand h1').textContent=label
@@ -67,6 +67,7 @@ readSalon()
 readLacquer()
 readHeadwear()
 readLocations()
+readApparatus()
 const save=()=>{
  if(trial||!ready)return
  // Only a released trace belongs in a persisted session. Saving a UI
@@ -401,22 +402,24 @@ function recover(source){
  avatar?.workshop?.bath?.clearSurface()
  avatar?.field?.reset()
  const now=performance.now()
+ const mounted=avatar?.ward.machine?.loaded
  resetCarrier()
+ if(mounted)avatar.controls.reset()
  legReflex.hold=legReflex.drive=legReflex.level=legReflex.previous=0
  const wakingUp=beginAwakening(now)
- // Keep the pose, fingertip springs and the supports of intact limbs.
- // Rebuild genuinely missing chains, without inheriting any velocity
- // from loose pieces that may have come to rest far from the bed.
+ // An apparatus can be metres from the bed. Rebuild those chains
+ // instead of retaining remote wrist/ankle positions on recovery.
+ const keepPose=!mounted&&bedPresent()&&wakingUp&&!neckJoint.mark
  for(const id of ids){
   const c=rig[id]?.main
-  if(!bedPresent()||!wakingUp||neckJoint.mark||!c||rig[id].mark||growing[id]||(id>=5&&trunk.cuts.length))delete rig[id]
+  if(!keepPose||!c||rig[id].mark||growing[id]||(id>=5&&trunk.cuts.length))delete rig[id]
   else{
    c.dragged=null;c.rollV=0
    for(const n of c.nodes){n.px=n.x;n.py=n.y;n.vz=n.liftV=0}
   }
   delete growing[id]
  }
- if(!bedPresent()||!wakingUp||neckJoint.mark){
+ if(!keepPose){
   spine.head=vec(314,56);spine.neck=vec(314,111)
   Object.assign(faceState,{hair:0,hairV:0,orientation:0})
  }else{
@@ -653,6 +656,9 @@ function installPostures(){
  }
  assist.observe((kind,side)=>{if(kind==='cross')mirror=side;indicate(kind)})
  function choose(kind){
+  if(avatar.ward.machine?.loaded){
+   say('请先在「刑具」里取下角色，再选择姿势。');expand(false);return false
+  }
   if(!dragMode){avatar.controls.toggle(false);toggleDrag(true)}
   if(!assist.start(kind,mirror,true)){
    say(assist.available()?'周围空间不足，请移到开阔处再试。':'请等身体复原后再选择姿势。')
@@ -966,7 +972,7 @@ function animate(t){
  if(document.hidden)return
  const sweep=webBenchmark?.active&&webBenchmark.before(t)
  const busy=!!(sweep||grab||actions.active||avatar.controls.moving||avatar.controls.carrying||
-  avatar.workshop?.active||waking.active||atlasOpening||dirty||heal||t-hitAt<470)
+  avatar.workshop?.active||avatar.ward?.machine?.moving||waking.active||atlasOpening||dirty||heal||t-hitAt<470)
  const settled=restIsland.still&&restIsland.quiet>=8&&!avatar.loose.moving&&!simulation.props?.moving&&
   !avatar.coats?.moving&&!avatar.patient.footwear?.moving&&!avatar.workshop?.bath?.moving&&!Object.keys(growing).length
  const blink=s.motion&&(t-faceState.started<224||Math.abs(t-faceState.next)<54)
@@ -976,6 +982,7 @@ function animate(t){
   lightPanels=reduce;el('game').classList.toggle('activeScene',reduce)
  }
  showTurns()
+ if(avatar.ward?.machine?.current)apparatusPanel?.meter(t)
  avatar.cadence(frameBudget.elapsed,frameBudget)
  lastFrame=t
  if(frameMeter&&dialog.open)frameMeter.reset()
@@ -1025,17 +1032,20 @@ function button(label,act,disabled=false){
  return b
 }
 function shop(focus=-1){
- const train=focus==='training',room=focus==='room',places=focus==='scenes'
+ const train=focus==='training',room=focus==='room',places=focus==='scenes',special=focus==='apparatus'
  openPanel('补给商店','<div class="shopBar"><div class="shopTabs">'+
-  '<button id="shopGear" aria-pressed="'+(!train&&!room&&!places)+'"><span>工具</span><span>与病历</span></button>'+
+  '<button id="shopGear" aria-pressed="'+(!train&&!room&&!places&&!special)+'"><span>工具</span><span>与病历</span></button>'+
   '<button id="shopTraining" aria-pressed="'+train+'"><span>强化</span><span>与调级</span></button>'+
   '<button id="shopRoom" aria-pressed="'+room+'"><span>病房</span><span>升级</span></button>'+
-  '<button id="shopScenes" aria-pressed="'+places+'"><span>场景</span><span>升级</span></button></div>'+
+  '<button id="shopScenes" aria-pressed="'+places+'"><span>场景</span><span>升级</span></button>'+
+  '<button id="shopApparatus" aria-pressed="'+special+'" aria-label="特殊刑具"><span>刑具</span></button></div>'+
   '<div class="shopWallet"><i>'+icon('coin')+'</i><b id="shopCoins">'+money(s.coins)+'</b></div></div>')
  el('shopGear').onclick=()=>shop()
  el('shopTraining').onclick=()=>shop('training')
  el('shopRoom').onclick=()=>shop('room')
  el('shopScenes').onclick=()=>shop('scenes')
+ el('shopApparatus').onclick=()=>shop('apparatus')
+ if(special)return apparatusShop()
  if(places)return locationShop()
  if(room)return clinicShop()
  if(train){
@@ -1284,7 +1294,7 @@ function settings(){
  button('清除存档，重新开始',()=>{
   openPanel('确认清除存档？','<p>所有电量、金币、工具解锁和实验记录都会被清除。此操作无法撤销。</p>')
   button('保留进度',settings)
-  button('确认清除',()=>{avatar?.workshop?.eraser.reset();avatar?.field?.reset();avatar?.remnants.clear();s=initial();frameMeter?.remove();frameMeter=null;readSalon();readHeadwear();readLocations();readLacquer();followPinch.checked=false;avatar?.headwear?.sync();avatar?.ward.location?.sync();avatar?.ward.syncEquipment();avatar?.waste.reset();resetCarrier();avatar?.controls.restoreLayout();dialog.close();toggleDrag(false);init()}).classList.add('danger')
+  button('确认清除',()=>{avatar?.workshop?.eraser.reset();avatar?.field?.reset();avatar?.remnants.clear();avatar?.ward.machine?.deploy('');s=initial();frameMeter?.remove();frameMeter=null;readSalon();readHeadwear();readLocations();readLacquer();followPinch.checked=false;avatar?.headwear?.sync();avatar?.ward.location?.sync();avatar?.ward.syncEquipment();avatar?.waste.reset();resetCarrier();avatar?.controls.restoreLayout();dialog.close();toggleDrag(false);init()}).classList.add('danger')
  }).classList.add('danger')
 }
 el('settings').onclick=settings
@@ -1338,6 +1348,11 @@ el('help').onclick=()=>{
  <b>拿取小件</b>　点「拖动」后抓药瓶、输液瓶、托盘、单片纱布、器械镊、无菌包、病历夹或笔。滚轮或双指开合升降，Q、E 转动，W、S 或 A、D 翻动。抓车框移动整辆车。<br>
  <b>病房升级</b>　可单独显示或收起设备。收起病床后复原，角色直接躺在地面。在商店购买后点「定位」。拖动模式下，点监护车绿色十字键复原，橙色闪电键放电。角色仍在病床上时，放电会使生命力归零。<br>
  <b>废料桶</b>　拖动池沿可移位。点右栏「投入」可批量投入物品。「投入服饰」收集已脱下的鞋、袜、袜段、头饰和外套。「投入器官」收集已移出的器官、眼球和独立切片。其他保留部位另有按钮。12 秒内可拖出单件，或点对应的「取回」分批撤回。分解会使池水变色、变浑浊。衣橱里的款式会保留。</p>
+ <p><b>特殊刑具</b><br>
+ 在「商店 → 刑具」购买，点「布置」对准装置。每次布置一台，取下角色后可收起或免费更换。右栏「刑具」展开操作，点装置名重新对准。关闭面板不会停止运行。<br>
+ 点「放入角色」，或先点「同框」，把躯干拖到装置入口，看到「松开放入」再松手。放入会解除角色固定点，装置需要手动启动。拖动模式下可直接操作红柄、轮缘、曲柄、开关和门扇。<br>
+ 断头台先合枷再落刃。绞刑架打开踏板后，拖动身体可摆动。死亡之轮点「投刀」后，从正面点轮面投出飞刀。可反转、刹车或收回六把飞刀。轮盘和烤架的四条束带可分别调节。烤架的炉火独立控制。铁处女的门可停在任意开度。<br>
+ 点「取下角色」会先停机并解除约束。恢复、切换场景或重载进度会清空装置，保留购买记录。</p>
  <p><b>05　切口与修复</b><br>
  <b>手术刀</b>　点选起点后看刀尖位置和深度。鼠标用滚轮，触屏用滑块。点「下刀」后移动鼠标或在画面上划动，刀尖会从选定位置跟随轨迹。也可直接拖动刀尖，单点刀尖做短划。改点别处可重选起点。「渐深」会参考之前的深度。<br>
  <b>调整切口</b>　用镊子、尖嘴钳或「拖动」抓住刀痕横拉。松开保留开度，向中心推可收窄。胸壁根据深度和开度显示不同组织。贯通胸腔或腹腔的切痕围成闭环后，圈内的表层会脱落。露出的器官可单独拖动，仍被胸壁、胸骨或肋骨挡住时无法选中。<br>
@@ -1465,6 +1480,11 @@ function frameTrial(){
  const focus=query.get('focus')
  if(query.get('trial')==='30'){
   s.coins=12000;hud()
+  if(focus==='apparatus')return ()=>shop('apparatus')
+  if(apparatusKeys.includes(focus))return ()=>{
+   purchaseApparatus(focus);hud()
+   apparatusPanel.place(focus)
+  }
   if(focus==='scenes')return ()=>shop('scenes')
   if(focus==='coats'){
    const piece=query.get('piece')
@@ -1788,7 +1808,7 @@ async function startWard(){
    part=work.next()
   }
   wardLoader.progress('input')
-  setupModel(part.value);installTurns()
+  setupModel(part.value);installTurns();installApparatus()
   wardLoader.progress('maps')
   reason='贴图载入失败。请检查资源文件，或刷新页面重试。'
   await Promise.all([materialReady,instrumentAtlas.decode()])

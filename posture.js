@@ -21,6 +21,7 @@ function createPostures(T,state,place,camera){
   announce()
  }
  function available(){
+  if(simulation.machine?.loaded)return false
   if(neckJoint.mark||trunk.cuts.length||trunk.upper.gone||waking.active)return false
   for(const id of ids){
    const c=rig[id]?.main
@@ -879,7 +880,7 @@ function createPostures(T,state,place,camera){
   task.camera=cameraMove(task,a.first+a.angle)
   if(task.progress>=1)follow(task,1)
  }
- return {start,release,advance,prepare,drive,available,names,resize,
+ return {start,release,advance,prepare,drive,available,names,resize,sole,
   observe(fn){watch=fn;announce()},
   get active(){return task},get kind(){return task?.kind||''}}
 }
