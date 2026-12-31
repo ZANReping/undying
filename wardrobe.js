@@ -379,12 +379,13 @@ function readCloset(){
  s.footwear=readPair(s.footwear)
  s.coat=readCoat(s.coat)
  const pins=Array.isArray(s.lookbook)?s.lookbook:[]
- s.lookbook=[...new Set(pins.filter(pinValid))]
+ const valid=typeof validDressKey==='function'?validDressKey:pinValid
+ s.lookbook=[...new Set(pins.filter(valid))]
 }
 function wardrobeTitle(){
  const title=fittingTitle()+(s.tights?' · '+tightsLabel():'')+(pairCode()?' · '+pairLabel():'')
- el('wardrobe').title='衣橱 · '+title+' · C'
- el('wardrobe').setAttribute('aria-label','衣橱，'+title)
+ el('wardrobe').title='服装 · '+title+' · C'
+ el('wardrobe').setAttribute('aria-label','服装，'+title)
 }
 function wearPreset(key){
  s.designs??={}
@@ -520,13 +521,52 @@ function bindGarmentTrack(track){
   edges()
  }
 }
+function dressStage(){
+ return `   <div class="dressStage">
+    <canvas id="dressView" width="688" height="896" tabindex="0" aria-label="搭配预览。拖动旋转，双指或滚轮缩放，方向键转动，空格回正"></canvas>
+    <div class="dressCompass"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4l3 4-4 2M19 8C14 6 2 7 2 12c0 6 20 6 20 0M9 20h6"/></svg></i>拖动旋转</div>
+    <button id="coverFit" hidden></button>
+    <button id="focusFeet" hidden title="在场景中操作当前鞋袜"><i>${icon('full')}</i>近景<span>操作</span></button>
+    <button id="dressFrame" title="切换全身与衣装视角" aria-pressed="false"></button>
+    <div class="angles" role="group" aria-label="预览方向"><button>正面</button><button>侧面</button><button>背面</button></div>
+   </div>`
+}
+function bindDressStage(canvas,current){
+ const pose=canvas.pose,frames=panel.querySelectorAll('.angles button')
+ const frame=el('dressFrame')
+ function setFull(on){
+  pose.full=on;pose.zoom=1;pose.pitch=pose.roll=0
+  frame.setAttribute('aria-pressed',on)
+  frame.innerHTML='<i>'+icon('full')+'</i>'+(on?(pose.macro?'特写':pose.feet?'鞋袜':'衣装'):'全身')
+ }
+ function face(yaw){
+  Object.assign(pose,{yaw,pitch:0,roll:0,zoom:1})
+ }
+ frame.onclick=()=>setFull(!pose.full)
+ frames.forEach((b,i)=>viewerAction(b,()=>face([0,-Math.PI/2,Math.PI][i])))
+ inspectionInput(canvas,pose,()=>{},{
+  start(e){current()?.start?.(e)},
+  adjust(x,y,z){return current()?.adjust?.(x,y,z)},
+  cancel(){current()?.cancel?.()}
+ })
+ canvas.onkeydown=e=>{
+  const delta=Math.PI/12
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight')pose.yaw+=e.key==='ArrowLeft'?-delta:delta
+  else if(e.key==='ArrowUp'||e.key==='ArrowDown')pose.pitch=clamp(pose.pitch+(e.key==='ArrowUp'?-delta:delta),-1.48,1.48)
+  else if(e.key===' '||e.key==='Home')face(0)
+  else return
+  e.preventDefault()
+ }
+ setFull(false)
+ return {face,setFull}
+}
 function openWardrobe(back=null){
  const originalCup=cupSize()
  const originalCoat=readCoat(s.coat)
  const original=s.outfit,colour=s.palette,stockings=s.tights||0,originalPair=readPair(s.footwear),originalDesigns={...s.designs}
  // Commit a removal once, after the clothing panel closes. Trying
  // styles and resetting the preview must not scatter duplicate items.
- const wardrobeOwner=s,portrait=salonLook(s.visage)
+ const wardrobeOwner=s,originalAccessories=dressExtras(),originalHead=hatSnapshot()
  dialog.addEventListener('close',()=>{
   if(s!==wardrobeOwner)return
   avatar?.patient.footwear?.loose?.fromCloset(originalPair)
@@ -534,27 +574,17 @@ function openWardrobe(back=null){
   save()
  },{once:true})
  const returnToFit=back&&typeof back.yaw==='number'
- openPanel('<i>'+icon('shirt')+'</i>衣橱<span id="closetCurrent" aria-live="polite"></span>',`
+ openPanel('<i>'+icon('shirt')+'</i>服装<span id="closetCurrent" aria-live="polite"></span>',`
   <div id="closet">
-   <div class="dressStage">
-    <canvas id="dressView" width="688" height="896" tabindex="0" aria-label="搭配预览。拖动旋转，双指或滚轮缩放，方向键转动，空格回正"></canvas>
-    <div class="dressCompass"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4l3 4-4 2M19 8C14 6 2 7 2 12c0 6 20 6 20 0M9 20h6"/></svg></i>拖动旋转</div>
-    <button id="coverFit" hidden></button>
-    <button id="focusFeet" hidden title="在场景中操作当前鞋袜"><i>${icon('full')}</i>近景<span>操作</span></button>
-    <button id="dressFrame" title="切换全身与衣装视角" aria-pressed="false"></button>
-    <div class="angles" role="group" aria-label="预览方向"><button>正面</button><button>侧面</button><button>背面</button></div>
-   </div>
+   ${dressStage()}
    <div class="dressOptions">
     <div class="quick">
      <div class="closetTabs" role="group" aria-label="选择搭配列表">
       <button id="useSets" aria-pressed="true">套装</button>
       <button id="useCoats" aria-pressed="false">外套</button>
       <button id="useFeet" aria-pressed="false">鞋袜</button>
-      <button id="useNails" aria-pressed="false">美甲</button>
       <button id="useHead" aria-pressed="false">头饰</button>
-      <button id="useHair" aria-pressed="false">发型</button>
-      <button id="useEyes" aria-pressed="false">瞳孔</button>
-      <button id="useBrows" aria-pressed="false">眉耳</button>
+      <button id="useJewels" aria-pressed="false">饰品</button>
       <button id="useBook" aria-pressed="false">搭配簿 <small></small></button>
       <button id="saveFit" aria-pressed="false"><i>${icon('star')}</i><span>收藏</span></button>
      </div>
@@ -609,11 +639,8 @@ function openWardrobe(back=null){
       <button id="mendSocks" title="更换所选脚上破损的袜子">换新袜</button>
      </div>
     </div>
-    <div class="decorStudio" id="nailEditor" hidden></div>
     <div class="decorStudio" id="headEditor" hidden></div>
-    <div class="decorStudio salon" id="hairEditor" hidden></div>
-    <div class="decorStudio salon" id="eyesEditor" hidden></div>
-    <div class="decorStudio salon" id="browsEditor" hidden></div>
+    <div class="decorStudio" id="jewelEditor" hidden></div>
     <div class="dressActions">
      <button id="resetFit" title="还原打开衣橱时的搭配">还原</button>
      <label id="cupControl" title="调整罩杯，换装时保留。C 为原版尺寸">
@@ -637,13 +664,13 @@ function openWardrobe(back=null){
  const pose=canvas.pose={yaw:0,pitch:0,roll:0,zoom:1,full:false}
  const preset=panel.querySelector('.looks'),library=panel.querySelector('.closetPins')
  const fav=el('saveFit'),sets=el('useSets'),pins=el('useBook')
- const items=[],dyes=[],frames=panel.querySelectorAll('.angles button')
+ const items=[],dyes=[]
  const shown=el('closetCurrent')
  const coats=el('useCoats'),rack=makeCoatRack(el('coatOptions'),(v,sliding=false)=>{
   s.coat=readCoat(v)
   // A range gesture repaints the garment without rebuilding the rest of
   // the wardrobe or serializing the complete save on every input event.
-  if(sliding){canvas.edit=(canvas.edit||0)+1;return}
+  if(sliding){canvas.edit=(canvas.edit||0)+1;bookBadge();return}
   wardrobeTitle();save();sync()
  })
  const feet=el('useFeet'),pairs=el('pairOptions'),takeOff=el('removeFit'),mend=el('mendSocks')
@@ -845,10 +872,10 @@ function openWardrobe(back=null){
   const suit=!isFeet&&look.innerTop==='tank'
   if(suit&&!isCoat)shown.textContent='连体衣覆盖下身内衣 · '+shown.textContent
   shown.title=shown.textContent
-  el('resetFit').disabled=coatCode()===coatCode(originalCoat)&&(isCoat||cupSize()===originalCup&&!pending&&!solo&&(s.tights||0)===stockings&&s.outfit===original&&s.palette===colour&&JSON.stringify(readDesigns(s.designs))===JSON.stringify(readDesigns(originalDesigns))&&JSON.stringify(s.footwear)===JSON.stringify(originalPair))
-  takeOff.disabled=isCoat?!s.coat:isFeet?!pairCode(selected)&&!(s.tights&&side<0):!s.coat&&s.outfit==='none'&&!pairCode()&&!s.tights
+  el('resetFit').disabled=coatCode()===coatCode(originalCoat)&&(isCoat||JSON.stringify(originalAccessories)===JSON.stringify(dressExtras())&&cupSize()===originalCup&&!pending&&!solo&&(s.tights||0)===stockings&&s.outfit===original&&s.palette===colour&&JSON.stringify(readDesigns(s.designs))===JSON.stringify(readDesigns(originalDesigns))&&JSON.stringify(s.footwear)===JSON.stringify(originalPair))
+  takeOff.disabled=isCoat?!s.coat:isFeet?!pairCode(selected)&&!(s.tights&&side<0):!s.coat&&s.outfit==='none'&&!pairCode()&&!s.tights&&!s.headwear.worn.length&&!Object.keys(s.jewels).length
   takeOff.textContent=isCoat?'收回衣橱':isFeet?'脱下鞋袜':'全部脱下'
-  takeOff.title=isCoat?'只收起这一件外套':isFeet?'只脱下所选范围的鞋袜':'移除全部衣装、外套和鞋袜'
+  takeOff.title=isCoat?'只收起这一件外套':isFeet?'只脱下所选范围的鞋袜':'移除衣装、鞋袜、头饰和饰品'
   updateEditor(selected)
   const single=editPart==='tights'
   canvas.stockingView=single
@@ -877,26 +904,32 @@ function openWardrobe(back=null){
    b.setAttribute('aria-label',b.title)
   }
   refreshDesigns(look)
-  const saved=s.lookbook.includes(fitToken())
+  bookBadge(!!pending)
+ }
+ function bookBadge(busy=false){
+  const key=outfitBookKey(),saved=s.lookbook.includes(key)
+  fav.disabled=busy
+  fav.setAttribute('aria-label',saved?'取消收藏当前服装搭配':'收藏当前服装搭配')
   fav.setAttribute('aria-pressed',saved)
   fav.title=saved?'从收藏中移除当前搭配':trial?'在本次试用中收藏搭配':'收藏当前搭配和款式'
   fav.querySelector('span').textContent=saved?'已收藏':'收藏'
   pins.querySelector('small').textContent=s.lookbook.length
-  for(const b of el('outfitPins').querySelectorAll('button'))b.setAttribute('aria-pressed',b.value===fitToken())
+  for(const b of el('outfitPins').querySelectorAll('button'))b.setAttribute('aria-pressed',b.value===key)
  }
  function renderPins(){
-  const host=el('outfitPins'),p=s.lookbook
+  const host=el('outfitPins'),p=s.lookbook,current=outfitBookKey()
   page=clamp(page,0,Math.max(0,Math.ceil(p.length/4)-1))
   el('leftPin').disabled=page===0;el('rightPin').disabled=4*page+4>=p.length
   library.classList.toggle('paged',p.length>4)
   host.replaceChildren()
   if(!p.length){
    const t=document.createElement('span')
-   t.textContent='选好衣装、款式和鞋袜后，点 ☆ 收藏搭配'
+   t.textContent='搭配好服装、鞋袜和饰品后，点 ☆ 收藏'
    host.append(t)
   }
   for(const key of p.slice(4*page,4*page+4)){
-   const [base,token]=key.split('@'),coat=coatRecord(token)
+   const [outfit,extras]=key.split('|')
+   const [base,token]=outfit.split('@'),coat=coatRecord(token)
    const [name,pattern,shod]=base.split(':'),look=dressFit(name),pair=pairFromToken(shod)
    const [hue,hosiery]=pattern.split('t')
    const digits=hue[0]==='v'?hue.slice(1):'0000',desc=designCaption(look,digits)
@@ -904,8 +937,9 @@ function openWardrobe(back=null){
    const tone=j<0?swatches[hue]:designTone(layer,look[layer],+digits[j])
    const b=document.createElement('button')
    b.value=key;b.title=(coat?coatLabel(coat,true)+' · ':'')+fitLabel(name)+' · '+(desc||tone[0])+(hosiery?' · '+tightsLabel(+hosiery):'')+(shod?' · '+pairLabel(pair,true):'')
+   if(extras)b.title+=' · '+dressExtrasName(extras)
    b.setAttribute('aria-label','穿戴 '+b.title)
-   b.setAttribute('aria-pressed',key===fitToken())
+   b.setAttribute('aria-pressed',key===current)
    const onePiece=look.visibleTop==='tank'&&look.visibleBottom==='tank'
    const bottom=onePiece?'':pieceIcon('bottom',look.visibleBottom)
    b.innerHTML='<span>'+pieceIcon('top',look.visibleTop)+bottom+'</span><small>'+tone[0]+'</small>'
@@ -951,15 +985,15 @@ function openWardrobe(back=null){
     }
     b.append(chips)
    }
+   if(extras)tagDressPin(b,extras)
    viewerAction(b,()=>{
-    clearFitting();applyPinnedLook(key);sync();revealRacks()
+    clearFitting();applyDressKey(key);sync();revealRacks()
    })
    host.append(b)
   }
  }
- const polish=el('useNails'),headgear=el('useHead')
- const coiffure=el('useHair'),irises=el('useEyes')
- const browFit=el('useBrows'),extras=[polish,headgear,coiffure,irises,browFit]
+ const headgear=el('useHead'),jewelry=el('useJewels'),extras=[headgear,jewelry]
+ canvas.bookBadge=bookBadge
  const studios=new Map()
  let macro=null,priorPose=null
  function tab(active){
@@ -989,12 +1023,12 @@ function openWardrobe(back=null){
   sync();revealRacks()
   if(extras.includes(active)){
    priorPose={...pose}
-   const mode=active===polish?'nails':active===headgear?'headwear':active===coiffure?'hair':active===browFit?'brows':'eyes'
-   if(!studios.has(active))studios.set(active,active===polish?makeManicure(canvas):active===headgear?makeMillinery(canvas):makeSalon(canvas,mode,portrait))
+   const mode=active===headgear?'headwear':'jewelry'
+   if(!studios.has(active))studios.set(active,active===headgear?makeMillinery(canvas,originalHead):makeJeweler(canvas,originalAccessories.jewels))
    macro=studios.get(active)
    pose.macro=closet.dataset.macro=mode
    face(0);setFull(false);canvas.stockingView=false
-   cover.hidden=el('clothesOptions').hidden=fav.hidden=true
+   cover.hidden=el('clothesOptions').hidden=true
    panel.querySelector('.dressCompass').hidden=false
    macro.host.hidden=false;takeOff.disabled=false
    takeOff.title=takeOff.textContent=macro.remove
@@ -1006,10 +1040,10 @@ function openWardrobe(back=null){
  el('leftPin').onclick=()=>{page--;renderPins()}
  el('rightPin').onclick=()=>{page++;renderPins()}
  fav.onclick=()=>{
-  const key=fitToken(),i=s.lookbook.indexOf(key)
+  const key=outfitBookKey(),i=s.lookbook.indexOf(key)
   if(i<0){s.lookbook.unshift(key);page=0}
   else s.lookbook.splice(i,1)
-  save();sync()
+  save();bookBadge()
   if(!library.hidden)renderPins()
  }
  for(const [key,look] of Object.entries(looks)){
@@ -1122,6 +1156,8 @@ function openWardrobe(back=null){
   if(macro)return macro.reset()
   s.coat=readCoat(originalCoat)
   if(activeTab===coats){wardrobeTitle();sync();save();return}
+  restoreHats(originalHead)
+  s.jewels=cleanJewels(originalAccessories.jewels)
   s.cup=originalCup;bodyTissue.resize()
   editPart=null;s.tights=stockings;s.footwear=readPair(originalPair);s.designs={...originalDesigns}
   dress(original,colour);wardrobeTitle();save()
@@ -1131,36 +1167,14 @@ function openWardrobe(back=null){
   if(activeTab===coats){s.coat=null;wardrobeTitle();sync();save();return}
   if(side<0||!pose.feet)s.tights=0
   if(pose.feet){editPart=null;changeFeet(p=>{choose(p,'sock','none');choose(p,'shoe','none')})}
-  else{s.coat=null;applyPair(barePair());dress('none',0);wardrobeTitle();save()}
+  else{wearExtras({});s.coat=null;applyPair(barePair());dress('none',0);wardrobeTitle();save()}
  }
  el('focusFeet').onclick=()=>{dialog.close();viewFootwear(side)}
- const frame=el('dressFrame')
- function setFull(on){
-  pose.full=on;pose.zoom=1;pose.pitch=pose.roll=0
-  frame.setAttribute('aria-pressed',on)
-  frame.innerHTML='<i>'+icon('full')+'</i>'+(on?(pose.macro?'特写':pose.feet?'鞋袜':'衣装'):'全身')
- }
- function face(yaw){
-  Object.assign(pose,{yaw,pitch:0,roll:0,zoom:1})
- }
- frame.onclick=()=>setFull(!pose.full)
- frames.forEach((b,i)=>viewerAction(b,()=>face([0,-Math.PI/2,Math.PI][i])))
- inspectionInput(canvas,pose,()=>{},{
-  start(e){macro?.start?.(e)},
-  adjust(x,y,z){return macro?.adjust?.(x,y,z)},
-  cancel(){macro?.cancel?.()}
- })
- canvas.onkeydown=e=>{
-  const delta=Math.PI/12
-  if(e.key==='ArrowLeft'||e.key==='ArrowRight')pose.yaw+=e.key==='ArrowLeft'?-delta:delta
-  else if(e.key==='ArrowUp'||e.key==='ArrowDown')pose.pitch=clamp(pose.pitch+(e.key==='ArrowUp'?-delta:delta),-1.48,1.48)
-  else if(e.key===' '||e.key==='Home')face(0)
-  else return
-  e.preventDefault()
- }
- setFull(false)
+ const {face,setFull}=bindDressStage(canvas,()=>macro)
  if(returnToFit)Object.assign(pose,{yaw:back.yaw,pitch:back.pitch,roll:back.roll})
- if(back?.coats===true)tab(coats)
+ if(back?.jewelry)tab(jewelry)
+ else if(back?.head)tab(headgear)
+ else if(back?.coats===true)tab(coats)
  else if(back?.feet===true)tab(feet)
  else{
   solo=back?.edit?.startsWith('inner')

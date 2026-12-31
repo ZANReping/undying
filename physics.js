@@ -1673,8 +1673,9 @@ function advanceDigits(refit=false){
   const e=c.edges.at(-1)
   if(e.b.by!==joints[c.id][3])continue
   const effort=grab?.c===c?.26+.54*reaction.pull:0
-  const effortLoad=!c.free&&!grab?simulation.machine?.current?.effort||0:0
-  const flex=c.id<3&&!grab?waking.curl*(c.id===1?.32:.26)+.68*effortLoad:0
+  const rigging=simulation.machine?.current
+  const grip=!c.free&&grab?.c!==c&&!isDown()&&s.motion&&rigging?.engaged&&rigging.key==='gallows'?rigging.gripDrive?.[c.id]||0:0
+  const flex=c.id<3&&!grab?waking.curl*(c.id===1?.32:.26):0
   const flinch=c.id<3?faceState.flinch*.79:0
   const pose=c.id<3&&handTargets[e.handPose]
   const target=pose?pose.flex:c.free?0:clamp(.09+effort+flex+flinch+Math.abs(e.lastSpeed)*.045,0,1)
@@ -1686,7 +1687,16 @@ function advanceDigits(refit=false){
   e.flex=clamp(e.flex+e.flexSpeed,0,1)
   e.fingers??=new Float32Array(5)
   for(let j=0;j<5;j++){
-   const drive=pose?.pinch?(j===0||j===4?.97:.08):e.flex
+   let drive=pose?.pinch?(j===0||j===4?.97:.08):e.flex
+   if(grip&&!pose){
+    // The palm closes from the outer fingers in, then the thumb
+    // opposes them. Toe rays follow the load of their own ankle.
+    const hand=c.id<3
+    const delay=hand?(j===4?-.43:.21*j):-.18*j
+    const pulse=footSoft(-.66,.55,Math.sin(rigging.gripPhase[c.id]+delay))
+    const flexion=hand?.07+.93*pulse:.11+(.89-.05*j)*pulse
+    drive=lerp(drive,flexion,Math.min(1,grip*1.36))
+   }
    const delta=(drive-e.fingers[j])*(.27+.11*j)
    e.fingers[j]+=j===4?clamp(delta,-.078,.078):delta
   }
@@ -2343,7 +2353,7 @@ function simulate(idle=false,intermediate=false){
   }
  }
  if(supports)supports.limbs(true)
- if(mounted)machine.project(true)
+ if(mounted)machine.project(true,true)
  sim.profile?.mark('constraints')
  if(profiler)stamp=performance.now()
  contactBounds('exact')

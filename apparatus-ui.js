@@ -148,6 +148,13 @@ function installApparatus(){
  const volley=el('apparatusVolley'),[reverse,ammo,clear]=volley.children
  const straps=el('apparatusBands'),keys=Array.from(straps.children)
  const mount=el('apparatusMount'),modes=Array.from(mount.children)
+ const flame=el('hearthControl'),power=el('hearthPower'),percent=el('hearthPercent')
+ function showLevel(m){
+  power.value=String(m.level);percent.textContent=m.level+'%'
+  power.setAttribute('aria-valuetext',m.level+'%')
+ }
+ power.oninput=()=>{if(machine.command('flame',Number(power.value)))showLevel(machine.current)}
+ power.onchange=()=>{if(machine.current?.key==='spit')save()}
  let lastMeter=-Infinity,bar=-1
  function visible(show){
   dock.hidden=!(show&&machine.current)
@@ -170,6 +177,8 @@ function installApparatus(){
   focus.setAttribute('aria-label','对准'+spec.name)
   const supported=m.engaged&&(m.key==='wheel'||m.belts.length>0)
   if(!supported||m.aiming)straps.hidden=true
+  flame.hidden=m.key!=='spit'
+  if(!flame.hidden)showLevel(m)
   mount.hidden=m.key!=='spit'||m.engaged
   if(!mount.hidden)for(const b of modes)b.setAttribute('aria-pressed',(b.dataset.action==='axle')===m.axial)
   volley.hidden=!m.aiming
@@ -272,10 +281,16 @@ function installApparatus(){
  machine.onChange(update)
  machine.onImpact((type,contact)=>{
   const m=machine.current
+  // Inserting a mark may evict the last painted one from a full log.
+  // Decide whether the atlas was empty before that eviction.
+  const bare=type==='blade'&&!actions.preview?.length&&s.marks.every(entry=>entry.cut)
   const effect=apparatusImpact(THREE,avatar.patient,m,type,contact)
   if(!effect)return
   const {marks,power,down}=effect
-  if(marks.length)drawWounds()
+  // Cuts change section topology but have no atlas ink of their own.
+  // Preserve any painted previews and reproject old marks when needed.
+  if(bare&&marks.length)markRevision++
+  else if(marks.length)drawWounds()
   if(!down){
    heal=false;hitAt=performance.now();until=hitAt+640
    flashPoint=marks.length?[marks[0].x,marks[0].y]:[314,type==='heat'?200:neckLine]

@@ -38,7 +38,8 @@ let s=initial(),canSave=true
 if(trial){
  s.unlocked=[4,5,6,7];s.solvent=true
  const focus=new URLSearchParams(location.search).get('focus')
- const label=['wardrobe','coats','footwear','nails','headwear','hair','eyes','brows'].includes(focus)?'衣橱试穿':
+ const label=['wardrobe','coats','footwear','headwear','jewelry'].includes(focus)?'服装试穿':
+  ['character','nails','hair','eyes','brows','skin'].includes(focus)?'角色装扮':
   focus==='postures'?'姿势体验':focus==='apparatus'||apparatusKeys.includes(focus)?'刑具体验':
   focus==='scenes'||locationKeys.includes(focus)?'场景体验':'工具试用'
  document.title=label+' · 不死实验'
@@ -62,10 +63,11 @@ s.roomHidden=Object.fromEntries(roomKeys.filter(k=>s.roomHidden?.[k]===true).map
 s.coma=isDown()
 reassessFatality()
 delete s.revive
+readHeadwear()
 readCloset()
 readSalon()
 readLacquer()
-readHeadwear()
+readDressing()
 readLocations()
 readApparatus()
 const save=()=>{
@@ -429,7 +431,7 @@ function recover(source){
   pad.d.fill(0);pad.load.fill(0);pad.v.fill(0)
  }
  for(const course of Object.values(s.training))course.held=0
- Object.assign(s,{health:vitalCap('health'),mind:vitalCap('mind'),pain:0,coma:false,marks:[],loose:{},combo:0,last:-1,collarMark:0,collarTint:0})
+ Object.assign(s,{health:vitalCap('health'),mind:vitalCap('mind'),pain:0,coma:false,marks:[],loose:{},combo:0,last:-1,collarMark:0})
  delete s.radiant;delete s.heatedOutfit
  delete s.fatalReserve
  renewNails()
@@ -743,7 +745,9 @@ function path(g,col,coords,width=0){
  if(width){g.strokeStyle=col;g.lineWidth=width;g.stroke()}else{g.fillStyle=col;g.fill()}
 }
 function oval(g,x,y,a,b,c){g.fillStyle=c;g.beginPath();g.ellipse(x,y,a,b,0,0,7);g.fill()}
-let markRevision=0,atlasOpening=false,lastPaint=0
+// A cut, a loose item, or a pose can change the mark set without
+// painting the atlas. Only send the canvas again when ink changed.
+let markRevision=0,inkRevision=0,atlasOpening=false,lastPaint=0
 // Section faces occupy independent 64-pixel tiles. Save just the tiles
 // reached by this gesture, so updating or undoing a flame never forces
 // the rig and every previously committed surface to be rebuilt.
@@ -787,7 +791,7 @@ function paintHeatTiles(list){
 function drawWounds(){
  hotTiles.clear()
  const heat=actions.preview.length&&actions.preview.every(m=>m.i===5&&(m.spatial||m.cap))
- markRevision++;atlasOpening=false;lastPaint=performance.now()
+ markRevision++;inkRevision++;atlasOpening=false;lastPaint=performance.now()
  impactMap.clearRect(0,0,1536,896)
  const cuts=ids.map(cutsFor)
  for(const d of Object.values(damage))d.clearRect(0,0,627,627);dirty=true
@@ -1305,7 +1309,7 @@ function settings(){
  button('清除存档，重新开始',()=>{
   openPanel('确认清除存档？','<p>所有电量、金币、工具解锁和实验记录都会被清除。此操作无法撤销。</p>')
   button('保留进度',settings)
-  button('确认清除',()=>{avatar?.workshop?.eraser.reset();avatar?.field?.reset();avatar?.remnants.clear();avatar?.ward.machine?.deploy('');s=initial();frameMeter?.remove();frameMeter=null;readSalon();readHeadwear();readLocations();readLacquer();followPinch.checked=false;avatar?.headwear?.sync();avatar?.ward.location?.sync();avatar?.ward.syncEquipment();avatar?.waste.reset();resetCarrier();avatar?.controls.restoreLayout();dialog.close();toggleDrag(false);init()}).classList.add('danger')
+  button('确认清除',()=>{avatar?.workshop?.eraser.reset();avatar?.field?.reset();avatar?.remnants.clear();avatar?.ward.machine?.deploy('');s=initial();frameMeter?.remove();frameMeter=null;readSalon();readHeadwear();readLocations();readLacquer();readDressing();followPinch.checked=false;avatar?.headwear?.sync();avatar?.ward.location?.sync();avatar?.ward.syncEquipment();avatar?.waste.reset();resetCarrier();avatar?.controls.restoreLayout();dialog.close();toggleDrag(false);init()}).classList.add('danger')
  }).classList.add('danger')
 }
 el('settings').onclick=settings
@@ -1365,7 +1369,7 @@ el('help').onclick=()=>{
  放入后仍能拖动躯干和四肢。点束带图标调节手脚或躯干，亮点表示已扣紧。松开后，先把对应部位拖回附近才能再次扣上。分离的部分会保留原处的束带。<br>
  断头台先合枷再落刃，三个开口分别判定。绞刑架打开踏板后可拖动身体摆动，向上托起可让绳圈松弛。<br>
  死亡之轮点「投刀」后，从正面点轮面。拖动刀柄可单独取回，点「收回」取回全部，点「退出投刀」恢复拖动角色。<br>
- 转叉烤架分开控制转动和炉火，转动时受热更均匀。铁处女的门可拖到任意开度，开合途中可暂停或反向。<br>
+ 转叉烤架分开控制转动和炉火。拖动「火势」调节受热速度和火焰音量，持续翻转时受热更均匀。铁处女的门可拖到任意开度，开合途中可暂停或反向。<br>
  点「取下角色」会先停机并解除约束。恢复、切换场景或重载进度会清空装置，保留购买记录。</p>
  <p><b>05　切口与修复</b><br>
  <b>手术刀</b>　点选起点后看刀尖位置和深度。鼠标用滚轮，触屏用滑块。点「下刀」后移动鼠标或在画面上划动，刀尖会从选定位置跟随轨迹。也可直接拖动刀尖，单点刀尖做短划。改点别处可重选起点。「渐深」会参考之前的深度。<br>
@@ -1379,19 +1383,22 @@ el('help').onclick=()=>{
  <b>强化与调级</b>　在商店购买等级。痛觉与理智上限最高为 200，生命力最高为 300。用滑块或加减号免费调整已购等级。调低时暂存溢出值。致命伤耐受逐级免除腰腹横断、胸部横断、斩首、心脏缺失和大脑缺失造成的直接昏迷，改动等级立即重判。常规消耗仍会生效。<br>
  <b>断离保留</b>　在商店购买并开启，使用再生针或病床复原时，已分离的部位将作为可移动、可旋转的物件留在场内。复原以头部为核心。原件保留伤口、颜料与刺青，关节仍能活动。新长出的部位恢复底色。关闭只影响以后复原，已有物件可在设置里清理。<br>
  理智或生命力归零后会持续昏迷。仍可继续使用工具。再生针只修复局部，点对白下的恢复按钮才会苏醒并恢复全部部位与状态。</p>
- <p><b>07　衣橱与场景</b><br>
+ <p><b>07　服装、角色与场景</b><br>
+ <b>搭配簿</b>　左栏「服装」和「角色」各有一本。点星标收藏，再点取消。使用一本的搭配时，另一本的设置会保留。<br>
+ <b>角色</b>　按 V 可直接打开。可调整美甲、发型、瞳孔、眉耳和肤色。肤色可选预设、调色器或输入六位十六进制色值。点「原生肤色」恢复默认。<br>
+ <b>饰品</b>　按 C 打开「服装」，进入「饰品」。腿环、脚环、手环、项链和戒指可叠戴。选单侧或双侧，戒指再选手指。滑动「位置」调整佩戴处，软带还可调「松紧」。<br>
  <b>罩杯</b>　在衣橱的「套装」或「搭配簿」下方选择 A 至 E，C 是原版尺寸。尺码单独保存，切换搭配不会改变它。<br>
  <b>美甲</b>　选择手指或脚趾，可改两侧或单侧的款式、颜色、甲型和长度。「特写」能查看单片，鞋袜会在趾甲特写时暂时隐藏。放大后用尖嘴钳夹住甲片，拉动后松开可拔除，使用再生针可恢复。<br>
  <b>头饰</b>　选中未购买的款式可试戴，点购买才会扣款。云朵帽一次解锁奶油白、驼棕、咖啡和曜黑四种配色。帽子、眼镜各选一件，饰品可叠戴。黑布和白棉蒙眼布在眼镜栏里，共用解锁。可直接拖动预览中的发卡或用滑杆调整。在场内选择「拖动」，小幅挪动调整佩戴位置，向外拉远即可摘下。<br>
  <b>场景</b>　在商店的「场景」页购买或切换。白盒免费，可点「布光」调整光线。点「回正」回到病床近景，点「定位」恢复场景全景。拖动各场景的小物件，位置会单独保存。</p>
  <p><b>08　查看模型</b><br>
  点「3D」旋转、缩放模型。在「面部」预览眨眼或咬牙，在「上身」原位换装，选择右脚或左脚，点「内侧」看足弓和拇趾，点「足底」看趾垫。<br>
- <b>分层衣橱</b>　按 C 或点衣橱，左右滑动选择外衣和内搭的上身、下身。选定单品后在「款式」里改剪裁和细节。点「单看内衣」隐藏外衣，点「查看叠穿」恢复。带锁单品可先试穿，点「购买并穿上」才扣金币，一次解锁该单品的四种款式。<br>
+ <b>分层衣橱</b>　按 C 或点「服装」，左右滑动选择外衣和内搭的上身、下身。选定单品后在「款式」里改剪裁和细节。点「单看内衣」隐藏外衣，点「查看叠穿」恢复。带锁单品可先试穿，点「购买并穿上」才扣金币，一次解锁该单品的四种款式。<br>
  <b>外套</b>　在衣橱叠穿一件外套。切到「拖动」，沿手臂把袖口推到手肘或上臂，反向拉到指尖。拉动衣料不会脱下外套。开启「隔衣拖动」可直接拖动角色。<br>
  <b>衣襟与收纳</b>　熊耳绒外套和拼色冲锋衣可用镊子夹住拉链头，朝下摆拉开，朝领口合拢。松手可停在中途。开衫的纽扣在衣橱调整。选「脱到场内」可将外套留在场景里，再选同款穿回。选「收回衣橱」直接收纳。<br>
  <b>鞋袜</b>　先选双脚或单脚，再选择种类和款式。黑丝、白丝和肉丝有四种蕾丝或素面，渔网独立调节。泡泡袜可调长度、层数和堆叠位置。连裤袜会同时穿到两腿。<br>
  <b>近景操作</b>　用「拖动」抓住鞋跟向外拉，继续沿脚掌拖过鞋尖。用镊子短拉袜面可起褶，顺腿拉动袜口可调高度，穿鞋时最低到鞋口。松手停住，反向拉回。脱鞋后把袜口拉过脚尖即可脱袜。袜段可分开夹取，两头开口的从任一端都能拉下。地上的袜子也能用镊子夹起、折叠或展开。尖嘴钳可撕开袜面，衣橱里的「换新袜」可修复所选侧。<br>
-  点「脱下」移除单件，「还原」恢复刚打开衣橱时的搭配。点星标收藏当前搭配，包含各单品的款式和左右脚的设置。整套快换会直接返回。<br>
+  点「脱下」移除单件，「还原」恢复刚打开衣橱时的搭配。服装搭配簿会一起保存套装、外套、左右鞋袜、头饰和饰品。整套快换会直接返回。<br>
  按 N 或点器官面板中的「头部结构」，可以切换颅腔、脑部、眼眶、眼球、口腔和咽喉。后两项可切换「侧剖」查看内部。关闭不同层或拉开层间距来查看内部。模型查看器的「面部」里也可以选择「眼球」和「剖面」。<br>
  点左栏「器官」或按 B 打开器官面板，可选择头颈、眼球、胸腹等结构、隐藏胸廓和观察状态。选择「胸壁」可分层查看，层间距调到零可观察原位结构。「全部显示」可恢复所有层并关闭局部剖视。点快捷栏左上方的头像可查看面部特写。设置中可以关闭像素后期和血腥细节。Esc 可以取消操作或关闭弹窗。</p>
  <p><b>09　连接与涂绘</b><br>
@@ -1420,6 +1427,7 @@ document.addEventListener('keydown',e=>{
  if(overlay.clearView.active&&e.code!=='Space')return
  if(e.code==='KeyH'){toolbox.toggle();return}
  if(e.code==='KeyC'){openWardrobe();return}
+ if(e.code==='KeyV'){openCharacter();return}
  if(e.code==='KeyN'&&avatar){openNeuro();return}
  if(e.code==='KeyB'&&avatar){openOrgans();return}
  let n=e.code==='KeyT'?12:'YUIOPLFGJKXZ'.includes(e.key.toUpperCase())?13+'YUIOPLFGJKXZ'.indexOf(e.key.toUpperCase()):'1234567890-='.indexOf(e.key)
@@ -1438,6 +1446,7 @@ function init(){
  say(trial?'全部工具可用，本次操作不存档。点左侧「器官」查看状态。':isDown()?'等待手动恢复。':s.taps?'又见面了。上次的实验数据还在。':'我是弥生。拖动空白处转动视角，推车和输液架也能移动。')
 }
 viewerAction(el('wardrobe'),()=>openWardrobe())
+viewerAction(el('character'),()=>openCharacter())
 el('portrait').onclick=()=>{
  openPanel('弥生 · 面部特写','<canvas id="faceZoom" width="1000" height="1000"></canvas>')
  const view=el('faceZoom')
@@ -1527,7 +1536,8 @@ function frameTrial(){
    return ()=>enterLocation(focus)
   }
  }
- if(['nails','headwear','hair','eyes','brows'].includes(focus)){
+ if(focus==='jewelry')return ()=>openWardrobe({jewelry:true})
+ if(['character','nails','headwear','hair','eyes','brows','skin'].includes(focus)){
   s.coins=6000;hud()
   return ()=>{
    const id=query.get('piece')
@@ -1537,7 +1547,8 @@ function frameTrial(){
     s.headwear={owned:['headphones'],worn:['headphones']}
     readHeadwear();avatar.headwear.sync()
    }
-   openWardrobe();el({nails:'useNails',headwear:'useHead',hair:'useHair',eyes:'useEyes',brows:'useBrows'}[focus]).click()
+   if(focus==='headwear')openWardrobe({head:true})
+   else openCharacter(focus)
    if(focus==='brows'&&query.get('part')==='ear')el('browsEditor').querySelector('[data-section="2"]').click()
    if(focus==='headwear'&&headItems.includes(id)){
     const menu=el('headEditor')
@@ -1754,7 +1765,7 @@ function frameTrial(){
   say(i===12?'夹住领巾或衣料轻拉。保持夹点，用另一指拖动转镜。':'点击衣物，在不同角度观察锯尖沿表面推进。再次按下停止。')
  }else if(focus==='outfit'){
   avatar.controls.toggle(true)
-  say('服装试用 · 拖动旋转，滚轮或双指缩放。点衣橱换装，点「视角」返回操作。')
+  say('服装试用 · 拖动旋转，滚轮或双指缩放。点「服装」换装，点「视角」返回操作。')
  }else{
   const desc=focus==='hair'?'头发':focus==='cloth'?'衣料':'小腿'
   const action=i===1?'按住夹紧后往外拖，提前松开可回弹。':tools[i][2]

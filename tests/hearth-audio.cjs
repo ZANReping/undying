@@ -54,6 +54,14 @@ async function test(){
  assert(Math.abs(n.loopEnd-n.loopStart-ms/1000)<1e-6)
  assert(power.value>.2&&n.playbackRate.value>.87)
  assert(power.ramps.length<=128,'steady fire rescheduled a gain ramp per frame')
+ const full=power.value
+ m.heat=.25;cues.hearth(m)
+ const low=power.value
+ m.heat=.6;cues.hearth(m)
+ assert(0<low&&low<power.value&&power.value<full)
+ m.heat=1;cues.hearth(m)
+ assert.equal(power.value,full)
+ assert.equal(starts.length,1,'live power change restarted the loop')
  m.fire=false;cues.hearth(m)
  assert(n.end>ctx.audio.currentTime&&power.value===0)
  m.fire=true;cues.hearth(m)

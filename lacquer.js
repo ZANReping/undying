@@ -7,7 +7,7 @@ const nailColors=['#bd4857','#f19298','#eab195','#f2ddcf','#e2a4cf','#ac89d8','#
 function cleanLacquer(a={}){
  const num=(x,max,def=0)=>Number.isFinite(x)?clamp(Math.round(x),0,max):def
  return {finish:num(a?.finish,nailFinishes.length-1),shape:num(a?.shape,nailShapes.length-1),
-  length:num(a?.length,100,9),color:/^#[\da-f]{6}$/i.test(a?.color)?a.color.toLowerCase():nailColors[0]}
+  length:num(a?.length,100,9),color:typeof a?.color==='string'&&/^#[\da-f]{6}$/i.test(a.color)?a.color.toLowerCase():nailColors[0]}
 }
 function readLacquer(){
  const old=s.lacquer

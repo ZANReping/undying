@@ -1,5 +1,5 @@
 // Shared expression state for the ward camera and the model viewer.
-const faceState={vacant:0,blink:0,next:1850,started:-500,flinch:0,stress:0,jaw:0,look:0,leadX:0,leadY:0,
+const faceState={alarm:0,vacant:0,blink:0,next:1850,started:-500,flinch:0,stress:0,jaw:0,look:0,leadX:0,leadY:0,
   clench:0,biteAge:Infinity,biteForce:0,biteSide:1,hair:0,hairV:0,breath:0,breathPhase:0,orientation:0}
 // Centre-line motion sampled from a 24 fps prolonged blink. The knots
 // track the upper lash, not the exposed area of the iris. A monotone
@@ -222,14 +222,16 @@ function updateExpression(t,dt){
  // Repeated hits can exhaust mind before health. Use the same loss of
  // muscle control as the HUD, including a restored or latched collapse.
  const limp=isDown()
- // The colour lingers after unloading. Recovery continues when the
- // apparatus has been put away, and stops on loss of consciousness.
- if(s.collarTint&&!limp&&!simulation.machine?.current?.tension){
-  s.collarTint=Math.max(0,s.collarTint-dt/4500)
- }
  const f=faceState, loss=missingHemispheres(), vacant=loss===2, alive=!limp&&!vacant
  wakePose(t)
  const ease=(a,b,period)=>a+(b-a)*(1-Math.exp(-dt/period))
+ const watch=alive&&typeof lookingThroughStock==='function'&&lookingThroughStock()
+ const fixture=watch?simulation.machine.current:null
+ // Anticipation rises as the aperture closes. Eye motion, expression
+ // and respiration use different time scales instead of a pose swap.
+ const danger=watch?.39+.26*fixture.gate+.15*fixture.lever+(fixture.bladeV?.28:0):0
+ f.alarm=ease(f.alarm,s.motion?Math.min(1,danger):0,danger>f.alarm?fixture?.bladeV?64:260:380)
+ if(f.alarm<.001)f.alarm=0
  const target=loss===1?.34:+vacant
  f.vacant=s.motion?ease(f.vacant,target,vacant?102:148):target
  if(Math.abs(f.vacant-target)<.002)f.vacant=target
@@ -258,7 +260,7 @@ function updateExpression(t,dt){
  f.flinch=ease(f.flinch,alive?Math.max(shock,reaction.pull*.52):0,shock>f.flinch?28:125)
  f.stress=ease(f.stress,alive?(vitalScale('pain')*.006+(100-vitalScale('mind'))*.003+reaction.pull*.3):0,360)
  const separated=!!neckJoint.mark
- if(!separated)f.breathPhase+=dt*(.0024+.000019*vitalScale('pain'))
+ if(!separated)f.breathPhase+=dt*(.0024+.000019*vitalScale('pain')+.0035*f.alarm)
  const ventilation=typeof avatar==='undefined'?1:avatar?.patient?.organs.state.ventilation??1
  const breath=waking.active?lerp(waking.inhale,Math.sin(f.breathPhase),footSoft(1430,1820,waking.elapsed)):Math.sin(f.breathPhase)
  f.breath=separated?0:ease(f.breath,alive&&s.motion?breath*ventilation:0,waking.active?58:100)
@@ -269,10 +271,9 @@ function updateExpression(t,dt){
   f.biteAge+=dt
   const rest=vacant?.244:alive?f.stress*(.13+.07*f.breath)+reaction.pull*.085:0
   const relax=waking.active?.13*(1-footSoft(590,1190,waking.elapsed))+.094*waking.nod:0
-  f.jaw=ease(f.jaw,(rest+relax)*(1-f.clench),f.clench>.2?30:waking.active?68:220)
+  f.jaw=ease(f.jaw,(rest+relax+f.alarm*(.25+.085*f.breath+.023*Math.sin(t*.041)))*(1-f.clench),f.clench>.2?30:waking.active?68:220)
  }
  const angle=neckJoint.mark?spine.head.turn:Math.atan2(spine.head.x-spine.neck.x,spine.neck.y-spine.head.y)
- const watch=alive&&typeof lookingThroughStock==='function'&&lookingThroughStock()
  const tracking=alive&&!watch&&!!gazePointer.camera
  if(tracking){
   f.orientation=angle+gaze.x*.025
@@ -288,8 +289,8 @@ function updateExpression(t,dt){
  // Stay near the horizon. Brief upward glances use the normal eye
  // response, so an interrupted glance can relax from the exact angle.
  const glance=watch&&s.motion?footSoft(.81,.991,Math.sin(t*.00129+.45*Math.sin(t*.00211))):0
- const x=!sighted?0:watch?drift*.29:lerp(tx*.87+drift,-.196*waking.turn,slow)
- const y=vacant?.21:!sighted?0:watch?-.082-.77*glance:lerp(ty*.77,.31*footSoft(74,516,waking.elapsed),slow)
+ const x=!sighted?0:watch?drift*.29+f.alarm*.165*Math.tanh(4*Math.sin(t*.0036)*Math.cos(t*.0061)):lerp(tx*.87+drift,-.196*waking.turn,slow)
+ const y=vacant?.21:!sighted?0:watch?-.082-.77*glance-.31*f.alarm*(fixture.bladeV?1:0):lerp(ty*.77,.31*footSoft(74,516,waking.elapsed),slow)
  if(!sighted||!shut){
   // A saccade precedes the slower neck response. Keep its extra range
   // entirely inside the eye shader so no joint gets a larger excursion.

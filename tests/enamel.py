@@ -23,7 +23,7 @@ def check(page, touch):
         elt = page.locator(css)
         elt.tap() if touch else elt.click()
 
-    click('#wardrobe')
+    click('#character')
     click('#useNails')
     click('[data-field=finish][value="3"]')
     click('[data-field=shape][value="2"]')

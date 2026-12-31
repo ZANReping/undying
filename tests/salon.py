@@ -20,7 +20,8 @@ def check(page, mobile):
     def frame():
         return ev("""()=>{avatar.render(window.tickClock+=168);return avatar.patient.hair.visible}""")
     ev("()=>{window.tickClock=2611;s.sound=s.motion=false}")
-    hit('#wardrobe')
+    hit('#character')
+    assert not page.locator('#useSets').count()
     hit('#useHair')
     choose('card', 'line')
     choose('section', 1)
@@ -86,6 +87,29 @@ def check(page, mobile):
     assert ev('s.visage.brows[0].shape')=='scan'
     choose('apply',3)
     assert ev('s.visage')==original
+    hit('#useSkin')
+    page.locator('#skinHex').fill('AC7050')
+    assert ev('s.skinTone')=='#ac7050'
+    hit('#saveFit')
+    hit('#removeFit')
+    assert not ev('s.skinTone')
+    hit('#useBook')
+    hit('#bookEditor .bookShelf button:first-child')
+    assert ev('s.skinTone')=='#ac7050'
+    hit('#finishFit')
+    hit('#wardrobe')
+    assert not page.locator('#useNails').count()
+    hit('#useJewels')
+    hit('#jewelEditor [value=garter]')
+    hit('#jewelEditor [data-scope][value="1"]')
+    hit('#jewelEditor [value=medallion]')
+    hit('#saveFit')
+    hit('#clearJewels')
+    hit('#useBook')
+    hit('#outfitPins button:first-child')
+    assert ev('s.jewels.thigh5.style')=='medallion'
+    assert ev('s.jewels.thigh6.style')=='garter'
+    assert ev('s.visage')==original and ev('s.skinTone')=='#ac7050'
     hit('#finishFit')
     assert frame()
     print('OK  eye controls, brow shaping, ear camera, preview isolation, style book')
@@ -93,6 +117,8 @@ def check(page, mobile):
     page.reload()
     page.wait_for_function('ready', polling=120)
     assert ev('s.visage')==original and ev('s.styleBook[3]')==original
+    assert ev('s.skinTone')==ev('s.characterBook[0].skinTone')=='#ac7050'
+    assert ev('s.jewels.thigh5.style')=='medallion'
     assert ev('avatar.patient.hair.visible')
     print('OK  persisted through offline reload', 'touch' if mobile else 'desktop')
 

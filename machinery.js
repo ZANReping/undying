@@ -86,7 +86,7 @@ function makeApparatusModel(T,m,fixtures){
  // conforms to the changing wrist/ankle cross sections. Refit once per
  // displayed mesh, outside the much faster constraint iterations.
  const fittedBands=[]
- function fittedCuff(c,id,h,axis,across,u,r){
+ function fittedCuff(c,id,h,axis,across,u,r,saddle){
   const half=id<3?6.4:7.5,rows=[-1,-.94,-.81,-.67,0,.67,.81,.94,1]
   const pivot=link('band'+id,0,0,0,c),clasp=link('band'+id,0,0,r,pivot)
   const band=patch(pivot,leather,'leather',25,rows.length-1,(x,y,i,j)=>{
@@ -131,6 +131,7 @@ function makeApparatusModel(T,m,fixtures){
   function reset(){
    pivot.position.setScalar(0)
    pivot.quaternion.setFromRotationMatrix(frame.makeBasis(across,axis,u))
+   saddle.position.setScalar(0);saddle.quaternion.copy(pivot.quaternion)
    scan.fill(r-.78);shape();contact=null;previous=-1
   }
   reset()
@@ -153,7 +154,8 @@ function makeApparatusModel(T,m,fixtures){
    along.subVectors(tip,mid).normalize()
    mid.lerp(tip,h.k)
    // Sit just proximal to the hinge when that length still exists.
-   mid.addScaledVector(along,-Math.min(4.2,e.len*h.k))
+   const inset=Math.min(id<3?half+2.7:4.2,e.len*h.k)
+   mid.addScaledVector(along,-inset)
    basis.multiplyQuaternions(m.root.quaternion,m.rotation)
    back.copy(basis).invert()
    pivot.position.subVectors(mid,h.at).applyQuaternion(back)
@@ -163,6 +165,10 @@ function makeApparatusModel(T,m,fixtures){
    radial.normalize()
    out.crossVectors(radial,along)
    pivot.quaternion.setFromRotationMatrix(frame.makeBasis(radial,along,out))
+   // Move the riveted saddle and its keeper with the leather.
+   saddle.position.copy(pivot.position)
+   saddle.quaternion.copy(pivot.quaternion)
+   saddle.updateWorldMatrix(true,true)
    contact.fit(mid,along.applyQuaternion(basis),radial.applyQuaternion(basis),out.applyQuaternion(basis),
     r,half/1.94,null,null,scan)
    shape()
@@ -188,7 +194,7 @@ function makeApparatusModel(T,m,fixtures){
    for(const d of [-1,1])box(base,brass,d*(r+2),0,-r*.68,5,14,r,'metal',1)
    if(m.key==='wheel'){
     pin(base,r+2,8,-r*.38,2.6)
-    fittedCuff(c,+id,h,axis,across,u,r)
+    fittedCuff(c,+id,h,axis,across,u,r,base)
     continue
    }
    const strap=link('band'+id,0,0,0,base)
@@ -1038,12 +1044,14 @@ function makeApparatusModel(T,m,fixtures){
    // Stagger the sockets across the actual width of each door.
    // A single lathed profile per point keeps sockets, ferrules and
    // tapered steel in the door's one indexed metal draw.
-   for(let j=0;j<15;j++){
-    const row=96+27*j,n=row<240&&j%2?2:3
+   for(let j=0;j<19;j++){
+    const hood=j>=15,row=hood?497+(j-15)*20:96+27*j
+    const n=hood||row<240&&j%2?2:3
     for(let i=0;i<n;i++){
-     const z=row+(i%2?3:-3),x=(i+(j%2?.66:.4))*w(z)/n
-     const [a,b]=map(x,z),len=clamp(lining(x,z)*.77+3+2*Math.sin(i*7+j),25,46)
-     m.contacts.push({leaf:p,x:a,y:b,z,length:len})
+     const z=row+(i%2?3:-3)
+     const x=hood?(i+.5)*Math.min(37,.69*w(z))/n+(j%2?1:-1)*2:(i+(j%2?.66:.4))*w(z)/n
+     const [a,b]=map(x,z),len=clamp(lining(x,z)*.77+3+2*Math.sin(i*7+j),25,hood?52:46)
+     m.contacts.push({leaf:p,x:a,y:b,z,length:len,hood})
      const profile=[[-2,4.5,iron],[2,4.5,pewter],[3,3.4,edge],[3.2,2.7,black],
       [6,2.65,gun],[6.3,2.15,steel],[len,.13,ivory]]
      patch(p,steel,'metal',7,profile.length-1,(u,v,i,k)=>{

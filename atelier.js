@@ -1,6 +1,6 @@
 // The wardrobe and in-room tools share both models and persisted settings.
 // Only the turntable, temporary fitting and camera framing live on the canvas.
-function makeManicure(canvas){
+function makeManicure(canvas,before=s.lacquer){
  if(!s.lacquer)readLacquer()
  const host=el('nailEditor'),badge=el('closetCurrent')
  const tabs=(names,group,start=0)=>names.map((n,i)=>`<button type="button" value="${i+start}" data-field="${group}">${n}</button>`).join('')
@@ -42,6 +42,7 @@ function makeManicure(canvas){
   badge.title=badge.textContent
   el('resetFit').disabled=group.every(i=>JSON.stringify(s.lacquer[i])===JSON.stringify(before[i]))
   canvas.edit=(canvas.edit||0)+1
+  canvas.bookBadge?.()
  }
  function apply(change){
   for(const i of ids())s.lacquer[i]=cleanLacquer(change(s.lacquer[i],i))
@@ -61,7 +62,7 @@ function makeManicure(canvas){
  for(const b of buttons)viewerAction(b,()=>set(b.dataset.field,b.value))
  slider.oninput=()=>set('length',slider.value)
  picker.oninput=()=>set('color',picker.value)
- const before={...s.lacquer}
+ before={...(before||s.lacquer)}
  return {host,sync,reset:()=>apply((d,i)=>before[i]),clear:()=>apply(()=>cleanLacquer()),remove:'恢复原甲'}
 }
 
@@ -123,9 +124,9 @@ function headIcon(id){
  return `<svg viewBox="0 0 60 43" aria-hidden="true" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${paths[id]||spec}</svg>`
 }
 
-function makeMillinery(canvas){
+function makeMillinery(canvas,original){
  const host=el('headEditor'),state=s.headwear
- const before={cloudTone:state.cloudTone,mounts:{...state.mounts},worn:state.worn.slice(),dropped:{...state.dropped},band:state.band}
+ const before=original||{cloudTone:state.cloudTone,mounts:{...state.mounts},worn:state.worn.slice(),dropped:{...state.dropped},band:state.band}
  const editor=el('closetCurrent')
  const hex=c=>'#'+c.toString(16).padStart(6,'0')
  const slots={hat:'帽子',extra:'饰品',eyes:'眼镜'}
@@ -175,6 +176,7 @@ function makeMillinery(canvas){
   canvas.headPreview=pending?selected:null
   palette(selected==='cloud',pending)
   canvas.edit=(canvas.edit||0)+1
+  canvas.bookBadge?.(pending)
   el('hatBalance').textContent=money(s.coins)
   el('resetFit').disabled=!pending&&before.cloudTone===state.cloudTone&&JSON.stringify(state.worn)===JSON.stringify(before.worn)&&!state.worn.some(k=>JSON.stringify(state.mounts[k])!==JSON.stringify(before.mounts[k]))
   el('removeFit').disabled=!state.worn.length&&!pending

@@ -63,7 +63,8 @@ def capture(page, errors, out, rooms):
             show()
             write(f'pair-{i}',call("el('dressView').toDataURL('image/webp',.947)"))
         ev("s.headwear.cloudTone=0;s.headwear.worn=[];Object.assign(el('dressView').pose,{yaw:0,pitch:0})")
-        click("#useNails")
+        click("#finishFit")
+        ev("openCharacter('nails')")
         for name,foot,style,shape,color,length in [('nails',0,6,0,'#bf5365',42),('french',1,2,0,'#efb8ac',19),('stars',0,5,2,'#5a477b',34)]:
             click(f'[data-field="part"][value="{foot}"]')
             click(f'[data-field="finish"][value="{style}"]')

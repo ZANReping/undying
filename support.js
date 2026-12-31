@@ -661,7 +661,7 @@ function makeSupport(scan,pattern,bind,rest,local,hands,feet,connect,skirt,prepa
  function capture(geo,sections,source){
   flush()
   const G=source?.triangles||geo.index.array,P=geo.attributes.position.array,r=sections.regionAt
-  const version=source?.version??geo.index.version
+  const version=source?.torsoVersion??source?.version??geo.index.version
   if(turnedVersion!==version){
    const faces=trunk.bands.map(()=>[])
    const count=source?G.length:geo.drawRange.count

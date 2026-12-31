@@ -119,7 +119,6 @@ function coolApparatus(p,scale=0){
  const id=root(p)
  if(id===0||id===3){
   s.collarMark=(s.collarMark||0)*scale
-  s.collarTint=(s.collarTint||0)*scale
  }
  if(!s.radiant)return
  const span=({0:[0,1],3:[1,4],4:[1,4],1:[4,6],2:[6,8],5:[8,10],6:[10,12]})[id]
@@ -168,9 +167,10 @@ function apparatusHearth(T){
     footSoft(404,220,at.z)*footSoft(73,128,at.z)
    if(!factor)continue
    const flux=m.heat*factor
-   // 4.4 s of direct heat at full power versus 2.19 s at the nozzle.
-   // Ignition and orientation affect flux, never the final palette.
-   const k=3*i,energy=Math.min(1.5-dose[k],flux/264)
+   // 90 integrated units cost five vitality. Near 100 spent, the
+   // mean dose reaches .32 in the shared torch palette. Cold starts,
+   // low flame and off-centre poses slow both rates together.
+   const k=3*i,energy=Math.min(1.5-dose[k],flux*(.32/1800))
    dose[k]+=energy;dose[k+1]+=.48*energy*down.x;dose[k+2]+=.48*energy*down.z
    sum+=flux
   }
@@ -181,7 +181,8 @@ function apparatusHearth(T){
 function readApparatus(){
  readApparatusHeat()
  s.collarMark=Number.isFinite(s.collarMark)?clamp(s.collarMark,0,1):0
- s.collarTint=Number.isFinite(s.collarTint)?clamp(s.collarTint,0,1):0
+ delete s.collarTint
+ s.hearthLevel=Number.isFinite(s.hearthLevel)?clamp(Math.round(s.hearthLevel/5)*5,10,100):75
  const prior=s.apparatus
  const owned=apparatusKeys.filter(k=>Array.isArray(prior?.owned)&&prior.owned.includes(k))
  s.apparatus={owned,active:owned.includes(prior?.active)?prior.active:''}
@@ -596,7 +597,40 @@ function apparatusHarness(T){
   delta.subVectors(elbow,position(rest,c,b))
   shift(b,1)
  }
- function project(final=false){
+ // The broad leather lip contacts the base of the palm before an
+ // unrestricted wrist reaches its anatomical stop. Resolve the cone
+ // in the forearm frame *after* closing the elbow-wrist chord. Only
+ // remove angular velocity relative to the moving wheel, once per tick.
+ const wristPos=new V(),handPos=new V(),spoke=new V(),speedAtTip=new V()
+ function rimContact(h){
+  const c=h.chain,id=c.id
+  if(id>2||c.gone||!state.cuffs[id])return
+  const fore=h.edge,hand=c.edges.at(-1)
+  if(fore===hand||fore.b!==hand.a||!hand.b.invMass||hand.b.by!==joints[id][3])return
+  const wrist=hand.a,end=hand.b
+  position(wristPos,c,wrist);position(handPos,c,end)
+  axis.subVectors(wristPos,position(rest,c,fore.a)).normalize()
+  tip.subVectors(handPos,wristPos).normalize()
+  const bend=Math.acos(clamp(tip.dot(axis),-1,1))
+  const limit=grab?.c===c?.76:.58
+  if(bend>limit){
+   tip.addScaledVector(axis,-Math.cos(bend))
+   if(tip.lengthSq()<1e-9)tip.copy(up).projectOnPlane(axis)
+   tip.setLength(Math.sin(limit)).addScaledVector(axis,Math.cos(limit))
+   handPos.copy(wristPos).addScaledVector(tip,hand.len)
+   end.x=handPos.x;end.y=handPos.y;end.lift=handPos.z-bindHeight(id,end)
+  }
+  if(grab?.c===c)return
+  // Dry friction is confined to the supported wrist. Body motion
+  // and wheel rotation are transported rather than damped away.
+  spoke.subVectors(handPos,wristPos)
+  speedAtTip.crossVectors(normal.set(0,0,1).applyQuaternion(basis),spoke).multiplyScalar(state.speed)
+  const loss=.28+.36*footSoft(.26,limit,bend)
+  end.px=lerp(end.px,end.x-(wrist.x-wrist.px)-speedAtTip.x,loss)
+  end.py=lerp(end.py,end.y-(wrist.y-wrist.py)-speedAtTip.y,loss)
+  end.prevLift=lerp(end.prevLift,end.lift-(wrist.lift-wrist.prevLift)-speedAtTip.z,loss)
+ }
+ function project(final=false,last=false){
   if(!state)return
   for(const id of ids){
    const h=link(id)
@@ -624,6 +658,10 @@ function apparatusHarness(T){
    delta.clampLength(0,9).multiplyScalar(.86/w)
    if(u)shift(e.a,u)
    if(v)shift(e.b,v)
+  }
+  if(last&&state.key==='wheel')for(const id of [1,2]){
+   const h=link(id)
+   if(h)rimContact(h)
   }
  }
  function covered(id){
@@ -657,9 +695,9 @@ function makeApparatusState(T,key,bay){
  root.rotation.z=bay.turn
  const m={key,bay,root,rotation:q,row:neckLine,depth:0,center:new V(),
   targets:{},cuffs:{},belts:[],buckled:false,axial:false,aiming:false,flight:null,darts:[],angle:0,speed:0,brake:false,drive:false,
-  fire:false,heat:0,ticks:0,elapsed:0,load:0,exposure:0,distress:0,rigid:0,effort:0,tension:0,swing:0,sway:0,
+  fire:false,heat:0,level:s.hearthLevel||75,ticks:0,elapsed:0,load:0,exposure:0,distress:0,rigid:0,effort:0,tension:0,swing:0,sway:0,
   paid:0,drop:0,slack:0,feed:0,gate:0,goal:0,opening:false,
-  blade:0,bladeV:0,lever:0,struck:false,waiting:false,engaged:false,release:false,
+  blade:0,bladeV:0,sweep:[],lever:0,struck:false,waiting:false,engaged:false,release:false,
   // An open door, a cocked carriage and a closed trapdoor are all idle.
   upright:['maiden','gallows','wheel'].includes(key)}
  function support(id,x,y,z,pole,tip){
@@ -667,6 +705,7 @@ function makeApparatusState(T,key,bay){
  }
  function strap(row,width,height,dx=5,dz=5,slide=8){m.belts.push({row,width,height,dx,dz,slide})}
  if(key==='guillotine'){
+  m.candidates={0:neckLine,1:joints[1][2],2:joints[2][2]}
   strap(164,38,33,7,5,7)
   m.incline=.55
   q.setFromAxisAngle(new V(1,0,0),Math.PI+m.incline)
@@ -739,6 +778,7 @@ function makeApparatus(T,room,fixtures){
   drag=null;view=null
   // The shop pauses simulation. Release the harness and clear queued
   // actions synchronously, including a partly opened gate or moving door.
+  finishSweep()
   if(m.engaged)letOut(true)
   clearMotion()
   art.dispose()
@@ -795,6 +835,7 @@ function makeApparatus(T,room,fixtures){
  }
  function fitCollar(patient){
   if(m?.engaged&&m.key==='guillotine'){
+   if((!m.inStock||neckJoint.mark)&&!m.cuffs[1]&&!m.cuffs[2])return false
    if(m.lining?.version!==patient.surfaceIndex.version||!m.lining)m.lining=makeStockSurface(patient)
    if(m.lining.fit(m))applied=m.lining
    return !!applied
@@ -835,6 +876,7 @@ function makeApparatus(T,room,fixtures){
  function clearMotion(){
   drag=null
   clearDarts()
+  m.sweep.length=0
   m.lever=m.speed=m.bladeV=m.goal=m.gate=m.swing=m.sway=m.drop=m.paid=m.feed=m.slack=0
   m.ticks=m.heat=m.tension=m.elapsed=m.angle=m.blade=0
   m.load=m.exposure=m.distress=m.rigid=m.effort=0;m.stage=''
@@ -855,6 +897,7 @@ function makeApparatus(T,room,fixtures){
   const stance=415.3+Math.min(feet[0].height,feet[1].height)
   m.center.z=stance+floor+(m.key==='maiden'?1.6:0)
   m.length=suspension.z-suspension.offset-m.center.z
+  m.gripDrive=new Float32Array(7);m.gripPhase=new Float32Array(7)
   for(const id of [5,6]){
    const {angle,height}=feet[id-5]
    m.targets[id]={x:33,y:neckLine+stance-height,z:-6,plant:true,
@@ -887,6 +930,7 @@ function makeApparatus(T,room,fixtures){
  }
  function unload(){
   if(!m?.engaged||m.release)return false
+  finishSweep()
   drag=null;m.lever=0;m.release=true
   m.drive=m.fire=false
   if(m.key==='guillotine'){
@@ -901,6 +945,15 @@ function makeApparatus(T,room,fixtures){
  function hit(type,contact){
   if(!m.engaged||m.release)return
   emit?.(type,contact)
+ }
+ // Test each aperture when the leading edge passes. The contacts are
+ // separated by just two physics ticks. Commit the stroke as one edit
+ // and flush it even if the player interrupts the stroke by unloading.
+ function finishSweep(){
+  if(!m?.sweep.length)return
+  const parts=m.sweep.splice(0)
+  m.struck=true
+  hit('blade',{parts})
  }
  function pivotPoint(out,point){
   out.copy(point).sub(m.root.position)
@@ -923,11 +976,22 @@ function makeApparatus(T,room,fixtures){
   const id=c.id,sig=side(id),d=trunk.upper,n=spine.neck
   const root=c.nodes[0],wrist=c.nodes[2]
   const a=c.edges[0].len,b=c.edges[1].len,hand=c.edges[2].len
-  const beat=phase*.65+sig*1.47,pull=.5+.5*Math.sin(beat)
+  const beat=phase*.59+sig*1.47+.46*Math.sin(.29*phase+sig),pull=.5+.5*Math.sin(beat)
+  const close=footSoft(.16,.81,pull),reach=1-close
   // Use the same C7 frame as the loop, independent of display cadence.
-  bodyPoint(reachPalm,d,n.x+sig*(14+3*pull),n.y-5+2*Math.cos(beat),c7Z+7+3*pull)
-  bodyVector(reachWrist,d,sig*.81,.47+.16*pull,.39,false,113)
-  reachWrist.setLength(hand).add(reachPalm)
+  bodyPoint(reachPalm,d,n.x+sig*(13+4*reach),n.y-6+3.5*close+1.6*Math.cos(beat),c7Z+6+4*reach)
+  const end=c.nodes[3]
+  // The palm pad, rather than a wrist-centre distance, starts a
+  // grip. Fingers open during the approach and close at contact.
+  vec.set(lerp(wrist.x,end.x,.75),lerp(wrist.y,end.y,.75),lerp(nodeHeight(id,wrist),nodeHeight(id,end),.75))
+  const contact=footSoft(36,10,vec.distanceTo(reachPalm))
+  m.gripDrive[id]=contact*m.effort
+  m.gripPhase[id]=beat
+  bodyVector(reachWrist,d,sig*(.88-.18*close),.52+.20*close,.37+.12*reach,false,113)
+  // Target the pad in front of the knuckles. The fingertip end of
+  // the last link needs room to pass the contact as the fingers curl.
+  reachPalm.addScaledVector(reachWrist.setLength(hand),-.16)
+  reachWrist.add(reachPalm)
   // Lift the forearms in front of the rib cage before closing in.
   // A hand on the back side first sweeps out around its own shoulder.
   undoBody(delta,d,wrist.x,wrist.y,nodeHeight(id,wrist),128)
@@ -940,7 +1004,7 @@ function makeApparatus(T,room,fixtures){
   const length=clamp(reachAxis.length(),Math.abs(a-b)+.25,a+b-.1)
   const along=(a*a-b*b+length*length)/(2*length)
   reachAxis.normalize()
-  bodyVector(reachElbow,d,sig*(1.05+.09*pull),.87,.69,false,128)
+  bodyVector(reachElbow,d,sig*(1.07+.18*reach),.8+.19*close,.61+.14*reach,false,128)
   reachElbow.projectOnPlane(reachAxis).setLength(Math.sqrt(Math.max(0,a*a-along*along)))
   reachElbow.addScaledVector(reachAxis,along).add(shoulder)
   const gain=m.effort*(.86+.14*Math.cos(beat*.76))
@@ -968,9 +1032,40 @@ function makeApparatus(T,room,fixtures){
    p.px-=vec.x;p.py-=vec.y;p.liftV=(p.liftV||0)+vec.z
   }
  }
+ // Alternate a bent-knee recovery with an attempt to reach the
+ // nearest support. Gravity is world vertical even in a turned bay.
+ // Sole pressure arrests the push, and the ordinary contact solver
+ // carries any real reaction back to the pelvis.
+ function seekFloor(c,phase){
+  const id=c.id,d=side(id),[hip,knee,ankle,toe]=c.nodes
+  const foot=c.edges[2].foot
+  const beat=phase*.49+d*1.54+.47*Math.sin(phase*.19+d*.63)
+  const down=footSoft(-.73,.47,Math.sin(beat)),recover=1-down
+  const height=nodeHeight(id,toe)
+  const ground=digitSupport(c,toe.x,toe.y,height,5)
+  const loaded=Math.max(foot?.loads[4]||0,foot?.loads[5]||0,footSoft(7,1,height-ground))
+  const weight=m.effort*(.88+.12*Math.cos(.27*phase+d))
+  const extend=down*(1-.87*loaded)
+  m.gripDrive[id]=weight*(1-.68*loaded)
+  m.gripPhase[id]=beat+.42
+  bodyVector(vec,limbBase(id),d*(.15+.19*recover),0,1,false,278)
+  vec.z=0;vec.normalize()
+  const stride=weight*(1.19*recover-.43*extend)
+  for(let j=1;j<4;j++){
+   const p=c.nodes[j]
+   if(!p.invMass)continue
+   const forward=j===1?stride:j===2?-.66*stride:-.38*stride
+   const drive=j===1?.24*recover:j===2?.98*recover-1.46*extend:.54*recover-1.58*extend
+   const rootMotion=limbBase(id)
+   p.px-=forward*vec.x-.076*weight*(p.x-p.px-rootMotion.vx)
+   p.py-=forward*vec.y-.076*weight*(p.y-p.py-rootMotion.vy)
+   p.liftV=(p.liftV||0)+weight*drive
+  }
+ }
  // Respond to *measured* load. Changing the platform, lifting the body
  // or taking it out interrupts the reaction without a pending timer.
  function response(){
+  m.gripDrive?.fill(0)
   const active=!isDown()&&m.engaged&&!neckJoint.mark&&!trunk.upper.gone
   const t=active?m.tension:0
   m.load=lerp(m.load,m.tension,m.tension>m.load?.31:.21)
@@ -978,7 +1073,6 @@ function makeApparatus(T,room,fixtures){
   if(t){
    m.exposure=Math.min(240,m.exposure+t)
    s.collarMark=Math.min(1,(s.collarMark||0)+.0045*t)
-   s.collarTint=Math.min(1,(s.collarTint||0)+t/486)
   }else m.exposure=Math.max(0,m.exposure-3)
   const reserve=Math.min(vitalScale('health'),vitalScale('mind'))
   const spent=footSoft(42,15,reserve)
@@ -1002,12 +1096,14 @@ function makeApparatus(T,room,fixtures){
    if(c.gone||c.free||grab?.c===c||c.socket)continue
    const upper=id<3,sign=side(id)
    const reaching=upper&&m.effort>.001&&c.nodes.length===4&&c.nodes[3].by===joints[id][3]
+   const stepping=!upper&&m.effort>.001&&c.nodes.length===4&&c.nodes[3].by===joints[id][3]
    if(reaching)seekLoop(c,phase)
+   if(stepping)seekFloor(c,phase)
    for(let j=0;j<c.edges.length;j++){
     const e=c.edges[j],n=e.b
     if(!n.invMass)continue
     const wave=phase*(upper?1.08:.79)+sign*1.39-j*.44
-    const motor=reaching?0:m.effort*(j===2?.36:1),pulse=Math.sin(wave)
+    const motor=reaching||stepping?0:m.effort*(j===2?.36:1),pulse=Math.sin(wave)
     const f=upper?.72:1.05
     vec.set(sign*(.35+f*pulse),f*Math.cos(wave)*(j===0?.77:1.28),upper?(j?.98:.3)+f*pulse:1.15*Math.sin(wave-.8))
     vec.multiplyScalar(motor).applyQuaternion(m.root.quaternion)
@@ -1216,7 +1312,8 @@ function makeApparatus(T,room,fixtures){
    f.pos.z+=68*t*(1-t)
   }
   if(m.key==='spit'){
-   m.heat=clamp(m.heat+(m.fire?.008:-.024),0,1)
+   const target=m.fire?m.level*.01:0
+   m.heat+=clamp(target-m.heat,-.024,.008)
    if(m.engaged&&m.fire){
     const dose=radiate(m)
     if(!isDown()&&(m.ticks+=dose)>=90){
@@ -1260,14 +1357,15 @@ function makeApparatus(T,room,fixtures){
      m.bladeV=Math.min(24,m.bladeV+.98)
      const last=m.blade
      m.blade=Math.min(stock.stop,last+m.bladeV)
-     const parts=[]
+     let pending=false
      for(const id of [2,0,1]){
       if(!harness.covered(id))continue
       const x=id?side(id)*stock.wrist:0
       const crossing=stock.top-stock.height+stockEdge(x)
-      if(last<crossing&&m.blade>=crossing)parts.push(id)
+      if(m.blade<crossing)pending=true
+      else if(last<crossing)m.sweep.push(id)
      }
-     if(parts.length){m.struck=true;hit('blade',{parts})}
+     if(!pending||m.blade===stock.stop)finishSweep()
      if(m.blade===stock.stop){m.bladeV=0;inform('stop')}
     }
     break
@@ -1289,8 +1387,13 @@ function makeApparatus(T,room,fixtures){
    m.doorStep=step;m.pendingDoor=true
   }
  }
- function command(action){
+ function command(action,value){
   if(!m||m.release)return false
+  if(action==='flame'){
+   if(m.key!=='spit'||!Number.isFinite(value))return false
+   m.level=s.hearthLevel=clamp(Math.round(value/5)*5,10,100)
+   return true
+  }
   if(action==='load')return load()
   if(action==='release')return unload()
   if(action==='reset'){reset();return true}
@@ -1554,7 +1657,8 @@ function apparatusImpact(T,patient,m,type,contact){
   const {mesh}=patient
   mesh.updateWorldMatrix(true,false)
   const ray=new T.Raycaster(),hits=[]
-  function cast(node,x,y,z,dy,dz,range){
+  function cast(node,x,y,z,dy,dz,range,hood){
+   ray.skipLocks=hood?patient.locks.field:null
    const r=ray.ray
    r.origin.set(x,y,z).applyMatrix4(node.matrixWorld)
    r.direction.set(0,dy,dz).transformDirection(node.matrixWorld)
@@ -1572,7 +1676,7 @@ function apparatusImpact(T,patient,m,type,contact){
    marks.push(entry)
    return true
   }
-  for(const p of m.contacts)if(!p.touched&&cast(p.leaf,p.x,p.y-2,p.z,-1,0,p.length-2))p.touched=true
+  for(const p of m.contacts)if(!p.touched&&cast(p.leaf,p.x,p.y-2,p.z,-1,0,p.length-2,p.hood))p.touched=true
   harm=Math.min(48-m.doorCost,marks.length*7);m.doorCost+=harm
   pain=harm;shock=Math.ceil(harm*.34);power=harm*2
   if(!marks.length)return null

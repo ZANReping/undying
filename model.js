@@ -275,7 +275,7 @@ function* assembleAvatar(stage=makeWardScene()){
   patient.dyes.refresh()
   // The outer layer has its own solver. A zipper step or a saved
   // cuff setting does not change the skin, shoes or underlying outfit.
-  const stamp=fitToken(false)+'|'+cupSize()+'|'+patient.dyes.version+'|'+s.detail+'|'+(s.sectionOrgans!==false)+'|'+markRevision+'|'+s.motion+'|'+(s.health<=0?2:+isDown())
+  const stamp=fitToken(false)+'|'+(s.skinTone||'')+'|'+cupSize()+'|'+patient.dyes.version+'|'+s.detail+'|'+(s.sectionOrgans!==false)+'|'+markRevision+'|'+s.motion+'|'+(s.health<=0?2:+isDown())
   const face=faceState
   const tone=slackFace.active?slackFace.tone:0
   // A quiet island solves a periodic contact check, then goes back
@@ -287,11 +287,11 @@ function* assembleAvatar(stage=makeWardScene()){
   const strands=patient.hair.extra.motion,cloth=patient.fabric.stats
   const remote=touch&&s.far!==false&&restIsland.asleep&&restIsland.still&&restIsland.quiet>=16
   const calm=quietView||remote||simulation.webBudget&&touch&&restIsland.asleep&&restIsland.still&&restIsland.quiet>=16
-  const flowing=strands?.moving&&strands.gap>(remote?.008:.0049)||
+  const flowing=patient.jewels?.moving||strands?.moving&&strands.gap>(remote?.008:.0049)||
    patient.fabric.moving&&(cloth.speed>(calm?.24:.115)||cloth.velocity>(calm?.055:.039))
   const drift=Math.abs(poseRoll-f.roll)+Math.abs(poseTilt-f.tilt)+Math.abs(poseTurn-f.turn)
   const wait=flowing?0:restIsland.quiet<8?32:s.motion?quietView?204:calm?177:economy?148:110:244
-  const reuse=restIsland.asleep&&poseEpoch===restIsland.epoch&&stamp===poseStamp&&
+  const reuse=restIsland.asleep&&poseEpoch===restIsland.epoch&&stamp===poseStamp&&!patient.jewels?.changed()&&
    !dialog.open&&!inside&&!grab&&drift<.014&&!loose.moving&&!loose.held&&!patient.precision.current&&
    !patient.nails?.pulling&&!patient.footwear?.moving&&!patient.footwear?.hold&&!waking.active&&
    t>=poseTime&&t-poseTime<wait&&Math.abs(face.blink-poseBlink)<.035&&
@@ -695,7 +695,7 @@ function* assembleAvatar(stage=makeWardScene()){
    // A stationary fitting, especially a close-up of the shoe rack,
    // needs no repeated full-scene render or WebGL-to-canvas readback.
    const combing=studio.pose.macro==='hair'&&patient.hair.extra.motion?.moving
-   const still=!combing&&(!s.motion||(studio.pose.feet||studio.pose.macro)&&!full)
+   const still=!combing&&!patient.jewels?.moving&&(!s.motion||(studio.pose.feet||studio.pose.macro)&&!full)
    const edit=[fitToken(),cupSize(),patient.dyes.version,studio.edit,markRevision,!!s.detail,full,!!studio.pose.feet,
     zoom,yaw,pitch,roll,W,H,s.motion].join('|')
    if(studio.lastEdit===edit&&t>=studio.lastDraw&&(still||t-studio.lastDraw<(software?83:38)))return
@@ -736,6 +736,9 @@ function* assembleAvatar(stage=makeWardScene()){
      const {x,y,z}=skull.position
      shot(studio.getContext('2d'),x,y-4,z,Math.max(157,145*H/W)*zoom,yaw,pitch,true,W/H,roll)
      studio.hatCamera=cam
+    }else if(studio.jewelSlot&&!full&&patient.jewels){
+     const {center,span,basis}=patient.jewels.focus(studio.jewelSlot)
+     shot(studio.getContext('2d'),center.x,center.y,center.z,Math.max(span,span*.92*H/W)*zoom,yaw,pitch,true,W/H,roll,0,basis)
     }else if(studio.coatView&&!full){
      const span=Math.max(353,220*H/W)*zoom
      shot(studio.getContext('2d'),314,150,5,span,yaw,pitch,true,W/H,roll)

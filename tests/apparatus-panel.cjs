@@ -56,6 +56,11 @@ module.exports=function panelTest(machine,s,rig,advance){
  const game=read('game.js')
  const segment=game.slice(game.indexOf("const dialog=el('dialog')"),game.indexOf('function endPanel()'))
  vm.runInContext([read('apparatus.js'),read('apparatus-ui.js'),segment,'installApparatus()'].join('\n'),ctx)
+ // Physics and health are covered in apparatus.js. This isolated UI
+ // shares a real stepper but has no renderer or damage atlas.
+ const heatLevels=[]
+ ctx.THREE=require('../three.min.js')
+ ctx.apparatusImpact=(_t,_p,m,type)=>{if(type==='heat')heatLevels.push(m.heat)}
  const press=id=>el('apparatus'+id).click()
  const row=key=>el('apparatusList').children.find(c=>c.dataset.apparatus===key)
  const buy=key=>row(key).querySelector('button')
@@ -119,7 +124,11 @@ module.exports=function panelTest(machine,s,rig,advance){
  s.coins=1980
  el('shopApparatus').click()
  buy('spit').click();buy('spit').click()
- const mount=el('apparatusMount')
+ const mount=el('apparatusMount'),slider=el('hearthPower')
+ assert(!el('hearthControl').hidden&&slider.value==='75')
+ slider.value='35';slider.oninput();slider.onchange()
+ assert.equal(s.hearthLevel,35)
+ assert.equal(el('hearthPercent').textContent,'35%')
  assert(!mount.hidden&&belts.attrs['aria-pressed']==='true'&&!machine.current.axial)
  axle.click()
  assert(machine.current.axial&&belts.attrs['aria-pressed']==='false'&&axle.attrs['aria-pressed']==='true')
@@ -133,6 +142,11 @@ module.exports=function panelTest(machine,s,rig,advance){
  press('Option');press('Operate');advance(6)
  const hot=machine.current
  assert(hot.fire&&hot.drive&&hot.heat)
+ slider.value='100';slider.oninput();advance(185)
+ assert.equal(hot.heat,1)
+ assert(heatLevels.includes(1))
+ slider.value='20';slider.oninput();advance(50)
+ assert.equal(hot.heat,.2)
  press('Shop');stow('spit').click()
  assert(!machine.current&&!hot.heat&&!hot.fire&&!hot.drive&&!hot.buckled&&!hot.engaged)
  assert(!saved.active&&!Object.hasOwn(saved,'axial'))

@@ -360,9 +360,12 @@ function makeScalpShade(T,scan,locks,geo,scanned,pool){
    if(Math.abs(F[i]-v)>.012||!shown&&F[i]!==2){F[i]=v;dirty=true}
   }
   if(!dirty)return
-  a.clearUpdateRanges()
-  a.addUpdateRange(0,hairSamples.end)
-  a.addUpdateRange(scan.scalpStart,scanned-scan.scalpStart)
+  // The repair channel also carries newly split edges. Queue the
+  // scalp alongside those rows without dropping a pending upload.
+  if(!a.updateRanges.some(r=>r.start===0&&r.count>=hairSamples.end)){
+   a.addUpdateRange(0,hairSamples.end)
+   a.addUpdateRange(scan.scalpStart,scanned-scan.scalpStart)
+  }
   a.needsUpdate=true
  }
 }

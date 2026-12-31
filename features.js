@@ -335,7 +335,8 @@ function makeFeatures(T,scan,source,stamp,locks){
  const lids=[{},{}]
  function eyelids(){
   const press=smooth(.14,.77,face.bite)
-  let key=contacts.revision+'/'+bucket(face.eyes[0])+'/'+bucket(face.eyes[1])+'/'+absent.x+'/'+absent.y+'/'+bucket(press)+'/'+lidGrip.x+'/'+lidGrip.y+'/'+lidGrip.z+'/'+lidGrip.w
+  const raised=face.alarm*(1-press)
+  let key=bucket(raised)+'/'+contacts.revision+'/'+bucket(face.eyes[0])+'/'+bucket(face.eyes[1])+'/'+absent.x+'/'+absent.y+'/'+bucket(press)+'/'+lidGrip.x+'/'+lidGrip.y+'/'+lidGrip.z+'/'+lidGrip.w
   for(let i=0;i<2;i++){
    const v=sockets[i]
    if(v.z||v.w){
@@ -357,8 +358,9 @@ function makeFeatures(T,scan,source,stamp,locks){
    projected=!!face.pinCount
   }
   for(const q of forehead){
-   pull[2*q.i]=q.x+q.dx*press
-   pull[2*q.i+1]=q.y+q.dy*press
+   const inner=smooth(21,6,Math.abs(src[8*q.i]-.46))
+   pull[2*q.i]=q.x+q.dx*(press+.79*raised)
+   pull[2*q.i+1]=q.y+q.dy*(press-raised*(.075+.346*inner))
   }
   for(const p of orbital){
    const k=p.i,s=sockets[p.side]
@@ -550,15 +552,17 @@ function makeFeatures(T,scan,source,stamp,locks){
   }
   const grip=!passive&&missingHemispheres()<2?(bitePreview?1:f.clench||0):0
   const bite=passive?last.bite*(1-tone):grip+.58*grip*(1-grip)
+  face.alarm=passive?(last.alarm||0)*(1-tone):f.alarm*(1-blank)
+  if(record)last.alarm=face.alarm
   const strain=passive?0:simulation.machine?.current?.distress||0
-  const stress=passive?last.tension*(1-tone):Math.max(bite,.82*strain,(1-blank)*clamp(f.stress*.9+.65*reaction.pull+.84*f.flinch+.44*bite,0,1))
+  const stress=passive?last.tension*(1-tone):Math.max(bite,.82*strain,.88*face.alarm,(1-blank)*clamp(f.stress*.9+.65*reaction.pull+.84*f.flinch+.44*bite,0,1))
   for(let i=0;i<2;i++){
    const d=i?1:-1,hurt=hurtAt[i]
    const droop=absent.getComponent(i)*.324
    let lid=last.lids[i]
    if(!passive){
     const flinch=f.flinch*(reaction.side===d?1.28:.82)
-    const natural=clamp(f.blink+d*waking.skew+flinch+.21*(bitePreview?0:stress)+.56*hurt,0,1)
+    const natural=clamp(f.blink+d*waking.skew+flinch+.21*(bitePreview?0:Math.max(0,stress-face.alarm))+.56*hurt,0,1)
     const active=Math.max(lidPreview??lerp(lerp(natural,.12,strain),1,droop),smooth(.06,.552,bite))
     lid=lerp(active,lerp(.258+d*.018+.09*hurt,1,droop),blank)
     if(record)last.lids[i]=lid

@@ -10,7 +10,9 @@
  Object.assign(s,{coins:0,power:0,total:0,taps:0,level:0,pain:0,loose:{},outfit:'sailor',marks:[],
   selected:8,health:100,mind:100,training:baseTraining(),motion:true,physicsSleep:true,softness:100,mobility:100})
  simulation.webBudget=18
+ s.collarTint=.93
  readApparatus()
+ assert(!('collarTint' in s)&&s.hearthLevel===75)
  assert.deepEqual(s.apparatus,{owned:[],active:''})
  assert(!m.deploy('wheel')&&!purchaseApparatus('wheel'))
  s.apparatus={owned:['unknown','wheel','wheel'],active:'maiden',engaged:true,fire:true}
@@ -204,6 +206,7 @@
    updateExpression(now+=46,46);samples.push(gaze.y)
   }
   assert(Math.min(...samples)<-.38&&Math.max(...samples)>-.16,'missing glances')
+  assert(faceState.alarm>.53&&faceState.jaw>.08,'closed gate had no effect on expression')
   paint()
   const R=a.patient.sections.regionAt,P=g.attributes.position
   const frame=guillotine.root.matrix.clone().invert()
@@ -224,9 +227,13 @@
  assert(!guillotine.lever&&!guillotine.blade&&!effects.length)
  m.begin('lever',310,310,C);m.move(310,337);m.move(310,309);m.end()
  assert(!guillotine.bladeV)
+ const chartKeys=['rest','uv','repair','fillWeight','bindPoint','section','hitPage']
+ for(const key of chartKeys)g.attributes[key].clearUpdateRanges()
+ const beforeStrike=a.patient.surfaceIndex.version
  m.begin('lever',310,310,C);m.move(310,337);m.end();step(30)
  assert(neckJoint.mark&&isDown())
  assert(!lookingThroughStock())
+ assert.equal(effects.filter(e=>e.type==='blade').length,1,'rebuilt topology twice during one pass')
  const swept=effects.flatMap(e=>e.marks)
  assert.deepEqual(swept.map(q=>q.id),[2,0,1])
  for(const id of [1,2]){
@@ -235,6 +242,12 @@
   assert.equal(rig[id].detached.start,joints[id][2])
  }
  step(42);paint()
+ assert.equal(a.patient.surfaceIndex.partitionOf,beforeStrike)
+ const added=a.patient.sections.stats.used
+ for(const key of chartKeys){
+  const b=g.attributes[key],start=(b.count-sectionSlots)*b.itemSize
+  assert(added>0&&b.updateRanges.some(r=>r.start===start&&r.count===added*b.itemSize),'missing split upload '+key)
+ }
  for(const id of [1,2])assert(local(rig[id].detached.nodes[0],id).z<stock.height-30)
  assert.equal(s.marks.length,3)
  assert(!m.command('gate'))
@@ -262,11 +275,31 @@
  release()
 
  const gallows=open('gallows');seat()
- m.command('primary');step(112);paint()
+ m.command('primary')
+ {
+  const travel=Object.fromEntries(ids.map(id=>[id,{heights:[],bend:[],drive:[]}]))
+  const span=a=>Math.max(...a)-Math.min(...a)
+  for(let tick=0;tick<112;tick++){
+   step()
+   if(tick<54)continue
+   for(const id of ids){
+    const c=rig[id].main,track=travel[id]
+    track.heights.push(nodeHeight(id,c.nodes[2]))
+    track.bend.push(c.edges[2].digits[id<3?1:0][1].bend)
+    track.drive.push(gallows.gripDrive[id])
+   }
+  }
+  for(const id of ids){
+   const track=travel[id]
+   assert(Math.max(...track.drive)>.18&&span(track.bend)>.087,'missing digit response '+id)
+   if(id>4)assert(span(track.heights)>22,'stationary ankle '+id)
+  }
+ }
+ paint()
  assert(gallows.tension&&gallows.drop>101&&gallows.drop<110)
  assert(effects.filter(e=>e.type==='tension').length===2)
  assert(gallows.effort>0&&gallows.distress>.8&&s.collarMark>.1)
- assert(s.collarTint>.04&&s.collarTint<.5)
+ assert(!('collarTint' in s))
  for(const id of [1,2]){
   const c=rig[id].main
   const inShoulders=n=>undoBody(new V(),trunk.upper,n.x,n.y,nodeHeight(id,n),128)
@@ -290,9 +323,8 @@
   const hp=s.health
   step(51);paint()
   assert(d.z>base+45&&gallows.slack>45&&!gallows.tension&&gallows.load<.01&&m.loaded)
-  const tint=s.collarTint
+  assert(gallows.gripDrive.every(v=>v===0),'reach persisted under no load')
   updateExpression(now+=120,120)
-  assert(s.collarTint<tint,'colour persisted under no load')
   assert(!cinch.array.some(v=>v>0))
   assert.equal(s.health,hp,'slack rope caused damage')
   grab=null;step(47);paint()
@@ -317,8 +349,7 @@
  updateExpression(now+130,130);paint()
  assert(expression()[0]>strained[0]&&expression()[0]<-.18)
  const last=effects.length;step(45);assert.equal(effects.length,last)
- const tint=s.collarTint
- updateExpression(now+=200,200);assert.equal(s.collarTint,tint)
+ updateExpression(now+=200,200);assert(!('collarTint' in s))
  coolApparatus(0);assert(!s.collarTint&&!s.collarMark)
  release()
  updateExpression(now,0)
@@ -341,6 +372,38 @@
  assert(!effects.length)
  m.command('clear');assert(!wheel.darts.length)
  seat();idleSleep()
+ // Inspect only the referenced skin. The scan also contains unused
+ // vertices in the bind pose, including alternate sleeve seams.
+ function checkWristFit(){
+  paint();a.scene.updateMatrixWorld(true)
+  const active=new Set(g.index.array.subarray(0,g.drawRange.count))
+  const R=a.patient.sections.regionAt,v=new V()
+  let checked=0
+  wheel.root.traverseVisible(o=>{
+   const id=Number(o.userData.apparatus?.slice(4))
+   if(o.material?.name!=='leather'||![1,2].includes(id)||o.userData.apparatus!=='band'+id)return
+   const P=o.geometry.attributes.position,iv=o.matrixWorld.clone().invert().multiply(a.patient.mesh.matrixWorld)
+   const radius=i=>Math.hypot(P.getX(i),P.getZ(i))
+   let count=0,excess=0
+   for(const j of active){
+    if(R[j]!==id||Math.abs(bind.getY(j)-joints[id][2])>26)continue
+    v.fromBufferAttribute(position,j).applyMatrix4(iv)
+    if(Math.abs(v.y)>6.4)continue
+    const azimuth=(1+Math.atan2(v.z,v.x)/(2*Math.PI))*25
+    const x=Math.floor(azimuth)%25,frac=azimuth%1
+    const ring=i=>lerp(radius(25*i+x),radius(25*i+(x+1)%25),frac)
+    let k=0
+    while(k<7&&P.getY(25*(k+1))<v.y)k++
+    const t=(v.y-P.getY(25*k))/(P.getY(25*(k+1))-P.getY(25*k))
+    excess=Math.max(excess,Math.hypot(v.x,v.z)-lerp(ring(k),ring(k+1),t))
+    count++
+   }
+   assert(count>75&&excess<.12,'wrist '+id+' under strap: '+count+' samples, protrusion '+excess)
+   checked++
+  })
+  assert.equal(checked,2)
+ }
+ checkWristFit()
  {
   const fitted=[]
   wheel.root.traverseVisible(o=>{
@@ -378,6 +441,7 @@
    step()
    assert(Math.abs(wrap(wheel.angle-before))<=.079)
    for(const id of ids)restrained(id)
+   if(tick%14===0)checkWristFit()
   }
   m.end();step(17)
  }
@@ -478,6 +542,7 @@
  step(210,true)
  assert.equal(effects.filter(e=>e.type==='heat').length,1)
  assert.equal(s.health,95)
+ assert(s.radiant[6]<.04&&s.radiant[6]>.01)
  assert.equal(s.heatedOutfit,s.outfit)
  function contrast(){
   const a=s.radiant
@@ -500,6 +565,23 @@
  assert(!s.radiant&&!s.heatedOutfit)
  s.radiant=[NaN];readApparatusHeat();assert(!s.radiant)
  assert(m.command('heat'))
+ {
+  // The heater integrates fixed-time intensity. Run it independently
+  // of the renderer and compare equal vitality budgets at two levels.
+  let duration=0
+  for(const power of [100,25]){
+   assert(m.command('flame',power))
+   spit.heat=spit.ticks=0
+   s.health=s.mind=100;s.pain=0;s.coma=false;delete s.radiant
+   let n=0
+   while(!isDown()&&n<8300){m.advance();n++}
+   assert.equal(s.health,0)
+   assert(s.radiant.every((v,i)=>i%3||v>.29&&v<.35),'heat must follow vitality spent')
+   if(duration)assert(n>3.5*duration&&n<4.25*duration)
+   duration=n
+  }
+  m.command('flame',75)
+ }
  release()
 
  const driven=open('spit')
@@ -526,8 +608,9 @@
  release()
 
  const maiden=open('maiden');seat();idleSleep()
- assert.equal(maiden.contacts.length,84)
- assert.equal(new Set(maiden.contacts.map(p=>p.z)).size,30)
+ assert.equal(maiden.contacts.length,100)
+ assert.equal(maiden.contacts.filter(p=>p.hood).length,16)
+ assert.equal(new Set(maiden.contacts.map(p=>p.z)).size,38)
  m.begin('doorL',200,350,C);m.move(242,349);m.end()
  assert(maiden.gate>.35&&maiden.gate<.5&&maiden.waiting)
  const held=maiden.gate
@@ -540,6 +623,7 @@
  assert(effects.every(q=>q.type==='door'))
  assert(contacts.length>1&&contacts.every(q=>q.spatial&&q.trace[0].every(Number.isFinite)))
  assert.equal(maiden.contacts.filter(q=>q.touched).length,contacts.length)
+ assert(maiden.contacts.some(p=>p.hood&&p.touched)&&contacts.some(c=>c.region===0),'hood missed head')
  assert(maiden.gate===1&&maiden.doorCost>0&&maiden.doorCost<=48)
  const strikes=effects.length
  step(32);paint();assert.equal(effects.length,strikes)

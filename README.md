@@ -2,7 +2,7 @@
 
 中文单人 3D 游戏，提供网页版和原生客户端。角色弥生为虚构的成年不死人。含非色情的虚构血腥表现，可在设置里关闭血腥细节、音效和命中闪光。人体结构用于游戏演示。
 
-## 原生客户端 30.20.5 与网页版 3019.28
+## 原生客户端 30.20.5 与网页版 3019.29
 
 [在线游玩](https://undying-zan.zanreping.chatgpt.site)　·　[安装与迁移指南](native/INSTALL.md)　·　[原生工程与构建方法](native/README.md)　·　[校验文件](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.5/SHA256SUMS.txt)
 
@@ -15,7 +15,7 @@
 
 客户端包含游戏资源，安装后可离线启动。游戏采用 Godot、C++ 和内嵌 V8，保留原有 Three.js 场景和 JS 玩法。应用各自保存进度。
 
-网页版 3019.28 仍用 1/60 秒的固定步长。每帧按实测耗时安排补算，触屏的参考预算为 18 毫秒，其他设备为 22 毫秒。每帧最多执行 6 次实际求解，含休眠检查最多处理 12 步。最后一次实际求解会完成接触修正，单次复杂碰撞可能超过预算。超过上限或预算的整步会丢弃，只把不足一步的时间留给下一帧。持续过载时动作可能变慢。切回前台会重置时钟。
+网页版 3019.29 仍用 1/60 秒的固定步长。每帧按实测耗时安排补算，触屏的参考预算为 18 毫秒，其他设备为 22 毫秒。每帧最多执行 6 次实际求解，含休眠检查最多处理 12 步。最后一次实际求解会完成接触修正，单次复杂碰撞可能超过预算。超过上限或预算的整步会丢弃，只把不足一步的时间留给下一帧。持续过载时动作可能变慢。切回前台会重置时钟。
 
 头部接触面按附近的实际采样范围更新，超出边界时会补齐整张接触面。头部、分段躯干和四肢的接触检测会批量处理候选点，仍按原精度计算最终接触位置。腔壁和器官贴合复用投影缓冲区。肢体分段后，衣物会按袖口或裤腿所属的关节继续批量计算。浏览器不支持 WebAssembly 时保留逐点计算。
 
@@ -31,6 +31,27 @@
 展开「碰撞耗时明细」可查看各类碰撞每帧的平均值和 P95。详细计时只在快速性能测试期间开启。JSON 的 `collisionMs`、`collisionP95Ms` 是物理时间中的分项，不要再与物理总耗时相加。`partsMs` 单独列出伤口、断面与碎片、器官与腔壁、腔体碰撞面更新和接触面投影。`work` 记录头部局部修正、检测与复用次数、分区休眠和形变缓存命中，以及预算丢步 `budgetDrops` 和长停顿丢步 `stallDrops`。分区次数按部件累计，一帧可能出现多次。报告沿用 v2 格式，新字段在早期版本中不存在。
 
 「接触面计算明细」中的 `surfaceMs` 与 `surfaceP95Ms` 记录生成头部接触面、头部采样、躯干采样和肢体间采样的平均值与 P95。这些时间已包含在碰撞耗时内。`work` 中的 `headWindows`、`headFull` 统计局部和完整接触面生成次数，`headExpanded` 是其中从局部扩至完整的次数。`batchPoints`、`prunedPoints`、`scalarPoints` 和 `interiorProbes` 分别记录批量处理、提前排除、逐点处理的点数与内部探测次数。`settings.freeChains` 和 `settings.bodyBands` 记录开始时的独立肢体链数和躯干分段数。
+
+### 网页版 3019.29
+
+[试戴饰品](https://undying-zan.zanreping.chatgpt.site/?trial=30&focus=jewelry)　·　[调整肤色](https://undying-zan.zanreping.chatgpt.site/?trial=30&focus=skin)　·　[查看火势滑块](https://undying-zan.zanreping.chatgpt.site/?trial=30&focus=spit)　试用使用独立进度。
+
+左栏的两个入口各有一本搭配簿。点星标收藏当前组合，再点取消。换衣时保留角色造型，换造型时保留服装。原有服装收藏和造型方案仍可使用。
+
+| 入口 | 快捷键 | 收藏内容 |
+|---|---|---|
+| 服装 | C | 套装、外套、左右鞋袜、头饰及佩戴位置、饰品 |
+| 角色 | V | 美甲、发型、瞳孔、眉耳、肤色 |
+
+「服装 → 饰品」提供腿环、脚环、项链、手环和戒指，每类四款。可分侧搭配、逐指选择、改色和调整位置。软带可调松紧，摘下后皮肤回弹。链节沿身体轮廓排布，松环和吊坠随姿势、重力和惯性运动。「角色 → 肤色」包含原生肤色和 11 种预设，也支持调色器和六位十六进制色值。
+
+- 绞刑架不再改变脸色。手臂和手指配合抓握，腿脚交替下探，受支撑或卸力后动作减弱。
+- 断头台合枷后，眉眼、嘴部、视线和呼吸逐渐紧张。落刃前分批筛选可能接触的三角形，保留三个开口的独立判定，同一轮只更新一次网格。
+- 死亡之轮的手腕束带和扣座随前臂转动。手掌相对轮面的运动带有阻尼，仍可单独拖动。
+- 转叉烤架的火势从 10% 到 100% 可调，默认 75%。受热、火焰和音量会跟随滑块变化。持续翻转并均匀受热时，约消耗 100 点生命力后全身接近橙色。
+- 铁处女的面罩内侧新增 16 根尖刺。两扇门合计 100 根，各自判定接触。
+
+用 `node tests/dressing.cjs`、`node tests/continuity.cjs --jewelry` 检查存档兼容性、分侧佩戴、摆动和松紧。用 `node tests/continuity.cjs --apparatus` 检查机关动作、束带与接触，并用 `node tests/hearth-audio.cjs` 检查火势调整期间的音频连续性。
 
 ### 网页版 3019.28
 
@@ -181,7 +202,7 @@
 
 ### 网页版和模型下载
 
-[下载离线 HTML](https://github.com/ZANReping/undying/raw/backup-r30-3019.28/play/Undying.html) · [轻量包](https://github.com/ZANReping/undying/raw/backup-r30-3019.28/play/Undying-R30-lite.zip) · [模型及全部发布文件的还原说明](https://github.com/ZANReping/undying/tree/backup-r30-3019.28)
+[下载离线 HTML](https://github.com/ZANReping/undying/raw/backup-r30-3019.29/play/Undying.html) · [轻量包](https://github.com/ZANReping/undying/raw/backup-r30-3019.29/play/Undying-R30-lite.zip) · [模型及全部发布文件的还原说明](https://github.com/ZANReping/undying/tree/backup-r30-3019.29)
 
 在本地开发服务器打开 [实机指南](changes-r30.html)，可以先看动作和造型，再进入独立的试用存档。下载后游玩请直接打开 `Undying.html`。原来的角色、进度和衣橱搭配均可继续使用。
 
@@ -295,7 +316,7 @@ python3 tests/portable30.py dist --browser
 工程源码在 `main`，可用 `git clone --single-branch --branch main https://github.com/ZANReping/undying.git` 单独下载。发布文件在 `backups`。每次完成更新，先验证本地发布文件，再提交和推送源码及同名版本标签。执行下列命令时把版本号换成新版本，保留前一版标签。最后一步需要有该仓库写权限的 GitHub CLI 登录状态。它只上传选定的发布目录，校验远端内容并创建对应的 `backup-版本号` 标签。
 
 ```sh
-version=r30-3019.28
+version=r30-3019.29
 python3 tools/backup/release.py "$version" dist --verify-local
 git tag "$version"
 git push origin main "refs/tags/$version"

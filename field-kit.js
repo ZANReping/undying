@@ -833,7 +833,9 @@ function makeRopeContact(patient,bonds,a){
    const x=dx-axis.x*h,y=dy-axis.y*h,z=dz-axis.z*h
    const d=Math.sqrt(x*x+y*y+z*z)
    if(d>range||d<.001||!flat&&d<r*.37)continue
-   const dist=flat?d-r:axial,t=Math.abs(dist)/w
+   // Two narrow textile rails have separate edges on the same
+   // surface. Evaluate the closer footprint with a single restore.
+   const dist=flat?d-r:band?.apart?axial-Math.sign(axial||1)*band.apart:axial,t=Math.abs(dist)/w
    const rx=x/d,ry=y/d,rz=z/d
    const toward=rx*pull.x+ry*pull.y+rz*pull.z
    // A stretched band only compresses the loaded arc. Fade into
@@ -895,7 +897,16 @@ function makeRopeContact(patient,bonds,a){
     const dx=(h<hb?ax+f*(bx-ax):cx+f*(bx-cx))-x
     const dy=(h<hb?ay+f*(by-ay):cy+f*(by-cy))-y
     const area=x*dy-y*dx
-    for(let q=0;q<count;q++){
+    // The intersection segment subtends only a small arc. Visit the
+    // polar samples on that arc, including the existing endpoint
+    // tolerance. Keep the exact ray/segment test at every candidate.
+    if(Math.abs(area)<1e-8*lo)continue
+    const a0=area>0?-.00051:1.00051,b0=1-a0,unit=count/(2*Math.PI)
+    const start=Math.atan2(y+a0*dy,x+a0*dx)*unit
+    let stop=Math.atan2(y+b0*dy,x+b0*dx)*unit
+    if(stop<start)stop+=count
+    for(let bin=Math.ceil(start-.00001);bin<=stop+.00001;bin++){
+     const q=bin<0?bin+count:bin<count?bin:bin-count
      const det=cs[q]*dy-sn[q]*dx
      if(Math.abs(det)<1e-8)continue
      const l=(x*sn[q]-y*cs[q])/det

@@ -46,7 +46,8 @@ def check(page, phone):
       const b=frames()
       el('dressView').pose.yaw+=.23;step()
       result.orbit=frames()>b
-      el('useBrows').click()
+      el('finishFit').click()
+      openCharacter('brows')
       step()
       const brow=frames(),browLag=simulation.lag
       step(9)

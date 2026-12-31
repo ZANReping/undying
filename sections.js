@@ -141,6 +141,49 @@ function makeSections(scan,geo,local,bind,pos,norm,hair,pattern){
   }
   return true
  }
+ // A mechanism with a known sweep can discover candidate triangles
+ // while it closes. This is only a hint. Any unpredicted plane or
+ // topology change falls back to the ordinary clip test.
+ let plan
+ function anticipate(F,heights,token){
+  if(!plan||plan.F!==F||plan.token!==token)
+   plan={F,heights,token,at:0,list:[]}
+  const end=Math.min(F.length,plan.at+3*15600)
+  for(let j=plan.at;j<end;j+=3){
+   const a=F[j],y=heights[region[a]]
+   if(y==null)continue
+   const x=bind[3*a+1],u=bind[3*F[j+1]+1],v=bind[3*F[j+2]+1]
+   if(Math.min(x,u,v)<y&&Math.max(x,u,v)>=y)plan.list.push(j)
+  }
+  plan.at=end
+ }
+ function stream(F,dest,token){
+  const ready=plan&&plan.F===F&&plan.token===token&&plan.at===F.length&&
+   !trunk.cuts.length&&neckJoint.planes.every(p=>p.y===plan.heights[0])&&
+   ids.every(id=>rig[id].cuts.every(p=>p.y===plan.heights[id]))
+  let used=0,from=0
+  const out={push(a,b,c,d,e,f){
+   dest[used++]=a;dest[used++]=b;dest[used++]=c
+   if(d!==undefined){dest[used++]=d;dest[used++]=e;dest[used++]=f}
+  }}
+  // Write runs of untouched indices directly into the persistent GPU
+  // staging buffer. Only crossing faces need JS polygons or new vertices.
+  function split(i){
+   const a=F[i],b=F[i+1],c=F[i+2]
+   const start=used
+   used+=i-from
+   if(!clip(a,b,c,out)){used=start;return}
+   if(from<i)dest.set(F.subarray(from,i),start)
+   from=i+3
+  }
+  if(ready){for(const i of plan.list)split(i)}
+  else for(let i=0;i<F.length;i+=3)split(i)
+  if(from<F.length)dest.set(F.subarray(from),used)
+  used+=F.length-from
+  finish(out)
+  if(used>dest.length)throw RangeError('Section index capacity exceeded')
+  return dest.subarray(0,used)
+ }
  const rings=[1,.955,.895,.83,.74,.60,.47,.355,.245,.16,.077]
  const relief=[0,.017,.006,-.038,-.035,-.047,-.059,-.057,-.043,-.023,-.028]
  function addSection(side,loop,out){
@@ -391,7 +434,7 @@ function makeSections(scan,geo,local,bind,pos,norm,hair,pattern){
   stats.used=count-n
   for(const name of ['rest','uv','repair','fillWeight','feature','bindPoint','finger','section','hitPage'])A[name].needsUpdate=true
  }
- return {reset,clip,finish,pose,follow,allocate,extend,stats,regionAt,pieces,segments,copies:i=>seam.get(weld[i])}
+ return {reset,clip,finish,anticipate,stream,pose,follow,allocate,extend,stats,regionAt,pieces,segments,copies:i=>seam.get(weld[i])}
 }
 
 const sectionShader=`

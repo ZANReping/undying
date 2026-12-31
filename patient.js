@@ -45,7 +45,9 @@ function* bindPatient(T,parent,skull){
  const eyes=makeEyes(T,skull,face,showDetail),dentition=makeMouth(T,skull,face)
  const ink=makeInk(T)
  const hairFrame={value:new T.Matrix3()}
- const fireDose={value:new Float32Array(36)},fireActive={value:0},heatedFabric={value:0},neckTrace={value:new T.Vector2()}
+ const skinTint={value:new T.Vector4(1,1,1,0)}
+ let lastSkin=''
+ const fireDose={value:new Float32Array(36)},fireActive={value:0},heatedFabric={value:0},neckTrace={value:0}
  const footR={value:new T.Vector4()},footL={value:new T.Vector4()}
  const creaseR={value:new T.Vector4()},creaseL={value:new T.Vector4()}
  const deepR={value:new T.Vector4()},deepL={value:new T.Vector4()}
@@ -70,7 +72,7 @@ function* bindPatient(T,parent,skull){
   const scan=program==='scan',basic=program!=='layers'
   const prefix=(scan?'#define NATIVE_SCAN\n':'')+(basic?'#define BASIC_WEAVE\n':'')
   Object.assign(shader.uniforms,{...textile.uniforms,tightsStyle:tights?.style||{value:0},cranialPlane:cranial.plane,customDress,lowerDress,garmentLayers,wardPalette,showDetail,recoveryTint,hairFrame,footR,footL,creaseR,creaseL,deepR,deepL,creaseLoad,...face.uniforms,...dyes.fibre,...dyes.pigment,...ink.uniforms})
-  Object.assign(shader.uniforms,{fireDose,fireActive,heatedFabric,neckTrace})
+  Object.assign(shader.uniforms,{fireDose,fireActive,heatedFabric,neckTrace,skinTint})
   shader.vertexShader=`
    uniform vec3 fireDose[12];
    uniform float fireActive;
@@ -115,7 +117,7 @@ function* bindPatient(T,parent,skull){
     }
     vec2 radial=vec2(dx,hitPage.y);
     float direction=dot(radial,flux.yz)/max(6.,length(radial));
-    broil=clamp(flux.x+direction*(1.-smoothstep(.94,1.44,flux.x)),0.,1.);
+    broil=clamp(flux.x+direction*(1.-smoothstep(.05,.44,flux.x)),0.,1.);
    }
    earShade=max(0.,fillWeight-1.);
    // Opposing surfaces occlude diffuse light only at the actual fold.
@@ -158,7 +160,8 @@ function* bindPatient(T,parent,skull){
     uniform float customDress,lowerDress;
    #endif
    uniform vec4 garmentLayers;
-   uniform vec2 neckTrace;
+   uniform float neckTrace;
+   uniform vec4 skinTint;
    uniform float heatedFabric;
    varying float broil;
    uniform vec3 cranialPlane;
@@ -242,8 +245,6 @@ function* bindPatient(T,parent,skull){
     diffuseColor.rgb=mix(diffuseColor.rgb,pigment,noseBlend);
    }
    float browAA=min(.95,.51*fwidth(raw.y)+.12*fwidth(raw.x));
-   if(blend>1.001&&raw.y>40.&&raw.y<59.25&&raw.z>18.&&abs(raw.x-.46)<26.6)
-    diffuseColor.rgb=tintBrow(diffuseColor.rgb,raw,browAA);
    // Keep the shoulder, sleeve and thigh in one surface. Dynamic
    // material attributes of the rows are interpolated at a cut as well.
    float clothMask=0.;
@@ -408,7 +409,6 @@ function* bindPatient(T,parent,skull){
     else if(dye>.5)diffuseColor.rgb=dyedThread(diffuseColor.rgb,clothMask,dye);
    }
    #endif
-   ${typeof tightsShader==='string'?'layTights(track,hand,sectionPoint,diffuseColor.rgb,clothMask,wet,stitchHeight,extendedCloth);':''}
    // The scalp, scanned nape and fitted collar have different raw UV
    // origins. Match their exposed skin in shared bind space instead of
    // inheriting a painted hair shadow at the bottom of the skull.
@@ -423,6 +423,16 @@ function* bindPatient(T,parent,skull){
     vec3 base=scanSkin(track.y,w,smoothstep(-7.,9.,track.z));
     diffuseColor.rgb=mix(diffuseColor.rgb,base,nape);
    }
+   // Tint in linear albedo space after all scan repairs (including the
+   // nape), before brows, sheer fabrics, section faces and surface ink.
+   if(skinTint.w>.5&&sectionPoint.w<.5&&lockWeight<.01){
+    float exposed=(1.-clothMask)*(1.-smoothstep(.007,.17,max(abs(zone),wing)));
+    if(lowerDress<.5&&hand.x<-.5&&hand.x>-1.5)exposed=0.;
+    diffuseColor.rgb*=mix(vec3(1.),skinTint.rgb,clamp(exposed,0.,1.));
+   }
+   if(blend>1.001&&raw.y>40.&&raw.y<59.25&&raw.z>18.&&abs(raw.x-.46)<26.6)
+    diffuseColor.rgb=tintBrow(diffuseColor.rgb,raw,browAA);
+   ${typeof tightsShader==='string'?'layTights(track,hand,sectionPoint,diffuseColor.rgb,clothMask,wet,stitchHeight,extendedCloth);':''}
    if(sectionPoint.w>.5){
     diffuseColor.rgb=sectionColour(sectionPoint);wet=.51*showDetail;
    }
@@ -477,24 +487,17 @@ function* bindPatient(T,parent,skull){
    }
    // The jaw and the front of the neck share rows in the head scan.
    // Apply the same depth gates as the physical loop in bind space.
-   if(tile<.5&&sectionPoint.w<.5&&track.y<118.&&max(neckTrace.x,neckTrace.y)>.001){
+   if(tile<.5&&sectionPoint.w<.5&&track.y<118.&&neckTrace>.001){
     float skin=(1.-clothMask)*(1.-lockWeight)*(1.-smoothstep(.02,.28,abs(zone)));
-    if(neckTrace.x>.001&&track.y>94.&&track.z<16.&&track.z> -26.){
+    if(track.y>94.&&track.z<16.&&track.z> -26.){
      float tube=(1.-smoothstep(12.,16.,track.z))*smoothstep(-26.,-18.,track.z);
      tube*=1.-smoothstep(13.5,17.,abs(track.x-314.));
      float d=abs(track.y-103.6+.046*track.z);
      float line=1.-smoothstep(1.65,4.15,d);
      float rim=(1.-smoothstep(2.8,8.6,d))*(.77+.15*sin(2.9*track.x+.7*track.z));
-     float level=neckTrace.x*skin*tube;
+     float level=neckTrace*skin*tube;
      diffuseColor.rgb*=1.-level*(vec3(.19,.39,.32)*line+vec3(.029,.32,.21)*rim);
      microHeight+=level*(.06*rim-.175*line);
-    }
-    if(neckTrace.y>.001){
-     float faceMask=smoothstep(1.,21.,raw.z)*(1.-smoothstep(89.,101.,raw.y));
-     faceMask*=skin*smoothstep(20.,42.,raw.y)*(1.-smoothstep(29.,37.,abs(raw.x)));
-     float cool=smoothstep(.01,.54,neckTrace.y),violet=smoothstep(.37,.99,neckTrace.y);
-     vec3 tone=mix(vec3(.51,.83,.98),vec3(.59,.34,.73),violet);
-     diffuseColor.rgb*=mix(vec3(1.),tone,cool*faceMask);
     }
    }
    if(hasInk>.5){
@@ -794,6 +797,7 @@ function* bindPatient(T,parent,skull){
  tissue.patch.customDepthMaterial=cranial.depth
  const precision=makePrecision(T,geo,surfaceIndex,hands,feet,locks,face,skull,sections.regionAt)
  const collarSurface={mesh,sections,surfaceIndex,precision,locks,skull}
+ const jewels=typeof makeJewelry==='function'?makeJewelry(T,parent,collarSurface):null
  yield 'fitting'
  const footwear=typeof makeFootwear==='function'?makeFootwear(T,parent,scan,feet,bind,local,pos,sections.copies):null
  if(footwear)mesh.userData.cuff=footwear.cuff
@@ -815,7 +819,7 @@ function* bindPatient(T,parent,skull){
  // A fused seam across the legs or between the hand and pleats must not
  // become a long triangle during articulation. Keep the shoulder transition.
  let topology='',revision=-1,heatStamp=0
- let original,fitted
+ let original,fitted,uncut,cutToken=''
  const joins=[]
  function nativeFaces(){
   const out=[],patch=scan.patches
@@ -844,13 +848,20 @@ function* bindPatient(T,parent,skull){
   const clipping=sections.reset(),fit=dressFit(s.outfit),patch=scan.patches
   geo.clearGroups()
   full=fit.native
-  if(!full)tailor.cut(fit)
-  bottoms.cut(fit)
-  blouses.cut(fit)
+  // A first distal split uses the same bind coordinates and pattern
+  // as the whole mesh. It only appends new rows past the base scan.
+  const token=[s.outfit,s.tights||0,patternTag(fit),hair.visible].join('|')
+  const preserve=clipping&&uncut&&cutToken===token&&!signature&&!simulation.gone&&
+   !fragments.groups.length&&!trunk.cuts.length&&ids.every(id=>rig[id].cuts.every(p=>p.y>140))
+  if(!preserve){
+   if(!full)tailor.cut(fit)
+   bottoms.cut(fit)
+   blouses.cut(fit)
+   mapProjection()
+  }
   if(full||fit.hybrid)original??=nativeFaces()
   const join=fit.hybrid?(joins[+fit.blouse]??=sewWaist(pattern,original,fit,region,rest,bind)):null
   pattern.join=join
-  mapProjection()
   // Keep canonical faces separate from the writable draw buffer.
   // Reuse them on ordinary changes instead of pushing ~650k indices
   // through a temporary JS array and duplicating the lot for picking.
@@ -858,25 +869,40 @@ function* bindPatient(T,parent,skull){
    fitted=new Uint32Array(pattern.keep.length+pattern.index.length)
    fitted.set(pattern.keep);fitted.set(pattern.index,pattern.keep.length)
   }
-  let F=full?original:join?join.index:fitted
-  if(!hair.visible)F=hair.withoutLocks(F)
-  let out=clipping?[]:F
-  if(clipping){
+  let F=preserve?uncut:full?original:join?join.index:fitted
+  if(!hair.visible&&!preserve)F=hair.withoutLocks(F)
+  uncut=!clipping&&!signature&&!simulation.gone?F:null
+  cutToken=token
+  const direct=clipping&&geo.index&&!signature&&!fragments.groups.length&&!simulation.gone
+  let out=direct?sections.stream(F,geo.index.array,token):clipping?[]:F
+  if(clipping&&!direct){
    for(let i=0;i<F.length;i+=3){
     const a=F[i],b=F[i+1],c=F[i+2]
     if(!sections.clip(a,b,c,out))out.push(a,b,c)
    }
   }
-  sections.finish(out)
+  if(!direct)sections.finish(out)
   if(signature||fragments.groups.length)out=fragments.build(out,signature)
   if(simulation.gone)wasteFilter(out,sections.regionAt,bind,rest,n,fragments)
   // Pattern and cut changes also rewrite the copied finger attributes.
   // On other frames only the contiguous foot and hand ranges are sent to the GPU.
   geo.attributes.finger.clearUpdateRanges()
   geo.attributes.finger.addUpdateRange(0,(n+sections.stats.used)*4)
+  // A second edit before the renderer consumes the first one must
+  // include both. Non-partition changes may rewrite the base chart.
+  for(const name of ['rest','uv','repair','fillWeight','bindPoint','section','hitPage']){
+   const attr=geo.attributes[name]
+   const start=preserve&&sections.stats.used&&!attr.updateRanges.length?n:0
+   attr.clearUpdateRanges()
+   attr.addUpdateRange(start*attr.itemSize,(n+sections.stats.used-start)*attr.itemSize)
+  }
   if(!geo.index)geo.setIndex(new T.BufferAttribute(new Uint32Array(indices+patch.length+sectionSlots*7),1))
-  geo.index.array.set(out);geo.index.needsUpdate=true;geo.setDrawRange(0,out.length)
-  surfaceIndex.build(clipping||signature?null:F)
+  if(!direct)geo.index.array.set(out)
+  geo.index.clearUpdateRanges()
+  if(out.length)geo.index.addUpdateRange(0,out.length)
+  geo.index.needsUpdate=true;geo.setDrawRange(0,out.length)
+  surfaceIndex.build(clipping||signature?null:F,direct&&preserve)
+  if(direct&&preserve)neckSurface.partition()
  }
  function pick(h,anchor){
   const {a,b,c}=h.face
@@ -1879,13 +1905,21 @@ function* bindPatient(T,parent,skull){
   dyes.refresh()
   if(cutVersion!==dyes.cutVersion)fitCrown(visor,ribbon,silk)
   footwear?.restore()
-  const uncinched=simulation.machine?.restoreSkin?.()
+  const unadorned=jewels?.restore()
+  const uncinched=simulation.machine?.restoreSkin?.()||unadorned
   const unbound=simulation.bonds?.restore()||uncinched
   const restored=precision.restore()||unbound
   fabric.restore()
   showDetail.value=s.detail?1:0
   recoveryTint.value.set(waking.elapsed*.49,waking.shade)
-  neckTrace.value.set(s.collarMark||0,s.collarTint||0)
+  if(lastSkin!==(s.skinTone||'')){
+   lastSkin=s.skinTone||''
+   if(lastSkin){
+    const ref=new T.Color(skinOriginal),color=new T.Color(lastSkin)
+    skinTint.value.set(color.r/ref.r,color.g/ref.g,color.b/ref.b,1)
+   }else skinTint.value.set(1,1,1,0)
+  }
+  neckTrace.value=s.collarMark||0
   fireActive.value=s.radiant?1:0
   if(s.radiant)fireDose.value.set(s.radiant)
   heatedFabric.value=s.heatedOutfit===s.outfit?1:0
@@ -1899,9 +1933,12 @@ function* bindPatient(T,parent,skull){
   if(program!==wardrobeProgram){wardrobeProgram=program;mat.needsUpdate=true}
   customDress.value=fit.up;lowerDress.value=fit.down;wardPalette.value=s.palette||0
   connect(full)
+  const sweep=simulation.machine?.current
+  if(uncut&&sweep?.engaged&&sweep.candidates)sections.anticipate(uncut,sweep.candidates,cutToken)
   const hot=typeof heatRevision!=='undefined'?heatRevision:0
-  if(markRevision!==revision||hot!==heatStamp){
-   revision=markRevision;heatStamp=hot
+  const ink=typeof inkRevision!=='undefined'?inkRevision:markRevision
+  if(ink!==revision||hot!==heatStamp){
+   revision=ink;heatStamp=hot
    stamp.needsUpdate=true
   }
   profile?.mark('clothing')
@@ -2152,7 +2189,8 @@ function* bindPatient(T,parent,skull){
   const pulled=precision.apply()
   const bonded=simulation.bonds?.pose(inside)
   const field=simulation.field?.pose(inside)
-  const pinched=simulation.machine?.fitCollar?.(collarSurface)||field||bonded||pulled||restored
+  const cinched=simulation.machine?.fitCollar?.(collarSurface)
+  const pinched=jewels?.pose(t,inside,rows)||cinched||field||bonded||pulled||restored
   const weltMoved=footwear?.pressCuffs(norm,rows)
   footwear?.pose(t,rows,legRest&&!pinched&&!weltMoved)
   profile?.mark('clothing')
@@ -2246,7 +2284,7 @@ function* bindPatient(T,parent,skull){
    u:u.clone().multiplyScalar(r.ct).addScaledVector(n,r.st),
    n:n.multiplyScalar(r.ct).addScaledVector(u,-r.st)}
  }
- return {mesh,skull,dyes,ears,brows,get accelerated(){return !!pool.ops},get meshBytes(){return pool.used},nails,trims,facings,tights,fabric,update,fitCrown,map,ink,get lastRevision(){return revision},sections,fragments,throat,surfaceIndex,tissue,precision,footwear,locks,hair,eyes,face,dentition,cranial,organs,cuttingFrame,connect,feet,vertexCount:n,scanned,pattern,tailor,seatContact,interior}
+ return {mesh,skull,dyes,jewels,ears,brows,get accelerated(){return !!pool.ops},get meshBytes(){return pool.used},nails,trims,facings,tights,fabric,update,fitCrown,map,ink,get lastRevision(){return revision},sections,fragments,throat,surfaceIndex,tissue,precision,footwear,locks,hair,eyes,face,dentition,cranial,organs,cuttingFrame,connect,feet,vertexCount:n,scanned,pattern,tailor,seatContact,interior}
 }
 
 // Only smooth the small zones where skin and cloth were welded. Rebuild

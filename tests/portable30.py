@@ -65,6 +65,9 @@ def confirm(folder, browser=False):
                 card = f'assets/r30/{style}{mode}.webp'
                 assert b'data:image/webp;base64,' + b64encode(src.read(card)) in guide, card
         assert b'Undying.html?trial=30&focus=coats&piece=' in guide
+        assert b'Undying.html?trial=30&amp;focus=jewelry' in guide
+        assert b'Undying.html?trial=30&amp;focus=skin' in guide
+        assert {'jewelry.js','dressing.js','tests/jewelry.js','tests/dressing.cjs'} <= set(src.namelist())
         assert {'tests/coats.js', 'tests/cuffs.js', 'tests/coat-contact.js', 'tests/coat-folds.js',
                 'tests/mobile-view.js', 'tests/coat-standby.js', 'coat-room.js', 'coat-pattern.js', 'coat.js', 'millinery.js', 'lacquer.js', 'woodland.js', 'interiors.js', 'atelier.js',
                 'tools/build.py', 'tools/export-atelier.cjs', 'tests/portable30.py',

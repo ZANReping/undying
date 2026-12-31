@@ -55,6 +55,7 @@ function makeSalon(canvas,mode,original){
    brow?{dy:5,dz:33,span:50,width:75,bare:bareHair}:hair?{dy:(span-148)*.426,dz:0,span,width}:{dy:10.5,dz:32,span:66,width:80,bare:bareHair}
   canvas.headPreview=bare?false:null
   canvas.edit=(canvas.edit||0)+1
+  canvas.bookBadge?.()
  }
  function banner(){
   const label=el('closetCurrent'),list=current()

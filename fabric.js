@@ -245,7 +245,16 @@ function makeFabric(geometry,sections,surface,pattern){
    version=-1;moving=false;stats.active=stats.speed=stats.velocity=0
    return prior
   }
-  if(version!==surface.version)build(fit)
+  if(version!==surface.version){
+   // All base vertices stay in place on a distal partition. Reuse
+   // spring stations and their momentum only if every new plane is
+   // beyond its panel, including the hem allowance. A cut across
+   // even one sleeve still rebuilds its links before the next step.
+   const same=version>=0&&surface.partitionOf===version&&panels.every(p=>
+    p.id===3||rig[p.id].cuts.every(c=>c.y>p.hi+10.1))
+   if(same)version=surface.version
+   else build(fit)
+  }
   if(t===last){
    for(const p of panels)if(p.active>.001)apply(p)
    return moving

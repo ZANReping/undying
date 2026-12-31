@@ -250,14 +250,14 @@ const actionCues=(()=>{
   }
   if(!fireLoop||!live.has(fireLoop)||ctx!==audio||ctx.state==='closed'){
    if(!wake()||!buffer)return
-   fireLoop=sound('burn',.085,.81,0,5,true)
+   fireLoop=sound('burn',.01,.81,0,5,true)
    if(!fireLoop)return
    fireLoop.heat=-1
   }
   const heat=clamp(m.heat,0,1)
   if(heat===fireLoop.heat)return
   fireLoop.heat=heat
-  fireLoop.vol.gain.setTargetAtTime(.085+.131*heat,ctx.currentTime,.12)
+  fireLoop.vol.gain.setTargetAtTime(.012+.204*Math.sqrt(heat)*(.65+.35*heat),ctx.currentTime,.12)
   fireLoop.node.playbackRate.setTargetAtTime(.81+.084*heat,ctx.currentTime,.16)
  }
  return {prepare,wake,hush,hold,stroke,tool,hearth}

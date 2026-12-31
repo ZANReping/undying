@@ -9,11 +9,16 @@ function makeSurface(T,mesh,geo,sections,pool){
  const A=geo.attributes,bind=A.bindPoint.array,pos=A.position.array
  const box=()=>new T.Box3(),point=new T.Vector3(),local=new T.Ray(),inverse=new T.Matrix4()
  const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3(),hit=new T.Vector3()
- let refit=7,triangles,blocks,offsets,version=0
+ let refit=7,triangles,blocks,offsets,version=0,torsoVersion=0,partitionOf=-1
  let native,packed,seen,extra
- function build(canonical){
+ function build(canonical,distal=false){
   triangles=canonical??geo.index.array.slice(0,geo.drawRange.count)
+  // A certified partition of a previously whole mesh only changed
+  // head/limb triangles. Keep the torso raster, but invalidate all
+  // picks, which still refer to the old index buffer.
+  partitionOf=distal?version:-1
   blocks=null;version++;refit=7
+  if(!distal)torsoVersion=version
  }
  function bins(){
   if(blocks)return blocks
@@ -117,6 +122,7 @@ function makeSurface(T,mesh,geo,sections,pool){
   for(const block of blocks){
    if(!local.intersectsBox(block.current))continue
    for(const j of block.list){
+    if(rc.skipLocks&&rc.skipLocks[F[j]]>0)continue
     a.fromArray(pos,3*F[j]);b.fromArray(pos,3*F[j+1]);c.fromArray(pos,3*F[j+2])
     if(!local.intersectTriangle(a,b,c,false,hit))continue
     const d=hit.distanceToSquared(local.origin)
@@ -305,7 +311,7 @@ function makeSurface(T,mesh,geo,sections,pool){
   }
   return {radius,sample}
  }
- return {guideContour,build,bins,updateBounds,get vertexOffsets(){return offsets},anchor,barFrame,tangent,gripFrame,refitPoint,get triangles(){return triangles},get version(){return version},moved(armsStill,legsStill){
+ return {guideContour,build,bins,updateBounds,get partitionOf(){return partitionOf},get torsoVersion(){return torsoVersion},get vertexOffsets(){return offsets},anchor,barFrame,tangent,gripFrame,refitPoint,get triangles(){return triangles},get version(){return version},moved(armsStill,legsStill){
   // Accumulate invalidations across frames without a pointer event.
   refit|=1|(armsStill?0:2)|(legsStill?0:4)
  }}

@@ -438,6 +438,9 @@ function neckContour(x,z){
 // Build one normal stencil from the visible triangles of the active fit.
 function makeNeckSurface(surface,pattern,rest,bind,P,N,region,hair){
  let version=-1,groups,tri,sum
+ // Dense vertex lookup keeps the cost of a topology edit proportional
+ // to the local work. Most of the scan is well outside the neckline.
+ const offset=new Int32Array(region.length)
  const bell=x=>Math.exp(-x*x)
  // Use a shared analytic neck profile for the two very different
  // tessellations of a fitted collar. Store both tangents at rest so
@@ -499,11 +502,12 @@ function makeNeckSurface(surface,pattern,rest,bind,P,N,region,hair){
   // is rigged to their parents, which change only on a topology edit.
   version=surface.version
   const F=surface.triangles,count=F.length
-  const map=new Map(),dest=new Map(),faces=[],fitted=!dressFit(s.outfit).blouse
+  const map=new Map(),faces=[],fitted=!dressFit(s.outfit).blouse
+  offset.fill(-1)
   groups=[]
   for(let j=0;j<count;j++){
    const i=F[j],k=i*3,id=region[i]
-   if(hair?.[i]>0||(id!==0&&id!==3)||i>=pattern.end||bind[k+1]<69||bind[k+1]>125||Math.abs(rest[k])>29||dest.has(i))continue
+   if(hair?.[i]>0||(id!==0&&id!==3)||i>=pattern.end||bind[k+1]<69||bind[k+1]>125||Math.abs(rest[k])>29||offset[i]>=0)continue
    const x=rest[k],w=Math.abs(x),y=bind[k+1],z=rest[k+2],graded=i>=pattern.base
    const curve=fitted||id===0?column(i,y,x,z,id===0,fitted):null
    const mask=curve?.blend===1?1:id===0?neckSkinWeight(w,rest[k+1],z):footSoft(29,15,w)*footSoft(125,113,y)*footSoft(-29,-21,z)
@@ -542,23 +546,23 @@ function makeNeckSurface(surface,pattern,rest,bind,P,N,region,hair){
    // A material island can list its UV duplicate before the
    // representative used in the seam. Use the same fixed rim angle.
    if(fitted&&pattern.neckPhase.has(i))groups[h].curve=curve
-   groups[h].all.push(k);dest.set(i,h*3)
+   groups[h].all.push(k);offset[i]=h*3
   }
   // The exported scan keeps unused twins for UV islands. A fitted
   // neckline may reference only their representative this frame.
   for(let i=0;i<pattern.base;i++){
    const k=3*i
-   if(hair?.[i]>0||region[i]!==0||bind[k+1]<69||bind[k+1]>111||dest.has(i))continue
+   if(hair?.[i]>0||region[i]!==0||bind[k+1]<69||bind[k+1]>111||offset[i]>=0)continue
    const h=map.get('0/'+rest[k]+'/'+rest[k+1]+'/'+rest[k+2])
    if(h!=null)groups[h].all.push(k)
   }
   for(let j=0;j<count;j+=3){
-   const a=F[j],b=F[j+1],c=F[j+2],u=dest.get(a),v=dest.get(b),w=dest.get(c)
-   if(u==null&&v==null&&w==null)continue
+   const a=F[j],b=F[j+1],c=F[j+2],u=offset[a]??-1,v=offset[b]??-1,w=offset[c]??-1
+   if(u<0&&v<0&&w<0)continue
    // The clipper writes new rim samples after posing. Their old
    // positions must never enter a neighbour stencil on either side.
    if(neckJoint.mark&&(a>=pattern.end||b>=pattern.end||c>=pattern.end))continue
-   faces.push(3*a,3*b,3*c,u??-1,v??-1,w??-1)
+   faces.push(3*a,3*b,3*c,u,v,w)
   }
   tri=Int32Array.from(faces);sum=new Float32Array(groups.length*3)
   if(fitted&&!neckJoint.mark)settleCollar()
@@ -568,7 +572,28 @@ function makeNeckSurface(surface,pattern,rest,bind,P,N,region,hair){
    r.pad=lerp(r.pad,footSoft(80,91,c.y)*footSoft(118,104,c.y),c.blend)
   }
  }
- return function pose(M,tc,ts){
+ // A distal split cannot affect the collar stencil. After a neck split
+ // retain the welded groups at their last fitted shape and exclude just
+ // those faces replaced by the two new rims. This avoids a jump in
+ // shape when the two transforms become independent.
+ pose.partition=()=>{
+  if(!groups||version!==surface.version-1)return
+  version=surface.version
+  if(!neckJoint.mark)return
+  let to=0
+  for(let i=0;i<tri.length;i+=6){
+   const a=tri[i],b=tri[i+1],c=tri[i+2]
+   if(region[a/3]===0&&region[b/3]===0&&region[c/3]===0&&
+      Math.max(rest[a+2],rest[b+2],rest[c+2])>=-26&&
+      Math.min(bind[a+1],bind[b+1],bind[c+1])<neckLine&&
+      Math.max(bind[a+1],bind[b+1],bind[c+1])>=neckLine)continue
+   if(to!==i)for(let k=0;k<6;k++)tri[to+k]=tri[i+k]
+   to+=6
+  }
+  tri=tri.subarray(0,to)
+ }
+ return pose
+ function pose(M,tc,ts){
   const split=!!neckJoint.mark
   if(version!==surface.version)setup()
   const d=trunk.upper,turn=split?0:faceState.orientation-Math.atan2(ts,tc)
