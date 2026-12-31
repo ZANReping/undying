@@ -45,6 +45,7 @@ function* bindPatient(T,parent,skull){
  const eyes=makeEyes(T,skull,face,showDetail),dentition=makeMouth(T,skull,face)
  const ink=makeInk(T)
  const hairFrame={value:new T.Matrix3()}
+ const fireDose={value:new Float32Array(36)},fireActive={value:0},heatedFabric={value:0},neckTrace={value:0}
  const footR={value:new T.Vector4()},footL={value:new T.Vector4()}
  const creaseR={value:new T.Vector4()},creaseL={value:new T.Vector4()}
  const deepR={value:new T.Vector4()},deepL={value:new T.Vector4()}
@@ -69,7 +70,11 @@ function* bindPatient(T,parent,skull){
   const scan=program==='scan',basic=program!=='layers'
   const prefix=(scan?'#define NATIVE_SCAN\n':'')+(basic?'#define BASIC_WEAVE\n':'')
   Object.assign(shader.uniforms,{...textile.uniforms,tightsStyle:tights?.style||{value:0},cranialPlane:cranial.plane,customDress,lowerDress,garmentLayers,wardPalette,showDetail,recoveryTint,hairFrame,footR,footL,creaseR,creaseL,deepR,deepL,creaseLoad,...face.uniforms,...dyes.fibre,...dyes.pigment,...ink.uniforms})
+  Object.assign(shader.uniforms,{fireDose,fireActive,heatedFabric,neckTrace})
   shader.vertexShader=`
+   uniform vec3 fireDose[12];
+   uniform float fireActive;
+   varying float broil;
    uniform vec4 creaseR,creaseL,deepR,deepL;uniform vec2 creaseLoad;
    attribute float repair,fillWeight,feature;
    attribute vec2 hitPage,cinch;varying vec4 page;
@@ -83,6 +88,34 @@ function* bindPatient(T,parent,skull){
    #include <begin_vertex>
    blend=repair;cover=min(1.,fillWeight);zone=feature;page=vec4(hitPage,cinch);hand=finger;sectionPoint=section;
    armPage=hitPage.x>.5&&hitPage.x<2.5?1.:0.;
+   // Interpolate exposure across chart boundaries in material space.
+   // The directional term follows a turn without camera-space bands.
+   broil=0.;
+   if(fireActive>.5&&section.w<.5){
+    float y=bindPoint.y;
+    vec3 flux=mix(fireDose[0],fireDose[1],smoothstep(78.,128.,y));
+    flux=mix(flux,fireDose[2],smoothstep(143.,200.,y));
+    flux=mix(flux,fireDose[3],smoothstep(204.,253.,y));
+    float dx=bindPoint.x-314.;
+    if(hitPage.x>.5){
+     bool upper=hitPage.x<2.5;
+     float handSign=(hitPage.x<1.5||(hitPage.x>2.5&&hitPage.x<3.5))?-1.:1.;
+     vec3 run;
+     if(upper){
+      float elbow=smoothstep(166.,225.,y);
+      run=handSign<0.?mix(fireDose[4],fireDose[5],elbow):mix(fireDose[6],fireDose[7],elbow);
+     }else{
+      float knee=smoothstep(358.,430.,y);
+      run=handSign<0.?mix(fireDose[8],fireDose[9],knee):mix(fireDose[10],fireDose[11],knee);
+     }
+     float w=upper?smoothstep(121.,163.,y):smoothstep(272.,326.,y);
+     flux=mix(flux,run,w);
+     float shift=upper?mix(44.,73.,smoothstep(125.,266.,y)):mix(24.,31.,smoothstep(337.,542.,y));
+     dx-=w*handSign*shift;
+    }
+    vec2 radial=vec2(dx,hitPage.y);
+    broil=clamp(flux.x+dot(radial,flux.yz)/max(6.,length(radial)),0.,1.);
+   }
    earShade=max(0.,fillWeight-1.);
    // Opposing surfaces occlude diffuse light only at the actual fold.
    // Share a varying with the ear relief on the disjoint head mesh.
@@ -124,6 +157,8 @@ function* bindPatient(T,parent,skull){
     uniform float customDress,lowerDress;
    #endif
    uniform vec4 garmentLayers;
+   uniform float neckTrace,heatedFabric;
+   varying float broil;
    uniform vec3 cranialPlane;
    uniform vec2 recoveryTint;
    uniform float openFringe;
@@ -427,6 +462,27 @@ function* bindPatient(T,parent,skull){
     microHeight+=bite*(.12*welt-.21*imprint);
     tissueWeight=max(tissueWeight,bite*(1.-smoothstep(2.5,4.8,d)));
    }
+   // As pressure fades, the residual mark stays on the neck chart.
+   // Neither the hair nor a collar worn over it inherits the mark.
+   if(neckTrace>.001&&tile<.5&&sectionPoint.w<.5&&abs(track.y-102.)<11.){
+    float d=abs(track.y-102.+.046*track.z);
+    float skin=(1.-smoothstep(15.,22.,abs(track.x-314.)))*(1.-clothMask)*(1.-lockWeight);
+    float line=1.-smoothstep(1.65,4.15,d);
+    float rim=(1.-smoothstep(2.8,8.6,d))*(.77+.15*sin(2.9*track.x+.7*track.z));
+    float level=neckTrace*skin;
+    diffuseColor.rgb*=1.-level*(vec3(.19,.39,.32)*line+vec3(.029,.32,.21)*rim);
+    microHeight+=level*(.06*rim-.175*line);
+   }
+   if(broil>.0001&&sectionPoint.w<.5){
+    float heat=broil*(1.-lockWeight)*mix(1.,heatedFabric,clothMask);
+    float toast=smoothstep(.02,.62,heat);
+    float charred=smoothstep(.38,1.,heat);
+    // Keep the scan and weave detail under a broad colour ramp.
+    vec3 toastColor=diffuseColor.rgb*vec3(.77,.285,.125)+vec3(.042,.012,.004);
+    vec3 ash=diffuseColor.rgb*vec3(.145,.067,.046)+vec3(.013,.008,.009);
+    diffuseColor.rgb=mix(mix(diffuseColor.rgb,toastColor,toast),ash,charred);
+    wet*=1.-.76*toast;
+   }
    if(hasInk>.5){
     vec2 paintUV=hitUV;
     if(lockWeight>.45&&track.y<118.&&tile<.5&&sectionPoint.w<.5)paintUV.y+=896.;
@@ -723,6 +779,7 @@ function* bindPatient(T,parent,skull){
  const shadeScalp=makeScalpShade(T,scan,locks,geo,scanned,pool)
  tissue.patch.customDepthMaterial=cranial.depth
  const precision=makePrecision(T,geo,surfaceIndex,hands,feet,locks,face,skull,sections.regionAt)
+ const collarSurface={mesh,sections,surfaceIndex,precision,locks,skull}
  yield 'fitting'
  const footwear=typeof makeFootwear==='function'?makeFootwear(T,parent,scan,feet,bind,local,pos,sections.copies):null
  if(footwear)mesh.userData.cuff=footwear.cuff
@@ -1808,11 +1865,16 @@ function* bindPatient(T,parent,skull){
   dyes.refresh()
   if(cutVersion!==dyes.cutVersion)fitCrown(visor,ribbon,silk)
   footwear?.restore()
-  const unbound=simulation.bonds?.restore()
+  const uncinched=simulation.machine?.restoreSkin?.()
+  const unbound=simulation.bonds?.restore()||uncinched
   const restored=precision.restore()||unbound
   fabric.restore()
   showDetail.value=s.detail?1:0
   recoveryTint.value.set(waking.elapsed*.49,waking.shade)
+  neckTrace.value=s.collarMark||0
+  fireActive.value=s.radiant?1:0
+  if(s.radiant)fireDose.value.set(s.radiant)
+  heatedFabric.value=s.heatedOutfit===s.outfit?1:0
   const fit=dressFit(s.outfit)
   full=fit.native
   garmentLayers.value.fromArray(fit.layers)
@@ -2075,7 +2137,8 @@ function* bindPatient(T,parent,skull){
   const flowMoved=fabric.pose(t,fit)
   const pulled=precision.apply()
   const bonded=simulation.bonds?.pose(inside)
-  const pinched=simulation.field?.pose(inside)||bonded||pulled||restored
+  const field=simulation.field?.pose(inside)
+  const pinched=simulation.machine?.fitCollar?.(collarSurface)||field||bonded||pulled||restored
   const weltMoved=footwear?.pressCuffs(norm,rows)
   footwear?.pose(t,rows,legRest&&!pinched&&!weltMoved)
   profile?.mark('clothing')

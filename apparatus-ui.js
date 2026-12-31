@@ -17,7 +17,7 @@ function apparatusPicture(key){
   image=box(13,9,6,46,wood)+box(45,9,6,46,wood)+line('M14 10v43m32-43v43',edge,1.5)+box(10,6,44,6,edge)
   for(const x of [16,48])image+=dot(x,9,1.65,dark)+box(x-8,53,16,4,iron)
   if(key==='guillotine'){
-   image+=line('M21 16H43V29L21 23Z','#e1edf2',.85,'#97a6bd')+box(20,14,24,4,iron)+box(12,32,40,13,wood)+line('M13 38.5H51',dark,1)
+   image+=line('M19 16H45V29L19 24Z','#e1edf2',.85,'#97a6bd')+box(18,14,28,4,iron)+box(12,32,40,13,wood)+line('M13 38.5H51',dark,1)
    for(const x of [20,32,44])image+=dot(x,38.5,x===32?5.4:3.3,gold)+dot(x,38.5,x===32?4.45:2.5,dark)
   }else{
    image+=line('M14 23l12-12m24 12L38 11',wood,3)+line('M31 12v13c0 3-6 6-6 11a7 6 0 1 0 14 0c0-4-6-8-6-11',gold,2.4)+
@@ -30,13 +30,18 @@ function apparatusPicture(key){
   for(let i=0;i<4;i++)image+='<g transform="translate('+i*8+' '+i%2*2+')">'+line('M19 42q-5-4 1-13c-1 5 7 7 3 13',red,1,'#ffbb4f')+'</g>'
   image+=box(16,19,28,8,wood,3)+box(21,17,3,12,gold)+box(38,17,3,12,gold)+dot(50,23,6,iron)+dot(50,23,3,gold)
  }else{
-  image=dot(32,15,11,gold)+line('M19 22Q32 -6 45 22L42 54H22Z',gold,1.5,iron)+box(23,22,18,30,'#733449',6)
+  image=dot(32,16,12,'#4a3e38')
+  for(let i=-4;i<=4;i++)image+='<g transform="rotate('+i*19+' 32 16)">'+line('M30.7 5l1.3-4 1.3 4',edge,.6,gold)+'</g>'
+  image+=line('M20 54Q24 44 18 32Q14 25 23 21L24 13Q32 0 40 13L41 21Q50 25 46 32Q40 44 44 54Z','#c49367',1.5,'#25212b')+
+   line('M32 8Q43 10 39 19L35 24H29L25 19Q21 10 32 8Z',gold,.7,'#a48160')
   for(const flip of ['', 'translate(64 0) scale(-1 1)']){
-   image+='<g transform="'+flip+'">'+line('M19 22L8 17l4 34 7 3Z',gold,1.2,'#286369')
-   for(const z of [24,32,40,48])image+=line('M17 '+z+'l-4 -1 4 -2',gold,1.5,gold)+dot(28,z,1.2,edge)
+   image+='<g transform="'+flip+'">'+line('M26 14L31 16L28 17Z',dark,.8,dark)+line('M28 17L29 20',dark,.8)+
+    line('M27 25Q21 30 26 39L25 53M22 26Q18 29 23 39',iron,1.5)
+   for(const z of [27,37,49])image+=box(17,z,4,6,'#916347')+dot(24,z+2,1,edge)
    image+='</g>'
   }
-  image+=dot(32,16,5,dark)+box(15,54,34,4,gold)
+  for(const z of [29,39,50])image+=line('M20 '+z+'H44','#b88554',1.3)
+  image+=line('M32 8V54M30 21Q32 20 34 21',dark,.9)+box(16,54,32,4,iron)+box(17,54,30,1,gold)
  }
  return '<svg viewBox="0 0 64 64" aria-hidden="true">'+image+'</svg>'
 }
@@ -95,6 +100,8 @@ function apparatusHint(part,m){
  const words={rotor:'拨动轮缘 · 松手惯性旋转',crank:'拖动曲柄 · 上下翻转',heat:m.fire?'熄火':'点火',
   doorL:'拖动门扇 · 左门',doorR:'拖动门扇 · 右门',gate:m.goal?'开枷':'合枷',
   lever:'向下拉动手柄',primary:apparatusCatalog[m.key].action}
+ if(part.startsWith('dart'))return '拖动刀柄 · 取回这把飞刀'
+ if(part==='belt')return m.buckled?'松开躯干束带':'扣紧躯干束带'
  if(part.startsWith('band'))return m.engaged?(m.cuffs[part.slice(4)]?'松开':'扣紧')+'束带':'请先放入角色'
  return words[part]||apparatusCatalog[m.key].name+' · 打开操作栏'
 }
@@ -110,7 +117,8 @@ function apparatusCommands(m){
  }else if(m.key==='gallows'){
   op=['primary',m.goal?'合踏板':'开踏板']
   extra=['swing','摆动',!m.engaged||!m.goal||m.gate<.6]
-  if(busy||m.gate)message=busy?(m.goal?'开启中':'回收中'):m.engaged?'悬挂中':'已打开'
+  if(busy||m.gate)message=busy?(m.goal?'开启中':'回收中'):!m.engaged?'已打开':
+   m.stage==='stiff'?'僵直':m.stage==='motion'&&m.effort?'挣扎中':m.tension?'受力中':'绳圈松弛'
  }else if(m.key==='maiden'){
   op=['primary',m.goal?'开门':'合门']
   extra=['pause',m.waiting?'继续':'暂停',!busy]
@@ -153,22 +161,32 @@ function installApparatus(){
   dock.style.setProperty('--accent',spec.accent)
   name.textContent=spec.name
   focus.setAttribute('aria-label','对准'+spec.name)
-  const supported=(m.key==='wheel'||m.key==='spit')&&m.engaged
+  const supported=m.engaged&&(m.key==='wheel'||m.belts.length>0)
   if(!supported||m.aiming)straps.hidden=true
   volley.hidden=!m.aiming
   if(m.aiming){
    ammo.textContent='余 '+(wheelCapacity-m.darts.length)+' 把'
    clear.disabled=!m.darts.length||!!m.flight
   }
-  if(reason==='miss')say(m.darts.length>=wheelCapacity?'请先点「收回」补充飞刀。':m.flight?'请等飞刀落定。':'请从正面点选轮面。')
-  if(reason==='land')sfx(-1)
+  if(reason==='miss')say(m.darts.length>=wheelCapacity?'拖动刀柄取回单把，或点「收回」全部取回。':m.flight?'请等飞刀落定。':'请从正面点选轮面。')
+  if(reason==='far')say('距离太远，请先将对应部位拖回束带旁。')
+  if(reason==='land'||reason==='pluck')sfx(-1)
+  if(reason==='pluck')say('已取回一把飞刀。')
   el('apparatusOverview').hidden=m.engaged||m.aiming
   el('apparatusBuckle').hidden=!supported||m.aiming
   el('apparatusBuckle').setAttribute('aria-expanded',!straps.hidden)
   if(supported)for(const b of keys){
+   if(b.dataset.action==='belt'){
+    b.hidden=!m.belts.length
+    b.setAttribute('aria-pressed',!!m.buckled)
+    b.disabled=!!m.release
+    continue
+   }
    const id=b.dataset.action.slice(4)
+   b.hidden=m.key==='guillotine'
    b.setAttribute('aria-pressed',!!m.cuffs[id])
-   b.disabled=!!rig[id].mark||!!rig[id].main.gone||m.release
+   const owner=machine.link(+id)
+   b.disabled=!owner||!!owner.gone||m.release
   }
   status.textContent=cmd.message
   bind(seat,m.engaged?['release','取下角色']:['load','放入角色',!!m.bladeV])
@@ -184,7 +202,7 @@ function installApparatus(){
   if(!m||dock.hidden||t-lastMeter<55)return
   lastMeter=t
   const value=m.key==='wheel'?Math.abs(m.speed)/.085:m.key==='spit'?m.heat:
-   m.key==='guillotine'?.38*m.gate+.62*m.blade/238:m.gate
+   m.key==='guillotine'?.38*m.gate+.62*m.blade/stock.stop:m.gate
   const scale=Math.round(clamp(value,0,1)*100)
   if(scale!==bar){track.style.transform='scaleX('+scale/100+')';bar=scale}
  }
@@ -214,11 +232,12 @@ function installApparatus(){
   }
   if(action==='aim'){
    machine.resize(controls)
-   say(machine.current.aiming?'点轮面投刀，可刹车或反转。点「收回」取回全部飞刀。':'已退出投刀，可拖动轮缘和束带。')
+   say(machine.current.aiming?'点轮面投刀，拖动刀柄逐把拔回，点「收回」全部取回。':'已退出投刀，可拖动轮缘和束带。')
   }
   if(action==='load'){
    frame();say(apparatusCatalog[machine.current.key].hint)
   }
+  if(action==='belt')say(machine.current.buckled?'已扣上躯干束带。':'已松开躯干束带。')
   if(action.startsWith('band'))say(machine.current.cuffs[action.slice(4)]?'已扣紧束带。':'已松开束带，可自由拖动。')
  }
  for(const b of [seat,op,option,reverse,clear,...keys])b.onclick=act
@@ -248,7 +267,7 @@ function installApparatus(){
   if(marks.length)drawWounds()
   if(!down){
    heal=false;hitAt=performance.now();until=hitAt+640
-   flashPoint=marks.length?[marks[0].x,marks[0].y]:[314,neckLine]
+   flashPoint=marks.length?[marks[0].x,marks[0].y]:[314,type==='heat'?200:neckLine]
    if(isDown())say('等待手动恢复。')
   }
   if(type==='blade'||type==='door')sfx(2,marks[0],{cut:type==='blade'?'break':'',hurt:0})

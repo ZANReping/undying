@@ -292,6 +292,10 @@ function createFixtures(T,room){
       continue
      }
      const d=g.tag==='head'?trunk.upper:bodyShift(h.a.a.v)
+     if(p.machine&&simulation.machine?.contact(p.machine,d,h)){
+      shift=true;simulation.roomContacts++
+      break
+     }
      if(p.tag==='rail'){
       // Do not apply the same normal impulse twice after the deformed
       // support envelope has already been resolved this step.

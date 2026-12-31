@@ -505,8 +505,9 @@ function makeFeatures(T,scan,source,stamp,locks){
   const gx=passive&&slackFace.active?slackFace.x:clamp(gaze.x+f.leadX,-1,1)
   const gy=passive&&slackFace.active?slackFace.y:clamp(gaze.y+f.leadY,-1,1)
   const limit=Math.min(1,1.19/Math.max(.01,Math.hypot(gx,gy)))
-  const a=-gx*.165*limit*(1-blank)
-  const b=lerp(gy*limit*(gy<0?.096:.126),.21*.065,blank)
+  const roll=passive?0:simulation.machine?.current?.distress||0
+  const a=-gx*.165*limit*(1-blank)*(1-roll)
+  const b=lerp(lerp(gy*limit*(gy<0?.096:.126),.21*.065,blank),-.49,roll)
   const c=Math.cos(a),sA=Math.sin(a),r=Math.cos(b),t=Math.sin(b)
   rotation.set(c,0,sA,sA*t,r,-c*t,-sA*r,t,c*r)
  }
@@ -543,14 +544,15 @@ function makeFeatures(T,scan,source,stamp,locks){
   }
   const grip=!passive&&missingHemispheres()<2?(bitePreview?1:f.clench||0):0
   const bite=grip+.58*grip*(1-grip)
-  const stress=passive?0:Math.max(bite,(1-blank)*(1-tone)*clamp(f.stress*.9+.65*reaction.pull+.84*f.flinch+.44*bite,0,1))
+  const strain=passive?0:simulation.machine?.current?.distress||0
+  const stress=passive?0:Math.max(bite,.82*strain,(1-blank)*(1-tone)*clamp(f.stress*.9+.65*reaction.pull+.84*f.flinch+.44*bite,0,1))
   for(let i=0;i<2;i++){
    const d=i?1:-1,hurt=hurtAt[i]
    const flinch=passive?0:f.flinch*(reaction.side===d?1.28:.82)
    const blink=f.blink+d*(passive&&slackFace.active?slackFace.skew:waking.skew)
    const natural=clamp(blink+flinch+.21*(bitePreview?0:stress)+.56*hurt*(passive?0:1-tone),0,1)
    const droop=absent.getComponent(i)*.324
-   const active=Math.max(lidPreview??lerp(natural,1,droop),smooth(.06,.552,bite))
+   const active=Math.max(lidPreview??lerp(lerp(natural,.12,strain),1,droop),smooth(.06,.552,bite))
    const vacant=lerp(.258+d*.018+.09*hurt,1,droop)
    const lid=lerp(active,vacant,blank*(1-tone))
    // Retain each material edge independently. A second strip on the
@@ -573,7 +575,7 @@ function makeFeatures(T,scan,source,stamp,locks){
   face.bite=clenched.value=bite
   face.lip=clamp(hurtAt[3]-hurtAt[4]+.25*bite*f.biteSide+tone*slackFace.lip,-1,1)
   const lock=1-smooth(0,.64,bite)
-  face.open=lerp(lock*clamp(f.jaw+stress*(.119+.061*f.breath)+.25*hurtAt[2]*(passive?0:1-tone),0,1),.244,blank*(1-tone))
+  face.open=lerp(lock*clamp(f.jaw+.32*strain+stress*(.119+.061*f.breath)+.25*hurtAt[2]*(passive?0:1-tone),0,1),.244,blank*(1-tone))
   let bias=0
   if(face.inlet&&!held&&!bitePreview)face.open=Math.max(face.open,face.inlet)
   face.jaw=face.open

@@ -224,7 +224,6 @@ function integrateTrunk(){
 }
 function integrateSpine(){
  for(const d of trunk.bands)if(!d.gone&&!d.parked){
-  if(d===trunk.upper&&simulation.machine?.loaded)continue
   const held=grab?.n===d
   advanceBow(d,held)
   if(held&&grab.bodyTurn?.material)followSpineGrip(d,grab.bodyTurn)
@@ -1138,7 +1137,10 @@ function relaxJoint(c){
  }
  const e=c.edges.at(-1),prev=c.edges.at(-2)
  if(!prev||e.a.by!==joints[c.id][2])return
- if(c.free&&c.id<3)return articulation.freeWrist(c,e,prev)
+ // A hanging wrist has no stable azimuth. A planar return torque can
+ // pump it through a full turn every time the hand passes the plumb line.
+ if(c.id<3&&(c.free||simulation.machine?.loaded&&localMount(limbBase(c.id))))
+  return articulation.freeWrist(c,e,prev)
  if(c.resting){
   if(c.free||c.id>=3)return
   const wrist=nodeHeight(c.id,e.a)
@@ -1434,7 +1436,7 @@ function solveChain(c){
   // Bound the height difference before solving projected bone length.
   const diff=nodeHeight(id,b)-nodeHeight(id,a)
   if(loose){
-   const reach=id>=5&&mount?len:len*.987
+   const reach=mount&&(id>=5||simulation.machine?.loaded)?len:len*.987
    const overflow=diff-clamp(diff,-reach,reach)
    const share=a.invMass/(a.invMass+b.invMass)
    if(a.invMass)a.lift+=overflow*share
@@ -1664,7 +1666,8 @@ function advanceDigits(refit=false){
   const e=c.edges.at(-1)
   if(e.b.by!==joints[c.id][3])continue
   const effort=grab?.c===c?.26+.54*reaction.pull:0
-  const flex=c.id<3&&!grab?waking.curl*(c.id===1?.32:.26):0
+  const effortLoad=!c.free&&!grab?simulation.machine?.current?.effort||0:0
+  const flex=c.id<3&&!grab?waking.curl*(c.id===1?.32:.26)+.68*effortLoad:0
   const flinch=c.id<3?faceState.flinch*.79:0
   const pose=c.id<3&&handTargets[e.handPose]
   const target=pose?pose.flex:c.free?0:clamp(.09+effort+flex+flinch+Math.abs(e.lastSpeed)*.045,0,1)
@@ -1728,6 +1731,28 @@ function balancedPose(d){
   Math.abs(d.vx)+Math.abs(d.vy)+Math.abs(d.vz)<.033&&
   d.frame.omega.lengthSq()<.000001
 }
+// Alternating contacts on opposite sides of a belt can exchange a
+// subpixel correction each solve. Check both displacement and rotation
+// over eight complete solves before considering the support at rest.
+function quietFixture(r,d,m){
+ const f=d.frame,q=f.q
+ if(grab||!m.loaded||m.moving||d.gone||trunk.parts.length||neckJoint.mark||
+    !(m.current.buckled||m.current.inStock||m.current.key==='gallows'||ids.some(id=>m.current.cuffs[id]))){
+  r.supportSamples=0;return false
+ }
+ const hist=r.supportPath??=new Float64Array(56)
+ const i=r.cursor/3*7
+ const drift=Math.hypot(d.x-hist[i],d.y-hist[i+1],d.z-hist[i+2])
+ const spin=Math.abs(q.x*hist[i+3]+q.y*hist[i+4]+q.z*hist[i+5]+q.w*hist[i+6])
+ hist[i]=d.x;hist[i+1]=d.y;hist[i+2]=d.z
+ hist[i+3]=q.x;hist[i+4]=q.y;hist[i+5]=q.z;hist[i+6]=q.w
+ if(r.fixture!==m.current||r.room!==simulation.fixtures?.revision||r.revision!==markRevision){
+  r.fixture=m.current;r.supportSamples=0
+ }
+ r.supportSamples=Math.min(9,(r.supportSamples||0)+1)
+ return r.supportSamples===9&&drift<.5&&spin>.999997&&f.omega.lengthSq()<.000012&&
+  Math.abs(d.x-r.x)+Math.abs(d.y-r.y)+Math.abs(d.z-r.z)<.32&&Math.abs(q.dot(r.q))>.999998
+}
 // A chain with two supported nodes can settle independently of
 // the torso. Avoid caching a slow slide or a brief ballistic apex.
 // Whole-island motion history and broad-phase tests still apply.
@@ -1782,7 +1807,8 @@ function sleepBlocker(idle){
  if(s.physicsSleep===false)return 'disabled'
  if(sim.machine?.moving)return 'motor'
  if(grab||sim.hinge)return 'grip'
- if(d.frame.bow?.travel>.00025)return 'trunk'
+ const carried=sim.machine?.loaded&&r.carried
+ if(d.frame.bow?.travel>(carried?.001:.00025))return 'trunk'
  const balanced=balancedPose(d)
  if(sim.postures?.active&&!balanced)return 'motor'
  if(dirty||s.softness!==r.softness||r.cup!==s.cup||r.layout!==sim.groups||
@@ -1798,7 +1824,7 @@ function sleepBlocker(idle){
  if(!d.gone&&((!balanced&&(d.vx||d.vy||d.vz||d.z&&!d.frame.grounded))||
     (balanced?Math.abs(d.x-r.x)+Math.abs(d.y-r.y)+Math.abs(d.z-r.z)>.08:
      d.x!==r.x||d.y!==r.y||d.z!==r.z)||Math.abs(d.frame.q.dot(r.q))<.9999999||
-    d.frame.omega.lengthSq()>.000001))return 'trunk'
+    d.frame.omega.lengthSq()>(carried?.000012:.000001)))return 'trunk'
  if(sim.dynamic.some(c=>c.settle||Math.abs(c.rollV)>.004||c.free&&!restingChain(c,r,idle)||
     idle&&sim.webBudget&&shiftedChain(c,r)))return 'limb'
  // The gaze rotates the head against the floor. Small shifts of
@@ -1960,7 +1986,9 @@ function sampleRestIsland(){
  const seated=r.z===d.z||(floor&&r.floor||balanced)&&Math.abs(r.z-d.z)<.14&&Math.abs(r.q.dot(d.frame.q))>.99999999
  r.floor=floor;r.gazeX=gaze.x;r.gazeY=gaze.y
  const aligned=balanced?Math.abs(r.x-d.x)+Math.abs(r.y-d.y)<.02:r.x===d.x&&r.y===d.y
- const fixed=r.layout===sim.groups&&aligned&&seated&&
+ r.carried=!!sim.machine?.loaded&&quietFixture(r,d,sim.machine)
+ if(!sim.machine?.loaded){r.fixture=null;r.supportSamples=0}
+ const fixed=r.layout===sim.groups&&(aligned&&seated||r.carried)&&
   r.revision===markRevision&&r.outfit===s.outfit&&!grab
  // Fixed contacts (floor and bed rails) can oscillate about equilibrium.
  // Check both the single-tick motion and net travel over eight solves.
@@ -2233,13 +2261,14 @@ function simulate(idle=false,intermediate=false){
   if(zones)wakeNearProps(sim,true)
  }
  if(profiler)stamp=performance.now()
- if(!mounted&&(sim.postures?.active||!bedPresent()||trunk.parts.length||neckJoint.mark||grab?.n===trunk.upper||trunk.upper.z||trunk.upper.vz||trunk.upper.vx||trunk.upper.vy||turned(trunk.upper)))integrateTrunk()
+ if(mounted||sim.postures?.active||!bedPresent()||trunk.parts.length||neckJoint.mark||grab?.n===trunk.upper||trunk.upper.z||trunk.upper.vz||trunk.upper.vx||trunk.upper.vy||turned(trunk.upper))integrateTrunk()
  sim.compressed=0;sim.contacts=0;sim.roomContacts=0;sim.skullContact=false
  bodyTissue.startLoads()
  integrateSpine()
  const supports=sim.anchors?.body?sim.anchors:null
  if(supports)supports.begin()
  if(trunk.parts.length||trunk.upper.z< -3||turned(trunk.upper)||Math.abs(trunk.upper.x)>46||trunk.upper.y< -2||trunk.upper.y>75)sim.fixtures?.carriers()
+ if(mounted)machine.prepare()
  if(profiler)profiler.timed('carriers',stamp)
  stepLegReflex()
  for(const c of sim.chains)if(c.socket){
@@ -2281,7 +2310,7 @@ function simulate(idle=false,intermediate=false){
    solveChain(c);limitTravel(c)
   }
   if(supports)supports.limbs()
-  if(mounted&&(!i||i===digits||i===iterations-1))machine.project()
+  if(mounted)machine.project()
   if(i===digits){
    if(profiler)stamp=performance.now()
    advanceDigits('exact')
@@ -2302,11 +2331,12 @@ function simulate(idle=false,intermediate=false){
   for(let p=0;p<(compact?1:5);p++){
    const depth=collisionPass('exact')
    for(const c of sim.dynamic)if(!c.parked)finishContacts(c)
+   if(mounted)machine.project(true)
    if(depth<.04)break
   }
  }
  if(supports)supports.limbs(true)
- if(mounted)machine.project()
+ if(mounted)machine.project(true)
  sim.profile?.mark('constraints')
  if(profiler)stamp=performance.now()
  contactBounds('exact')
@@ -2403,7 +2433,7 @@ function simulate(idle=false,intermediate=false){
   contactBounds('exact')
   if(profiler)profiler.timed('bounds',stamp)
  }
- if(mounted&&sim.skullContact){machine.project();contactBounds('exact')}
+ if(mounted&&sim.skullContact){machine.project(true);contactBounds('exact')}
  sim.sweeping=false
  if(profiler)stamp=performance.now()
  simulation.props?.tick()

@@ -41,13 +41,16 @@
  const effects=[]
  m.onImpact((type,contact)=>{
   const e=apparatusImpact(T,a.patient,m.current,type,contact)
-  if(e)effects.push(e)
+  if(e){
+   if(e.marks.length)markRevision++
+   effects.push(e)
+  }
  })
  function restore(){
   m.deploy('')
   s.marks=[];s.coma=false;s.health=s.mind=100;s.pain=0
   s.training=baseTraining()
-  delete s.fatalReserve
+  delete s.fatalReserve;delete s.radiant;delete s.collarMark
   markRevision++
   resetCarrier()
   for(const id of ids)delete rig[id]
@@ -104,8 +107,10 @@
   const c=rig[id].main
   const d=m.current,h=d.targets[id]
   const q=new V(side(id)*h.x,h.y-d.row,h.z-d.depth).applyQuaternion(d.rotation).add(d.center)
-  const gap=q.distanceTo(local(c.nodes[2],id))
-  assert(gap<1.85,'cuff slip '+d.key+' '+id+' '+gap)
+  const off=local(c.nodes[2],id).sub(q)
+  if(d.key==='guillotine'){
+   assert(Math.hypot(off.x,off.z)<2.55&&Math.abs(off.y)<5.4,'outside slot '+off.toArray())
+  }else assert(off.length()<1.85,'cuff slip '+d.key+' '+id+' '+off.length())
   for(const e of c.edges)assert(Math.abs(local(e.a,id).distanceTo(local(e.b,id))-e.len)<.01)
  }
  function open(key){
@@ -178,7 +183,13 @@
  m.reset();seat()
  for(const id of [1,2]){
   const v=local(rig[id].main.nodes[2],id)
-  assert(v.distanceTo(new V(side(id)*96,0,242))<.1)
+  assert(Math.abs(v.x-side(id)*96)<2.55&&Math.abs(v.z-242)<2.55)
+ }
+ for(const id of [5,6]){
+  const [hip,knee,ankle,toe]=rig[id].main.nodes.map(n=>local(n,id))
+  assert(hip.z>120&&hip.z<195&&hip.y< -100,'inclined torso')
+  const slope=Math.atan2(ankle.z-knee.z,knee.y-ankle.y)
+  assert(knee.z>33&&knee.z<56&&Math.abs(slope)<.19&&toe.y<ankle.y&&ankle.y<knee.y,'kneeling')
  }
  m.command('gate');step(30)
  assert.equal(apparatusCommands(guillotine).extra[1],'落刃')
@@ -189,22 +200,79 @@
  m.begin('lever',310,310,C);m.move(310,337);m.move(310,309);m.end()
  assert(!guillotine.bladeV)
  m.begin('lever',310,310,C);m.move(310,337);m.end();step(30)
- assert(neckJoint.mark&&isDown()&&effects.length===1)
+ assert(neckJoint.mark&&isDown())
+ const swept=effects.flatMap(e=>e.marks)
+ assert.deepEqual(swept.map(q=>q.id),[2,0,1])
+ for(const id of [1,2]){
+  assert(!guillotine.cuffs[id]&&rig[id].detached?.free)
+  assert.equal(rig[id].main.end,joints[id][2])
+  assert.equal(rig[id].detached.start,joints[id][2])
+ }
+ step(42);paint()
+ for(const id of [1,2])assert(local(rig[id].detached.nodes[0],id).z<stock.height-30)
+ assert.equal(s.marks.length,3)
  assert(!m.command('gate'))
  m.command('primary');step(31)
  assert.equal(guillotine.blade,0)
+ m.command('primary');step(33)
+ assert.equal(s.marks.length,3,'duplicate cut on second stroke')
+ release()
+
+ // Raising a single wrist clear of the open stock must not cause a
+ // remote recapture or a phantom hit as either board passes its height.
+ const second=open('guillotine')
+ assert(m.load());step(40)
+ {
+  const c=rig[1].main,n=c.nodes[2],v=new V(14,-104,0).applyQuaternion(second.root.quaternion)
+  grab={c,n,edge:c.edges[1],k:1,x:n.x,y:n.y,startX:n.x,startY:n.y,spatial:true,
+   zero:n.lift,height:n.lift+60,roll:0,raise:0}
+  step(18);assert(!second.targets[1].inStock)
+  grab.x+=v.x;grab.y+=v.y;step(25)
+  m.command('gate');step(33);m.command('primary');step(33)
+  assert.deepEqual(s.marks.map(q=>q.id),[2,0])
+  assert(!rig[1].detached&&local(n,1).y< -70)
+  grab=null
+ }
  release()
 
  const gallows=open('gallows');seat()
- m.command('primary');step(112)
+ m.command('primary');step(112);paint()
  assert(gallows.tension&&gallows.drop>101&&gallows.drop<110)
- assert(effects.some(e=>e.type==='tension'))
+ assert(effects.filter(e=>e.type==='tension').length===2)
+ assert(gallows.effort>0&&gallows.distress>.8&&s.collarMark>.1)
+ assert(gallows.collar.contact.hits>=20&&gallows.collar.contact.count>0)
+ assert(a.patient.face.uniforms.eyeRotation.value.elements[5]<-.32)
+ const cinch=a.patient.mesh.geometry.getAttribute('cinch')
+ assert(cinch.array.some(v=>v>0))
  const before=gallows.swing
  assert(m.command('swing'));step(9)
  assert(Math.abs(gallows.swing-before)>.005)
- m.command('primary');step(65)
- assert(!gallows.tension&&!gallows.drop&&!gallows.gate)
+ {
+  const d=trunk.upper,base=d.z
+  grab={c:spine,n:d,spatial:true,x:d.x,y:d.y,height:base+66,zero:base,startX:d.x,startY:d.y,roll:0}
+  step(21)
+  const hp=s.health
+  step(51);paint()
+  assert(d.z>base+45&&gallows.slack>45&&!gallows.tension&&gallows.load<.01&&m.loaded)
+  assert(!cinch.array.some(v=>v>0))
+  assert.equal(s.health,hp,'slack rope caused damage')
+  grab=null;step(47);paint()
+  assert(gallows.tension&&gallows.slack<.1&&s.health<hp)
+ }
+ m.command('primary');step(65);paint()
+ assert(!gallows.tension&&gallows.drop<2&&!gallows.gate)
+ s.health=12
+ m.command('primary');step(78);paint()
+ assert(gallows.rigid>.5&&!gallows.effort&&!isDown())
+ step(70);paint()
+ assert(isDown()&&!gallows.effort&&!gallows.distress&&!gallows.rigid)
+ const last=effects.length;step(45);assert.equal(effects.length,last)
  release()
+ assert(!cinch.array.some(v=>v>0),'residual compression')
+ function idleSleep(){
+  for(let j=0;j<360&&!restIsland.asleep;j++)step()
+  assert(restIsland.asleep,m.current.key+' never slept: '+sleepBlocker(true))
+ }
 
  const wheel=open('wheel')
  function throwAt(x,z,cancel=false){
@@ -218,8 +286,7 @@
  assert.equal(wheel.darts.length,1)
  assert(!effects.length)
  m.command('clear');assert(!wheel.darts.length)
- seat();step(60)
- assert(restIsland.asleep,'static wheel never slept')
+ seat();idleSleep()
  const center=at(0,0,365)
  m.begin('rotor',center[0]+114,center[1],C)
  m.move(center[0]+102,center[1]+45);m.end();step()
@@ -233,6 +300,21 @@
  assert(m.command('band1'));step(3);restrained(1)
  m.command('brake');step(32);assert.equal(wheel.speed,0)
  m.command('reverse');step();assert(wheel.speed<0)
+ // Two touch packets per solve, then a direction reversal. The reel
+ // must advance in fixed time instead of integrating each DOM event.
+ const packet=angle=>[center[0]+85*Math.cos(angle),center[1]+85*Math.sin(angle)]
+ for(const speed of [.18,-.29]){
+  m.begin('rotor',...packet(0),C)
+  for(let tick=0;tick<47;tick++){
+   const before=wheel.angle
+   m.move(...packet(speed*(tick*2+1)));m.move(...packet(speed*(tick*2+2)))
+   assert.equal(wheel.angle,before)
+   step()
+   assert(Math.abs(wrap(wheel.angle-before))<=.079)
+   for(const id of ids)restrained(id)
+  }
+  m.end();step(17)
+ }
  m.reset();assert(m.load());step(8);paint()
  m.command('aim')
  const arm=rig[1].main.nodes
@@ -247,9 +329,35 @@
  const live=a.patient.surfaceIndex.anchor(dart,new V())
  const plotted=wheel.root.localToWorld(dart.at.clone().applyAxisAngle(new V(0,1,0),wheel.angle).add(wheel.center))
  assert(live.distanceTo(plotted)<.02,'dart lost surface')
- m.command('band1');step(3);paint()
- m.command('clear');throwAt(0,87)
+ m.command('clear')
+ assert(m.command('reset')&&m.load());step(40);paint()
+ m.command('aim');throwAt(0,87)
  assert(wheel.darts[0].anchor)
+ const slit=effects.at(-1).marks[0],count=s.marks.length
+ assert(slit.spatial&&slit.trace.length>=3&&strokeArc(slit).at(-1)>2)
+ assert(slit.trace.every(p=>p.length===4&&p.every(Number.isFinite)))
+ assert(Math.max(...slit.trace.map(p=>p[3]))>Math.max(slit.trace[0][3],slit.trace.at(-1)[3]))
+ throwAt(210,70)
+ assert(!wheel.darts[1].anchor)
+ function pull(i,cancel,travel){
+  let knife
+  wheel.root.traverse(o=>{if(o.isInstancedMesh)knife=o})
+  const matrix=new T.Matrix4()
+  knife.getMatrixAt(i,matrix)
+  const tip=new V(0,0,46).applyMatrix4(matrix).applyMatrix4(knife.matrixWorld).project(C.camera)
+  const x=313.5*(1+tip.x),y=313.5*(1-tip.y),picked=C.hit(x,y,true)
+  assert.equal(picked?.machine,'dart'+i)
+  m.begin(picked.machine,x,y,C);m.move(x+travel,y+1);m.end(cancel)
+ }
+ pull(0,true,64);pull(1,false,3)
+ assert.equal(wheel.darts.length,2,'cancel or tap removed a knife')
+ const remaining=wheel.darts[1]
+ pull(0,false,50)
+ assert.deepEqual(wheel.darts,[remaining])
+ assert(s.marks.includes(slit)&&s.marks.length===count)
+ m.command('aim');pull(0,false,33)
+ assert(!wheel.darts.length)
+ m.command('aim');throwAt(0,87)
  m.command('primary')
  for(let k=1;k<wheelCapacity;k++)throwAt(k%2?226:-230,30)
  assert.equal(wheel.darts.length,wheelCapacity)
@@ -257,29 +365,77 @@
  assert(!wheel.flight)
  m.command('clear')
  assert(!wheel.darts.length)
+ // Split two loaded chains, then split the loose forearm a second time.
+ // Only the material site in each cuff is constrained.
+ function splitAt(id,y){
+  const q=nextCut(id,y,segmentAt(id,y))
+  assert(q)
+  s.marks.push({...q,cut:true,id,p:id,i:7,time:Date.now(),seed:.13})
+  markRevision++;rebuildRig()
+ }
+ function fragment(id){
+  const c=m.link(id),h=wheel.targets[id]
+  assert(m.loaded&&wheel.cuffs[id]&&c.free&&h.chain===c)
+  const n=c.nodes.find(p=>p.by===joints[id][2])
+  assert(new V(n.x,n.y,nodeHeight(id,n)).distanceTo(h.at)<1.55)
+ }
+ splitAt(1,208);splitAt(5,352)
+ for(const n of [1,10,20]){step(n);paint();fragment(1);fragment(5)}
+ splitAt(1,242);step(20);paint();fragment(1)
+ assert.equal(m.link(1),rig[1].parts[2])
+ assert(m.command('band1'));step(35)
+ assert(!wheel.cuffs[1]&&!m.command('band1'),'distant recapture')
+ fragment(5)
+ release()
+
+ // A board behind the back only contacts in the normal direction.
+ // Once every cuff is loose the occupant must fall under gravity.
+ open('wheel');assert(m.load());step(35)
+ const mountedZ=trunk.upper.z
+ for(const id of ids)assert(m.command('band'+id))
+ step(28)
+ assert(m.loaded&&trunk.upper.z<mountedZ-42,'unsupported occupant still held in pose')
  release()
 
 
  const spit=open('spit');seat()
- m.begin('crank',340,300,C);m.move(340,319);m.end()
+ m.begin('crank',340,300,C);m.move(340,319);step(4);m.end()
  assert(spit.angle>.2)
  m.command('brake');step(32)
  m.command('primary');step(12)
  assert(spit.drive&&spit.speed>0&&!spit.heat&&!effects.length)
+ assert(m.command('belt')&&!spit.buckled)
+ assert(m.command('belt')&&spit.buckled)
+ m.command('brake');step(32)
  m.command('heat')
- step(207,true)
- assert(effects.filter(e=>e.type==='heat').length>=2)
- const contacts=effects.flatMap(e=>e.marks)
- assert(contacts.every(e=>e.i===5&&e.trace[0].every(Number.isFinite)))
- assert(new Set(contacts.map(q=>q.p)).size>=2)
+ step(210,true)
+ assert.equal(effects.filter(e=>e.type==='heat').length,1)
+ assert.equal(s.health,95)
+ assert.equal(s.heatedOutfit,s.outfit)
+ function contrast(){
+  const a=s.radiant
+  assert(a.length===36&&a.every(Number.isFinite)&&!s.marks.length)
+  return Array.from({length:12},(_,i)=>{
+   const k=i*3
+   assert(a[k]>0)
+   return Math.hypot(a[k+1],a[k+2])/a[k]
+  })
+ }
+ assert(Math.max(...contrast())>.4)
+ delete s.radiant
+ m.command('primary');step(257,true)
+ assert(Math.max(...contrast())<.14,'one turn did not even out heat')
  m.command('heat')
- const score=s.power
+ const score=s.power,dose=s.radiant.slice()
  step(82);assert(!spit.heat&&!spit.fire&&score===s.power)
+ assert.deepEqual(s.radiant,dose)
+ for(const id of [0,3,...ids])coolApparatus(id)
+ assert(!s.radiant&&!s.heatedOutfit)
+ s.radiant=[NaN];readApparatusHeat();assert(!s.radiant)
  assert(m.command('heat'))
  release()
 
- const maiden=open('maiden');seat();step(60)
- assert(restIsland.asleep,'still hands kept the cabinet awake')
+ const maiden=open('maiden');seat();idleSleep()
  m.begin('doorL',200,350,C);m.move(242,349);m.end()
  assert(maiden.gate>.35&&maiden.gate<.5&&maiden.waiting)
  const held=maiden.gate
@@ -287,11 +443,16 @@
  m.command('primary');step(12)
  assert(m.command('pause'));const positionBefore=maiden.gate
  step(15);assert.equal(maiden.gate,positionBefore)
- m.command('pause');step(30)
- const contact=effects.at(-1)
- assert.equal(contact?.type,'door')
- assert(contact.marks.length>1&&contact.marks.every(q=>q.spatial&&q.trace[0].every(Number.isFinite)))
- step(32);assert.equal(effects.length,1)
+ m.command('pause');step(30,true);paint()
+ const contacts=effects.flatMap(e=>e.marks)
+ assert(effects.every(q=>q.type==='door'))
+ assert(contacts.length>1&&contacts.every(q=>q.spatial&&q.trace[0].every(Number.isFinite)))
+ assert.equal(maiden.contacts.filter(q=>q.touched).length,contacts.length)
+ assert(maiden.gate===1&&maiden.doorCost>0&&maiden.doorCost<=48)
+ const strikes=effects.length
+ step(32);paint();assert.equal(effects.length,strikes)
+ m.command('primary');step(42);paint()
+ assert(!maiden.contacts.some(p=>p.touched)&&!maiden.doorCost)
  release()
  // Only ownership and placement are persisted. A reload cannot restart
  // a fire, reapply restraints or duplicate a pending effect.
@@ -343,6 +504,26 @@
    touch('down',from);touch('move',to);touch('up',to)
    assert(m.loaded&&!grab)
    step(6);paint()
+   m.focus(C);paint()
+   const b=trunk.upper
+   const project=(row,x=0)=>{
+    const pos=bodyPoint(new V(),b,314+x,row,0)
+    pos.y*=-1;pos.project(C.camera)
+    return [313.5*(1+pos.x),313.5*(1-pos.y)]
+   }
+   // A loaded body is still under the ordinary one-finger gesture.
+   const point=[205,215,180,231,244,152,185,265,197,252,124].flatMap(row=>[0,17,-17].map(x=>project(row,x))).find(p=>C.hit(...p,true)?.n===b)
+   assert(point,'torso inaccessible '+key+' '+width)
+   const [mx,my]=point
+   touch('down',point);assert.equal(grab?.n,b)
+   const before=new V(b.x,b.y,b.z)
+   const end=[mx+29,my-20]
+   touch('move',end);step(16)
+   const travel=before.distanceTo(new V(b.x,b.y,b.z))
+   assert(m.loaded&&travel>1&&travel<120,'load did not yield to grip '+key+' '+width+' '+travel)
+   touch('up',end)
+   assert(!grab&&m.loaded)
+   step(12);paint()
    if(key==='wheel'){
     m.command('aim')
     const targetAt=at(0,-30,370)

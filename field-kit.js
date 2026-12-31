@@ -870,7 +870,7 @@ function makeRopeContact(patient,bonds,a){
  // Intersect the triangles with three parallel planes. Each segment
  // supplies exact radii to the angular samples it crosses. This follows
  // a flat ankle, bent elbow or tapered arm without an enclosing cylinder.
- function fit(mid,axis,u,v,r,size,line){
+ function fit(mid,axis,u,v,r,size,line,level){
   radius.fill(0)
   const lo=r*.42,hi=r*1.72+.63
   const dot=(i,e)=>P[i]*e.x+P[i+1]*e.y+P[i+2]*e.z
@@ -911,7 +911,7 @@ function makeRopeContact(patient,bonds,a){
   }
   let hits=0
   for(let i=0;i<line.length;i++){
-   const q=i%count,h=2*i/(line.length-1)-1
+   const q=i%count,h=level??(2*i/(line.length-1)-1)
    const m=sample(1,q),b=sample(h<0?0:2,q)
    const d=m+Math.abs(h)*(b-m)+size*.83
    if(radius[count+q])hits++

@@ -258,6 +258,10 @@ function createControls(T,model,ward){
      !o.material.transparent||o.material.depthWrite===false&&o.geometry.type==='CylinderGeometry')&&inRay(o))barriers.push(o)
   })
   const front=ray.intersectObjects(barriers,false,roomHits)[0]
+  if(equipment&&dragMode&&ward.machine?.current?.darts.length){
+   const knife=ward.machine.pickDart(ray.ray,Math.min(h?.distance??Infinity,front?.distance??Infinity),camera)
+   if(knife)return knife
+  }
   if(cleaning){
    const drop=cleaning.hit(ray.ray,Math.min(h?.distance??Infinity,front?.distance??Infinity))
    if(drop)return drop
@@ -868,16 +872,13 @@ function createControls(T,model,ward){
    const q=mode?null:hit(x,y,true,e.button===0?'tool':'manual')
    if(e.button===1||e.shiftKey&&!(q&&(dragMode||e.button===2))||mode&&e.button===2)gesture='pan'
    else if(e.ctrlKey||e.altKey)gesture=e.ctrlKey?'roll':'orbit'
-   else if(!mode&&dragMode&&e.button===0&&ward.machine?.current?.aiming&&
+   else if(!mode&&dragMode&&e.button===0&&ward.machine?.current?.aiming&&!q?.machine?.startsWith('dart')&&
     (q?.machine||ward.machine.loaded&&q?.n&&!q.loose&&!q.c?.free)){
     gesture='machine';ward.machine.begin('throw',x,y,{camera})
    }
    else if(q?.machine){
     if(e.button===0){gesture='machine';ward.machine.begin(q.machine,x,y,{camera})}
     else gesture='orbit'
-   }
-   else if(!mode&&dragMode&&e.button===0&&ward.machine?.loaded&&q?.n===trunk.upper){
-    gesture='machine';ward.machine.begin('carrier',x,y,{camera})
    }
    else if(!mode&&dragMode&&q?.station&&e.button===0){
     gesture='station';last.control=q
@@ -999,7 +1000,7 @@ function createControls(T,model,ward){
     target.style.cursor='crosshair';reticle.style.display='none';return
    }
    const q=hit(x,y,true)
-   if(dragMode&&ward.machine?.current?.aiming&&(q?.machine||q?.n&&ward.machine.loaded)){
+   if(dragMode&&ward.machine?.current?.aiming&&!q?.machine?.startsWith('dart')&&(q?.machine||q?.n&&ward.machine.loaded)){
     target.style.cursor='crosshair'
     hoverLabel(x,y,'轮盘 · 投刀',true)
     return

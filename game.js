@@ -429,7 +429,8 @@ function recover(source){
   pad.d.fill(0);pad.load.fill(0);pad.v.fill(0)
  }
  for(const course of Object.values(s.training))course.held=0
- Object.assign(s,{health:vitalCap('health'),mind:vitalCap('mind'),pain:0,coma:false,marks:[],loose:{},combo:0,last:-1})
+ Object.assign(s,{health:vitalCap('health'),mind:vitalCap('mind'),pain:0,coma:false,marks:[],loose:{},combo:0,last:-1,collarMark:0})
+ delete s.radiant;delete s.heatedOutfit
  delete s.fatalReserve
  renewNails()
  s.cycles++
@@ -566,6 +567,7 @@ function apply(mx,my,pick,traces=[],paid=null,held=false){
     for(const id of ids)if(!rig[id].mark&&(id<3||!trunk.cuts.length))delete rig[id]
     spine.neck=vec(314,111)
    }
+   coolApparatus(p)
    renewNails(p)
    avatar.loose.restoreRegion(p);startRegrowth(p)
    const torso=p===3||p===4
@@ -586,6 +588,7 @@ function apply(mx,my,pick,traces=[],paid=null,held=false){
     if(d<min){nearest=j;min=d}
    }
    if(nearest>=0)clearContact(nearest,false)
+   else if(i===9)coolApparatus(p,.36)
   }
   amount=['生命力 +'+Math.min(14,vitalCap('health')-s.health),'痛觉 −'+Math.min(48,s.pain),'理智 +'+Math.min(45,vitalCap('mind')-s.mind),'生命力 +'+Math.min(35,vitalCap('health')-s.health)][i-8]
   line=['伤口包扎好了，谢谢。','温度降下来了……舒服多了。','脑海里的杂音消失了。','再生完成。'+regions[p]+'又有知觉了。'][i-8]
@@ -1351,7 +1354,10 @@ el('help').onclick=()=>{
  <p><b>特殊刑具</b><br>
  在「商店 → 刑具」购买，点「布置」对准装置。每次布置一台，取下角色后可收起或免费更换。右栏「刑具」展开操作，点装置名重新对准。关闭面板不会停止运行。<br>
  点「放入角色」，或先点「同框」，把躯干拖到装置入口，看到「松开放入」再松手。放入会解除角色固定点，装置需要手动启动。拖动模式下可直接操作红柄、轮缘、曲柄、开关和门扇。<br>
- 断头台先合枷再落刃。绞刑架打开踏板后，拖动身体可摆动。死亡之轮点「投刀」后，从正面点轮面投出飞刀。可反转、刹车或收回六把飞刀。轮盘和烤架的四条束带可分别调节。烤架的炉火独立控制。铁处女的门可停在任意开度。<br>
+ 放入后仍能拖动躯干和四肢。点束带图标调节手脚或躯干，亮点表示已扣紧。松开后，先把对应部位拖回附近才能再次扣上。分离的部分会保留原处的束带。<br>
+ 断头台先合枷再落刃，三个开口分别判定。绞刑架打开踏板后可拖动身体摆动，向上托起可让绳圈松弛。<br>
+ 死亡之轮点「投刀」后，从正面点轮面。拖动刀柄可单独取回，点「收回」取回全部，点「退出投刀」恢复拖动角色。<br>
+ 转叉烤架分开控制转动和炉火，转动时受热更均匀。铁处女的门可拖到任意开度，开合途中可暂停或反向。<br>
  点「取下角色」会先停机并解除约束。恢复、切换场景或重载进度会清空装置，保留购买记录。</p>
  <p><b>05　切口与修复</b><br>
  <b>手术刀</b>　点选起点后看刀尖位置和深度。鼠标用滚轮，触屏用滑块。点「下刀」后移动鼠标或在画面上划动，刀尖会从选定位置跟随轨迹。也可直接拖动刀尖，单点刀尖做短划。改点别处可重选起点。「渐深」会参考之前的深度。<br>

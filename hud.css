@@ -948,7 +948,8 @@ dialog:not([open])::backdrop{opacity:0;pointer-events:none}
 #game #apparatusDock #apparatusOverview{font-size:13px;color:var(--ice);font-weight:600}
 #apparatusStatus{flex:1;min-width:0;text-align:center;font-size:13px;color:#e5edf9;white-space:nowrap}
 #apparatusControls,#apparatusBands,#apparatusVolley{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:5px}
-#apparatusBands{grid-template-columns:repeat(4,1fr);margin-top:5px}
+#apparatusBands{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);margin-top:5px}
+#game #apparatusDock #apparatusBands [hidden]{display:none}
 #apparatusVolley{grid-template-columns:1fr 1fr 1fr;align-items:center;text-align:center;font-size:13px;color:var(--champagne);margin-top:5px}
 #game #apparatusDock #apparatusVolley button{height:34px;font-size:14px}
 #apparatusList [hidden]{display:none!important}
@@ -960,7 +961,7 @@ dialog:not([open])::backdrop{opacity:0;pointer-events:none}
 #game #apparatusDock #apparatusOccupant[data-action=release]{background:#c7e1ff22;border-color:#add5ff77;color:#d8eeff}
 #game #apparatusDock #apparatusControls button:not(:disabled):is(:hover,:focus-visible){filter:brightness(1.22)}
 #game #apparatusDock #apparatusBands button[aria-pressed=true]{background:#edbe6244;color:#ffe4ab;border-color:#edbe6299}
-#game #apparatusDock #apparatusBands button{font-size:13px;height:34px}
+#game #apparatusDock #apparatusBands button{min-width:0;padding:0 1px;white-space:nowrap;font-size:13px;height:34px}
 #apparatusBands button:before{content:'○';margin-right:3px;font-size:12px}
 #apparatusBands button[aria-pressed=true]:before{content:'●'}
 #apparatusTrack{position:absolute;bottom:0;left:0;right:0;height:3px}
@@ -975,6 +976,8 @@ dialog:not([open])::backdrop{opacity:0;pointer-events:none}
 }
 @media(max-width:385px),(max-height:530px) and (max-width:740px){
  #apparatusDock{font-size:13px}
+ #game #apparatusDock #apparatusBands button{font-size:12px}
+ #apparatusBands button:before{font-size:10px;margin-right:1px}
  #game #apparatusDock header button{min-width:28px;padding:0 3px}
  #apparatusStatus{font-size:12px}
  #game #apparatusDock #apparatusFocus i{display:none}

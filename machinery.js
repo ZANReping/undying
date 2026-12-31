@@ -8,7 +8,7 @@ function makeApparatusModel(T,m,fixtures){
  const brass=0xcca064,gold=0xf6cf82,bronze=0x94603d,red=0xb94231,ivory=0xffe6b1
  const walnut=0x703a2b,oak=0x935039,grain=0xb1764b,leather=0x4a2c26
  const frame=group(root),links=[],hosts=[],animated=[],drivers=[]
- let refreshDarts
+ let refreshDarts,collar,pickDart
  const east=new V(1,0,0),north=new V(0,0,1),ref=new T.Quaternion()
  const mat=new T.Matrix4(),query=makeTriangleQuery(T)
  function link(action='body',x=0,y=0,z=0,parent=root){
@@ -78,7 +78,7 @@ function makeApparatusModel(T,m,fixtures){
   oval(handle,red,0,2,74,10,10,7,'enamel')
   for(const h of [46,66])rod(handle,gold,[0,2,h],[0,2,h+2],9.6,'metal')
   drivers.push(()=>{
-   const arm=m.key==='guillotine'?Math.max(m.gate*.35,m.blade/238):m.gate
+   const arm=m.key==='guillotine'?Math.max(m.gate*.35,m.blade/stock.stop):m.gate
    handle.rotation.y=.45+1.98*arm+.46*m.lever
   })
  }
@@ -110,8 +110,47 @@ function makeApparatusModel(T,m,fixtures){
    box(strap,brass,0,0,r,13,12,3,'metal',1)
    box(strap,black,0,0,r+1.8,7,6,1,'metal')
    pin(base,r+2,8,-r*.38,2.6)
-   drivers.push(()=>{strap.visible=!m.engaged||!!m.cuffs[id]})
+   drivers.push(()=>{
+    strap.visible=!m.engaged||!!m.cuffs[id]
+    if(m.key==='maiden'&&!arm){
+     const h=m.targets[id]
+     c.position.set(h.x*sign,h.y-m.row,h.z-m.depth)
+    }
+   })
   }
+ }
+ // Visible straps use the same cross sections as the collision cage.
+ // The open buckle stays reachable after releasing a belt.
+ function webbing(){
+  if(!m.belts.length)return
+  const cradle=group(root)
+  const sign=m.key==='guillotine'?-1:1
+  for(const h of m.belts){
+   const y=h.row-m.row
+   const sleeve=link('belt',0,y,-m.depth,cradle)
+   const fixed=link('belt',0,y,-m.depth,cradle)
+   const {width:w,height:r}=h
+   // Separate front and rear arcs, dark edge piping and a double tongue.
+   for(const d of [-1,1]){
+    const o=d===sign?sleeve:fixed
+    const p=(u,t,offset)=>[(w+offset)*cos(pi*u),t,d*(r+offset)*sin(pi*u)]
+    patch(o,leather,'leather',36,3,(u,v)=>p(u,v*13-6.5,0),false,d>0)
+    for(const a of [-1,1]){
+     tube(o,0x291c20,Array.from({length:21},(_,i)=>p(i/20,6.6*a,0)),1.15,'leather',false,38,5)
+     tube(o,bronze,Array.from({length:21},(_,i)=>p(i/20,5*a,.5)),.51,'metal',false,35,4)
+    }
+   }
+   for(const u of [-1,1]){
+    box(fixed,gun,u*w,0,0,6,18,13,'metal',1.6)
+    box(fixed,brass,u*w,0,6*sign,4.4,13,3,'metal',.65)
+    box(sleeve,brass,u*10,0,r*sign,2.7,17,4,'metal',.8)
+    box(sleeve,brass,0,u*7.6,(r+.6)*sign,22,2.5,3,'metal',.6)
+   }
+   box(sleeve,steel,2,0,(r+1.8)*sign,16,2.4,2.6,'metal',.5)
+   drivers.push(()=>{sleeve.visible=m.engaged&&m.buckled})
+  }
+  if(m.key==='maiden')cuffs(cradle)
+  drivers.push(()=>{cradle.position.copy(m.center);cradle.quaternion.copy(m.rotation)})
  }
  // Separate hosts let a moving door update its original collision
  // boxes without re-capturing the frame or allocating new shapes.
@@ -125,10 +164,17 @@ function makeApparatusModel(T,m,fixtures){
   if(!shapes)return
   const host=fixtures.installFurniture(o,shapes)
   host.machine=m
-  // Supported surfaces are already constrained at the actual contact
-  // points. Still collide with released limbs, loose pieces and props.
-  host.ignore=g=>m.engaged&&((g.tag==='trunk'||g.tag==='skirt'||g.tag==='head'&&!neckJoint.mark)||
-   g.c&&!g.c.free&&!!m.cuffs[g.c.id])
+  // Keep the room collision solver live for both buckled and loose parts.
+  // The blade is a swept surface, not a ram pushing a supported joint.
+  host.ignore=g=>{
+   if(m.key!=='guillotine'||!m.engaged)return false
+   // The head's coarse collision envelope includes loose hair. At the
+   // aperture the contoured lip in the harness replaces that envelope.
+   if(o.userData.stock&&m.inStock&&!neckJoint.mark&&
+    (g.tag==='head'||g.tag==='trunk'&&g.start?.v<146))return true
+   return action==='primary'&&(m.inStock&&(g.tag==='head'&&!neckJoint.mark||g.tag==='trunk')||
+    g.c&&m.cuffs[g.c.id]&&m.targets[g.c.id].inStock)
+  }
   hosts.push(host)
   if(o===frame)return
   const local=shapes.map(a=>new T.Matrix4().compose(new V(...a.center),a.q||new T.Quaternion(),new V(1,1,1)))
@@ -171,11 +217,12 @@ function makeApparatusModel(T,m,fixtures){
   case 'spit':spit();break
   case 'maiden':maiden();break
  }
+ webbing()
  // Finish children first; they retain their own animated pivots.
  for(let i=links.length-1;i>=0;i--)capture(...links[i])
  capture(frame,'body')
  update()
- return {update,dispose,hosts,refreshDarts}
+ return {update,dispose,hosts,refreshDarts,collar,pickDart}
 
 
  function guillotine(){
@@ -197,32 +244,40 @@ function makeApparatusModel(T,m,fixtures){
    stripe(frame,gold,[d*72,18,547],[d*19,18,547],1)
   }
   star(frame,0,19,547,10,brass,8)
-  // Narrow rear carriage supports the torso without intersecting the
-  // outer elbows. The receiving tray is a separate concave assembly.
-  for(const x of [-56,56])for(const y of [-64,-433]){
-   post(frame,x,y,2,193,19)
-   box(frame,iron,x,y,6,32,35,12,'metal',1.8)
-  }
-  plank(frame,walnut,0,-252,184,146,457,19)
-  for(let i=-2;i<=2;i++)box(frame,leather,i*28,-252,198,27.7,451,10,'leather',2.3)
+  // A low kneeler leaves clearance for the shins, feet and rear heels.
+  // The sloping chest pad and its collision volume share the same frame.
+  plank(frame,walnut,0,-161,8,138,145,16)
   for(const d of [-1,1]){
-   box(frame,bronze,d*73,-252,188,3,454,6,'metal')
+   const x=d*34
+   plank(frame,leather,x,-164,18,62,127,9,'leather',3)
+   box(frame,leather,x,-124,23,61,46,8,'leather',3)
+   box(frame,bronze,d*69,-161,13,3,146,5,'metal')
+   post(frame,d*51,-47,2,135,19)
+   box(frame,iron,d*51,-47,6,32,35,12,'metal',1.8)
+   stripe(frame,walnut,[d*51,-86,11],[d*51,-48,79],7,'wood')
    box(frame,iron,d*52,-10,151,93,15,11,'metal',2)
   }
-  plank(frame,bronze,0,88,36,170,141,10,'metal')
+  const pad=group(frame,0,-55,140)
+  pad.rotation.x=m.incline*.84
+  box(pad,walnut,0,0,-5,115,79,14,'wood',2)
+  for(let j=-2;j<=2;j++)box(pad,leather,22*j,0,8,21.8,77,14,'leather',3)
+  for(const d of [-1,1])box(pad,bronze,d*57,0,0,3,76,5,'metal')
+  solid(frame,0,-55,140,115,78,28,3,pad.quaternion)
+  plank(frame,bronze,0,88,36,232,141,10,'metal')
   for(const d of [-1,1]){
-   plank(frame,walnut,d*83,88,70,8,141,74)
-   plank(frame,walnut,0,88+66*d,71,165,8,72)
-   for(const y of [22,154])box(frame,iron,83*d,y,69,11,13,80,'metal',2)
+   plank(frame,walnut,d*114,88,70,8,141,74)
+   plank(frame,walnut,0,88+66*d,71,228,8,72)
+   for(const y of [22,154])box(frame,iron,114*d,y,69,11,13,80,'metal',2)
   }
-  for(const h of [46,99])box(frame,brass,0,159,h,174,3,6,'metal')
-  const gate=link('gate',0,0,242)
-  const seat=group(frame,0,0,242)
+  for(const h of [46,99])box(frame,brass,0,159,h,236,3,6,'metal')
+  const gate=link('gate',0,0,stock.height)
+  const seat=link('body',0,0,stock.height)
+  seat.userData.stock=gate.userData.stock=true
   for(const sign of [1,-1]){
    const p=sign>0?gate:seat
    const path=new T.Shape()
    path.moveTo(-130,0)
-   for(const [x,r] of [[-96,14],[0,19],[96,14]]){
+   for(const [x,r] of [[-stock.wrist,14],[0,19],[stock.wrist,14]]){
     path.lineTo(x-r,0)
     for(let i=1;i<=24;i++){
      const a=pi*i/24
@@ -234,7 +289,7 @@ function makeApparatusModel(T,m,fixtures){
    }
    path.lineTo(130,0);path.lineTo(130,sign*48);path.lineTo(-130,sign*48);path.closePath()
    sheet(p,path,sign>0?oak:walnut,20,0,'wood',.9)
-   const k=sign>0?gate:frame,off=sign>0?0:242
+   const k=p,off=0
    solid(k,0,0,off+34*sign,260,20,28,1)
    for(const d of [-1,1]){
     solid(k,d*51,0,off+10*sign,60,20,20,1)
@@ -245,24 +300,24 @@ function makeApparatusModel(T,m,fixtures){
    }
    box(p,bronze,0,11,43*sign,247,2,3,'metal')
   }
-  const blade=link('primary',0,-16,438)
-  // The moving cutting edge and the threshold in the simulation share
-  // their centre height. The slide runs behind both stock halves.
-  sheet(blade,[[-87,24],[87,-24],[87,66],[-87,66]],steel,5,0)
-  sheet(blade,[[-87,24],[87,-24],[87,-15],[-87,33]],0xe7eee9,1,3.1,'metal',.12)
+  const blade=link('primary',0,-16,stock.top),w=stock.half
+  const edge=[[-w,stockEdge(-w)],[w,stockEdge(w)]]
+  sheet(blade,[...edge,[w,66],[-w,66]],steel,5,0)
+  sheet(blade,[...edge,[w,stockEdge(w)+9],[-w,stockEdge(-w)+9]],0xe7eee9,1,3.1,'metal',.12)
   plank(blade,gun,0,0,69,254,18,28,'metal')
   for(const d of [-1,1]){
    box(blade,black,d*111,0,56,17,20,66,'metal',2)
    for(const x of [46,77,111])pin(blade,d*x,10,69,4.6)
   }
-  solid(blade,0,0,34,173,5,58,1)
+  solid(blade,0,0,39,w*2,5,48,1)
+  solid(blade,0,0,9,w*2,5,17,1,new T.Quaternion().setFromAxisAngle(new V(0,1,0),Math.atan2(stock.cant,w)))
   loop(frame,bronze,0,-17,543,18,18,4)
   const cord=link('body',0,-19,531)
   rod(cord,grain,[0,0,0],[0,0,-1],2.5,'cloth')
   lever(151,32,280)
   drivers.push(()=>{
-   blade.position.z=438-m.blade
-   gate.position.z=242+93*(1-m.gate)
+   blade.position.z=stock.top-m.blade
+   gate.position.z=stock.height+93*(1-m.gate)
    cord.scale.z=22+m.blade
   })
  }
@@ -294,33 +349,115 @@ function makeApparatusModel(T,m,fixtures){
    box(frame,grain,d*82,20,752,81,1.5,4,'wood')
   }
   lever(154,36,337)
-  const anchor=[-20,10,735]
+  const anchor=[suspension.x,suspension.y,suspension.z]
   loop(frame,brass,-20,11,738,12,12,4)
   // The loop moves with the neck socket. The upper tether changes
   // length and direction independently when the suspended mass swings.
-  const noose=link('body')
-  ring(noose,grain,0,0,0,19.8,18,4.5,'cloth',42)
-  for(let i=0;i<7;i++){
+  const noose=link('body'),knot=link('body',0,0,0,noose)
+  for(let i=0;i<6;i++){
    const a=i*.83
-   ring(noose,i%2?grain:brass,-19+cos(a),8,2+4*i,5,5,2.5,'cloth',12)
+   ring(knot,i%2?grain:brass,.6*cos(a),0,1+3.65*i,4.6,4.6,2.27,'cloth',12)
   }
-  const rope=link('body',...anchor)
-  rod(rope,grain,[0,0,0],[0,0,150],3.7,'cloth')
-  for(let j=0;j<2;j++){
-   const path=[]
-   for(let k=0;k<=60;k++){
-    const a=pi*(j+k/3)
-    path.push([3.22*sin(a),3.22*cos(a),k*2.5])
+  // The live loop follows the actual cross section rather than the
+  // enclosing circle. Keep its dynamic buffers outside the static batch.
+  const weave=patch(noose,grain,'cloth',50,10,(u,v,i,j)=>{
+   const a=tau*u,t=tau*v
+   const tint=new T.Color(grain).multiplyScalar(.95+.19*cos(t*3-15*a))
+   return [(21+3*cos(t))*cos(a),(21+3*cos(t))*sin(a),3*sin(t),tint]
+  },true)
+  delete weave.userData.tint
+  const geo=weave.geometry,pos=geo.attributes.position,norm=geo.attributes.normal
+  pos.setUsage(T.DynamicDrawUsage);norm.setUsage(T.DynamicDrawUsage)
+  geo.boundingSphere=new T.Sphere(new V(),32)
+  const station=new Float32Array(50),frameQ=new T.Matrix4()
+  function refreshLoop(p){
+   const r=p?.radii
+   for(let i=0;i<50;i++){
+    const k=i>>1
+    station[i]=r?(i%2?(r[k]+r[(k+1)%25])*.5:r[k]*.78+.11*(r[(k+24)%25]+r[(k+1)%25])):21
    }
-   tube(rope,j?brass:bronze,path,1.34,'cloth',false,108,5)
+   for(let i=0;i<50;i++){
+    const a=tau*i/50,x=cos(a),y=sin(a)
+    const shift=Math.atan2(station[(i+1)%50]-station[(i+49)%50],station[i]*tau/25)
+    const ax=cos(a-shift),ay=sin(a-shift)
+    for(let j=0;j<=10;j++){
+     const k=i+50*j,t=tau*j/10
+     const R=3.16+.13*cos(t*3-15*a)
+     norm.setXYZ(k,ax*cos(t),ay*cos(t),sin(t))
+     pos.setXYZ(k,station[i]*x+R*ax*cos(t),station[i]*y+R*ay*cos(t),R*sin(t))
+    }
+   }
+   pos.needsUpdate=norm.needsUpdate=true
+   knot.position.set(station[22]*cos(tau*22/50),station[22]*sin(tau*22/50),0)
   }
-  const aim=new V()
+  // Preserve the paid-out length when a hand lifts the load. Fit the
+  // hanging arc to the measured excess, then parallel-transport a
+  // braided cross section along it in a single reusable vertex buffer.
+  const rope=link('body',...anchor),segments=42,sides=12
+  const cord=patch(rope,grain,'cloth',sides,segments,(u,v,i,j)=>{
+   const tint=new T.Color(grain).multiplyScalar(.92+.29*cos(tau*(u*3-v*13)))
+   return [4*cos(tau*u),4*sin(tau*u),v*150,tint]
+  },true)
+  delete cord.userData.tint
+  const ropePos=cord.geometry.attributes.position,ropeN=cord.geometry.attributes.normal
+  ropePos.setUsage(T.DynamicDrawUsage);ropeN.setUsage(T.DynamicDrawUsage)
+  cord.geometry.boundingSphere=new T.Sphere(new V(),355)
+  const aim=new V(),sag=new V(),tangent=new V(),right=new V(),across=new V(),stationAt=new V(),radial=new V()
+  const strand=Array.from({length:segments+1},(_,j)=>Array.from({length:sides},(_,i)=>{
+   const a=tau*i/sides
+   return [cos(a),sin(a),3.93+.36*cos(3*a-tau*j*13/segments)]
+  }))
+  function line(){
+   aim.copy(knot.position);aim.z+=suspension.offset
+   aim.applyQuaternion(noose.quaternion).add(noose.position).sub(rope.position)
+   const length=aim.length(),extra=m.engaged&&!neckJoint.mark?m.slack:0
+   sag.set(0,0,0)
+   if(extra>.08){
+    // Gravity and a small outward bias break the vertical singularity
+    // on the same side as the eyelet, keeping the loop clear of the head.
+    sag.set(-.69,.21,-1).normalize()
+    let low=0,high=length+extra
+    for(let iter=0;iter<11;iter++){
+     const t=(low+high)*.5
+     let arc=0
+     for(let i=0;i<14;i++)arc+=tangent.copy(aim).addScaledVector(sag,4*t*(1-(2*i+1)/14)).length()
+     if(arc<14*(length+extra))low=t
+     else high=t
+    }
+    sag.multiplyScalar((low+high)*.5)
+   }
+   right.set(0,1,0)
+   for(let j=0;j<=segments;j++){
+    const u=j/segments
+    stationAt.copy(aim).multiplyScalar(u).addScaledVector(sag,4*u*(1-u))
+    tangent.copy(aim).addScaledVector(sag,4-8*u).normalize()
+    if(tangent.lengthSq()<.001)tangent.set(0,0,-1)
+    if(Math.abs(right.dot(tangent))>.999)right.copy(Math.abs(tangent.x)<.8?east:north)
+    right.projectOnPlane(tangent).normalize();across.crossVectors(tangent,right)
+    for(let i=0;i<sides;i++){
+     const k=j*sides+i,[x,y,r]=strand[j][i]
+     radial.copy(right).multiplyScalar(x).addScaledVector(across,y)
+     ropeN.setXYZ(k,radial.x,radial.y,radial.z)
+     ropePos.setXYZ(k,stationAt.x+r*radial.x,stationAt.y+r*radial.y,stationAt.z+r*radial.z)
+    }
+   }
+   ropePos.needsUpdate=ropeN.needsUpdate=true
+  }
+  let fitted=false
+  refreshLoop(null)
+  collar=p=>{
+   noose.position.copy(p.c)
+   noose.quaternion.setFromRotationMatrix(frameQ.makeBasis(p.u,p.v,p.axis))
+   refreshLoop(p)
+   line();fitted=true
+   noose.updateWorldMatrix(true,true);rope.updateWorldMatrix(true,true)
+  }
   drivers.push(()=>{
+   if(m.engaged&&fitted&&!neckJoint.mark&&!trunk.upper.gone)return
+   if(fitted){refreshLoop(null);fitted=false}
    noose.position.copy(m.center)
-   noose.quaternion.copy(m.rotation).multiply(ref.setFromAxisAngle(east,pi/2))
-   aim.set(-19,8,23).applyQuaternion(noose.quaternion).add(m.center).sub(rope.position)
-   rope.scale.z=aim.length()/150
-   rope.quaternion.setFromUnitVectors(north,aim.normalize())
+   noose.quaternion.identity()
+   line()
   })
  }
 
@@ -340,7 +477,7 @@ function makeApparatusModel(T,m,fixtures){
   rod(frame,gun,[0,-127,h],[0,-17,h],47,'metal',47,34)
   const rotor=link('rotor',0,0,h)
   // A single small instanced mesh handles the entire volley, both
-  // in flight and embedded. Never let a handle block future input.
+  // in flight and embedded. Only the exposed handles are pickable.
   const knife=group()
   sheet(knife,[[0,-4],[-6,15],[-5,30],[5,30],[6,15]],steel,2,0,'metal',.5)
   sheet(knife,[[0,-3],[0,28],[5,28],[6,15]],ivory,.6,1.2,'metal',.2)
@@ -358,7 +495,10 @@ function makeApparatusModel(T,m,fixtures){
    let n=0
    for(const shot of m.darts){
     pose.position.copy(shot.at).applyAxisAngle(axle,m.angle).add(m.center)
-    pose.rotation.set(-.98,m.angle+shot.turn,0,'YXZ')
+    if(shot.basis)pose.quaternion.copy(shot.basis)
+    else pose.rotation.set(-.98,m.angle+shot.turn,0,'YXZ')
+    if(shot.anchor)pose.translateZ(-8)
+    if(shot.offset)pose.position.add(shot.offset)
     pose.updateMatrix()
     set.setMatrixAt(n++,pose.matrix)
    }
@@ -370,6 +510,32 @@ function makeApparatusModel(T,m,fixtures){
    }
    set.count=n;set.visible=!!n
    if(n)set.instanceMatrix.needsUpdate=true
+  }
+  // Use a capped cylinder around each handle. Test only the six live
+  // instances and reject occluded targets behind the board or another prop.
+  const lo=new V(),hi=new V(),point=new V(),line=new V(),instance=new T.Matrix4()
+  pickDart=(ray,limit,camera)=>{
+   let best=Infinity,result=null
+   const scale=2*Math.tan(camera.fov*pi/360)/(typeof roomFrame==='undefined'?627:roomFrame.span||627)
+   for(let i=0;i<m.darts.length;i++){
+    set.getMatrixAt(i,instance)
+    instance.premultiply(set.matrixWorld)
+    lo.set(0,0,29).applyMatrix4(instance)
+    hi.set(0,0,57).applyMatrix4(instance)
+    // With a distant mobile camera an exact hit can round the squared
+    // distance just below zero. Re-evaluate from the two closest points.
+    ray.distanceSqToSegment(lo,hi,point,line)
+    const d2=point.distanceToSquared(line)
+    const distance=point.distanceTo(ray.origin)
+    const pad=clamp(11*distance*scale,8,23)
+    if(distance>limit+5||d2>pad*pad)continue
+    const score=Math.sqrt(d2)+distance*.017
+    if(score<best){
+     best=score
+     result={machine:'dart'+i,world:line.clone(),distance}
+    }
+   }
+   return result
   }
   drivers.push(refreshDarts)
   const shade=[0xd3353e,0xeba935,0x287d87,0x6d4294,0xd95333,0xe6b541,0x416d96,0x30968c,0xc54150,0x724590,0xe89b36,0x1d727e]
@@ -526,79 +692,181 @@ function makeApparatusModel(T,m,fixtures){
 
 
  function maiden(){
-  // Both shells pivot at the actual jamb, including their reliefs and
-  // swept contact boxes. An aperture in the crown keeps the face visible.
-  const halves=[]
-  m.contacts=[]
-  const side=[[-96,30],[-80,82],[-89,246],[-108,430],[-95,512],[-63,580],[-42,605],[0,618]]
-  const shape=side.concat(side.slice(0,-1).reverse().map(([x,z])=>[-x,z]))
-  sheet(frame,shape,gun,27,-49)
-  solid(frame,0, -49,309,173,27,558,5)
-  sheet(frame,shape.map(([x,z])=>[x*.89,25+z*.937]),0x542335,11,-34,'leather')
-  plank(frame,black,0,7,18,271,171,33,'metal',6)
-  box(frame,brass,0,8,29,263,172,5,'metal',1.5)
-  box(frame,iron,0,15,37,216,131,10,'metal',2)
-  for(let i=-4;i<=4;i++)stripe(frame,bronze,[i*20,-55,44],[i*20,76,44],2)
-  const crown=group(frame,0,0,586)
-  loop(crown,brass,0,-28,0,63,63,6)
-  loop(crown,bronze,0,-28,0,72,72,2)
-  for(let j=-4;j<=4;j++){
-   const a=j*.3
-   stripe(crown,brass,[54*sin(a),-28,54*cos(a)],[87*sin(a),-28,87*cos(a)],2.9)
-   oval(crown,gold,88*sin(a),-28,88*cos(a),4,4,4,'metal',8)
+  // Sections follow a flared hem, recessed waist and domed cowl. The
+  // inner door, outer casting, lining, ribs and contacts share the same
+  // profile. Thickness is measured outwards, never into the occupant.
+  const halves=[],hinge=93,cy=41
+  const pewter=0x75685d,rust=0x885638,edge=0xa18561,oxide=0x343238
+  const dark=0x15131a,inset=0x25181d,claret=0x48232b
+  const rows=[[39,83,68],[73,78,66],[114,67,41],[176,63,39],[221,65,43],
+   [248,74,57],[282,86,57],[313,89,53],[357,86,47],[392,89,56],[429,88,55],
+   [459,81,48],[481,66,51],[498,59,66],[532,60,78],[562,56,77],
+   [582,48,70],[599,32,61],[610,14,43],[613,1,39]]
+  const top=rows.at(-1)[0],bottom=rows[0][0]
+  const profile=(z,k)=>{
+   let i=1
+   while(i<rows.length-1&&z>rows[i][0])i++
+   const a=rows[i-1],b=rows[i]
+   return lerp(a[k],b[k],clamp((z-a[0])/(b[0]-a[0]),0,1))
   }
+  const w=z=>profile(z,1)
+  const lining=(x,z)=>profile(z,2)-(9+.16*profile(z,2))*(x/w(z))**2
+  const tone=(col,x,z)=>new T.Color(col).lerp(new T.Color(rust),
+   .024+.11*rng()**3+.14*Math.max(0,sin(.23*x+.064*z)+.55*sin(x*.56-z*.17)-.83))
+    .multiplyScalar(.79+.16*rng()+.13*cos(x*.25+z*.026))
+  const shape=rows.map(([z,x])=>[-x,z]).concat(rows.slice().reverse().map(([z,x])=>[x,z]))
+  sheet(frame,shape,oxide,17,-54,'metal',1.6)
+  sheet(frame,shape.map(([x,z])=>[x*.96,5+z*.988]),inset,7,-44,'leather',1.2)
+  // Three narrower back plates avoid an invisible box above the shoulders.
+  for(const [z0,z1,width] of [[42,247,122],[247,473,164],[473,598,101]])
+   solid(frame,0,-54,(z0+z1)/2,width,18,z1-z0,4)
+  for(let j=-3;j<=3;j++){
+   const x=15*j
+   tube(frame,claret,rows.slice(1,16).map(([z])=>[x,-41,z]),5,'leather',false,27,7)
+  }
+  plank(frame,black,0,7,16,234,164,29,'metal',5)
+  box(frame,pewter,0,7,31,222,156,8,'metal',1.9)
+  plank(frame,iron,0,8,38,206,143,10,'metal',2)
+  for(let i=-4;i<=4;i++)stripe(frame,bronze,[i*20,-51,44],[i*20,75,44],1.15)
   for(const d of [-1,1]){
-   const hinge=d*103,cy=68
-   plank(frame,iron,d*99,13,274,13,105,471,'metal')
-   box(frame,bronze,hinge,cy,269,12,13,469,'metal',2)
-   for(const z of [104,285,468]){
-    rod(frame,brass,[hinge,cy,z-18],[hinge,cy,z+18],10,'metal')
-    for(const r of [-1,1])rod(frame,black,[hinge,cy,z+r*15],[hinge,cy,z+r*19],11,'metal')
+   box(frame,black,85*d,0,8,27,173,15,'metal',2)
+   for(const z of [14,31])pin(frame,d*84,89,z,3.6,pewter)
+  }
+  // A pierced, corroded iron crest and cast finials above the mask.
+  for(const r of [65,73])loop(frame,r===65?pewter:iron,0,-40,555,r,r,3.3)
+  for(let j=-5;j<=5;j++){
+   const a=j*.258,d=j%2?15:26
+   const p=r=>[r*sin(a),-40,555+r*cos(a)]
+   rod(frame,oxide,p(62),p(72),5.6,'metal',5,8)
+   rod(frame,j%2?rust:pewter,p(72),p(72+d),4.7,'metal',.35,7)
+   oval(frame,bronze,...p(71),5,5,5,'metal',8)
+  }
+  m.contacts=[]
+  for(const d of [-1,1]){
+   const X=hinge*d
+   // Return the casting to the backplate. Retain an opaque reveal
+   // behind each hinge even when the doors are fully spread.
+   patch(frame,oxide,'metal',7,rows.length-1,(u,v,i,j)=>{
+    const z=rows[j][0],x=w(z)
+    return [d*(x+5*sin(pi*u)),lerp(-54,lining(x,z)+4,u),z,tone(oxide,x,z)]
+   },false,d<0)
+   tube(frame,pewter,rows.map(([z,x])=>[d*x,lining(x,z),z]),2.9,'metal')
+   for(let j=1;j<rows.length-2;j++){
+    const [z0,x0]=rows[j-1],[z1,x1]=rows[j],x=(x0+x1)/2
+    solid(frame,d*(x+2),-7,(z0+z1)/2,9,81,z1-z0,2,
+     new T.Quaternion().setFromAxisAngle(new V(0,1,0),Math.atan2(d*(x1-x0),z1-z0)))
    }
-   const p=link(d<0?'doorL':'doorR',hinge,cy,0)
+   for(const z of [89,268,445]){
+    const x=d*w(z)
+    box(frame,oxide,(x+X)*.5,cy-8,z,Math.abs(X-x)+14,21,28,'metal',2)
+    rod(frame,pewter,[X,cy,z-24],[X,cy,z+24],8.3,'metal',8.3,12)
+    for(const u of [-1,1])rod(frame,bronze,[X,cy,z+u*17],[X,cy,z+u*22],10,'metal',10,12)
+   }
+   const p=link(d<0?'doorL':'doorR',X,cy,0)
    halves.push([p,d])
-   const panel=[[1,41],[92,41],[80,105],[96,238],[102,438],[90,498],[67,541],
-    [54,572],[34,593],[0,600],[0,574],[25,566],[37,549],[40,521],[32,493],[0,483]]
-   const map=(x,z)=>[d*(x-103),z]
-   sheet(p,panel.map(a=>map(...a)),0x394952,13,0,'metal',1)
-   const center=-d*55
-   solid(p,center,0,263,86,14,437,3)
-   solid(p,-d*45,0,526,36,14,92,3)
-   sheet(p,[[6,50],[82,50],[72,102],[90,248],[94,433],[79,475],[6,471]].map(a=>map(...a)),0x265057,3,8,'enamel')
-   for(const r of [0,1]){
-    const inset=r?9:3
-    const edge=panel.slice(0,8).map(([x,z])=>[d*(x-103-inset),11,z])
-    tube(p,r?bronze:brass,edge,r?1.05:2.4,'metal')
-   }
-   stripe(p,brass,[-98*d,10,49],[-98*d,10,478],2.3)
-   for(let j=0;j<11;j++)pin(p,d*(j<3?-35:j<9?-22:-28),12,72+38*j,2.6)
-   // Raised fluting and the central clasp follow their own leaves.
-   for(let i=0;i<3;i++){
-    const path=[64,132,220,320,404,458].map((z,j)=>[-d*(45+i*18+7*cos(j*1.15)),12,z])
-    tube(p,i===1?gold:bronze,path,1.7,'metal')
-   }
-   for(const z of [105,260,410]){
-    box(p,iron,center,15,z,84,7,12,'metal',1)
-    for(const x of [24,86])pin(p,-x*d,19,z,3)
-   }
-   loop(p,brass,-82*d,24,259,12,21,3)
-   star(p,-55*d,21,348,24,brass,8)
-   star(p,-55*d,24,348,12,red,8)
-   // Gilded brow, cheek guards and feathered decoration above the port.
-   const rim=panel.slice(9).map(([x,z])=>[d*(x-103),10,z])
-   tube(p,brass,rim,3,'metal')
-   for(let j=0;j<3;j++){
-    const x=(43+6*j)*d-hinge
-    sheet(p,[[x,491+j*3],[x+13*d,545],[x+8*d,558],[x-2*d,524]],j===1?brass:bronze,3,12)
-   }
-   for(let j=0;j<2;j++){
-    const x=-d*(j?43:82)
-    for(let row=0;row<8;row++){
-     const z=91+row*51+(j?9:0),length=j?35:51
-     m.contacts.push({leaf:p,x,z,length})
-     rod(p,bronze,[x,-5,z],[x,-12,z],8,'metal',7,10)
-     rod(p,steel,[x,-12,z],[x,-length,z],5.6,'metal',.43,9)
+   const map=(x,z,b=0)=>[d*x-X,lining(x,z)-cy+b,z]
+   // Use sparse analytic boxes for the moving contact surface. The
+   // steeper cap is a solid too, so there is no floating forehead.
+   for(let j=1;j<rows.length-1;j++){
+    const z0=rows[j-1][0],z1=rows[j][0],z=(z0+z1)*.5
+    const width=w(z)
+    for(const u of [.25,.75]){
+     const x=width*u,y=lining(x,z)+6
+     const slope=(lining(x+.25,z)-lining(x-.25,z))*2
+     solid(p,d*x-X,y-cy,z,width*.5*Math.hypot(1,slope),10,z1-z0+.8,2,
+      new T.Quaternion().setFromAxisAngle(north,d*Math.atan(slope)))
     }
+   }
+   // Inner lining, outer shell, reveal at the split and rolled edge.
+   for(const front of [false,true]){
+    const shade=front?oxide:inset
+    patch(p,shade,front?'metal':'leather',16,82,(u,v)=>{
+     const z=lerp(bottom,top,v),x=lerp(.56,w(z),u)
+     return [...map(x,z,front?11.6+1.1*cos(8*pi*u):0),tone(shade,x,z)]
+    },false,(d>0)===front)
+   }
+   for(const outer of [false,true])patch(p,pewter,'metal',2,82,(u,v)=>{
+    const z=lerp(bottom,top,v)
+    return map(outer?w(z):.56,z,12.6*u)
+   },false,(d<0)===outer)
+   for(const z of [bottom,top])patch(p,iron,'metal',14,1,(u,v)=>map(w(z)*u,z,12*v))
+   const rib=(col,coords,r)=>tube(p,col,coords,r,'metal',false,Math.max(10,coords.length*2),7)
+   const path=(f,z0,z1,lift,n=25)=>Array.from({length:n},(_,j)=>{
+    const z=lerp(z0,z1,j/(n-1))
+    return map(f(z),z,lift)
+   })
+   rib(pewter,path(z=>w(z)-1.7,43,606,12,45),2.3)
+   rib(rust,path(z=>w(z)-7,48,602,12,42),1.05)
+   rib(black,path(()=>2,45,482,13,41),2.6)
+   for(let j=0;j<17;j++){
+    const z=58+26*j,x=w(z)-9
+    const [a,b]=map(x,z,12)
+    pin(p,a,b,z,2.85,j%3?pewter:rust)
+   }
+   // Repeated lancet ribs converge in a pointed arch. Cold steel
+   // beading and an off-centre clasp leave the split legible.
+   for(let j=0;j<3;j++){
+    const x=z=>7+(.18+.224*j)*(w(z)-12)*Math.pow(Math.max(.001,sin(pi*(z-48)/432)),.33)
+    rib(j===1?edge:pewter,path(x,51,478,13.4,36),j===1?2.4:1.45)
+   }
+   for(const z of [83,211,277,381,446]){
+    const length=w(z)
+    patch(p,iron,'metal',12,1,(u,v)=>map(lerp(1,length,u),z+14*(v-.5),15))
+    for(const side of [-1,1]){
+     const h=z+6.7*side
+     rib(pewter,Array.from({length:10},(_,j)=>map(lerp(1,length,j/9),h,15.3)),1.2)
+    }
+    for(const x of [11,length-14]){
+     const [a,b]=map(x,z,15.5)
+     pin(p,a,b,z,3.5,edge)
+    }
+   }
+   const [cx,cy0]=map(17,326,20)
+   oval(p,iron,cx,cy0,326,10,7,14,'metal')
+   pin(p,cx,cy0+7,326,5,pewter)
+   loop(p,bronze,cx,cy0+7,309,10.8,16,3.05)
+   // Each half of the cast mask moves with its own door. Sculpt the
+   // brow, eye recess, nose, cheeks and chin into one continuous relief.
+   const width=z=>Math.sqrt(Math.max(.001,1-((z-538)/55)**2))*(z<530?34+(z-489)*.23:43)
+   function face(x,z){
+    const bump=(x0,z0,rx,rz)=>Math.exp(-(((x-x0)/rx)**2+((z-z0)/rz)**2))
+    const dome=Math.sqrt(Math.max(0,1-(x/width(z))**2))
+    return 15+dome*(8+6*bump(15,549+.14*x,16,5)+9*bump(23,528,13,9)
+      +9*bump(0,527,6,21)+10*bump(3,522,5,4)-6*bump(17,539,11,5)
+      +4*bump(3,512,11,6)+6*bump(3,499,14,8))
+   }
+   const mask=(x,z,h=0)=>map(x,z,face(x,z)+h)
+   patch(p,pewter,'metal',22,38,(u,v)=>{
+    const z=484+108*v,x=lerp(.48,width(z),u)
+    const shade=new T.Color(0x92836d).multiplyScalar(.81+.13*rng()+.16*sin(v*pi))
+    return [...mask(x,z),shade]
+   },false,d>0)
+   rib(edge,path(z=>width(z),484,592,16,32),2.5)
+   for(const k of [0,1,2]){
+    const hood=path(z=>lerp(width(z)+3,w(z)-3,k*.48),472,587-4*k,14.2,31)
+    rib(k===1?rust:pewter,hood,2)
+   }
+   const eye=(u,s)=>mask(6+24*u,537+5*u+s*Math.pow(sin(pi*u),.76),1.1)
+   patch(p,black,'matte',16,5,(u,v)=>eye(u,(v-.5)*9),false,d>0)
+   for(const a of [-1,1])rib(a>0?edge:dark,Array.from({length:15},(_,i)=>eye(i/14,a*4.5)),a>0?1.6:1)
+   const cheek=Array.from({length:10},(_,j)=>mask(19+j*.35,534-j*1.6,.64))
+   rib(dark,cheek,.8)
+   const lip=Array.from({length:10},(_,j)=>mask(.75+j*1.32,509+1.2*sin(j*.48),1.18))
+   rib(dark,lip,1.21)
+   for(const x of [3.5,8,11.5]){
+    const [a,b]=mask(x,509,1.5)
+    stripe(p,pewter,[a,b,506.5],[a,b,513],.7)
+   }
+   // Each contact point originates on the actual inner casting, with
+   // separate sockets and dark forged stems visible while open.
+   for(const [x,z,len] of [[29,102,36],[23,153,37],[26,206,34],[16,255,43],
+    [28,291,44],[62,302,28],[20,341,35],[68,366,38],[22,394,40],
+    [51,425,43],[17,447,36],[24,476,32]]){
+    const [a,b]=map(x,z)
+    m.contacts.push({leaf:p,x:a,y:b,z,length:len})
+    rod(p,pewter,[a,b+2,z],[a,b-5,z],8.1,'metal',7,9)
+    rod(p,black,[a,b-5,z],[a,b-9,z],6.2,'metal',5.6,9)
+    rod(p,steel,[a,b-9,z],[a,b-len,z],5.6,'metal',.26,8)
    }
   }
   drivers.push(()=>{

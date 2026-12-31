@@ -43,7 +43,7 @@ module.exports=function panelTest(machine,s,rig,advance){
   return parent.children
  }
  const [reverse,ammo,clear]=actions('apparatusVolley')
- const [wrist]=actions('apparatusBands')
+ const [wrist,,,,belt]=actions('apparatusBands')
  el('apparatusTrack').append(new Element())
  let saved,framed=0
  const controls={toggle(){},cancel(){},reset(){},state:{center:new (require('../three.min.js').Vector3)()},camera:{fov:40},place(){framed++}}
@@ -78,7 +78,7 @@ module.exports=function panelTest(machine,s,rig,advance){
  assert(machine.loaded)
  assert.equal(el('apparatusOccupant').textContent,'取下角色')
  press('Buckle');wrist.click()
- assert(!machine.current.cuffs[1]&&wrist.attrs['aria-pressed']==='false')
+ assert(belt.hidden&&!wrist.hidden&&!machine.current.cuffs[1]&&wrist.attrs['aria-pressed']==='false')
  press('Option')
  assert(machine.current.aiming&&el('apparatusBands').hidden&&clear.disabled)
  assert(ammo.textContent.includes('6'))
@@ -99,6 +99,16 @@ module.exports=function panelTest(machine,s,rig,advance){
  press('Shop');stow('gallows').click()
  assert(!machine.current&&el('apparatusDock').hidden)
  assert.deepEqual(saved,{owned:['wheel','gallows'],active:''})
+ el('close').click();s.coins=1680;press('Button')
+ buy('guillotine').click();buy('guillotine').click()
+ press('Occupant');press('Buckle')
+ assert(!belt.hidden&&wrist.hidden&&belt.attrs['aria-pressed']==='true')
+ belt.click()
+ assert(!machine.current.buckled&&belt.attrs['aria-pressed']==='false')
+ belt.click()
+ assert(machine.current.buckled&&belt.attrs['aria-pressed']==='true')
+ press('Occupant');advance(72);assert(!machine.loaded)
+ press('Shop');stow('guillotine').click()
  el('close').click()
  console.log('PASS shop, wallet, purchase, dock, restraints, close, swap and storage')
 }
