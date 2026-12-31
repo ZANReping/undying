@@ -265,6 +265,42 @@ function makeArmSweep(pattern,bind,p){
   for(let id=1;id<=2;id++)raised[id]=Math.max(raised[id],sweep(id,frames[id][128],tc,ts))
  }
  unfold.preserve=preserve
+ // A ring may keep its area even when one short course turns back
+ // into the previous ring. Keep the signed advance across each edge
+ // positive without changing the girth or pulling the rig into place.
+ unfold.fair=(id,r,pattern)=>{
+  if(pattern.blouse||r.c*r.cp>.55||trunk.cuts.some(m=>m.y<166)||rig[id].cuts.some(m=>m.y<178))return
+  const bands=fit[id].bands
+  const minStep=.08
+  for(let pass=0;pass<3;pass++){
+   let changed=false
+   for(let i=0;i<36;i++){
+    const ring=bands[i],next=bands[i+1]
+    let cx=0,cy=0,cz=0
+    for(let j=0;j<ringN;j++){
+     const k=3*ring[j]
+     cx+=p[k];cy+=p[k+1];cz+=p[k+2]
+    }
+    cx/=ringN;cy/=ringN;cz/=ringN
+    for(let j=0;j<ringN;j++){
+     const a=3*ring[j],b=3*ring[(j+1)%ringN],c=3*next[j]
+     const x=p[a],y=p[a+1],z=p[a+2],u=p[b]-x,v=p[b+1]-y,w=p[b+2]-z
+     const nx=(y-cy)*w-(z-cz)*v,ny=(z-cz)*u-(x-cx)*w,nz=(x-cx)*v-(y-cy)*u
+     const h=(p[c]-x)*nx+(p[c+1]-y)*ny+(p[c+2]-z)*nz
+     const n=nx*nx+ny*ny+nz*nz
+     if(n<1e-8||h>0&&h*h>minStep*minStep*n)continue
+     const shift=(minStep*Math.sqrt(n)-h)/n
+     // The first row is welded to the trunk. Share later corrections
+     // equally so a compressed course cannot push the whole arm.
+     const part=i?.5:0
+     p[a]-=nx*shift*part;p[a+1]-=ny*shift*part;p[a+2]-=nz*shift*part
+     p[c]+=nx*shift*(1-part);p[c+1]+=ny*shift*(1-part);p[c+2]+=nz*shift*(1-part)
+     changed=true
+    }
+   }
+   if(!changed)break
+  }
+ }
  return unfold
 
 }
@@ -306,9 +342,10 @@ function makeBackSurface(rows,base,p){
   if(abs(b.reach-reach)<.0005&&abs(b.y-y)<.0005&&abs(b.side-lateral)<.0005)return false
   b.reach=reach;b.y=y;b.side=lateral
   const lift=smooth(.89,-.86,y),out=smooth(-.5,.62,lateral)
-  const glide=reach*3.7+out*.78
-  b.x=18.3+glide+1.24*lift;b.height=139.5-6.3*lift-1.13*reach
-  const angle=.038+lift*(.48+.21*out)-.09*reach
+  const overhead=overheadReach(y,reach)
+  const glide=reach*3.7+out*.78+2.35*overhead
+  b.x=18.3+glide+1.24*lift;b.height=139.5-6.3*lift-1.13*reach-1.84*overhead
+  const angle=.038+lift*(.48+.21*out)-.09*reach+.34*overhead
   b.co=Math.cos(angle);b.sn=Math.sin(angle)
   b.gain=1-.22*reach+.16*lift
   return true
@@ -765,7 +802,11 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
    if(fit.outerBottom==='none'&&fit.lining!=='none'&&id>=3&&
       y>256&&y<296&&abs(x)<18){
     const edge=panelEdges(x,y,z,id,fit.key,rows[j].shift)
-    const lining=smooth(-9,3.2,edge)*smooth(256,274,y)*smooth(296,282,y)*smooth(18,2,abs(x))
+    // The padded turn is continuous under the binding. Fitting its
+    // volume to the narrow trim itself would invert the first rows.
+    const pad=smooth(-9,3.2,edge)
+    const turn=extended?lerp(pad,smooth(293,284,y),returnWeight(abs(x),z)):pad
+    const lining=turn*smooth(256,274,y)*smooth(296,282,y)*smooth(18,2,abs(x))
     // The centre course is lower than its neighbours even in the
     // pattern. Ease just that seam into the two adjacent courses.
     Y+=(.88+.4*bell(x/1.54))*lining*bell((z+2.4)/16.7)
@@ -942,7 +983,8 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
    }else skin(form(),1,0,0,reference)
    lastStyle=style
   }
-  const panel=makeFixedFit(id,style,rest,reference,region,base,end,weights,start,pool,panels)
+  const panel=makeFixedFit(id,style,rest,reference,region,base,end,weights,start,pool,panels,
+   id>=5&&dressFit(s.outfit).visibleBottom==='gym'?rows:null)
   fits.set(key,{start,panel})
   return panel
  }
@@ -1128,7 +1170,7 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
    const flex=style==='gym'?smooth(.3,-.35,axis)*smooth(.3,.76,r.sp):0
    for(let i=n,k=start-(span-1)*step;i<weights.length;i++,k+=3){
     // The narrow elastic on running shorts holds the edge length.
-    const band=style==='gym'?lerp(.025,1,Math.max(smooth(303,291,rest[k+1]),flex)):1
+    const band=style==='gym'?Math.max(smooth(303,291,rest[k+1]),flex):1
     const u=weights[i]*strength*band,h=i*3
     p[k]+=(spans[h]-p[k])*u
     p[k+1]+=(spans[h+1]-p[k+1])*u
@@ -1139,7 +1181,7 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
  // The two fitted panels can overlap when the knees pass one another.
  // Resolve their contact in the current hip frame so either leg can
  // slide above the other. Never separate the skeleton or pin a knee.
- const innerCourses=[],saddle=[]
+ const innerCourses=[],turns=[],saddle=pattern.saddle.map(i=>3*i)
  function innerCourse(k,id,u,y,z){
   if((id!==5&&id!==6)||y<=262||y>=368||u>=22)return
   const w=smooth(262,269,y)*smooth(0,1.1,u)*smooth(368,335,y)*smooth(22,11,u)
@@ -1147,15 +1189,59 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
   // boundary to avoid an annular ridge at the end of the panel.
   const belly=1-smooth(302,281,y)*smooth(2,13,abs(z+3))
   if(w)innerCourses.push(k,id===5?-w:w,smooth(280.4,296,y)*smooth(368,328,y)*belly)
+  if(k<base*3||!w||y>=321)return
+  // A deep crossover bears against the *front* of the opposite
+  // opening. Spread that load into the surrounding rows on each
+  // side, with zero travel at the common stitch and the scan join.
+  const taper=smooth(260,282,y)*smooth(321,297,y)*smooth(-27,-13,z)*smooth(24,9,z)
+  const share=taper*Math.max(smooth(0,7,u),smooth(276,295,y))*smooth(22,8,u)
+  if(share)turns.push(k,3.3*side(id)*share)
  }
  for(let j=0;j<rows.length;j++){
   const {x,y,id}=rows[j],k=3*(base+j),u=abs(x)
-  if(id===3&&u<.001&&y>269.61&&y<=281)saddle.push(k)
   innerCourse(k,id,u,y,rows[j].z)
  }
  for(let i=0;i<base;i++)if(bind[3*i+1]>303)innerCourse(3*i,region[i],abs(bind[3*i]-314),bind[3*i+1],bind[3*i+2])
- saddle.sort((a,b)=>bind[a+2]-bind[b+2])
- const medial=Float32Array.from(innerCourses)
+ const medial=Float32Array.from(innerCourses),turnLoad=Float32Array.from(turns)
+ // Contact continues below the shared row. Follow each strip back to
+ // its own stitch instead of matching vertices by their posed height.
+ // Ease in later at the front to preserve the rounded turn of the hem.
+ const contactStrips=[]
+ for(const {root,side,u,indices} of pattern.inseams){
+  const across=smooth(-1,-.55,u)*smooth(.455,-.09,u)
+  if(!across)continue
+  const front=smooth(-.55,.09,u),links=[]
+  for(let j=0;j<indices.length;j++){
+   const t=(j+1)/indices.length
+   const w=across*smooth(.111*front,.211+.222*front,t)*smooth(1,.915,t)
+   if(w)links.push(3*indices[j],w)
+  }
+  contactStrips.push({root:3*root,side,links:Float32Array.from(links)})
+ }
+ function closeInseam(a,b,dx,dy,dz,ex,ey,ez,hip,pressure){
+  // Project only across the bisector. The two sides slide freely in
+  // length and depth, even when the legs lean together or swap order.
+  const mid=saddle[saddle.length>>1],cx=p[mid],cy=p[mid+1],cz=p[mid+2]
+  const angle=.5*(Math.atan2(dx,dy)+Math.atan2(ex,ey))
+  const nx=cos(angle),ny=-sin(angle)
+  const axis=((a.x+b.x)*.5-cx)*nx+((a.y+b.y)*.5-cy)*ny
+  // An oblique load travels farther along the shared row. Ignore
+  // small depth differences from the pads when the legs lie level.
+  const lean=smooth(.065,.32,abs(ny)),reach=10+11*lean
+  const twist=.36*(dz-ez)/hip*lerp(smooth(2,10,abs(dz-ez)),1,lean)
+  for(let i=0;i<contactStrips.length;i++){
+   const {root,side,links}=contactStrips[i]
+   const x=p[root]-cx,y=p[root+1]-cy
+   const offset=.33*(x*nx+y*ny),along=.33*(y*nx-x*ny)
+   for(let j=0;j<links.length;j+=2){
+    const k=links[j],u=p[k]-cx,v=p[k+1]-cy,h=v*nx-u*ny
+    const plane=axis+twist*(p[k+2]-cz)*smooth(0,25,h)
+    const target=offset+(plane-offset)*smooth(0,reach,h-along)+side*(.001+.016*smooth(4,12,h))
+    const shift=(target-u*nx-v*ny)*links[j+1]*pressure
+    p[k]+=shift*nx;p[k+1]+=shift*ny
+   }
+  }
+ }
  function settleInseam(frames){
   if(!saddle.length||rig[5].mark?.y<334||rig[6].mark?.y<334||trunk.cuts.some(c=>c.y>261))return
   const a=frames[5][278],b=frames[6][278],f=frames[5][333],g=frames[6][333]
@@ -1215,11 +1301,15 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
    const push=load*Math.min((shift-volume)*pressure,8*sqrt(squared))/squared
    p[k]+=push*nx;p[k+1]+=push*ny;p[k+2]+=push*nz
   }
+  // The two closest-axis normals lose their leverage as the thighs
+  // become perpendicular. Transfer to the transverse contact there.
+  const upright=Math.min(a.c*a.cp,b.c*b.cp)
+  const crossing=smooth(7,19,inward)*smooth(20,43,abs(dz-ez))*smooth(-.25,.1,upright)*smooth(.71,.33,upright)
+  if(crossing)for(let j=0;j<turnLoad.length;j+=2)p[turnLoad[j]]+=crossing*turnLoad[j+1]
   if(!seamAllowance?.length)return
   // When a raised leg crosses the centre, the short inside courses
   // can reverse order. Give each opening room along its own tangent.
   // The first row is welded to the pelvis, so its lateral weight is 0.
-  const upright=Math.min(a.c*a.cp,b.c*b.cp)
   const shear=gussetDrivers?smooth(2,14,inward)*smooth(.97,.5,upright):0
   if(shear){
    const left=smooth(10,27,inwardL)*smooth(.97,.6,a.c*a.cp)
@@ -1242,6 +1332,8 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
    p[k]+=tension*seamAllowance[j+1];p[k+1]+=tension*seamAllowance[j+2];p[k+2]+=tension*seamAllowance[j+3]
   }
   relaxPatch(seamStencil.front,4,.57*tension)
+  const pressure=smooth(.38,.62,upright)*smooth(hip+6,hip,span)*smooth(.48,.62,facing)
+  if(gussetDrivers&&pressure)closeInseam(a,b,dx,dy,dz,ex,ey,ez,hip,pressure)
  }
  // A deep fold shortens the inside of the hip. Project only the
  // compressed courses onto the tangent bisecting pelvis and femur.
@@ -1588,6 +1680,7 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
   for(let id=1;id<=2;id++)if(raised[id])join.round(id,raised[id],false)
   for(let id=1;id<=2;id++)unfold.preserve(id,pattern)
   steady(frames,s.outfit,true)
+  for(let id=1;id<=2;id++)unfold.fair(id,frames[id][128],pattern)
   const sport=pattern.visibleBottom==='gym',binding=sport||pattern.visibleBottom==='classic'
   if(binding)for(const q of cuffs){
    for(let i=0,k=3*(base+q.from)+2;i<q.z.length;i++,k+=3)q.z[i]=p[k]
@@ -2237,7 +2330,7 @@ function makeTailorSeams(pattern,bind,rest,p,N,region,pool){
 // The auxiliary fit follows material coordinates. Each sample averages
 // a small neighbourhood on the same piece of fabric. Distances through
 // a seam are measured on the graded pattern, never on a deformed pose.
-function makeFixedFit(id,style,rest,bind,region,base,end,weights,firstRow,pool,panels){
+function makeFixedFit(id,style,rest,bind,region,base,end,weights,firstRow,pool,panels,sport){
  const full=style==='sailor',arm=id<3,d=id===1||id===5?-1:1
  const {abs,min,floor,sqrt}=Math
  const smooth=footSoft,grid=full?6.75:arm?6.25:7.5
@@ -2302,7 +2395,9 @@ function makeFixedFit(id,style,rest,bind,region,base,end,weights,firstRow,pool,p
   for(let i=0;i<from.length;i++){
    const k=from[i]
    if(region[k/3]!==id)continue
-   const h=rest[k+1]-rim
+   // Follow the curved elastic line used by the visible running
+   // shorts. A straight ring grips the wrong courses at the sides.
+   const h=rest[k+1]-rim+(sport?2.25*sport[k/3-base].shift:0)
    // Spread inner-sleeve strain over a longer bias-cut section.
    const a=arm?lerp(smooth(-10,-2,h),smooth(style==='classic'?-16:-21,-2,h),smooth(54,37,abs(rest[k])))*smooth(13.2,.27,h):0
    const t=smooth(284.8,303.25,rest[k+1])
@@ -2452,7 +2547,7 @@ function makeFixedFit(id,style,rest,bind,region,base,end,weights,firstRow,pool,p
    pool.ops.panelFit(p.byteOffset,at[0],from.length,at[1],at[2],at[3],at[4],at[5],nodes,
     at[6],at[7],at[8],E.length,compression,ease,scale)
   }else solve(p,ease)
-  keepBorder(p,ease*.964)
+  keepBorder(p,ease*(sport?.99:.964))
   for(let i=0,j=0;i<target.length;i++,j+=3){
    const n=target[i],k=from[n],u=3*n
    delta[j]=p[k]-input[u];delta[j+1]=p[k+1]-input[u+1];delta[j+2]=p[k+2]-input[u+2]

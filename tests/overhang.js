@@ -9,6 +9,17 @@
   resetCarrier();Object.assign(d,{x,y,z:0})
   d.frame.q.setFromEuler(new THREE.Euler(0,roll*Math.PI/2,turn*Math.PI/2,'ZXY'))
   refreshFrame(d);d.frame.grounded=true
+  // Place the entire rig as in the ledge test. Keeping the hands in
+  // their previous world positions injects an impulse on each turn.
+  for(const id of ids){
+   const c=rig[id].main;c.resting=null
+   for(const n of c.nodes){
+    const p=bodyPoint(new V(),limbBase(id),n.bx,n.by,bindHeight(id,n))
+    n.x=n.px=p.x;n.y=n.py=p.y;n.lift=n.prevLift=p.z-bindHeight(id,n)
+    n.liftV=n.z=n.vz=0
+   }
+  }
+  contactBounds()
  }
  s.motion=false;s.outfit='gym';s.detail=true;s.pain=0
  tick(46)
@@ -26,6 +37,14 @@
   }
   for(const id of ids){
    const n=rig[id].main.nodes[0],r=bodyPoint(new V(),limbBase(id),n.bx,n.by,bindHeight(id,n))
+   if(id<3){
+    // Measure from the animated end of the clavicle. Still require
+    // an exact attachment, including the depth of the chest frame.
+    const {clavicle,bladeSlide}=rig[id].main
+    assert(clavicle>=0&&clavicle<=.28&&bladeSlide>=0&&bladeSlide<=11.4)
+    const x=side(id)*(bladeSlide-32*(1-Math.cos(clavicle)))
+    r.add(bodyVector(new V(),d,x,-32*Math.sin(clavicle),0,false,128))
+   }
    const gap=r.distanceTo(new V(n.x,n.y,nodeHeight(id,n)))
    assert(gap<.03,'detached socket '+[id,gap])
   }

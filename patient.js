@@ -2034,9 +2034,14 @@ function* bindPatient(T,parent,skull){
   // A leg's stencil reads only that side of the original scan. Cache
   // the finished knee and inner thigh, before join and garment loads.
   relax(pos,norm,fit.blouse,fit.skirt,rLeg,lLeg,surfaceIndex.version)
-  if(fit.blouse&&articulated(carrier)){
-   sleeveLimit??=sleeveStrain(rest,region.subarray(0,scanned),tris,scan.patches,pool)
-   sleeveLimit(pos)
+  if(fit.blouse){
+   const right=frames[1][128],left=frames[2][128],movingFrame=articulated(carrier)
+   const a=smooth(.32,-.66,right.c*right.cp)*shoulderPlane(right.sp)
+   const b=smooth(.32,-.66,left.c*left.cp)*shoulderPlane(left.sp)
+   if(movingFrame||a||b){
+    sleeveLimit??=sleeveStrain(rest,region.subarray(0,scanned),tris,scan.patches,pool)
+    sleeveLimit(pos,movingFrame,a,b)
+   }
   }
   rightLeg.apply(rLeg);leftLeg.apply(lLeg)
   const separate=trunk.parts.length

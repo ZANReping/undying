@@ -490,8 +490,8 @@ function makeWorldPins(T,model,patient,loose,ward,points,headwear,coats){
   }
  }
  function reach(r,d,fixed){
-  const c=r.chain,n=c.nodes[0],sway=c.id<3?spine.neck.x-314:0
-  bodyPoint(at,d,n.bx+sway*.91,n.by+sway*side(c.id)*.36,bindHeight(c.id,n))
+  const c=r.chain
+  limbOrigin(at,c,c.nodes[0],d)
   delta.subVectors(r.target,at)
   const gap=delta.length()
   if(gap<.001)return
@@ -592,6 +592,7 @@ function makeWorldPins(T,model,patient,loose,ward,points,headwear,coats){
    if(!lever(r))continue
    const {a,b}=e,k=r.k
    if(!final){
+    if(c.id<3)armTension(c,e,k,at.x+delta.x,at.y+delta.y,at.z+delta.z)
     const u=(1-k)*a.invMass,v=k*b.invMass,w=u*(1-k)+v*k
     const gain=.79/Math.max(.17,w)
     delta.clampLength(0,7)

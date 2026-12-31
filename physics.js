@@ -819,10 +819,50 @@ function freeFall(c,n){
 }
 // Use the same shoulder frame for a supported and a hanging arm.
 const anchorPoint={},relativeBone={}
+// The shoulder blade turns on the ribs and carries the outer end of
+// the clavicle. Use the humerus in chest coordinates, independent of
+// gravity or the camera. The proximal arm, contacts and pins all use
+// this origin. A detached shoulder has no leverage on the girdle.
+function shoulderPlane(forward){return footSoft(.67,.32,Math.abs(forward))}
+function overheadReach(down,forward){
+ // Reaching forward protracts the shoulder. Only the remaining
+ // motion towards the head needs superior and lateral travel.
+ return footSoft(.12,-.98,down)*shoulderPlane(forward)
+}
+// Sample the shoulder once at integration. Four successive pin passes
+// can rotate the carrier, but must not advance the joint four times.
+const nextGirdle={}
+function sampleGirdle(out,c,n,shift){
+ out.clavicle=out.bladeSlide=0
+ // A split through the shoulder blade interrupts the glide surface,
+ // just as it does for the armhole. The upper fragment owns the socket.
+ if(c.free||c.socket||!c.edges.length||trunk.cuts[0]?.y<166)return
+ const {b,len}=c.edges[0],id=c.id
+ if(len<8)return
+ const v=bodyVector(relativeBone,shift,b.x-n.x,b.y-n.y,nodeHeight(id,b)-nodeHeight(id,n),true,128)
+ const length=Math.hypot(v.x,v.y,v.z)
+ if(length<1||v.y>=.12*length)return
+ const down=v.y/length
+ const lift=overheadReach(down,v.z/length)*footSoft(8,32,len)
+ out.clavicle=.28*lift
+ out.bladeSlide=11.4*footSoft(-.19,-.95,down)*lift
+}
+function limbOrigin(out,c,n,shift,joint=c){
+ const id=c.id,d=side(id),sway=id<3?spine.neck.x-314:0
+ bodyPoint(out,shift,n.bx+sway*.91,n.by+sway*d*.36,bindHeight(id,n))
+ if(id>2||!joint.clavicle)return out
+ // The clavicle swings through 16 degrees. Its outward projection
+ // shortens as the blade slides round the ribs near full elevation.
+ const rise=32*Math.sin(joint.clavicle)
+ const glide=joint.bladeSlide+32*(Math.cos(joint.clavicle)-1)
+ const v=bodyVector(relativeBone,shift,d*glide,-rise,0,false,128)
+ out.x+=v.x;out.y+=v.y;out.z+=v.z
+ return out
+}
 function anchorRoot(c,n,shift){
- const sway=c.id<3?spine.neck.x-314:0
  const h=bindHeight(c.id,n)
- bodyPoint(anchorPoint,shift,n.bx+sway*.91,n.by+sway*side(c.id)*.36,h)
+ if(c.id<3)sampleGirdle(c,c,n,shift)
+ limbOrigin(anchorPoint,c,n,shift)
  n.px=n.x=anchorPoint.x
  n.py=n.y=anchorPoint.y
  n.prevLift=n.lift=anchorPoint.z-h
@@ -1140,6 +1180,7 @@ function planarWeight(c,n){
  if(c.id<3)return n.by===311?1.6:n.locked?.36:1
  return n.locked ? .14 : .59
 }
+function freeElbowLimit(){return 2.28*clamp((s.mobility??100)*.01,.75,1.15)}
 // The angle between two projections is unreliable when the hand hangs
 // almost vertically. Constrain the 3D angle at the carpus and elbow
 // using the gradients of the two unit directions.
@@ -1152,7 +1193,7 @@ function spaceBend(p,e,attached=false){
  const t=clamp((x*u+y*v+h*w)/(l*m),-1,1)
  if(t<-.943)return
  const limit=b.by===263?articulation.wristLimit(e,x,y,h,u,v,w,attached,m,t):
-  attached?2.39*clamp((s.mobility??100)*.01,.76,1.075):2.28*clamp((s.mobility??100)*.01,.75,1.15)
+  attached?2.39*clamp((s.mobility??100)*.01,.76,1.075):freeElbowLimit()
  const err=t+Math.cos(limit)
  if(err<=0)return
  let ax=(u/m-t*x/l)/l,ay=(v/m-t*y/l)/l,az=(w/m-t*h/l)/l
@@ -1274,6 +1315,21 @@ function hipCone(out,d,id,v,len,atStop=false){
  bodyVector(out,d,sign*len*Math.sin(yaw),Math.cos(pitch)*r,Math.sin(pitch)*r,false,278)
  return true
 }
+// Both free space and mattress contact use the same arc in the rib
+// frame. Measure the overhead stop from vertical, allowing for the
+// outward angle already present in the bind pose. Choose the branch
+// around the allowed interval so passing the ear cannot flip the arm.
+function shoulderCorrection(e,yaw,forward){
+ const mirror=-side(e.id),range=clamp((s.mobility??100)*.01,.75,1.15)
+ const top=Math.PI-e.rest*mirror
+ // In forward flexion the humerus tracks slightly out from the ribs.
+ // The cone opens continuously as the arm comes alongside the ear.
+ const hi=Math.min(top+.14,(top+.035-.12*(1-shoulderPlane(forward)))*range)
+ const lo=(-.38-.76*footSoft(.08,.87,forward))*range
+ let delta=wrap(yaw-e.rest)*mirror
+ if(delta<(lo+hi)*.5-Math.PI)delta+=Math.PI*2
+ return (clamp(delta,lo,hi)-delta)*mirror
+}
 function solveChain(c){
  const {edges,id,free}=c,loose=free||c.overhang
  if(id>=5)kneeReaction(c)
@@ -1293,30 +1349,20 @@ function solveChain(c){
      b.x+=gain*x;b.y+=gain*y;b.lift=Math.max(b.lower??0,b.lift+gain*z)
     }
    }else{
-    const front=clamp(v.z/len,0,1)
     const phi=Math.atan2(-v.x,v.y)
-    const delta=wrap(phi-e.rest)*-side(id)
-    const limit=clamp(delta,-.4-.76*front,2.23+.23*front)
-    if(delta!==limit){
-     const yaw=e.rest-limit*side(id),r=Math.hypot(v.x,v.y)
+    const fix=shoulderCorrection(e,phi,v.z/len)
+    if(fix){
+     const yaw=phi+fix,r=Math.hypot(v.x,v.y)
      bodyVector(v,mount,-Math.sin(yaw)*r,Math.cos(yaw)*r,v.z,false,128)
      b.x=a.x+v.x;b.y=a.y+v.y;b.lift=h+v.z-bindHeight(id,b)
     }
    }
   }else if(mount&&id>=5&&j===1)mountedKnee(mount,edges[0],e,c.axial)
   else if(j&&(mount||loose&&id<3))spaceBend(edges[j-1],e)
-  else if((j||!free)&&!(free&&id>=5&&a.by===392)){
-   const ref=j?downAngle(edges[j-1].a,a)+e.rest-edges[j-1].rest:e.rest
-   // Use the anatomical joint even if an edge has been split off.
-   const arm=id<3,distal=a.by===joints[id][2],mirror=-side(id)
-   // The upper arm can reach up beside the head. Crossing the chest
-   // requires forward elevation and must keep the elbow below the neck.
-   // Reflect the same cone for both arms; do not treat adduction and
-   // abduction as symmetric rotations about the shoulder.
-   const shoulder=!j&&arm
+  else if(!j&&!free&&id<3){
    // A free-falling chain already inherits its socket from anchorRoot.
    // Applying the flat-bed reach offset again separates the two charts.
-   if(shoulder&&!loose&&!dressFit(s.outfit).blouse&&len>55){
+   if(!loose&&!dressFit(s.outfit).blouse&&len>55){
     // The shoulder follows the ribs forward without widening the
     // clavicle span. Moving the socket outwards steals wrist reach
     // and can keep the wrist suspended when a supporting arm leaves.
@@ -1325,8 +1371,16 @@ function solveChain(c){
     a.lift=trunk.upper.z+6*load
     a.liftV=0
    }
-   const front=shoulder?footSoft(.08,.87,(nodeHeight(id,b)-nodeHeight(id,a))/len):0
-   const [lo,hi]=!j?(arm?[-.38-.76*front,2.24+.22*front]:[-1.04,1.04]):
+   const fix=shoulderCorrection(e,angle,(nodeHeight(id,b)-nodeHeight(id,a))/len)
+   if(Math.abs(fix)>.0001){
+    bendLimit(null,e,fix)
+    angle=downAngle(a,b)
+   }
+  }else if((j||!free)&&!(free&&id>=5&&a.by===392)){
+   const ref=j?downAngle(edges[j-1].a,a)+e.rest-edges[j-1].rest:e.rest
+   // Use the anatomical joint even if an edge has been split off.
+   const arm=id<3,distal=a.by===joints[id][2],mirror=-side(id)
+   const [lo,hi]=!j?[-1.04,1.04]:
     distal?(arm?[-1.07,1.14]:[-.62,.73]):arm?[-2.32,1.75]:[-1.03,1.04]
    let delta=wrap(angle-ref)*mirror
    if(Math.abs(delta)>2.7&&Math.abs(e.preferred||0)>2.2&&e.preferred*delta<0){
@@ -1337,12 +1391,9 @@ function solveChain(c){
    const wanted=ref+clamp(delta,lo*range,hi*range)*mirror
    // A nearly vertical bone has no well-defined projected yaw. Fade
    // out the planar limit there to avoid flips around the vertical.
-   const q=shoulder?1:clamp((dist(a,b)/len-.34)*2.6,.09,1)
+   const q=clamp((dist(a,b)/len-.34)*2.6,.09,1)
    if(!(distal&&arm)&&Math.abs(wanted-angle)>.0001){
-    // Take the short route inside the allowed interval. Wrapping
-    // here can choose the forbidden path behind the shoulder.
-    const fix=shoulder?(clamp(delta,lo*range,hi*range)-delta)*mirror:wrap(wanted-angle)
-    bendLimit(edges[j-1],e,fix*q)
+    bendLimit(edges[j-1],e,wrap(wanted-angle)*q)
     angle=downAngle(a,b)
    }
   }
@@ -1466,6 +1517,26 @@ function alignGripLine(g){
  if(wa){a.x-=x*wa;a.y-=y*wa;a.lift-=z*wa}
  if(wb){b.x+=x*wb;b.y+=y*wb;b.lift+=z*wb}
 }
+// Pull through the elbow only when a grip or an anchor has used up
+// the slack in the arm. The tension vanishes with the external load.
+// This handles a wrist passing directly over its shoulder in projection.
+function armTension(c,e,k,x,y,z){
+ if(c.free||c.id>=3||e===c.edges[0]||!c.edges[1])return
+ const upper=c.edges[0],{a,b}=upper
+ const length=upper.len+(e===c.edges[1]?0:c.edges[1].len)+k*e.len
+ const base=nodeHeight(c.id,a)
+ x-=a.x;y-=a.y;z-=base
+ const span=Math.hypot(x,y,z)
+ const stretch=footSoft(.84,1.02,span/length)
+ if(!stretch)return
+ const v=bodyVector(relativeBone,limbBase(c.id),x,y,z,true,128)
+ const load=stretch*footSoft(.07,.82,-v.y/span)
+ if(!load)return
+ const r=upper.len/span
+ const dx=a.x+r*x-b.x,dy=a.y+r*y-b.y,dz=base+r*z-nodeHeight(c.id,b)
+ const w=load*Math.min(.22,2/Math.max(.1,Math.hypot(dx,dy,dz)))
+ b.x+=dx*w;b.y+=dy*w;b.lift=Math.max(b.lower??0,b.lift+dz*w)
+}
 function solveGrab(transfer=false){
  if(!grab||grab.c===spine)return
  alignGripLine(grab)
@@ -1496,6 +1567,32 @@ function solveGrab(transfer=false){
   dx+=p.rx-ay*u-ax*v;dy+=p.ry+ax*u-ay*v
   z+=p.rz-(p.v*h+w*l)/length
  }
+ // A straight pointer path can cross the shoulder. Inside the elbow's
+ // minimum reach, slide the wrist around the flexion cone. Ease off for
+ // a reach across the chest. Reachable targets get no steering.
+ if(grab.spatial&&e.id<3&&!grab.c.free&&grab.c.edges.length>=2){
+  const c=grab.c,upper=c.edges[0],lower=c.edges[1]
+  const wrist=e===lower?footSoft(.54,.93,k):e.a===lower.b?footSoft(.65,.04,k):0
+  if(wrist){
+   const root=upper.a,rz=nodeHeight(e.id,root)
+   const hh=z+lerp(bindHeight(e.id,a),bindHeight(e.id,b),k)-rz
+   const tx=x+dx-root.x,ty=y+dy-root.y
+   const bend=freeElbowLimit()
+   const l=upper.len,u=lower.len
+   const min2=l*l+u*u+2*l*u*Math.cos(bend)
+   const gap=min2-tx*tx-ty*ty-hh*hh
+   if(gap>0){
+    const q=limbBase(e.id),d=side(e.id)
+    const v=bodyVector(relativeBone,q,tx,ty,hh,true,128)
+    const sideX=d*v.x
+    const weight=wrist*footSoft(-15,4,sideX)*footSoft(56,20,Math.abs(v.z))
+    const shift=weight*gap/(Math.sqrt(gap+sideX*sideX)+Math.abs(sideX))
+    bodyVector(v,q,d*shift,0,0,false,128)
+    dx+=v.x;dy+=v.y;z+=v.z
+   }
+  }
+ }
+ if(grab.spatial&&e.id<3)armTension(grab.c,e,k,x+dx,y+dy,z+lerp(bindHeight(e.id,a),bindHeight(e.id,b),k))
  const d=Math.hypot(dx,dy)
  if(transfer&&grab.contacts){
   // Convert the unresolved pick displacement to a bounded pressure
@@ -1794,8 +1891,9 @@ function parkRemoteChains(sim,r){
   const d=limbBase(c.id)
   if(d.gone||d.vx||d.vy||d.vz||d.z&&!d.frame.grounded||d.frame.omega.lengthSq()>.000001||
      grab?.n===d||trunk.parts.length&&!readySegment(d))continue
-  const n=c.nodes[0],sway=c.id<3?spine.neck.x-314:0
-  bodyPoint(anchorPoint,d,n.bx+sway*.91,n.by+sway*side(c.id)*.36,bindHeight(c.id,n))
+  const n=c.nodes[0]
+  if(c.id<3)sampleGirdle(nextGirdle,c,n,d)
+  limbOrigin(anchorPoint,c,n,d,nextGirdle)
   if(Math.abs(n.x-anchorPoint.x)+Math.abs(n.y-anchorPoint.y)+
      Math.abs(nodeHeight(c.id,n)-anchorPoint.z)>.21)continue
   if(!c.nodes.some(v=>v.invMass&&(v.supported||v.floorLoad>0||!c.overhang&&v.lift<1)))continue

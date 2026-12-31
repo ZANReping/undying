@@ -585,6 +585,37 @@ function createControls(T,model,ward){
    const base=lerp(bindHeight(g.c.id,a),bindHeight(g.c.id,b),g.k)
    const top=simulation.skin?.at(g.startX+shift.x,g.startY-shift.y)??-Infinity
    help=Math.max(Math.min(9,distance*.24),top+9-base-g.zero-shift.z)
+   // A hand can pass a rail before the wrist reaches it. Give the
+   // entire reach clearance over the actual tubes as the arm extends.
+   if(carry&&g.c.id<3&&!g.c.free&&bedPresent()&&base+g.zero>mattressZ-6){
+    const root=g.c.nodes[0],z=nodeHeight(g.c.id,root)
+    const dx=g.startX+shift.x-root.x,dy=g.startY-shift.y-root.y
+    const span=Math.hypot(dx,dy)
+    const reach=footSoft(56,109,span)*footSoft(mattressZ-5,mattressZ+9,z)
+    if(reach)for(let i=5;i<=13;i++){
+     const t=i*.1
+     const rail=fixtures.railHeight(root.x+t*dx,root.y+t*dy,8.5)
+     if(rail===-Infinity)continue
+     const extra=z+(rail+1-z)/t-base-g.zero-shift.z
+     const w=reach*footSoft(.4,.7,t)*footSoft(1.38,1.1,t)
+     help+=Math.max(0,extra-help)*w
+    }
+    // A relaxed palm can hang well below a raised wrist. Sample its
+    // leading edge before it reaches a tube, leaving the fingers free.
+    const tip=g.c.edges.at(-1)
+    const palm=tip.a.by===joints[g.c.id][2]
+    const wrist=palm?(g.edge===tip?1-g.k:g.edge.b===tip.a?footSoft(.36,.89,g.k):0):0
+    if(wrist&&reach){
+     const drop=Math.max(0,nodeHeight(g.c.id,tip.a)-nodeHeight(g.c.id,tip.b))
+     for(let i=1;i<=4;i++){
+      const u=i*.25,t=1+u*tip.len*wrist/span
+      const rail=fixtures.railHeight(root.x+t*dx,root.y+t*dy,10)
+      if(rail===-Infinity)continue
+      const extra=rail+3+drop*u*wrist-base-g.zero-shift.z
+      help+=Math.max(0,extra-help)*reach*wrist
+     }
+    }
+   }
    help=clamp(help,0,105)*footSoft(0,21,distance)*carry
   }else if(g.n.carrier||g.n.mark){
    const clearance=Math.max(0,-g.zero)

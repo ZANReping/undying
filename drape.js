@@ -701,16 +701,59 @@ function sleeveStrain(rest,region,faces,patches,pool){
    mobility[i]=footSoft(18,33,w)*footSoft(107,123,y)*footSoft(187,158,y)
   }
  }
+ // The original blouse has separate sleeve and bodice charts. Their
+ // common boundary would stretch across the shoulder when the two
+ // frames nearly oppose. Weld the copies, then distribute movement
+ // along short material edges, tapering to zero at collar and cuff.
+ const near=new Map()
+ function join(a,b){
+  if(a===b||!mobility[a/3]||rest[a+1]>=180)return
+  if(!near.has(a))near.set(a,new Set())
+  near.get(a).add(b)
+ }
  for(const F of [faces,patches])for(let i=0;i<F.length;i+=3)for(let j=0;j<3;j++){
   const a=index[F[i+j]],b=index[F[i+(j+1)%3]]
   if(a<0||b<0||rest[a]*rest[b]<0)continue
+  join(a,b);join(b,a)
   group[rest[a]<0?1:2].edge(a,b,Math.hypot(rest[a]-rest[b],rest[a+1]-rest[b+1],rest[a+2]-rest[b+2]),mobility[a/3],mobility[b/3])
  }
  const enforce=[null,group[1].finish(),group[2].finish()],seams=[null,Int32Array.from(copy[1]),Int32Array.from(copy[2])]
- return function fit(P){
+ const panels=[null,[],[]]
+ for(const [k,around] of near){
+  if(around.size<3)continue
+  const rows=panels[rest[k]<0?1:2],i=rows.length
+  rows.push(k,.72*mobility[k/3]*footSoft(180,159,rest[k+1]),0)
+  let sum=0
+  for(const b of around){
+   const x=rest[k]-rest[b],y=rest[k+1]-rest[b+1],z=rest[k+2]-rest[b+2]
+   const w=1/(.42+x*x+y*y+z*z)
+   rows.push(b,w);sum+=w
+  }
+  rows[i+2]=rows.length
+  for(let j=i+4;j<rows.length;j+=2)rows[j]/=sum
+ }
+ const panel=[null,Float32Array.from(panels[1]),Float32Array.from(panels[2])]
+ function ease(P,rows,gain){
+  for(let pass=0;pass<6;pass++){
+   for(let i=0;i<rows.length;){
+    const k=rows[i],amount=gain*rows[i+1],end=rows[i+2]
+    let x=0,y=0,z=0
+    for(i+=3;i<end;i+=2){
+     const b=rows[i],w=rows[i+1]
+     x+=w*(P[b]-P[k]);y+=w*(P[b+1]-P[k+1]);z+=w*(P[b+2]-P[k+2])
+    }
+    P[k]+=amount*x;P[k+1]+=amount*y;P[k+2]+=amount*z
+   }
+  }
+ }
+ return function fit(P,movingFrame,right,left){
   if(trunk.cuts[0]?.y<193)return
   for(let id=1;id<=2;id++){
-   if(rig[id].mark?.y<193||!enforce[id](P))continue
+   if(rig[id].mark?.y<193)continue
+   const gain=id===1?right:left
+   if(gain)ease(P,panel[id],gain)
+   const strained=movingFrame&&enforce[id](P)
+   if(!strained&&!gain)continue
    const list=seams[id]
    for(let j=0;j<list.length;j+=2){
     const a=list[j],b=list[j+1]

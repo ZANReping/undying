@@ -345,9 +345,16 @@ function makePatterns(scan){
   const [rx,rz,ox,oz]=thighSection(y)
   return [d*(26-4*(y-278)/114+ox+rx*sin(v)),-3-11*(y-278)/114+oz+rz*cos(v)]
  }
+ // Keep the shared row in depth order, including its two end points.
+ // The two leg loops wind in opposite directions along this row.
+ const saddle=[seat[outerN],...bridge.slice().reverse(),seat[0]],inseams=[]
  for(const id of [5,6]){
   const {arc,d}=legs[id]
   arc.push(seat[id===6?outerN:0],...(d===1?bridge.slice().reverse():bridge))
+  const strips=arc.slice(outerN+1).map((root,i)=>({
+   root,side:d,u:d*(2*(i+1)/insideN-1),indices:[]
+  }))
+  inseams.push(...strips)
   const directions=arc.map((idx,i)=>{
    const a=i<outerN?lerp(-.943,PI+.943,i/outerN):lerp(PI+.943,2*PI-.943,(i-outerN)/insideN)
    const v=d>0?a:PI-a,p=pt(idx)
@@ -377,6 +384,7 @@ function makePatterns(scan){
     const pz=lerp(p.z,z,t)+start*roll-end*dz
     return vertex(id,px,py,pz,t,sin(v))
    })
+   for(let i=0;i<strips.length;i++)strips[i].indices.push(ring[outerN+1+i])
    row(prev,ring);prev=ring
   }
   row(prev,rim[id],true)
@@ -449,7 +457,7 @@ function makePatterns(scan){
   src[8*i]=x;src[8*i+1]=y;src[8*i+2]=z;src[8*i+7]=1
  })
  Object.assign(scan,{region,src,n:end})
- return {rows,rim,armholes,neckPhase,base,end,keep:new Uint32Array(saved),index:new Uint32Array(index)}
+ return {rows,rim,armholes,neckPhase,saddle,inseams,base,end,keep:new Uint32Array(saved),index:new Uint32Array(index)}
 }
 
 // Mix the actual scan with either half of the fitted model. Only a ring

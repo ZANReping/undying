@@ -7,6 +7,13 @@ function shortsLine(jean,w,z){
  const side=footSoft(10,46,w)
  return jean?299.1-12.2*side+5.14*footSoft(1,-17,z):299.1-5.6*side+1.46*footSoft(1,-17,z)
 }
+// The rear allowance belongs on the seat. On the inside return it
+// would paint a second strip down each leg past the shared binding.
+// Leave the binding and its stitching clear of the last shared row.
+const briefReturn=282.65
+function returnWeight(w,z){
+ return footSoft(15,5,w)*footSoft(-24,-11,z)*footSoft(18,6,z)
+}
 function bottomEdge(x,y,z,id,fit,shift=0,by=y){
  if(id<3||!lowerPiece(fit,id,by,z))return null
  const cut=fit.visibleBottom
@@ -33,6 +40,7 @@ function bottomEdge(x,y,z,id,fit,shift=0,by=y){
   waist+=1.44*footSoft(13,43,w)+.84*curve
   leg-=(.72+1.33*front)*footSoft(12,37,w)+3.15*curve
  }
+ leg-=returnWeight(w,z)*Math.max(0,leg-briefReturn)
  return Math.min(y-waist,leg-y)
 }
 function bottomBell(x){return Math.exp(-x*x)}
@@ -53,13 +61,14 @@ function bottomGrade(fit,row,X,Y,Z,out){
  const rise=turn*(1-nz*nz),depth=(turn-gusset)*nz
  if(cut==='tank'||cut==='petal'||cut==='lemon'){
   const edge=bottomEdge(x,y,z,id,fit,shift)
-  if(edge<-6)return
+  if(edge<-8)return
   const bridge=footSoft(245,279,y)*(1-footSoft(5,25,w))
   const briefs=cut!=='tank'
   const returnFold=footSoft(28,12,w)*footSoft(252,274,y)
   const lip=briefs?.36*bell((edge-.88)/.92)+.12*bell((edge-2.06)/.62):
    (.6-.29*returnFold)*bell((edge-1.18)/1.17)+.18*bell((edge-2.84)/.7)
-  const seam=briefs?footSoft(-.83,.96,edge)*(.62+lip)-.088*bell((edge+.91)/.89):
+  const seam=briefs?lerp(footSoft(-.83,.96,edge)*(.62+lip)-.088*bell((edge+.91)/.89),
+   .62*footSoft(-8,3,edge),returnWeight(w,z)):
    footSoft(-1.2-.62*returnFold,1.3+.54*returnFold,edge)*(.77+lip)-
    (.14-.093*returnFold)*bell((edge+1.14)/1.36)
   // Match the single-piece suit's upper ease exactly on the common
@@ -476,6 +485,8 @@ void shadeBottom(vec3 p,vec3 track,vec4 sectionPoint,float part,vec4 layers,
   waist+=1.44*smoothstep(13.,43.,w)+.84*curve;
   leg-=(.72+1.33*front)*smoothstep(12.,37.,w)+3.15*curve;
  }
+ float inside=(1.-smoothstep(5.,15.,w))*smoothstep(-24.,-11.,p.z)*(1.-smoothstep(6.,18.,p.z));
+ leg-=inside*max(0.,leg-${briefReturn});
  float d=suit?arc-y:min(y-waist,leg-y);
  if(d< -3.)return;
  float line=suit?tape(d-1.32,1.17):tape(d-.93,.78);
