@@ -26,7 +26,7 @@ with sync_playwright() as pw:
               const b=m.getBoundingClientRect()
               return [m.textContent,b.top,b.bottom,root.scrollWidth,root.scrollHeight]
             }""")
-            assert '已成年' in state[0] and '18 岁' in state[0] and '动漫画风' in state[0]
+            assert state[0].strip() == '弥生已成年（年满 18 岁）'
             assert 0 < state[1] < state[2] < h and state[3]==w and state[4]==h,state
             if out and w in (390,568,1366):
                 page.screenshot(path=out/f'boot-{w}-{int(failed)}.png')
