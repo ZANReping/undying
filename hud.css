@@ -274,7 +274,8 @@ body{
 }
 #turnPad button{padding:0 var(--inset,.9em);gap:.42em;touch-action:none;color:#f6f9ff;white-space:nowrap}
 #turnPad #fixGrab{color:var(--champagne);min-width:64px}
-#turnPad #turnOver[hidden]+#fixGrab{padding:0 1.35em}
+#turnPad #turnOver[hidden]+#fixGrab:has(+#unclasp[hidden]){padding:0 1.35em}
+#turnPad #unclasp{min-width:68px;color:#adeee1}
 #turnPad svg,#poseList svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 #turnPad button:not([hidden])+button:before{content:"";width:1px;height:58%;background:var(--hairline);transform:translateX(calc(-1 * var(--inset,.9em)))}
 @media(max-width:480px){
@@ -1081,7 +1082,9 @@ dialog:not([open])::backdrop{opacity:0;pointer-events:none}
 #closet #jewelEditor .paintWells button{height:26px;min-height:22px;padding:0}
 #closet .jewelOptions{display:grid;gap:5px}
 #closet #jewelEditor .studioLine input{margin:0 6px}
-#closet #jewelEditor output{min-width:3em}
+#closet #jewelEditor output{min-width:3.6em}
+#panel #closet #jewelEditor{overflow-y:auto;justify-content:safe center}
+#panel #closet #jewelEditor>*{flex-shrink:0}
 #panel #closet #jewelEditor #clearJewels{min-height:27px;font-size:12px;padding-inline:8px}
 #closet .jewelSummary span{min-width:0;line-height:1.35}
 @media(max-width:900px){

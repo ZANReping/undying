@@ -17,6 +17,7 @@ function characterLook(v=s){
 function readDressing(){
  s.skinTone=dressHex(s.skinTone)
  s.jewels=cleanJewels(s.jewels)
+ readLooseJewels()
  // Previous face-only slots remain independently available in the salon.
  const rows=Array.isArray(s.characterBook)?s.characterBook:
   (s.styleBook||[]).filter(Boolean).map(visage=>({visage,skinTone:s.skinTone,lacquer:s.lacquer}))
@@ -282,6 +283,47 @@ function jewelIcon(def){
     <g transform="translate(34 ${ring?8:pendant?36:twin?28:25})" fill="currentColor" stroke="${trim}" stroke-width="1">${charms[def.ornament]||''}</g>
    </g></svg>`
 }
+// The close-up is orthographic. Use the same slide and twist coordinates
+// as the room, but fitting does not open a clasp or create floor items.
+function jewelInspection(canvas,select,preview,commit){
+ let held=null
+ function start(e){
+  const cam=canvas.jewelCamera,key=canvas.jewelSlot,system=avatar?.patient.jewels
+  if(!cam||canvas.pose.full||!system?.root.visible||!system.worn.has(key))return
+  const r=canvas.getBoundingClientRect(),ray=new THREE.Raycaster()
+  if(!r.width||!r.height)return
+  ray.setFromCamera({x:(e.clientX-r.left)*2/r.width-1,y:1-(e.clientY-r.top)*2/r.height},cam)
+  const meshes=[avatar.patient.mesh]
+  system.root.traverseVisible(o=>{if(o.isMesh)meshes.push(o)})
+  const hit=ray.intersectObjects(meshes,false)[0]
+  if(hit?.object.userData.jewel!==key)return
+  const scale=(cam.top-cam.bottom)/r.height,q=cam.quaternion.clone()
+  const axis=(y,z)=>{
+   const v=new THREE.Vector3(0,y,z).applyQuaternion(q)
+   v.y*=-1;return v
+  }
+  const pt=hit.point.clone();pt.y*=-1
+  if(!system.begin(system.worn.get(key),pt,axis(0,-1),axis(-1,0),scale,true))return
+  held={system,scale,q,offset:new THREE.Vector3(),step:new THREE.Vector3()}
+  canvas.style.cursor='grabbing'
+  select(jewelSlots[key])
+ }
+ function adjust(x,y,wheel=0){
+  if(!held?.system.held?.fitting)return false
+  const {system,scale,q,offset,step}=held
+  offset.add(step.set(x*scale,-y*scale,0).applyQuaternion(q))
+  system.move(offset,0,wheel*.004)
+  preview(system.held.value)
+  return true
+ }
+ function cancel(abort=false){
+  if(!held)return
+  if(held.system.held?.fitting)held.system.finish(abort)
+  held=null;canvas.style.cursor=''
+  commit(abort)
+ }
+ return {start,adjust,cancel}
+}
 function makeJeweler(canvas,before){
  const host=el('jewelEditor'),badge=el('closetCurrent'),remove=el('removeFit')
  const tones=['#f1c571','#cdddef','#eaa68c','#fff0d8','#df8192','#9b2f51','#765986','#375566','#498c82','#292833']
@@ -303,11 +345,12 @@ function makeJeweler(canvas,before){
     <label title="自定义饰品颜色"><input type="color" id="jewelColor" aria-label="自定义饰品颜色"><span>＋</span></label>
    </div>
    <label class="studioLine"><strong>位置</strong><input id="jewelHeight" type="range" min="0" max="100"><output for="jewelHeight"></output></label>
+   <label class="studioLine"><strong>转角</strong><input id="jewelTurn" type="range" min="-180" max="179"><output for="jewelTurn"></output></label>
    <label class="studioLine"><strong>松紧</strong><input id="jewelPressure" type="range" min="0" max="100"><output for="jewelPressure"></output></label>
   </div>
   <div class="jewelSummary"><span></span><button id="clearJewels">全部摘下</button></div>`
  const $=sel=>host.querySelector(sel),all=sel=>Array.from(host.querySelectorAll(sel))
- const slider=el('jewelHeight'),tension=el('jewelPressure'),picker=el('jewelColor')
+ const slider=el('jewelHeight'),turn=el('jewelTurn'),tension=el('jewelPressure'),picker=el('jewelColor')
  const cards=all('[data-jewel]'),kinds=all('[data-kind]'),sides=all('[data-scope]'),digits=all('[data-digit]'),colors=all('[data-dye]')
  const initial=Object.keys(s.jewels)[0]
  let kind=jewelSlots[initial]?.kind||'thigh',scope=0,finger=jewelSlots[initial]?.f??2
@@ -345,25 +388,36 @@ function makeJeweler(canvas,before){
   $('.jewelOptions').hidden=!one
   if(one){
    picker.value=one.tone;host.style.setProperty('--lacquer',one.tone)
-   const set=(input,key,row)=>{
-    input.value=row[key]
-    input.nextElementSibling.textContent=common(key)?row[key]+'%':'各异'
-   }
-   set(slider,'height',one)
+   display(slider,one.height,'%',common('height'))
+   display(turn,one.turn||0,'°',common('turn'))
    const soft=values.find(v=>jewelStyles[v?.style]?.press)
    tension.parentNode.hidden=!soft
-   if(soft)set(tension,'pressure',soft)
+   if(soft)display(tension,soft.pressure,'%',common('pressure'))
   }
   const total=Object.keys(s.jewels).length
   el('clearJewels').disabled=!total
-  $('.jewelSummary span').textContent=total?'已佩戴 '+total+' 件 · '+(one&&jewelStyles[one.style].press?'可调松紧':'可分侧搭配'):'选择款式试戴，可叠戴不同部位'
+  $('.jewelSummary span').textContent=total?'已佩戴 '+total+' 件 · 拖动移位，横拖旋转':'选择款式试戴，可叠戴不同部位'
   remove.disabled=!one
   el('resetFit').disabled=JSON.stringify(cleanJewels(s.jewels))===JSON.stringify(before)
   canvas.bookBadge()
  }
+ function display(input,value,suffix,same=true){
+  input.value=value
+  input.nextElementSibling.textContent=same?value+suffix:'各异'
+ }
+ const drag=jewelInspection(canvas,slot=>{
+  // Direct manipulation addresses just the piece under the pointer.
+  scope=slot.id?jewelKinds[kind].ids.indexOf(slot.id)+1:0
+  sync()
+ },value=>{
+  display(slider,value.height,'%')
+  display(turn,value.turn||0,'°')
+  canvas.edit++
+ },abort=>{sync();if(!abort)save()})
+ dialog.addEventListener('close',()=>drag.cancel(),{once:true})
  function edit(fn,commit=true){
   for(const key of keys()){
-   const next=fn(s.jewels[key])
+   const next=fn(s.jewels[key],key)
    if(next)s.jewels[key]=next
    else delete s.jewels[key]
   }
@@ -375,13 +429,15 @@ function makeJeweler(canvas,before){
  for(const b of kinds)viewerAction(b,()=>{kind=b.value;sync()})
  for(const b of sides)viewerAction(b,()=>{scope=+b.value;sync()})
  for(const b of digits)viewerAction(b,()=>{finger=+b.value;sync()})
- for(const b of cards)viewerAction(b,()=>edit(v=>v?.style===b.value?v:jewelValue(b.value)))
+ for(const b of cards)viewerAction(b,()=>edit((v,key)=>v?.style===b.value?v:
+  jewelValue(b.value,s.floorJewels?.[key+'-'+b.value]?.value)))
  for(const b of colors)viewerAction(b,()=>set('tone',b.value))
- for(const [el,property] of [[slider,'height'],[tension,'pressure'],[picker,'tone']]){
+ for(const [el,property] of [[slider,'height'],[turn,'turn'],[tension,'pressure'],[picker,'tone']]){
   const value=()=>property==='tone'?el.value:+el.value
   el.oninput=()=>set(property,value(),false)
   el.onchange=()=>set(property,value())
  }
  el('clearJewels').onclick=()=>{s.jewels={};sync();save()}
- return {host,sync,remove:'摘下所选',clear:()=>edit(()=>null),reset(){s.jewels=cleanJewels(before);sync();save()},leave(){delete canvas.jewelSlot}}
+ return {host,sync,...drag,remove:'摘下所选',clear:()=>edit(()=>null),reset(){s.jewels=cleanJewels(before);sync();save()},
+  leave(){drag.cancel();delete canvas.jewelSlot;delete canvas.jewelCamera}}
 }

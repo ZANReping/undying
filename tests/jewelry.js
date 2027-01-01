@@ -98,6 +98,13 @@
   render()
   const shader={uniforms:{},vertexShader:T.ShaderLib.phong.vertexShader,fragmentShader:T.ShaderLib.phong.fragmentShader}
   mat.onBeforeCompile(shader,{})
+  // Facial movement rebuilds strips of skin from the neutral atlas.
+  // Verify the compiled material passes the same gain to both strips.
+  const fragment=shader.fragmentShader
+  for(const region of ['ocular','oralSurface'])
+   assert(fragment.includes(region+'(raw.xy,albedo,skinGain,wet)'))
+  assert(fragment.includes('skin*skinGain,max(restore,recover)'))
+  assert(fragment.includes('skinAt(p)*skinGain'))
   const tint=shader.uniforms.skinTint
   if(!ref)ref=tint
   assert.equal(ref,tint)

@@ -510,7 +510,7 @@ function makeFeatures(T,scan,source,stamp,locks){
    const limit=Math.min(1,1.19/Math.max(.01,Math.hypot(gx,gy)))
    const roll=simulation.machine?.current?.distress||0,blank=face.blank
    last.x=gx*limit*(1-blank)*(1-roll)
-   last.y=lerp(lerp(gy*limit*(gy<0?.096:.126),.21*.065,blank),-.49,roll)/.126
+   last.y=lerp(lerp(gy*limit*(gy<0?.096:.126),.21*.065,blank),loadExpression.pitch,roll)/.126
   }
   const direction=passive&&slackFace.active?slackFace:last
   const a=-direction.x*.165,b=direction.y*.126
@@ -563,7 +563,7 @@ function makeFeatures(T,scan,source,stamp,locks){
    if(!passive){
     const flinch=f.flinch*(reaction.side===d?1.28:.82)
     const natural=clamp(f.blink+d*waking.skew+flinch+.21*(bitePreview?0:Math.max(0,stress-face.alarm))+.56*hurt,0,1)
-    const active=Math.max(lidPreview??lerp(lerp(natural,.12,strain),1,droop),smooth(.06,.552,bite))
+    const active=Math.max(lidPreview??lerp(lerp(natural,loadExpression.blink,strain),1,droop),smooth(.06,.552,bite))
     lid=lerp(active,lerp(.258+d*.018+.09*hurt,1,droop),blank)
     if(record)last.lids[i]=lid
    }else if(relaxing)lid=lerp(clamp(f.blink+d*slackFace.skew,0,1),1,droop*tone)
@@ -1019,7 +1019,7 @@ vec3 innerContact(vec3 base,vec2 p,vec4 hit,vec2 tangent,float edge,inout float 
  wet=mix(wet,kind>4.5&&kind<5.5?.013:.26+.47*band,broad);
  return outTint;
 }
-vec3 ocular(vec2 p,vec3 base,out float wet){
+vec3 ocular(vec2 p,vec3 base,vec3 skinGain,out float wet){
  float side=sign(p.x-.46),x=abs(p.x-.46),y=p.y;
  float u=clamp((x-15.18)/7.27,-1.,1.);
  float a=max(0.,1.-u*u);
@@ -1057,7 +1057,9 @@ vec3 ocular(vec2 p,vec3 base,out float wet){
  skin*=1.-cheekRise*(vec3(.018,.129,.102)+hatch*vec3(.072,.107,.086));
  float recover=smoothstep(.0,.45,shut);
  float restore=smoothstep(top-6.25,top-4.57,y)*(1.-smoothstep(bottom+.16,bottom+1.26,y));
- vec3 lid=mix(base,skin,max(restore,recover));
+ // Base is the tinted scan. Match the reconstructed lid to it before
+ // applying the independent lash, tear line and moving globe colours.
+ vec3 lid=mix(base,skin*skinGain,max(restore,recover));
  // Transport the true liner, including the tapered wing, with the lid.
  vec3 ink=originalAt(vec2(p.x,top+h*(1.+.43*shut)));
  float weight=(1.-smoothstep(.027,.16,ink.r))*smoothstep(-3.35,-1.65,h)*(1.-feather(h-.11));
@@ -1132,7 +1134,7 @@ vec3 ocular(vec2 p,vec3 base,out float wet){
  wet=mix(lidWet,.31+.26*lowerTear,mask);
  return mix(lid,globe,mask);
 }
-vec3 oralSurface(vec2 p,vec3 base,out float moist){
+vec3 oralSurface(vec2 p,vec3 base,vec3 skinGain,out float moist){
  float gap=oral.x,stress=oral.y,c=clenched;
  float width=4.41+stress*.72+gap*.53+1.085*c-.46*defocus;
  float u=(p.x-.57)/width;
@@ -1157,7 +1159,7 @@ vec3 oralSurface(vec2 p,vec3 base,out float moist){
  // Keep the original lip seam when closed or when clenching the jaw.
  if(gap>.174&&c<.43&&d>.321&&abs(u)<.908)discard;
  float opening=feather(d)*smoothstep(.06,.48,lower-upper);
- vec3 skin=skinAt(p);
+ vec3 skin=skinAt(p)*skinGain;
  float rose=taper*bell((d+.18)/.76);
  float flare=smoothstep(.0,.47,abs(lipPin.y))*arc*taper;
  skin=mix(skin,vec3(.69,.206,.265),.31*rose);

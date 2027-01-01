@@ -24,9 +24,11 @@ function check(){
  s.coat=readCoat({style:coatStyles[1],tone:1,cuffs:[46,23]})
  const legacy=fitToken()
  assert(legacy.includes('~')&&legacy.includes('@')&&pinValid(legacy))
+ assert.deepEqual(jewelValue('bangle',{turn:360}),jewelValue('bangle'))
+ assert.equal(jewelValue('haloRing',{turn:299}).turn,-61)
  for(const [name,slot] of Object.entries(jewelSlots)){
   for(const [key,d] of Object.entries(jewelStyles))if(d.kind===slot.kind){
-   const v=jewelValue(key,{tone:'#4e7854',pressure:66,height:73})
+   const v=jewelValue(key,{tone:'#4e7854',pressure:66,height:73,turn:-62})
    assert.deepEqual(cleanJewels({[name]:v})[name],v)
    s.jewels[name]=v
   }
@@ -69,11 +71,17 @@ function check(){
  assert(!validDressKey(dressed)&&!applyDressKey(dressed))
  s.skinTone='hsl(90 100% 10%)'
  s.jewels={thigh6:{style:'plainRing'},ring10:{style:'constructor'},ring21:{style:'haloRing',tone:'#0',pressure:85,height:112}}
+ const pose=[1,2,3,0,0,0,1]
+ s.floorJewels={'wrist1-cuff':{slot:'wrist1',value:{style:'cuff'},pose}}
+ s.binLoads={'jewel-ring21-haloRing':pose,'jewel-wrist1-cuff':pose,hat:pose}
+ s.dissolving={'p-jewel-ring21-haloRing':390,'p-jewel-wrist1-cuff':7,other:18}
  s.characterBook=[]
  init()
  assert.deepEqual(s.lookbook,[legacy])
  assert.equal(s.characterBook.length,0)
  assert.deepEqual(s.jewels,{ring21:jewelValue('haloRing',{height:100})})
+ assert.deepEqual(s.binLoads,{'jewel-wrist1-cuff':pose,hat:pose})
+ assert.deepEqual(s.dissolving,{'p-jewel-wrist1-cuff':7,other:18})
  assert.equal(s.skinTone,'')
  console.log('PASS independent dress books, legacy pins, ownership, 17 positions, 20 styles and character migration')
 }

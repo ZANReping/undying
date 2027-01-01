@@ -18,7 +18,9 @@ if(phone){
  globalThis.window={devicePixelRatio,matchMedia:()=>({matches:true}),addEventListener(){}}
 }
 const gripLine={firstElementChild:{style:{}}}
-const el=id=>id==='gripLine'?gripLine:phone?{classList:{remove(){},toggle(){}}}:process.argv.includes('--apparatus')?{addEventListener(){}}:{},s={outfit:'sailor',marks:[],health:100,mind:100,motion:true}
+const interactive=process.argv.includes('--apparatus')||process.argv.includes('--jewel-drag')
+const el=id=>id==='gripLine'?gripLine:phone?{classList:{remove(){},toggle(){},contains(){return false}},addEventListener(){}}:interactive?{addEventListener(){}}:{}
+const s={outfit:'sailor',marks:[],health:100,mind:100,motion:true}
 const cut=p=>s.marks.find(m=>m.id==p)
 const hitAt=-5000,heal=false,flashPoint=[0,0]
 let markRevision=0
@@ -37,6 +39,7 @@ const {position,rest,normal}=g.attributes,idsByPosition=new Map(),seams=[]
  process.argv.includes('--frame-clock')?fs.readFileSync(require('node:path').join(__dirname,'frame-clock.js'),'utf8'):
  process.argv.includes('--frame-cost')?fs.readFileSync(require('node:path').join(__dirname,'frame-cost.js'),'utf8'):
  process.argv.includes('--jewelry')?fs.readFileSync(require('node:path').join(__dirname,'jewelry.js'),'utf8'):
+ process.argv.includes('--jewel-drag')?fs.readFileSync(require('node:path').join(__dirname,'jewel-drag.js'),'utf8'):
  process.argv.includes('--manicure')?fs.readFileSync(require('node:path').join(__dirname,'manicure.js'),'utf8'):
  process.argv.includes('--coat-standby')?fs.readFileSync(require('node:path').join(__dirname,'coat-standby.js'),'utf8'):
  process.argv.includes('--coat-folds')?fs.readFileSync(require('node:path').join(__dirname,'coat-folds.js'),'utf8'):

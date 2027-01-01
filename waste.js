@@ -122,6 +122,7 @@ function makeDisposal(T,ward,patient,loose,remnants,workshop,field,headwear,coat
    attr.needsUpdate=true
   }
   pending.delete(r.key)
+  if(r.subject?.leaveBin===r.leaveBin&&r.leaveBin)delete r.subject.leaveBin
   if(r.kind==='prop')freeLoad(r.subject.key)
   if(r.kind==='organ')freeLoad(r.key)
   if(s.dissolving)delete s.dissolving[r.key]
@@ -152,6 +153,9 @@ function makeDisposal(T,ward,patient,loose,remnants,workshop,field,headwear,coat
    const elapsed=Number(s.dissolving?.[key])
    r={key,label,subject,kind,meshes:[],uniform:{value:0},time:Number.isFinite(elapsed)?clamp(elapsed,0,duration-1200):0}
    pending.set(key,r)
+   // A loose accessory can be worn again before the timer expires.
+   // Restore its materials and cancel this exact transfer immediately.
+   if(kind==='prop'&&subject.kind==='jewel')subject.leaveBin=r.leaveBin=()=>clear(r)
    if(kind==='prop')for(const b of subject.articulation?.bodies||[subject])effect(r,b.group)
    if(kind==='organ')effect(r,object)
    bathTint(T,r,patient)
@@ -187,6 +191,7 @@ function makeDisposal(T,ward,patient,loose,remnants,workshop,field,headwear,coat
    if(wear)for(const row of wear.values())visit(row.p,false)
    if(headwear)for(const p of headwear.loose.values())visit(p,false)
    if(coats)for(const p of coats.loose.values())visit(p,false)
+   if(patient.jewels)for(const p of patient.jewels.loose.values())visit(p,false)
    return
   }
   const organs=category==='organ'

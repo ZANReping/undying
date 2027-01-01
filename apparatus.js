@@ -880,6 +880,7 @@ function makeApparatus(T,room,fixtures){
   m.lever=m.speed=m.bladeV=m.goal=m.gate=m.swing=m.sway=m.drop=m.paid=m.feed=m.slack=0
   m.ticks=m.heat=m.tension=m.elapsed=m.angle=m.blade=0
   m.load=m.exposure=m.distress=m.rigid=m.effort=0;m.stage=''
+  m.suspendedGaze=false
   m.inStock=m.buckled=m.drive=m.brake=m.waiting=m.opening=m.struck=m.fire=m.release=false
   if(m.contacts)reopen()
  }
@@ -926,6 +927,7 @@ function makeApparatus(T,room,fixtures){
   m.drive=m.fire=m.brake=false
   m.speed=0
   m.tension=m.ticks=m.load=m.exposure=m.distress=m.rigid=m.effort=m.slack=m.feed=m.paid=0
+  m.suspendedGaze=false
   if(!stowing){draw();awake();inform('release')}
  }
  function unload(){
@@ -987,7 +989,9 @@ function makeApparatus(T,room,fixtures){
   const contact=footSoft(36,10,vec.distanceTo(reachPalm))
   m.gripDrive[id]=contact*m.effort
   m.gripPhase[id]=beat
-  bodyVector(reachWrist,d,sig*(.88-.18*close),.52+.20*close,.37+.12*reach,false,113)
+  // Keep the wrists below the fingers. A lateral approach would put
+  // the target along the fingers, beyond what pronation can correct.
+  bodyVector(reachWrist,d,sig*(.55-.18*close),.9+.20*close,.22+.12*reach,false,113)
   // Target the pad in front of the knuckles. The fingertip end of
   // the last link needs room to pass the contact as the fingers curl.
   reachPalm.addScaledVector(reachWrist.setLength(hand),-.16)
@@ -1008,18 +1012,24 @@ function makeApparatus(T,room,fixtures){
   reachElbow.projectOnPlane(reachAxis).setLength(Math.sqrt(Math.max(0,a*a-along*along)))
   reachElbow.addScaledVector(reachAxis,along).add(shoulder)
   const gain=m.effort*(.86+.14*Math.cos(beat*.76))
-  // Align the flexion plane to the forearm, so the palm can face the
-  // loop without demanding an anatomically impossible sideways bend.
-  vec.subVectors(reachPalm,reachWrist).normalize()
-  delta.subVectors(reachElbow,reachWrist)
+  // Project an inward, slightly posterior normal into the actual
+  // metacarpal frame used by the finger solver. A plane alone leaves
+  // the two faces of the hand indistinguishable after pronation.
+  vec.set(end.x-wrist.x,end.y-wrist.y,nodeHeight(id,end)-nodeHeight(id,wrist)).normalize()
+  bodyVector(delta,d,-sig,0,-.64,false,113)
   const palm=c.edges[2],xy=Math.hypot(vec.x,vec.y)
-  if(xy>.01){
+  if(xy>.001){
    const sideways=(vec.y*delta.x-vec.x*delta.y)/xy
-   const inward=xy*delta.z-(vec.x*delta.x+vec.y*delta.y)*vec.z/xy
-   let angle=wrap(Math.atan2(-sideways,inward)-(palm.mount||0))
-   if(Math.abs(angle)>1.68)angle-=Math.sign(angle)*Math.PI
+   const down=(vec.x*delta.x+vec.y*delta.y)*vec.z/xy-xy*delta.z
+   const drive=gain*footSoft(.015,.3,sideways*sideways+down*down)
+   let angle=wrap(Math.atan2(sideways,down)-(palm.mount||0))
+   // Keep the same anatomical stop across the +/- pi seam. Share
+   // the last part of the turn with the arm, within the usual limits.
+   if(angle*sig>2.5)angle-=sig*2*Math.PI
+   const twist=clamp(angle-wristAngle(c,angle),-.31,.31)
+   c.rollV=(c.rollV||0)+.45*drive*twist
    palm.live=true
-   palm.rollV=clamp(.6*(palm.rollV||0)+gain*.16*(angle-(palm.roll||0)),-.14,.14)
+   palm.rollV=clamp(.6*(palm.rollV||0)+drive*.21*(wristAngle(c,angle)-(palm.roll||0)),-.14,.14)
   }
   for(let j=0;j<3;j++){
    const p=c.nodes[j+1]
@@ -1066,6 +1076,7 @@ function makeApparatus(T,room,fixtures){
  // or taking it out interrupts the reaction without a pending timer.
  function response(){
   m.gripDrive?.fill(0)
+  if(s.health||!m.engaged||neckJoint.mark||trunk.upper.gone)m.suspendedGaze=false
   const active=!isDown()&&m.engaged&&!neckJoint.mark&&!trunk.upper.gone
   const t=active?m.tension:0
   m.load=lerp(m.load,m.tension,m.tension>m.load?.31:.21)
@@ -1693,6 +1704,9 @@ function apparatusImpact(T,patient,m,type,contact){
   s.pain=clamp(s.pain+pain,0,vitalCap('pain'))
   s.mind=clamp(s.mind-shock,0,vitalCap('mind'))
   chargeHealth(harm,lethal)
+  // Latch only the terminal load event, never a collapse from a tool
+  // or a body placed here afterwards. Slack alone keeps the loop on.
+  if(type==='tension'&&!s.health)m.suspendedGaze=true
   power=Math.round(power*(1+.25*s.level))
   s.power+=power;s.total+=power;s.taps++
  }else power=0

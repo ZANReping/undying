@@ -106,6 +106,11 @@ function makeWorldPins(T,model,patient,loose,ward,points,headwear,coats){
     const offset=c.pt.clone().sub(point)
     return {kind:'coat',key:p.config.style,index:node.k,offset:offset.toArray(),target:offset.add(node).toArray()}
    }
+   if(p.jewel&&patient.jewels?.held){
+    const local=patient.jewels.held.local.clone()
+    const goal=local.clone().applyQuaternion(p.group.quaternion).add(p.center)
+    return {kind:'jewel',key:p.key,style:p.style,id:p.slot.id,y:p.y,local:local.toArray(),target:goal.toArray()}
+   }
    if(p.attached&&headwear?.held){
     const local=headwear.held.grip.clone().add(p.origin)
     const goal=local.clone().applyQuaternion(p.root.quaternion).add(p.root.position)
@@ -217,6 +222,15 @@ function makeWorldPins(T,model,patient,loose,ward,points,headwear,coats){
    r.head=true;r.edge=r.chain=null
    return true
   }
+  if(d.kind==='jewel'){
+   const band=patient.jewels.worn.get(d.key)
+   if(!band?.group.visible||band.style!==d.style){
+    const p=props.items.get('jewel-'+d.key+'-'+d.style)
+    return p&&migrate(r,p,r.target)
+   }
+   d.y=band.y
+   point=at.fromArray(d.local).applyQuaternion(band.group.quaternion).add(band.center)
+  }
   let c=segmentAt(d.id,d.y,site?.data.cap)
   if(d.kind==='attire'){
    const side=patient.footwear.sides[d.id-5],item=side[d.shoe?'shoe':'sock']
@@ -242,7 +256,8 @@ function makeWorldPins(T,model,patient,loose,ward,points,headwear,coats){
   if(r.chain){
    const e=c.edges.find(e=>d.y<=e.b.by)||c.edges.at(-1)
    if(!e)return false
-   if(r.edge!==e){
+   if(r.edge!==e||d.kind==='jewel'&&r.y!==d.y){
+    if(d.kind==='jewel')r.y=d.y
     r.edge=e;r.k=clamp((d.y-e.a.by)/Math.max(.0001,e.b.by-e.a.by),0,1)
     c.parked=false;c.resting=null
    }

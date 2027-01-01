@@ -2,7 +2,7 @@
 // silently alter the equipped levels of the older training courses.
 const roomKits={
  recycler:{name:'废料桶',price:680,where:'床尾右侧',tint:'#82d9cb',
-  desc:'可移动的废料池。可分类投入保留部位、已脱下的鞋袜和头饰、已移出的各类器官，12 秒内可取回。池水会随投入物变色、变浑。',
+  desc:'可移动的废料池。可分类投入保留部位、已脱下的外套、鞋袜、头饰和饰品，以及已移出的器官。12 秒内可取回。池水会随投入物变色、变浑。',
   art:'<path d="M7 11h26l-2 23H9zM5 7h30M15 6V3h10v3M14 17l1 11m5-11v11m6-11-1 11"/>'},
  rapid:{name:'快速康复',price:940,where:'监护车 · 绿键',tint:'#8fe5ae',
   desc:'拖动模式下，单击监护车上的绿色十字键。清醒时也能立即复原，沿用当前的断离保留设置。',

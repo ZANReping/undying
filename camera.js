@@ -226,7 +226,7 @@ function createControls(T,model,ward){
   list.length=barriers.length=bodyHits.length=roomHits.length=0
   model.traverseVisible(o=>{if(o.isMesh&&!o.userData.binding&&!(o.userData.sock&&dragMode)
    &&!(o.userData.coat&&s.grabThroughCoat===true&&intent!=='zipAim')
-   &&(!(o.userData.millinery||o.userData.coat)||equipment&&(dragMode||intent==='manual'||intent==='zipAim'||s.selected===12&&s.tweezerDrag))
+   &&(!(o.userData.millinery||o.userData.coat||o.userData.jewel)||equipment&&(dragMode||intent==='manual'||intent==='zipAim'||s.selected===12&&s.tweezerDrag))
    &&!(o.userData.lacquer&&(s.selected!==1||dragMode||intent==='manual')))list.push(o)})
   let h=ray.intersectObjects(list,false,bodyHits)[0]
   if(h?.object.userData.sectionMask){
@@ -283,6 +283,10 @@ function createControls(T,model,ward){
   }
   if(!h)return null
   const pt=h.point
+  if(h.object.userData.jewel){
+   const item=avatar.patient.jewels.worn.get(h.object.userData.jewel)
+   return item?{item,world:pt,distance:h.distance}:null
+  }
   if(h.object.userData.coat&&avatar?.coats?.item){
    const item=avatar.coats.item,z=item.fabric.zip
    return {item,world:pt,distance:h.distance,slider:!!z&&h.faceIndex>=z.first&&h.faceIndex<z.end}
@@ -416,18 +420,48 @@ function createControls(T,model,ward){
   reticle.firstElementChild.textContent=text
  }
  const propAxis=new T.Vector3()
- function clothing(item){return item.coat?avatar.coats:avatar.headwear}
+ function clothing(item){return item.jewel?avatar.patient.jewels:item.coat?avatar.coats:avatar.headwear}
+ function grabHit(x,y,e){
+  const intent=e.button===0?'tool':'manual'
+  const q=hit(x,y,true,intent)
+  if(q?.item||q?.machine||q?.binding||!dragMode&&e.button!==2&&!(s.selected===12&&s.tweezerDrag))return q
+  const jewels=typeof avatar!=='undefined'&&avatar?.patient?.jewels
+  if(!jewels||!jewels.worn.size&&!jewels.loose.size)return q
+  const pad=(e.pointerType==='touch'?9:4)*627/(target.clientWidth||627)
+  const snap=jewels.near(x,y,camera,pad)
+  if(!snap)return q
+  const seen=hit(snap.x,snap.y,true,intent)
+  cast(x,y)
+  return seen?.item===snap.item?seen:q
+ }
  function beginProp(q,x,y){
   const pt=new T.Vector3(q.world.x,-q.world.y,q.world.z)
   const item=q.item.attached?q.item:ward.props.begin(q.item,pt)
+  const depth=-q.world.clone().applyMatrix4(camera.matrixWorldInverse).z
   if(item.attached){
-   if(item.coat){
+   if(item.jewel){
+    const view=new T.Vector3(0,0,-1).applyQuaternion(camera.quaternion);view.y*=-1
+    const vertical=new T.Vector3(0,-1,0).applyQuaternion(camera.quaternion);vertical.y*=-1
+    const pixel=2*depth*Math.tan(camera.fov*Math.PI/360)/(target.clientWidth||627)
+    if(!clothing(item).begin(item,pt,view,vertical,pixel))return
+   }else if(item.coat){
     const view=new T.Vector3(0,0,-1).applyQuaternion(camera.quaternion);view.y*=-1
     clothing(item).begin(item,pt,view)
    }else clothing(item).begin(item,pt)
   }
-  carrying={...q,item,x,y,px:x,py:y,bottom:item.z0,lift:0,raise:0,travel:0,pt,
-   depth:-q.world.clone().applyMatrix4(camera.matrixWorldInverse).z}
+  carrying={...q,item,x,y,px:x,py:y,bottom:item.z0,lift:0,raise:0,travel:0,pt,depth}
+ }
+ function unclasp(){
+  if(!carrying?.item.jewel)return false
+  const free=clothing(carrying.item).detach(true)
+  if(!free)return false
+  const p=carrying
+  p.pt.copy(free.grasp).applyQuaternion(free.q).add(free.pos)
+  p.depth=-new T.Vector3(p.pt.x,-p.pt.y,p.pt.z).applyMatrix4(camera.matrixWorldInverse).z
+  p.x=p.px;p.y=p.py;p.travel=p.lift=p.raise=0
+  p.item=free;p.bottom=free.z0
+  hoverLabel(p.x,p.y,free.label+' · 已摘下',true)
+  return true
  }
  function adjustProp(angle=0,height=0,around='roll'){
   const p=carrying
@@ -457,6 +491,12 @@ function createControls(T,model,ward){
     p.turn=0
     if(!free){
      const grip=clothing(p.item).held,stretch=grip?.stress||0,coat=p.item.coat
+     if(p.item.jewel&&grip){
+      const msg=grip.ready?'松手摘下 · 回拖取消':stretch>.01?'继续拉动摘下 '+Math.min(99,Math.round(stretch*100))+'%':
+       '位置 '+grip.value.height+'% · '+(grip.value.turn||0)+'°'
+      hoverLabel(x,y,jewelKinds[p.item.slot.kind].name+' · '+msg,true)
+      return
+     }
      const cuff=grip?.slide
      const msg=coat?(cuff?.moved?(cuff.side?'左袖':'右袖')+' · '+coatSleeveLabel(cuff.length):'拉动衣料'):
       stretch>.22?'摘下 '+Math.round(stretch*100)+'%':'移位'
@@ -502,7 +542,10 @@ function createControls(T,model,ward){
  function release(coast=false){
   if(carrying){
    if(carrying.zip)avatar.coats.endZip()
-   else if(carrying.item.attached)clothing(carrying.item).finish()
+   else if(carrying.item.jewel){
+    const free=clothing(carrying.item).finish(false,coast)
+    if(free)say('已摘下'+free.label+'。可以捡起或用「投入服饰」回收。')
+   }else if(carrying.item.attached)clothing(carrying.item).finish()
    else if(carrying.item.mobile)ward.props.release(coast)
    carrying=null;reticle.style.display='none'
    syncLayout();save()
@@ -869,7 +912,7 @@ function createControls(T,model,ward){
    if(s.selected===0&&!mode&&!dragMode&&e.button===0&&!e.ctrlKey&&!e.altKey&&!e.shiftKey&&actions.bladePress(x,y,hit,e)){
     ignoreClick=true;gesture='tool';return
    }
-   const q=mode?null:hit(x,y,true,e.button===0?'tool':'manual')
+   const q=mode?null:grabHit(x,y,e)
    if(e.button===1||e.shiftKey&&!(q&&(dragMode||e.button===2))||mode&&e.button===2)gesture='pan'
    else if(e.ctrlKey||e.altKey)gesture=e.ctrlKey?'roll':'orbit'
    else if(!mode&&dragMode&&e.button===0&&ward.machine?.current?.aiming&&!q?.machine?.startsWith('dart')&&
@@ -907,7 +950,7 @@ function createControls(T,model,ward){
     const {item}=q
     if(item.mobile)beginProp(q,x,y)
     else carrying={...q,x,y,px:item.x,py:item.y,dz:ray.ray.direction.z}
-    hoverLabel(x,y,item.label,true)
+    hoverLabel(x,y,item.jewel?'顺向移位 · 横拖转动 · 拉过边缘摘下':item.label,true)
    }else if(q?.patch&&e.button===0)gesture='tool'
    else if(q?.patch)gesture='orbit'
    else if(!mode&&q&&(dragMode||e.button===2)&&actions.gripAt(x,y,q,e,true)){
@@ -1023,7 +1066,7 @@ function createControls(T,model,ward){
     hoverLabel(x,y,q.station==='recycler'?'投入全部保留部位':q.station==='recyclerWear'?'投入服饰':q.station==='recyclerOrgan'?'投入器官':roomKits[q.station].name+' · 单击',true);target.style.cursor='pointer'
    }
    else if(q?.zip){hoverLabel(x,y,'镊子 · 夹住拉链头',true);target.style.cursor='grab'}
-   else if(q?.item)hoverLabel(x,y,q.item.label+(q.item.coat?' · 拖动衣料，沿手臂推拉袖口':q.item.attached?' · 轻拖移位，拉远摘下':s.selected===12&&!dragMode&&(!s.tweezerDrag||!q.item.mobile)?' · 拖动转镜':' · 拖动'),true)
+   else if(q?.item)hoverLabel(x,y,q.item.label+(q.item.jewel?' · 拖动移位，拉过边缘摘下':q.item.coat?' · 拖动衣料，沿手臂推拉袖口':q.item.attached?' · 轻拖移位，拉远摘下':s.selected===12&&!dragMode&&(!s.tweezerDrag||!q.item.mobile)?' · 拖动转镜':' · 拖动'),true)
    else if(q?.attire)hoverLabel(x,y,q.attire.mesh.name+(q.attire.kind==='shoe'?' · 拖动脱下':
     s.selected===7||s.selected===19?' · 请移向袜面内侧':' · 镊子 / 尖嘴钳'),true)
    else if(q&&!dragMode)hoverLabel(x,y,contactLabel(q),false)
@@ -1125,5 +1168,5 @@ function createControls(T,model,ward){
   for(const name of ['onpointerdown','onpointermove','onpointerup','onwheel'])target[name]=timedGrip(target[name])
   reset()
  }
- return {camera,renderCamera,place,resize,postures,frameLift,flip:turns.flip,canFlip:turns.canFlip,canPin,pinDrag,install,toggle,hit,state,reset,panorama,beginGrip,linkGrip,unlinkGrip,moveGrip,orbit,cancel,restoreLayout,get carrying(){return carrying?.item},get mode(){return mode},get moving(){return !!active.size}}
+ return {camera,renderCamera,place,resize,postures,frameLift,flip:turns.flip,canFlip:turns.canFlip,canPin,pinDrag,unclasp,install,toggle,hit,state,reset,panorama,beginGrip,linkGrip,unlinkGrip,moveGrip,orbit,cancel,restoreLayout,get carrying(){return carrying?.item},get mode(){return mode},get moving(){return !!active.size}}
 }

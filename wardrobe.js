@@ -547,7 +547,7 @@ function bindDressStage(canvas,current){
  inspectionInput(canvas,pose,()=>{},{
   start(e){current()?.start?.(e)},
   adjust(x,y,z){return current()?.adjust?.(x,y,z)},
-  cancel(){current()?.cancel?.()}
+  cancel(abort){current()?.cancel?.(abort)}
  })
  canvas.onkeydown=e=>{
   const delta=Math.PI/12
@@ -570,6 +570,7 @@ function openWardrobe(back=null){
  dialog.addEventListener('close',()=>{
   if(s!==wardrobeOwner)return
   avatar?.patient.footwear?.loose?.fromCloset(originalPair)
+  avatar?.patient.jewels?.fromCloset(originalAccessories.jewels)
   avatar?.coats?.returnWorn()
   save()
  },{once:true})

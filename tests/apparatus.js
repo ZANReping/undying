@@ -287,6 +287,18 @@
     track.heights.push(nodeHeight(id,c.nodes[2]))
     track.bend.push(c.edges[2].digits[id<3?1:0][1].bend)
     track.drive.push(gallows.gripDrive[id])
+    if(id<3&&gallows.gripDrive[id]>.15){
+     // The flexor side of the metacarpals must face the centre of the
+     // loop. Both a rolled-over hand and a missed reach can curl fingers.
+     const point=p=>new V(p.x,p.y,nodeHeight(id,p))
+     const e=c.edges[2],axis=point(e.b).sub(point(e.a)).normalize()
+     const lateral=new V(axis.y,-axis.x,0).normalize(),roll=e.roll+e.mount
+     const palm=new V().crossVectors(lateral,axis).multiplyScalar(-Math.cos(roll))
+      .addScaledVector(lateral,Math.sin(roll))
+     const inward=bodyPoint(new V(),trunk.upper,spine.neck.x,spine.neck.y-5,c7Z)
+      .sub(point(e.a).lerp(point(e.b),.75)).normalize()
+     assert(palm.dot(inward)>.2,'outward palm '+id+' at tick '+tick)
+    }
    }
   }
   for(const id of ids){
@@ -346,12 +358,22 @@
  step(70);updateExpression(now+58,58);paint()
  assert(isDown()&&!gallows.effort&&!gallows.distress&&!gallows.rigid)
  expression().forEach((v,i)=>assert(Math.abs(v-strained[i])<1e-6,'lost expression '+i))
+ assert(gallows.suspendedGaze)
  updateExpression(now+130,130);paint()
- assert(expression()[0]>strained[0]&&expression()[0]<-.18)
+ assert(expression()[0]<-.32)
  const last=effects.length;step(45);assert.equal(effects.length,last)
- updateExpression(now+=200,200);assert(!('collarTint' in s))
+ m.command('primary');step(65)
+ updateExpression(now+=1600,1600);paint()
+ assert(m.loaded&&!gallows.tension&&expression()[0]<-.46)
+ assert(expression().slice(1,3).every(lid=>lid<.18)&&!a.patient.face.tension)
+ assert(!('collarTint' in s))
  coolApparatus(0);assert(!s.collarTint&&!s.collarMark)
- release()
+ assert(m.unload()&&!gallows.suspendedGaze)
+ updateExpression(now+=17,17);paint()
+ assert(expression()[0]<-.44,'gaze snapped on release')
+ step(25);updateExpression(now+=1500,1500);paint()
+ assert(Math.abs(expression()[0])<.12&&expression()[1]>.45)
+ restore()
  updateExpression(now,0)
  assert(!cinch.array.some(v=>v>0),'residual compression')
  function idleSleep(){
@@ -709,6 +731,15 @@
   }
   console.log('PASS pointer input and framing',width,height)
  }
+ restore()
+ // Ordinary health loss while still loaded must use the passive face.
+ updateExpression(now,0)
+ const control=open('gallows');seat();m.command('primary');step(71);paint()
+ chargeHealth(s.health);step(2);updateExpression(now+=17,17);paint()
+ updateExpression(now+=1600,1600);paint()
+ assert(!control.suspendedGaze&&Math.abs(expression()[0])<.12)
+ release()
+ updateExpression(now,0)
  delete globalThis.roomFrame
  restore()
  s.apparatus={owned:[],active:''}

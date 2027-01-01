@@ -8,7 +8,7 @@ function makeProps(T,room,fixtures,contact){
  const dir=new V(),spin=new Q(),basis=new T.Matrix3(),rotation=new T.Matrix4()
  const h={depth:0},origin={x:0,y:0,z:0,k:0}
  const probe={a:origin,b:origin,l2:0,x:0,y:0,z:0,r:1,g:{c:{id:1}}}
- const zAxis=new V(0,0,1),assemblies=new Set()
+ const zAxis=new V(0,0,1),assemblies=new Set(),rimReaction=new V()
  let handMotion=null,handTrace=null,lastTurn=-Infinity
  let held=null,settled=0,pending=false,revision=0
  const settleSteps=19
@@ -370,7 +370,12 @@ function makeProps(T,room,fixtures,contact){
  function resolve(p,shape,u,point,depth){
   const other=shape?.g
   const b=other?.mobile&&other!==p?other:null
-  const support=u.z>.51
+  // Two sloping surfaces can cradle a small rim even when neither
+  // normal supports it on its own. Use their combined upward reaction
+  // for settling, but keep each impulse on its actual contact.
+  const rim=p.kind==='jewel'&&u.z>0
+  if(rim)rimReaction.add(u)
+  const support=u.z>.51||rim&&rimReaction.z>.51*rimReaction.length()
   if(support){if(p.seat)p.seat.index=-1;p.grounded=true;p.supportShape=shape;p.on=b?.dock||(other?.group&&!b?other:null)}
   if(b?.sleep&&!b.fixed&&(depth>.21||p.held)&&(!support||depth>.62))wake(b)
   const share=b&&!b.held&&!b.sleep&&!b.fixed?(p.held?.12:b.mass/(p.mass+b.mass)):1
@@ -394,8 +399,9 @@ function makeProps(T,room,fixtures,contact){
    }
   }
   if(support&&!p.held){
-   if(p.digit){
-    // Friction at a small curved contact couples sliding to rolling.
+   if(p.digit||p.kind==='jewel'){
+    // The thin rim of a ring and a fingertip both roll on a small
+    // curved contact. Centre damping alone leaves a spin at the rim.
     // Apply an opposing tangential impulse at the same lever arm.
     delta.crossVectors(p.spin,lever).add(p.velocity)
     if(b)delta.sub(b.velocity)
@@ -495,6 +501,7 @@ function makeProps(T,room,fixtures,contact){
   }
  }
  function project(p){
+  if(p.kind==='jewel')rimReaction.setScalar(0)
   if(p.z0<wardFloorZ)collision(p,null)
   const wall=wardWalk
   let dx=Math.max(0,wall.x0-p.x0)-Math.max(0,p.x1-wall.x1)

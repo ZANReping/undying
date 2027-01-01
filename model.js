@@ -242,6 +242,7 @@ function* assembleAvatar(stage=makeWardScene()){
  const anchors=simulation.anchors=typeof makeWorldPins==='function'?makeWorldPins(T,model,patient,loose,ward,
   workshop?.points||makeTouchPoints(T,model,patient,loose,ward),headwear,coats):null
  const waste=makeDisposal(T,ward,patient,loose,remnants,workshop,field,headwear,coats)
+ patient.jewels?.connect(ward.props)
  let hairStudy=false,hatFit=null,poseTime=-Infinity,poseBlink=-1,poseJaw=0,poseBite=0,poseTone=0,poseStamp='',poseEpoch=-1,poseRoll=0,poseTilt=0,poseTurn=0
  // headPose returns scratch storage. Posing a carrier also requests a
  // head in *local* coordinates. Cache the world transform we actually
@@ -737,8 +738,11 @@ function* assembleAvatar(stage=makeWardScene()){
      shot(studio.getContext('2d'),x,y-4,z,Math.max(157,145*H/W)*zoom,yaw,pitch,true,W/H,roll)
      studio.hatCamera=cam
     }else if(studio.jewelSlot&&!full&&patient.jewels){
-     const {center,span,basis}=patient.jewels.focus(studio.jewelSlot)
+     const {center,span,basis}=patient.jewels.focus(studio.jewelSlot,true)
      shot(studio.getContext('2d'),center.x,center.y,center.z,Math.max(span,span*.92*H/W)*zoom,yaw,pitch,true,W/H,roll,0,basis)
+     // The same orthographic camera is reused for the portrait inset.
+     if(studio.jewelCamera)studio.jewelCamera.copy(cam)
+     else studio.jewelCamera=cam.clone()
     }else if(studio.coatView&&!full){
      const span=Math.max(353,220*H/W)*zoom
      shot(studio.getContext('2d'),314,150,5,span,yaw,pitch,true,W/H,roll)
@@ -928,7 +932,7 @@ function inspectionInput(view,state,onChange=()=>{},handles){
   state.pitch=clamp(state.pitch+(y*c-x*s)*.007,-1.48,1.48)
  }
  view.onlostpointercapture=view.onpointercancel=view.onpointerup=e=>{
-  if(active.delete(e.pointerId))handles?.cancel()
+  if(active.delete(e.pointerId))handles?.cancel(e.type!=='pointerup')
  }
  return active
 }

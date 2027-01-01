@@ -199,14 +199,6 @@ function* bindPatient(T,parent,skull){
     wing=smoothstep(.13,.81,closed)*smoothstep(59.3,60.62,raw.y)*(1.-smoothstep(65.3,66.9,raw.y))
       *smoothstep(19.,20.66,abs(raw.x-.46));
    }
-   if(abs(zone)>.001||wing>.001){
-    vec3 albedo=diffuseColor.rgb/diffuse;
-    vec3 colour;
-    if(zone>=0.)colour=ocular(raw.xy,albedo,wet);
-    else colour=oralSurface(raw.xy,albedo,wet);
-    diffuseColor.rgb=mix(diffuseColor.rgb,colour*diffuse,max(wing,abs(zone)));
-    wet*=abs(zone);
-   }
    if(blend< -1.5 && sectionPoint.w<.5){
     brushHair(raw,-vViewPosition,diffuseColor.rgb,wet,microHeight);
    }
@@ -425,10 +417,22 @@ function* bindPatient(T,parent,skull){
    }
    // Tint in linear albedo space after all scan repairs (including the
    // nape), before brows, sheer fabrics, section faces and surface ink.
+   vec3 skinGain=vec3(1.);
    if(skinTint.w>.5&&sectionPoint.w<.5&&lockWeight<.01){
-    float exposed=(1.-clothMask)*(1.-smoothstep(.007,.17,max(abs(zone),wing)));
+    float exposed=1.-clothMask;
     if(lowerDress<.5&&hand.x<-.5&&hand.x>-1.5)exposed=0.;
-    diffuseColor.rgb*=mix(vec3(1.),skinTint.rgb,clamp(exposed,0.,1.));
+    skinGain=mix(vec3(1.),skinTint.rgb,clamp(exposed,0.,1.));
+    diffuseColor.rgb*=skinGain;
+   }
+   // Zone is a blend between two skin charts, not an eye/mouth opening
+   // mask. Both sides of the seam need the same gain, exactly once.
+   if(abs(zone)>.001||wing>.001){
+    vec3 albedo=diffuseColor.rgb/diffuse;
+    vec3 colour;
+    if(zone>=0.)colour=ocular(raw.xy,albedo,skinGain,wet);
+    else colour=oralSurface(raw.xy,albedo,skinGain,wet);
+    diffuseColor.rgb=mix(diffuseColor.rgb,colour*diffuse,max(wing,abs(zone)));
+    wet*=abs(zone);
    }
    if(blend>1.001&&raw.y>40.&&raw.y<59.25&&raw.z>18.&&abs(raw.x-.46)<26.6)
     diffuseColor.rgb=tintBrow(diffuseColor.rgb,raw,browAA);

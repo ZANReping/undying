@@ -693,10 +693,17 @@ function installPostures(){
 function showTurns(){
  const keys=!dialog.open&&avatar?.controls
  const flip=!!keys?.canFlip?.(),pin=!!keys?.canPin?.()
- const [across,over,fix]=turnPad.children
+ const jewel=!!keys?.carrying?.jewel
+ const [across,over,fix,unclasp]=turnPad.children
  if(across.hidden===flip)across.hidden=over.hidden=!flip
  if(fix.hidden===pin)fix.hidden=!pin
- if(turnPad.hidden===(flip||pin))turnPad.hidden=!(flip||pin)
+ if(unclasp.hidden===jewel)unclasp.hidden=!jewel
+ if(turnPad.hidden===(flip||pin||jewel))turnPad.hidden=!(flip||pin||jewel)
+}
+function removeHeldJewel(){
+ if(dialog.open||!avatar?.controls.unclasp?.())return
+ showTurns()
+ say('饰品已摘下。继续拖动可移动，松手放下。')
 }
 function fixHeld(){
  if(dialog.open||!avatar?.controls.pinDrag?.())return
@@ -717,7 +724,7 @@ function installTurns(){
  }
  document.addEventListener('keydown',e=>{if(e.code==='Escape')showTurns()})
  for(const [axis,button] of Array.from(turnPad.children).entries()){
-  const execute=button.id==='fixGrab'?fixHeld:()=>turnHeld(axis)
+  const execute=button.id==='unclasp'?removeHeldJewel:button.id==='fixGrab'?fixHeld:()=>turnHeld(axis)
   button.onpointerdown=e=>{
    if(e.button!==0)return
    e.preventDefault();e.stopPropagation();execute()
@@ -1287,6 +1294,10 @@ function settings(){
   avatar.coats.clear();save();settings()
  })
  const floorWear=avatar?.patient.footwear?.loose
+ const floorJewels=avatar?.patient.jewels
+ if(floorJewels?.loose.size)button('收起场内饰品<span>'+floorJewels.loose.size+' 件</span>',()=>{
+  floorJewels.clear();save();settings()
+ })
  if(floorWear&&s.floorWear?.length)button('收起场内鞋袜<span>'+s.floorWear.length+' 件</span>',()=>{
   floorWear.clear();save();settings()
  })
@@ -1362,12 +1373,12 @@ el('help').onclick=()=>{
  点「视角」或按 V 可从任意位置旋转。按 M 或点「全景」查看四周空地，按 R 或点「回正」重置镜头。可拖动输液架、药品车、监护车、病历车和已购买的废料桶，床架、其他设备和管线会限制移动。点「设备归位」或按 Shift + R 复位。<br>
  <b>拿取小件</b>　点「拖动」后抓药瓶、输液瓶、托盘、单片纱布、器械镊、无菌包、病历夹或笔。滚轮或双指开合升降，Q、E 转动，W、S 或 A、D 翻动。抓车框移动整辆车。<br>
  <b>病房升级</b>　可单独显示或收起设备。收起病床后复原，角色直接躺在地面。在商店购买后点「定位」。拖动模式下，点监护车绿色十字键复原，橙色闪电键放电。角色仍在病床上时，放电会使生命力归零。<br>
- <b>废料桶</b>　拖动池沿可移位。点右栏「投入」可批量投入物品。「投入服饰」收集已脱下的鞋、袜、袜段、头饰和外套。「投入器官」收集已移出的器官、眼球和独立切片。其他保留部位另有按钮。12 秒内可拖出单件，或点对应的「取回」分批撤回。分解会使池水变色、变浑浊。衣橱里的款式会保留。</p>
+ <b>废料桶</b>　拖动池沿可移位。点右栏「投入」可批量投入物品。「投入服饰」收集已脱下的鞋、袜、袜段、头饰、外套和饰品。「投入器官」收集已移出的器官、眼球和独立切片。其他保留部位另有按钮。12 秒内可拖出单件，或点对应的「取回」分批撤回。分解会使池水变色、变浑浊。衣橱里的款式会保留。</p>
  <p><b>特殊刑具</b><br>
  在「商店 → 刑具」购买，点「布置」对准装置。每次布置一台，取下角色后可收起或免费更换。右栏「刑具」展开操作，点装置名重新对准。关闭面板不会停止运行。<br>
  点「放入角色」，或先点「同框」，把躯干拖到装置入口，看到「松开放入」再松手。放入会解除角色固定点，装置需要手动启动。拖动模式下可直接操作红柄、轮缘、曲柄、开关和门扇。<br>
  放入后仍能拖动躯干和四肢。点束带图标调节手脚或躯干，亮点表示已扣紧。松开后，先把对应部位拖回附近才能再次扣上。分离的部分会保留原处的束带。<br>
- 断头台先合枷再落刃，三个开口分别判定。绞刑架打开踏板后可拖动身体摆动，向上托起可让绳圈松弛。<br>
+ 断头台先合枷再落刃，三个开口分别判定。绞刑架打开踏板后可拖动身体摆动。绳圈受力时双手向内抓握，向上托起可卸力。若绞刑导致生命力清零，视线会保持上翻，取下角色后再逐渐放松。<br>
  死亡之轮点「投刀」后，从正面点轮面。拖动刀柄可单独取回，点「收回」取回全部，点「退出投刀」恢复拖动角色。<br>
  转叉烤架分开控制转动和炉火。拖动「火势」调节受热速度和火焰音量，持续翻转时受热更均匀。铁处女的门可拖到任意开度，开合途中可暂停或反向。<br>
  点「取下角色」会先停机并解除约束。恢复、切换场景或重载进度会清空装置，保留购买记录。</p>
@@ -1386,7 +1397,8 @@ el('help').onclick=()=>{
  <p><b>07　服装、角色与场景</b><br>
  <b>搭配簿</b>　左栏「服装」和「角色」各有一本。点星标收藏，再点取消。使用一本的搭配时，另一本的设置会保留。<br>
  <b>角色</b>　按 V 可直接打开。可调整美甲、发型、瞳孔、眉耳和肤色。肤色可选预设、调色器或输入六位十六进制色值。点「原生肤色」恢复默认。<br>
- <b>饰品</b>　按 C 打开「服装」，进入「饰品」。腿环、脚环、手环、项链和戒指可叠戴。选单侧或双侧，戒指再选手指。滑动「位置」调整佩戴处，软带还可调「松紧」。<br>
+ <b>饰品</b>　按 C 打开「服装」，进入「饰品」。腿环、脚环、手环、项链和戒指可叠戴。选单侧或双侧，戒指再选手指。可在试戴预览中拖动，也可调「位置」「转角」和软带的「松紧」。<br>
+ <b>移动与摘取</b>　在场景中切到「拖动」，顺着佩戴部位拖动可移位，横拖可转动。拉到尽头后继续拉，看到「松手摘下」再松手。回拖可取消。也可按住饰品，用另一根手指点下方「摘下」或按 G。摘下后仍可捡起，点「投入服饰」可批量回收。<br>
  <b>罩杯</b>　在衣橱的「套装」或「搭配簿」下方选择 A 至 E，C 是原版尺寸。尺码单独保存，切换搭配不会改变它。<br>
  <b>美甲</b>　选择手指或脚趾，可改两侧或单侧的款式、颜色、甲型和长度。「特写」能查看单片，鞋袜会在趾甲特写时暂时隐藏。放大后用尖嘴钳夹住甲片，拉动后松开可拔除，使用再生针可恢复。<br>
  <b>头饰</b>　选中未购买的款式可试戴，点购买才会扣款。云朵帽一次解锁奶油白、驼棕、咖啡和曜黑四种配色。帽子、眼镜各选一件，饰品可叠戴。黑布和白棉蒙眼布在眼镜栏里，共用解锁。可直接拖动预览中的发卡或用滑杆调整。在场内选择「拖动」，小幅挪动调整佩戴位置，向外拉远即可摘下。<br>
@@ -1417,6 +1429,9 @@ document.addEventListener('keydown',e=>{
  if(!ready||e.ctrlKey||e.metaKey||e.altKey||dialog.open||e.repeat)return
  if(e.code==='Escape'){actions.cancel();avatar?.workshop?.releaseLid();avatar?.workshop?.cancel();avatar?.field?.cancel();return}
  if(e.target.closest?.('input,textarea,select,[contenteditable]'))return
+ if(e.code==='KeyG'&&avatar?.controls.carrying?.jewel){
+  e.preventDefault();removeHeldJewel();return
+ }
  if(e.code==='KeyF'&&avatar?.controls.canPin?.()){
   e.preventDefault();fixHeld();return
  }

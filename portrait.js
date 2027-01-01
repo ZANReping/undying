@@ -140,6 +140,7 @@ function projectGaze(){
 // Sample the face after reflexes and gaze limits, before external grips.
 // This survives an impact and any number of physics steps between draws.
 // Nothing here enters the save. A restored passive face is already at rest.
+const loadExpression={pitch:-.49,blink:.12}
 const slackFace={active:false,x:0,y:0,skew:0,lip:0,tone:0,
  drawn:{ready:false,x:0,y:0,lids:[0,0],open:0,lip:0,bite:0,tension:0,blank:0},
  vx:0,vy:0,vskew:0,vlip:0,vtone:0,vblink:0,vjaw:0}
@@ -205,16 +206,26 @@ function yieldFace(t){
    body[name]=target;p[speed]=0
   }
  }
+ // Keep the last loaded eye pose while the loop remains attached.
+ // Changing just the spring targets preserves continuity on release,
+ // even if several fixed ticks elapsed between two rendered frames.
+ const mount=typeof simulation!=='undefined'&&simulation.machine?.current
+ const held=!!(mount?.suspendedGaze&&mount.engaged&&!s.health&&!neckJoint.mark&&!trunk.upper.gone)
+ // A stow or unload can follow a long paused menu. None of the time
+ // in that menu counts towards relaxing the newly released eyes.
+ const released=!first&&p.held&&!held
+ p.held=held
+ const lidDelay=released?age:53
  settle(p,'tone','vtone',1,78)
- settle(f,'blink','vblink',clamp(.706+.123*gy+.034*gz,.53,.865),120,53)
+ settle(f,'blink','vblink',held?loadExpression.blink:clamp(.706+.123*gy+.034*gz,.53,.865),120,lidDelay)
  // Use the same response for both lids. Even a fully shut single lid
  // will stay within its own range as the mean and difference relax.
- settle(p,'skew','vskew',clamp(.025*gx+.012*p.side,-.036,.036),120,53)
+ settle(p,'skew','vskew',held?0:clamp(.025*gx+.012*p.side,-.036,.036),120,lidDelay)
  settle(f,'jaw','vjaw',clamp(.259+.126*gy+.051*gz,.157,.422),110,12)
  settle(p,'lip','vlip',clamp(.34*gx,-.42,.42),114,41)
- settle(p,'x','vx',.89*Math.tanh(1.66*gx+.63*side),97,42)
+ settle(p,'x','vx',held?0:.89*Math.tanh(1.66*gx+.63*side),97,released?age:42)
  const down=.75*Math.tanh(1.39*gy+.106)
- settle(p,'y','vy',down*(down<0?.096/.126:1),119,35)
+ settle(p,'y','vy',held?loadExpression.pitch/.126:down*(down<0?.096/.126:1),119,released?age:35)
  f.clench=0
 }
 
