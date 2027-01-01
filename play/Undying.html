@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-version="3019.31">
+<html lang="zh-CN" data-version="3019.32">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#060a13">
@@ -2518,12 +2518,12 @@ dialog:not([open])::backdrop{opacity:0;pointer-events:none}
 #panel #closet .closetTabs button:not(#saveFit){flex:1 0 auto;padding:0 3px;gap:3px}
 #panel #closet .closetTabs button#saveFit{align-self:stretch;height:auto;padding:0 7px}
 #panel #closet .closetTabs button:focus-visible,#panel #closet .decorStudio :is(button,input):focus-visible{outline:2px solid var(--champagne);outline-offset:-2px}
-#closet:is([data-macro=book],[data-macro=skin],[data-macro=jewelry]) .dressOptions{min-height:376px}
-#panel #closet :is(#skinEditor,#jewelEditor,#bookEditor){gap:10px;min-width:0;justify-content:center}
-#panel #closet :is(#skinEditor,#jewelEditor,#bookEditor) button:not([data-dye]){
+#closet:is([data-macro=book],[data-macro=skin],[data-macro=lipstick],[data-macro=jewelry]) .dressOptions{min-height:376px}
+#panel #closet :is(#skinEditor,#lipstickEditor,#jewelEditor,#bookEditor){gap:10px;min-width:0;justify-content:center}
+#panel #closet :is(#skinEditor,#lipstickEditor,#jewelEditor,#bookEditor) button:not([data-dye]){
  background:linear-gradient(140deg,#bcd7ff1f,#7996bb13);color:#e1ebfc;border:1px solid #ccddfa2b;gap:4px;padding:4px
 }
-#panel #closet :is(#skinEditor,#jewelEditor,#bookEditor) button[aria-pressed=true]:not([data-dye]){
+#panel #closet :is(#skinEditor,#lipstickEditor,#jewelEditor,#bookEditor) button[aria-pressed=true]:not([data-dye]){
  background:linear-gradient(124deg,#efc97532,#e1974924);color:#ffdf9e;border:1px solid #f7c66bc9;box-shadow:inset 0 0 0 1px #ffdf9e28
 }
 #panel #closet .jewelRack button[aria-pressed=mixed]{border-style:dashed;color:#ffdeac;border-color:#fed99895}
@@ -2535,10 +2535,10 @@ dialog:not([open])::backdrop{opacity:0;pointer-events:none}
 #closet .pigment,#closet .pigment label,#closet .jewelSummary,#closet .bookNav{display:flex;align-items:center;justify-content:space-between;gap:8px}
 #closet .pigment{margin:4px 0}
 #closet .pigment label{font-size:var(--text);cursor:pointer}
-#skinPicker{width:48px;height:34px;background:transparent;border:1px solid #fff4;border-radius:10px;padding:2px;cursor:pointer}
-#skinPicker::-webkit-color-swatch{border:none;border-radius:5px}
+:is(#skinPicker,#lipPicker){width:48px;height:34px;background:transparent;border:1px solid #fff4;border-radius:10px;padding:2px;cursor:pointer}
+:is(#skinPicker,#lipPicker)::-webkit-color-swatch{border:none;border-radius:5px}
 #closet .pigment .hexField{gap:4px;background:#08152b63;color:#91a6bf;padding:5px 9px;border:1px solid #b2ceff47;border-radius:9px}
-#skinHex{font:600 16px/1.4 ui-monospace,monospace;color:#f1f6fc;letter-spacing:.08em;border:0;background:none;width:7.5ch;padding:0}
+:is(#skinHex,#lipHex){font:600 16px/1.4 ui-monospace,monospace;color:#f1f6fc;letter-spacing:.08em;border:0;background:none;width:7.5ch;padding:0}
 #closet .bookNav{justify-content:center;color:#b5c5d9;font:600 14px/1.5 ui-monospace,monospace}
 #panel #closet #bookEditor .bookNav button{width:38px;font-size:20px}
 #closet .bookShelf{min-height:162px;align-items:stretch}
@@ -2565,25 +2565,49 @@ dialog:not([open])::backdrop{opacity:0;pointer-events:none}
  #panel #closet .closetTabs button:not(#saveFit){font-size:clamp(12px,3.39vw,14px);padding:0 2px}
 }
 @media(max-width:660px) and (min-height:540px),(max-width:452px){
- #closet:is([data-macro=skin],[data-macro=book],[data-macro=jewelry]){grid-template-rows:clamp(132px,calc(95dvh - 480px),436px) auto}
- #closet:is([data-macro=skin],[data-macro=book],[data-macro=jewelry]) .dressOptions{min-height:365px;gap:7px}
- #panel #closet :is(#skinEditor,#jewelEditor,#bookEditor){gap:7px}
+ #closet:is([data-macro=skin],[data-macro=lipstick],[data-macro=book],[data-macro=jewelry]){grid-template-rows:clamp(132px,calc(95dvh - 480px),436px) auto}
+ #closet:is([data-macro=skin],[data-macro=lipstick],[data-macro=book],[data-macro=jewelry]) .dressOptions{min-height:365px;gap:7px}
+ #panel #closet :is(#skinEditor,#lipstickEditor,#jewelEditor,#bookEditor){gap:7px}
  #closet .jewelRack svg{height:38px}
  #closet #jewelEditor .paintWells{gap:4px;padding:5px}
  #panel #closet #jewelEditor .studioLine button{min-height:30px}
  #closet .skinGrid button i{height:29px}
 }
 @media(max-height:680px){
- #panel #closet :is(#skinEditor,#jewelEditor,#bookEditor){gap:5px;overflow-y:auto;min-height:0;justify-content:safe center}
- #closet:is([data-macro=skin],[data-macro=book],[data-macro=jewelry]) .dressOptions{min-height:0;grid-template-rows:auto minmax(0,1fr) var(--action)}
- #panel #closet :is(#skinEditor,#jewelEditor,#bookEditor)>*{flex-shrink:0}
+ #panel #closet :is(#skinEditor,#lipstickEditor,#jewelEditor,#bookEditor){gap:5px;overflow-y:auto;min-height:0;justify-content:safe center}
+ #closet:is([data-macro=skin],[data-macro=lipstick],[data-macro=book],[data-macro=jewelry]) .dressOptions{min-height:0;grid-template-rows:auto minmax(0,1fr) var(--action)}
+ #panel #closet :is(#skinEditor,#lipstickEditor,#jewelEditor,#bookEditor)>*{flex-shrink:0}
  #closet .jewelRack svg{height:32px}
  #closet .skinGrid button i{height:22px}
  #closet .bookShelf{min-height:120px}
 }
 @media(max-width:660px) and (min-height:540px) and (max-height:680px),(max-width:452px) and (max-height:680px){
- #closet:is([data-macro=skin],[data-macro=book],[data-macro=jewelry]){grid-template-rows:minmax(112px,1fr) min(53dvh,336px);height:calc(94dvh - 62px)}
- #closet:is([data-macro=skin],[data-macro=book],[data-macro=jewelry]) .dressOptions{height:100%}
+ #closet:is([data-macro=skin],[data-macro=lipstick],[data-macro=book],[data-macro=jewelry]){grid-template-rows:minmax(112px,1fr) min(53dvh,336px);height:calc(94dvh - 62px)}
+ #closet:is([data-macro=skin],[data-macro=lipstick],[data-macro=book],[data-macro=jewelry]) .dressOptions{height:100%}
+}
+
+/* Keep lipstick controls within the same turntable as the other face editors. */
+#panel #closet #lipstickEditor{min-height:0;overflow-y:auto;justify-content:safe center;scrollbar-width:thin}
+#panel #bloodSetting{align-items:center;gap:12px}
+#panel #bloodSetting b{font-weight:inherit;text-align:left;line-height:1.4}
+#panel #bloodSetting small{display:block;font-size:13px;line-height:1.5;font-weight:400;color:#c5d1de;margin-top:3px}
+#panel #bloodSetting span{white-space:nowrap}
+#closet #lipstickEditor>*{flex-shrink:0}
+#closet .lipSwatches{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#panel #closet .lipSwatches button{display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:44px;font-size:var(--small)}
+#closet .lipSwatches i{display:block;width:min(80%,64px);height:17px;border-radius:45% 26% 46% 25% / 27% 65% 40% 70%;transform:rotate(-5deg);background:linear-gradient(172deg,#ffffff40,transparent 43%,#31062038),var(--pigment);box-shadow:inset 0 0 0 1px #fff3,0 2px 4px #0d101b55}
+#closet .lipSliders{display:grid;gap:5px}
+#closet .lipSliders label{display:grid;grid-template-columns:3.5em minmax(0,1fr) 3.7em;align-items:center;gap:9px;font-size:var(--text);min-height:30px;cursor:pointer}
+#closet .lipSliders input{width:100%;min-width:0;margin:0;accent-color:var(--champagne);background:transparent;cursor:pointer}
+#closet .lipSliders output{font-variant-numeric:tabular-nums;text-align:right;color:#ffdda0}
+#closet #lipPicker{box-shadow:0 0 0 1px var(--lip)}
+@media(max-width:460px){
+ #panel #closet[data-character] .closetTabs{gap:2px}
+ #panel #closet[data-character] .closetTabs button:not(#saveFit){padding-inline:2px;font-size:clamp(11px,3.2vw,14px)}
+ #panel #closet[data-character] .closetTabs #saveFit{padding-inline:3px}
+ #panel #closet .lipSwatches button{font-size:12px;padding:4px}
+ #closet #lipstickEditor .pigment{margin:0}
+ #closet #lipstickEditor .pigment label{font-size:13px}
 }
 </style>
 </head>
@@ -2801,7 +2825,8 @@ const wardLoader=(()=>{
   </section>
   <section id="cleanPanel" class="sideSheet glass" hidden aria-label="清洁">
    <header>清洁<button class="popClose" aria-label="关闭清洁菜单"><i data-i="close"></i></button></header>
-   <p>清除全场的固定物、刺青和颜料。</p>
+   <p>清除全场的固定物、刺青、颜料和血污。</p>
+   <button id="cleanBlood" hidden>只清除血污</button>
    <button id="cleanAll">清除全场</button>
    <button id="cleanUndo">撤销上次擦除</button>
   </section>
@@ -28525,6 +28550,8 @@ uniform vec3 oral;
 uniform float lipBias,defocus;
 uniform vec4 lipPin;
 uniform float clenched;
+uniform vec4 lipPaint;
+uniform float lipFinish;
 uniform mat3 eyeRotation;
 uniform sampler2D source,dermis;
 varying float zone;
@@ -28720,6 +28747,22 @@ vec3 oralSurface(vec2 p,vec3 base,vec3 skinGain,out float moist){
  // albedo as the scan. Tint the complete lip once, before oral shadows,
  // contact marks and the separately lit moisture layer.
  skin*=skinGain;
+ // Signed distances to the moving upper and lower margins. Keep a small
+ // Cupid's bow, a fuller lower roll and falloff at both commissures.
+ float coat=0.,shine=0.;
+ if(lipPaint.a>0.&&taper>0.){
+  float top=step(h,k);
+  float arch=.87+.33*bell((abs(u)-.31)/.22)-.14*bell(u/.16);
+  float span=mix(1.34,arch,top)*pow(arc,.59)*(1.-.17*c);
+  float coverage=smoothstep(-.12,.2,span+d)*(1.-smoothstep(.82,1.,abs(u)));
+  coat=lipPaint.a*coverage;
+  // Paint replaces albedo only. Keep the occluded seam and the upper
+  // lip in shade. Actual gloss is lit by the scene, including during drag.
+  float roll=bell((d+.46*span)/(.16+.25*span));
+  float relief=(.79+.19*roll-.13*top)*(1.-.59*contour)*(1.-.32*pinchCorner);
+  skin=mix(skin,lipPaint.rgb*relief,coat);
+  shine=lipFinish*(.44+.56*roll)*(1.-.26*top)*(1.-.44*contour);
+ }
  float height=max(.001,lower-upper);
  float uv=h/height;
  vec3 cavity=mix(vec3(.046,.005,.014),vec3(.181,.014,.031),smoothstep(.29,.98,uv));
@@ -28739,10 +28782,14 @@ vec3 oralSurface(vec2 p,vec3 base,vec3 skinGain,out float moist){
  float fold=bell((d-.42-.05*sin(11.*u))/.21)*smoothstep(.47,.96,abs(u));
  cavity+=vec3(.091,.014,.018)*fold;
  float lipWet=rose*.176+flare*.229*bell((d+.34)/.44),cavityWet=.044+.069*tongue+.136*fold;
+ lipWet=mix(lipWet,.012+.97*shine,coat);
  skin=innerContact(skin,p,oralHit,scarAxis[2],d,lipWet);
  cavity=innerContact(cavity,p,oralHit,scarAxis[2],d,cavityWet);
  moist=mix(lipWet,cavityWet,opening);
- return mix(base,mix(skin,cavity,opening),.79+.21*smoothstep(.0,.14,gap+stress*.41));
+ // At full coverage the original scan must not bleach the colour when
+ // the lips meet. Preserve the unpainted scan blend at the feathered edge.
+ float scanMix=.79+.21*smoothstep(.0,.14,gap+stress*.41);
+ return mix(base,mix(skin,cavity,opening),mix(scanMix,1.,coat));
 }
 `
 </script>
@@ -28889,13 +28936,19 @@ function makeMouthLining(T,skull,face,crowns){
  const lip=marginSheet(T,skull,'唇内侧',U,V,true)
  const gum=marginSheet(T,skull,'牙龈',U,V)
  const neutral=new T.Color(),rows=Array.from({length:V},()=>new T.Color())
+ const pigment=new T.Color(),coverage=new Float32Array(V)
  const emission=lip.mesh.material.emissive.clone()
  const band={},p=new T.Vector3()
  let revision=-1
- function setSkin(gain){
+ function setSkin(gain,dye,amount){
   // Match the outer roll to the shader and fade back to untinted mucosa
   // in depth. A colour change can occur while the jaw is completely still.
-  for(let j=0;j<V;j++)rows[j].copy(gain).lerp(neutral,lipSmooth(.2,.94,j/(V-1)))
+  pigment.copy(dye)
+  for(let j=0;j<V;j++){
+   const depth=j/(V-1)
+   rows[j].copy(gain).lerp(neutral,lipSmooth(.2,.94,depth))
+   coverage[j]=amount*(1-lipSmooth(0,.38,depth))
+  }
   lip.mesh.material.emissive.copy(emission).multiply(gain)
   revision=-1
  }
@@ -28924,8 +28977,9 @@ function makeMouthLining(T,skull,face,crowns){
     const z2=lerp(p.z-.12,z1-.16,v**1.32)+.11*roll
     lip.position.setXYZ(k,x2,y2,z2)
     const shade=(1-.76*v)*(.89+.06*sn+.043*Math.cos(35*angle+3*v))
-    const tint=rows[j]
-    lip.color.setXYZ(k,(.44+.082*roll)*shade*tint.r,(.091+.024*roll)*shade*tint.g,(.116+.033*roll)*shade*tint.b)
+    const tint=rows[j],bare=shade*(1-coverage[j]),coat=shade*coverage[j]*(.4+.15*roll)
+    lip.color.setXYZ(k,(.44+.082*roll)*bare*tint.r+coat*pigment.r,
+     (.091+.024*roll)*bare*tint.g+coat*pigment.g,(.116+.033*roll)*bare*tint.b+coat*pigment.b)
    }
   }
   // Scallops follow the individual necks instead of a horizontal strip.
@@ -58126,13 +58180,25 @@ function complexionGain(T,tone){
 function dressHex(value,fallback=''){
  return typeof value==='string'&&/^#[\da-f]{6}$/i.test(value)?value.toLowerCase():fallback
 }
+const lipstickPalette=[
+ ['豆沙','#ad5865'],['裸杏','#c67c69'],['珊瑚','#ed6656'],['玫瑰','#c43762'],
+ ['正红','#c61f32'],['枫叶','#a33a2c'],['莓果','#85234f'],['葡萄','#57244c']
+]
+const lipstickBase={color:lipstickPalette[0][1],amount:68,gloss:42}
+function cleanLipstick(v){
+ const color=dressHex(v?.color)
+ const percent=(x,fallback)=>Number.isFinite(x)?clamp(Math.round(x),0,100):fallback
+ const amount=percent(v?.amount,lipstickBase.amount)
+ return color&&amount?{color,amount,gloss:percent(v.gloss,lipstickBase.gloss)}:null
+}
 function characterLook(v=s){
  const lacquer={}
  for(const id of nailSides)lacquer[id]=cleanLacquer(v?.lacquer?.[id])
- return {visage:salonLook(v?.visage),lacquer,skinTone:dressHex(v?.skinTone)}
+ return {visage:salonLook(v?.visage),lacquer,skinTone:dressHex(v?.skinTone),lipstick:cleanLipstick(v?.lipstick)}
 }
 function readDressing(){
  s.skinTone=dressHex(s.skinTone)
+ s.lipstick=cleanLipstick(s.lipstick)
  s.jewels=cleanJewels(s.jewels)
  readLooseJewels()
  // Previous face-only slots remain independently available in the salon.
@@ -58212,7 +58278,7 @@ function tagDressPin(button,value){
 }
 function openCharacter(start='hair'){
  const initialLook=characterLook()
- const tabs={nails:['Nails','美甲'],hair:['Hair','发型'],eyes:['Eyes','瞳孔'],brows:['Brows','眉耳'],skin:['Skin','肤色'],book:['Book','搭配簿']}
+ const tabs={nails:['Nails','美甲'],hair:['Hair','发型'],eyes:['Eyes','瞳孔'],brows:['Brows','眉耳'],skin:['Skin','肤色'],lipstick:['Lipstick','口红'],book:['Book','搭配簿']}
  openPanel('<i>'+icon('persona')+'</i>角色<span id="closetCurrent" aria-live="polite"></span>',`
   <div id="closet" data-character>
    ${dressStage()}
@@ -58256,6 +58322,7 @@ function openCharacter(start='hair'){
   face(0);setFull(false)
   editor=editors[mode]??=(mode==='nails'?makeManicure(canvas,initialLook.lacquer):
    mode==='skin'?makeSkinEditor(canvas,initialLook.skinTone):
+   mode==='lipstick'?makeLipstickEditor(canvas,initialLook.lipstick):
    mode==='book'?makeCharacterBook(canvas,initialLook,idOf):makeSalon(canvas,mode,initialLook.visage))
   editor.host.hidden=false
   remove.disabled=false;remove.title=remove.textContent=editor.remove
@@ -58286,7 +58353,7 @@ function makeSkinEditor(canvas,original){
    <label><input type="color" id="skinPicker" aria-label="自定义肤色">自定义</label>
    <label class="hexField"><span>#</span><input id="skinHex" type="text" maxlength="7" autocomplete="off" spellcheck="false" aria-label="肤色十六进制值" placeholder="RRGGBB"></label>
   </div>
-  <p class="dressNote">可直接输入六位色值。唇色随肤色变化，切到全身可查看整体效果。</p>`
+  <p class="dressNote">可直接输入六位色值。未涂口红时唇色随肤色变化。</p>`
  const picker=el('skinPicker'),hex=el('skinHex'),buttons=[...host.querySelectorAll('button')]
  function sync(){
   const color=s.skinTone||skinOriginal
@@ -58315,11 +58382,71 @@ function makeSkinEditor(canvas,original){
  return {host,sync,remove:'原生肤色',clear:()=>set(''),reset:()=>set(original),leave(){delete canvas.salon}}
 }
 
+function makeLipstickEditor(canvas,original){
+ const host=el('lipstickEditor'),label=el('closetCurrent')
+ host.innerHTML=`
+  <div class="lipSwatches" role="group" aria-label="口红色号">
+   ${lipstickPalette.map(([name,color])=>`<button value="${color}" style="--pigment:${color}"><i></i>${name}</button>`).join('')}
+  </div>
+  <div class="pigment">
+   <label><input type="color" id="lipPicker" aria-label="自定义唇色">自定义唇色</label>
+   <label class="hexField">#<input id="lipHex" type="text" maxlength="7" autocomplete="off" spellcheck="false" aria-label="唇色十六进制值" placeholder="RRGGBB"></label>
+  </div>
+  <div class="lipSliders">
+   <label>浓度<input id="lipAmount" type="range" min="0" max="100" step="1"><output for="lipAmount"></output></label>
+   <label>光泽度<input id="lipGloss" type="range" min="0" max="100" step="1"><output for="lipGloss"></output></label>
+  </div>
+  <p class="dressNote">浓度为 0 时恢复自然唇色。点星标保存到角色搭配簿。</p>`
+ const buttons=host.querySelectorAll('.lipSwatches button')
+ const picker=el('lipPicker'),hex=el('lipHex'),amount=el('lipAmount'),gloss=el('lipGloss')
+ let draft={...lipstickBase}
+ function sync(){
+  const paint=s.lipstick
+  if(paint)draft={...paint}
+  const name=paint?(lipstickPalette.find(row=>row[1]===paint.color)?.[0]||'自定义'):'自然唇色'
+  label.title=label.textContent='口红 · '+name
+  picker.value=draft.color;hex.value=draft.color.slice(1).toUpperCase()
+  for(const b of buttons)b.setAttribute('aria-pressed',paint?.color===b.value)
+  host.style.setProperty('--lip',draft.color)
+  amount.value=paint?.amount||0;gloss.value=draft.gloss
+  for(const control of [amount,gloss]){
+   control.nextElementSibling.textContent=control.value+'%'
+   control.setAttribute('aria-valuetext',control.value+'%')
+  }
+  el('resetFit').disabled=JSON.stringify(paint)===JSON.stringify(original)
+  el('removeFit').disabled=!paint
+  canvas.salon={dx:.57,dy:27,dz:30,span:44,width:47}
+  canvas.edit=(canvas.edit||0)+1;canvas.bookBadge()
+ }
+ function set(value,commit=true){
+  s.lipstick=cleanLipstick(value)
+  sync()
+  if(commit)save()
+ }
+ function tint(color,commit){set({...draft,color},commit)}
+ for(const b of buttons)viewerAction(b,()=>tint(b.value))
+ picker.oninput=()=>tint(picker.value,false)
+ picker.onchange=()=>tint(picker.value)
+ hex.oninput=()=>{
+  const color=dressHex('#'+hex.value.replace(/^#/,''))
+  if(color)tint(color)
+ }
+ hex.onblur=sync
+ hex.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();hex.blur()}}
+ amount.oninput=()=>set({...draft,amount:+amount.value},false)
+ gloss.oninput=()=>{
+  draft.gloss=+gloss.value
+  set(s.lipstick&&draft,false)
+ }
+ amount.onchange=gloss.onchange=()=>save()
+ return {host,sync,remove:'卸除口红',clear:()=>set(null),reset:()=>set(original),leave(){delete canvas.salon}}
+}
+
 function makeCharacterBook(canvas,before,idOf){
  const host=el('bookEditor')
  host.innerHTML=`<div class="bookShelf"></div>
   <div class="bookNav"><button aria-label="上一页">‹</button><span></span><button aria-label="下一页">›</button></div>
-  <p class="dressNote">只切换美甲、发型、瞳孔、眉耳和肤色，保留当前服装。</p>`
+  <p class="dressNote">只切换美甲、发型、瞳孔、眉耳、肤色和口红，保留当前服装。</p>`
  const list=host.querySelector('.bookShelf'),nav=host.querySelector('.bookNav')
  const [prev,count,next]=nav.children
  let page=0
@@ -58343,8 +58470,11 @@ function makeCharacterBook(canvas,before,idOf){
    const pupil=pupilShapes.find(([k])=>k===eyes[0].shape)[1]
    const tone=entry.skinTone||skinOriginal
    const lip=new THREE.Color(0x914f5f).multiply(complexionGain(THREE,entry.skinTone))
+   const paint=entry.lipstick
+   if(paint)lip.lerp(new THREE.Color(paint.color),paint.amount*.01)
    const nail=entry.lacquer[1]
    const ribbon=[hair[0].dye||'#d0bccc',eyes[0].tint||'#bc7791',tone,nail.finish?nail.color:'#f8c7bd']
+   if(paint)ribbon.push(paint.color)
    const shade=hair[3].dye||'#98829c'
    b.innerHTML=`<svg viewBox="0 0 80 76" aria-hidden="true">
     <circle cx="40" cy="37" r="36" fill="${tone}" opacity=".19"/>
@@ -58353,9 +58483,11 @@ function makeCharacterBook(canvas,before,idOf){
     <path fill="${ribbon[0]}" d="M16 36Q13 5 40 5T64 36Q49 33 44 22L43 35L34 24Q27 33 16 36"/>
     <g stroke="${brows[0].tint||'#654657'}" stroke-width="2" fill="none"><path d="M25 37q5-3 10 0m10 0q5-3 10 0"/></g>
     ${eyes.map((eye,i)=>`<ellipse cx="${30+20*i}" cy="43" rx="3.4" ry="4.6" fill="${eye.tint||'#bc7791'}" stroke="#3d3044"/><circle cx="${29+20*i}" cy="41" r="1.35" fill="#fff"/>`).join('')}
-    <path d="M36 52q4 3 8 0" fill="none" stroke="#${lip.getHexString()}" stroke-width="1.7"/>
+    <path d="M36 52q4 3 8 0" fill="none" stroke="#${lip.getHexString()}" stroke-width="${paint?2.7:1.7}" stroke-linecap="round"/>
+    ${paint?.gloss?`<path d="M39 53.5h2" stroke="#fff" opacity="${paint.gloss*.008}" stroke-linecap="round"/>`:''}
    </svg><span>${name}</span><div>${ribbon.map(color=>`<i style="background:${color}"></i>`).join('')}</div>`
    b.title='造型 '+(j+1)+' · '+name+' · '+pupil+' · '+(entry.skinTone||'原生肤色')
+   if(paint)b.title+=' · 口红 '+paint.color+' · 浓度 '+paint.amount+'% · 光泽度 '+paint.gloss+'%'
    b.setAttribute('aria-label',b.title);b.setAttribute('aria-pressed',selected===j)
    viewerAction(b,()=>apply(entry));list.append(b)
   }
@@ -58608,7 +58740,8 @@ function* bindPatient(T,parent,skull){
  const ink=makeInk(T)
  const hairFrame={value:new T.Matrix3()}
  const skinTint={value:new T.Vector4(1,1,1,0)}
- let lastSkin=''
+ const lipPaint={value:new T.Vector4(0,0,0,0)},lipFinish={value:0},lipDye=new T.Color()
+ let lastSkin='',lastLip=null
  const fireDose={value:new Float32Array(36)},fireActive={value:0},heatedFabric={value:0},neckTrace={value:0}
  const footR={value:new T.Vector4()},footL={value:new T.Vector4()}
  const creaseR={value:new T.Vector4()},creaseL={value:new T.Vector4()}
@@ -58634,7 +58767,7 @@ function* bindPatient(T,parent,skull){
   const scan=program==='scan',basic=program!=='layers'
   const prefix=(scan?'#define NATIVE_SCAN\n':'')+(basic?'#define BASIC_WEAVE\n':'')
   Object.assign(shader.uniforms,{...textile.uniforms,tightsStyle:tights?.style||{value:0},cranialPlane:cranial.plane,customDress,lowerDress,garmentLayers,wardPalette,showDetail,recoveryTint,hairFrame,footR,footL,creaseR,creaseL,deepR,deepL,creaseLoad,...face.uniforms,...dyes.fibre,...dyes.pigment,...ink.uniforms})
-  Object.assign(shader.uniforms,{fireDose,fireActive,heatedFabric,neckTrace,skinTint})
+  Object.assign(shader.uniforms,{fireDose,fireActive,heatedFabric,neckTrace,skinTint,lipPaint,lipFinish})
   shader.vertexShader=`
    uniform vec3 fireDose[12];
    uniform float fireActive;
@@ -60478,11 +60611,16 @@ function* bindPatient(T,parent,skull){
   fabric.restore()
   showDetail.value=s.detail?1:0
   recoveryTint.value.set(waking.elapsed*.49,waking.shade)
-  if(lastSkin!==(s.skinTone||'')){
+  const paint=s.lipstick||null
+  if(lastSkin!==(s.skinTone||'')||paint!==lastLip){
    lastSkin=s.skinTone||''
+   lastLip=paint
    const gain=complexionGain(T,lastSkin)
    skinTint.value.set(gain.r,gain.g,gain.b,+!!lastSkin)
-   dentition.lining.setSkin(gain)
+   lipDye.set(paint?.color||0)
+   lipPaint.value.set(lipDye.r,lipDye.g,lipDye.b,(paint?.amount||0)*.01)
+   lipFinish.value=(paint?.gloss||0)*.01
+   dentition.lining.setSkin(gain,lipDye,lipPaint.value.w)
   }
   neckTrace.value=s.collarMark||0
   fireActive.value=s.radiant?1:0
@@ -70945,10 +71083,12 @@ function makeBonds(T,model,patient,loose,props,touch){
 <script>// A parcel carries fluid volume, momentum and dye. A wet parcel follows
 // its triangle's three vertices between downhill transfers. On leaving
 // an edge it inherits the motion of that surface, then falls freely.
-function makeRunoff(T,patient,touch,root,etch,optics){
- const V=T.Vector3,Z=new V(0,0,1),capacity=48
+function makeRunoff(T,patient,touch,root,etch,optics,medium=null){
+ const V=T.Vector3,Z=new V(0,0,1),capacity=medium?.capacity||48
  const active=[],spare=[]
- const sheet=makeWaterSheet(T,root,optics),drops=sheet.mesh
+ // Different fluids share contact transport, never their reservoirs,
+ // reactions, surface films or history.
+ const sheet=medium?.sheet||makeWaterSheet(T,root,optics),drops=sheet.mesh
  const origin=new V(),delta=new V(),dir=new V(),target=new V()
  const ray=new T.Raycaster(),hits=[]
  let seed=0,cursor=0,budget=0,merged=0,landings=0,dripped=0
@@ -71023,6 +71163,7 @@ function makeRunoff(T,patient,touch,root,etch,optics){
    const old=active[k]
    old.site=old.ink=old.feed=null;spare.push(old);active[k]=d
   }else active.push(d)
+  return d
  }
  function fall(d){
   if(d.site&&d.site.ok)sheet.leave(d)
@@ -71115,6 +71256,7 @@ function makeRunoff(T,patient,touch,root,etch,optics){
    pos.z=d.surface===2?wardFloorZ:bed
    v.z=0;v.multiplyScalar(.44-.32*d.mu)
    d.n.copy(Z);d.carry.setScalar(0);landings++
+   sheet.impact?.(d)
   }
  }
  function settled(d,dt){
@@ -71157,7 +71299,8 @@ function makeRunoff(T,patient,touch,root,etch,optics){
  function update(ms,current){
   if(!active.length&&!sheet.films)return
   const dt=clamp(ms*.06,.06,4.3)
-  budget=s.economy?4:7
+  const queries=medium?.queries?.()??(s.economy?4:7)
+  budget=queries
   // Rotate the first query so long pours do not starve slow parcels.
   for(let j=0;j<active.length;j++){
    const d=active[(cursor+j)%active.length]
@@ -71167,11 +71310,11 @@ function makeRunoff(T,patient,touch,root,etch,optics){
    else airborne(d,dt,current)
    d.radius=Math.cbrt(d.mass)*(d.surface?8.1:d.site?4.7:2.35)
   }
-  cursor+=s.economy?4:7
+  cursor+=queries
   if(active.length>1)coalesce()
   let k=0
   for(const d of active){
-   const fade=1-footSoft(5,12,d.age/(1000+830*d.mu))
+   const fade=1-footSoft(5,12,d.age/((1000+830*d.mu)*(medium?.life||1)))
    if(!fade||!d.mass||!Number.isFinite(d.pos.lengthSq())){
     d.site=d.ink=d.feed=null;spare.push(d);continue
    }
@@ -71519,6 +71662,358 @@ function makeWaterSheet(T,root,optics){
   get filaments(){return filaments},get vertices(){return used}}
 }
 </script>
+<script>// Extra blood is an opt-in, session-only visual simulation. Only committed
+// marks can start a flow. Never replay a save, preview or cancelled gesture.
+function makeBloodFX(T,model,patient,touch){
+ const group=new T.Group()
+ group.name='动态血液与血污';group.visible=false;model.add(group)
+ const target=new T.Vector3(),pending=[],sources=[]
+ const hits=new WeakMap()
+ let seen,session,room,serial=0,flow=null,previous=-1,end=null,count=0,clock=0
+ function enabled(){return s.detail===true&&s.bloodFX===true}
+ function reset(){
+  serial++;session=s;room=s.locations?.active;previous=-1
+  seen=enabled()?new WeakSet(s.marks):null
+  count=s.marks.length;end=s.marks.at(-1)
+  group.visible=false;pending.length=sources.length=0;flow?.clear()
+ }
+ reset()
+ function clear(){
+  if(seen)observe()
+  if(!flow?.active.length&&!flow?.sheet.films&&!pending.length&&!sources.length)return
+  const old={serial,rows:flow?.sheet.snapshot()||[]}
+  pending.length=sources.length=0;flow?.clear();group.visible=false
+  return old
+ }
+ function restore(old){
+  if(old?.serial===serial&&enabled()&&flow)flow.sheet.restore(old.rows)
+ }
+ function rinse(site,r){
+  if(!flow||!enabled())return
+  flow.sheet.rinse(site.pos,r)
+  for(const d of flow.active)if(d.pos.distanceToSquared(site.pos)<r*r)d.mass=0
+ }
+ function record(entries,q){
+  // For isolated taps use the exact picked triangle. Continuous strokes
+  // can span several patches, so sample their material paths separately.
+  if(!enabled()||entries.length!==1||!q?.anchor||!q.world||entries[0].cut)return
+  const m=entries[0]
+  if(m.cap||!m.trace||m.trace.length<=1){
+   const data=touch.descriptor(q)
+   if(data)hits.set(m,data)
+  }
+ }
+ function strength(m,point){
+  if(m.cut)return 1
+  const depth=throughPower(m.i,point?.[3]??1,!!m.cloth)
+  const volume=m.cleaver?.93:m.i===0?.68:m.i===1?.53:m.i===4?.62:m.i===6?.88:.95
+  return volume*footSoft(.04,.88,depth)
+ }
+ function observe(){
+  if(end===s.marks.at(-1)&&count===s.marks.length)return
+  end=s.marks.at(-1);count=s.marks.length
+  for(const m of s.marks){
+   if(seen.has(m))continue
+   seen.add(m)
+   if(m.hair&&!m.cut||m.grasp||m.etch||m.globe||m.cranial||m.crown||m.stripe||
+      ![0,1,4,6,7].includes(m.i)||m.sutures?.length)continue
+   let first=null,peak=0
+   for(const pt of m.trace||[]){
+    const amount=strength(m,pt)
+    if(amount>peak){first=pt;peak=amount}
+   }
+   if(!m.trace?.length)peak=strength(m)
+   if(!peak)continue
+   const add=(pt,load,free)=>{
+    if(pending.length>=12)pending.shift()
+    pending.push({m,pt,load,free})
+   }
+   add(first,peak,!!m.cap?.free)
+   if(m.cut)add(null,.61,true)
+   else if(m.trace?.length>2&&!m.cap){
+    // A long trace can have two independent wet ends. Don't invent a
+    // second source in a shallow portion which only reached clothing.
+    const last=m.trace.at(-1),tail=strength(m,last)
+    if(tail&&first&&Math.hypot(last[0]-first[0],last[1]-first[1],last[2]-first[2])>9)add(last,.63*tail,false)
+   }
+  }
+ }
+ function locate({m,pt,free}){
+  if(hits.has(m)){
+   const tap=touch.make(hits.get(m))
+   if(touch.read(tap)&&!tap.chain?.gone)return tap
+  }
+  const id=m.cap?.torso||m.torso?3:m.id??m.region??(m.p===4?3:root(m.p))
+  let tile=-1
+  if(m.cut||m.cap){
+   const i=cutsFor(id).findIndex(row=>row.y===(m.cap?.y??m.y))
+   if(i<0)return
+   tile=sectionTile(id,i,free)
+  }
+  const A=patient.mesh.geometry.attributes
+  if(tile<0&&pt)target.fromArray(pt)
+  else target.set(m.x,m.y,m.depthZ??(tile<0?(m.back?-15:15):0))
+  if(!Number.isFinite(target.lengthSq()))return
+  const q=touch.closest(target,tile>=0?54:pt?8:23,(region,j)=>region===id&&
+   (tile<0?A.section.array[j*4+3]<=.5&&!(patient.locks.field[j]>.01):
+    A.section.array[j*4+3]>.5&&Math.round(A.hitPage.array[2*j])===tile),true)
+  if(!q||q.hair||q.c?.gone||tile>=0&&q.tile!==tile)return
+  return touch.contact(q)
+ }
+ function live(m){return !m.sutures?.length&&s.marks.includes(m)&&(!m.cloth||!m.outfit||m.outfit===s.outfit)}
+ function start(request){
+  const {m,load}=request
+  if(!live(m))return
+  const site=locate(request)
+  if(!site||site.normal.lengthSq()<.25)return
+  if(!flow)flow=makeRunoff(T,patient,touch,group,null,null,{
+   sheet:makeBloodLayer(T,group,touch,128,patient.mesh.geometry.attributes.position),
+   capacity:28,queries:()=>s.economy?2:4,life:.25
+  })
+  const style={color:'#841120',mu:.61,opacity:100}
+  const mass=.015+.167*load
+  flow.emit(site,style,mass*.58)
+  if(s.motion){
+   const n=Math.ceil((s.economy?3:6)*load)
+   for(let j=0;j<n;j++){
+    const f=(j+.5)/n
+    const bead=flow.emit(site,style,mass*(.025+.098*f),null,true)
+    if(bead)bead.v.multiplyScalar(1.7+load*(4.6-2.8*f))
+   }
+  }
+  // Finite, decaying feed. A sealed or healed source stops immediately.
+  if(sources.length>=6)sources.shift()
+  sources.push({m,site,style,mass,age:0,next:190,life:700+load*2670})
+ }
+ function update(t,hidden=false){
+  if(session!==s||room!==s.locations?.active||!!seen!==enabled())reset()
+  if(!seen)return
+  if(hidden){group.visible=false;previous=-1;return}
+  const ms=previous<0?16.67:clamp(t-previous,0,68)
+  previous=t;clock+=ms
+  observe()
+  // Rebinding a split can be expensive. Pace even a large batch across
+  // frames instead of repeating a global query for every new opening.
+  if(pending.length)start(pending.shift())
+  if(!flow)return
+  for(let i=sources.length-1;i>=0;i--){
+   const e=sources[i];e.age+=ms
+   if(!live(e.m)||e.age>e.life||!touch.read(e.site)||e.site.chain?.gone){
+    sources.splice(i,1);continue
+   }
+   if(e.age<e.next)continue
+   const remaining=1-e.age/e.life
+   const pulse=.84+.16*Math.sin(clock*.008)
+   flow.emit(e.site,e.style,e.mass*remaining*(s.health>0?.55:.21)*pulse)
+   e.next=e.age+246+230*(1-remaining)
+  }
+  flow.update(ms,null)
+  group.visible=flow.drops.visible
+ }
+ return {group,update,reset,record,clear,restore,rinse,get flow(){return flow},
+  get moving(){return !!(pending.length||sources.length||flow?.active.length)},
+  get active(){return sources.length}}
+}
+
+// A thin, opaque centre and a ragged absorbent edge share one instanced
+// draw with the liquid beads. Normals, highlights and shadows come from
+// the actual room lighting. Bed coordinates use +Z up, like makeRunoff.
+function makeBloodLayer(T,parent,touch,limit,positions){
+ const V=T.Vector3,geo=new T.SphereGeometry(1,16,8)
+ const film=new T.InstancedBufferAttribute(new Float32Array((limit+32)*4),4).setUsage(T.DynamicDrawUsage)
+ geo.setAttribute('film',film)
+ const mat=new T.MeshPhongMaterial({color:0xffffff,transparent:true,depthWrite:false,shininess:63,
+  specular:0x614541,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1})
+ mat.onBeforeCompile=shader=>{
+  shader.vertexShader='attribute vec4 film; varying vec3 bead; varying vec4 spread;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+   #include <begin_vertex>
+   bead=position;spread=film;
+   vec2 uvFilm=position.xy;
+   float scallop=sin(uvFilm.x*8.1+film.z)*cos(uvFilm.y*7.4-film.z);
+   scallop+=.48*sin(15.8*uvFilm.y+11.7*uvFilm.x+2.2*film.z);
+   transformed.xy*=1.+scallop*film.y*dot(uvFilm,uvFilm);
+  `)
+  shader.fragmentShader='varying vec3 bead; varying vec4 spread;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+   #include <color_fragment>
+   float edgeFilm=smoothstep(.49,1.,dot(bead.xy,bead.xy));
+   float moisture=spread.x*(1.-.41*edgeFilm*spread.w);
+   float fibre=sin(82.*bead.x+spread.z)*sin(95.*bead.y-spread.z);
+   #if __VERSION__ >= 300
+    fibre*=1.-smoothstep(.019,.075,max(fwidth(bead.x),fwidth(bead.y)));
+   #endif
+   vec3 freshFilm=mix(vec3(.118,.0018,.0042),vec3(.355,.009,.013),edgeFilm*.8);
+   vec3 dryFilm=mix(vec3(.058,.0055,.0064),vec3(.166,.032,.021),edgeFilm*.75);
+   diffuseColor.rgb*=mix(dryFilm,freshFilm,moisture)*(1.+.14*fibre*spread.w);
+   diffuseColor.a*=1.-spread.w*(.10+.47*edgeFilm+.13*fibre*edgeFilm);
+  `).replace('#include <lights_phong_fragment>',`
+   #include <lights_phong_fragment>
+   material.specularColor*=.02+.98*moisture*moisture;
+   material.specularShininess=16.+73.*moisture;
+  `)
+ }
+ const mesh=new T.InstancedMesh(geo,mat,limit+32)
+ mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+ mesh.count=0;mesh.visible=false;mesh.frustumCulled=false;mesh.raycast=()=>{}
+ mesh.name='血液 · 液滴与沉积';mesh.renderOrder=13;mesh.receiveShadow=true
+ parent.add(mesh)
+ const stains=[],x=new V(),y=new V(),n=new V(),z=new V(0,0,1),p=new V(),scale=new V(),matrix=new T.Matrix4()
+ let phase=0,dirty=false,sleep=false,lastPose=-1,onBody=false,onBed=false
+ function clear(){
+  stains.length=0;mesh.visible=false;mesh.count=0;dirty=sleep=onBody=onBed=false
+ }
+ // Carry a streak's direction in a local surface frame. An anchor alone
+ // moves the centre well, but would leave a long mark pointing at the floor
+ // when a limb rotates. Rebase on a new edge after a topology change.
+ function orient(b){
+  const a=b.site?.anchor
+  if(!a||!positions||b.aspect<1.03)return
+  const {normal,dir}=b
+  x.fromBufferAttribute(positions,a[1]).sub(y.fromBufferAttribute(positions,a[0])).projectOnPlane(normal)
+  if(x.lengthSq()<.00001)return
+  x.normalize();y.crossVectors(normal,x)
+  if(b.u!==a[0]||b.v!==a[1]){
+   b.u=a[0];b.v=a[1]
+   const h=dir.dot(x),v=dir.dot(y),l=Math.hypot(h,v)
+   b.cos=l>.00001?h/l:1;b.sin=l>.00001?v/l:0
+  }
+  dir.copy(x).multiplyScalar(b.cos).addScaledVector(y,b.sin)
+ }
+ function place(site,pos,normal,size,surface,direction,aspect){
+  if(stains.length>=limit)stains.shift()
+  phase=(phase+2.39996)%(2*Math.PI)
+  const stain={site,pos:pos.clone(),normal:normal.clone(),size,surface,dir:direction.clone(),aspect,
+   age:0,spread:0,cloth:site?.data.fabric?s.outfit:null,phase}
+  if(site)orient(stain)
+  stains.push(stain);dirty=true
+  return stain
+ }
+ function leave(d){
+  // A moving front leaves a narrow trail on its own material chart.
+  // Throttle stamps by distance so stationary inflow soaks one patch.
+  if(!d.site||!d.site.ok||d.mass<.0005)return
+  const size=Math.min(2.55,Math.cbrt(d.mass)*(d.site.data.fabric?5.2:3.7))
+  for(let k=stains.length-1;k>=Math.max(0,stains.length-28);k--){
+   const b=stains[k]
+   if(!b.site||b.site.data.region!==d.site.data.region||b.normal.dot(d.n)<.64)continue
+   if(!!b.cloth!==!!d.site.data.fabric||b.site.data.tile!==d.site.data.tile)continue
+   if(b.pos.distanceToSquared(d.pos)>Math.max(.35,.43*size*size))continue
+   b.size=Math.min(3.05,Math.max(size,b.size)+.037);b.age=0;dirty=true
+   return
+  }
+  place(d.site,d.pos,d.n,size,0,d.v,1+Math.min(.65,d.v.length()*.67))
+ }
+ function impact(d){
+  if(d.mass<.00005)return
+  const r=Math.cbrt(d.mass)*8.55
+  // Repeated drips re-wet an existing pool. Grow its area without
+  // restarting the absorbent front or stacking transparent surfaces.
+  for(let k=stains.length-1;k>=0;k--){
+   const b=stains[k]
+   if(b.surface!==d.surface||b.pos.distanceToSquared(d.pos)>(.76*Math.max(r,b.size))**2)continue
+   const share=r*r/(r*r+b.size*b.size)
+   b.pos.lerp(d.pos,.52*share)
+   b.size=Math.min(10,Math.hypot(b.size,.91*r))
+   b.age=0;dirty=true
+   return
+  }
+  const center=place(null,d.pos,z,r,d.surface,d.v,1+Math.min(.6,d.v.length()*.25))
+  // Oblique impacts wick along the incoming tangent. Satellite spots
+  // belong to the same support, never to free space beyond a mattress.
+  const speed=d.v.length(),start=Math.atan2(d.v.y,d.v.x)
+  for(let i=0;i<Math.min(5,Math.floor(r+speed));i++){
+   const a=start+Math.sin(center.phase+2.4*i)*(speed>.5?1.28:3.14)
+   const dist=r*(1.16+.44*i+.48*speed)
+   x.set(Math.cos(a),Math.sin(a),0)
+   p.copy(d.pos).addScaledVector(x,dist)
+   if(d.surface===1&&overEdge(p.x,p.y)>=0)continue
+   place(null,p,z,Math.max(.19,r*(.19-.023*i)),d.surface,x,1.38)
+  }
+ }
+ function stamp(at,normal,dir,r,h,aspect,wet,wave,seed,soak){
+  if(!(r>.018&&h>0&&Number.isFinite(at.lengthSq())))return
+  n.copy(normal)
+  if(n.lengthSq()<.5)n.copy(z)
+  else n.normalize()
+  x.copy(dir).projectOnPlane(n)
+  if(x.lengthSq()<.0001){
+   if(Math.abs(n.x)<.88)x.set(1,0,0)
+   else x.set(0,1,0)
+   x.projectOnPlane(n)
+  }
+  x.normalize();y.crossVectors(n,x)
+  matrix.makeBasis(x,y,n).scale(scale.set(r*aspect,r,h)).setPosition(at)
+  const k=mesh.count++
+  mesh.setMatrixAt(k,matrix)
+  film.setXYZW(k,wet,wave,seed,soak)
+ }
+ function draw(drops,ms){
+  if(!dirty&&sleep&&!drops.length&&(!onBody||lastPose===positions.version)&&(!onBed||bedPresent()))return
+  mesh.count=0;dirty=false;sleep=!drops.length
+  lastPose=positions.version;onBody=onBed=false
+  let count=0
+  for(const b of stains){
+   const {site,pos,normal,surface}=b
+   if(site){
+    if(b.cloth&&b.cloth!==s.outfit||!touch.read(site)||site.chain?.gone)continue
+    pos.copy(site.pos);normal.copy(site.normal);orient(b);onBody=true
+    if(site.data.item||site.data.loose)sleep=false
+   }else if(surface===1){
+    if(!bedPresent()||overEdge(pos.x,pos.y)>=0)continue
+    const u=pos.x,v=pos.y
+    pos.z=footBed(u,v)
+    normal.set(footBed(u-1,v)-footBed(u+1,v),footBed(u,v-1)-footBed(u,v+1),2).normalize()
+    onBed=true
+   }
+   stains[count++]=b
+   const fabric=surface===1||b.cloth
+   b.age=Math.min(30000,b.age+ms)
+   const wet=1-footSoft(700,fabric?8200:22000,b.age)
+   if(wet>0)sleep=false
+   b.spread=Math.min(1380,b.spread+ms)
+   const spread=footSoft(0,fabric?1380:660,b.spread)
+   const r=b.size*(.61+spread*(fabric?.63:.42))
+   const h=.041+Math.min(.34,r*.084)*wet*(fabric?.53:1)
+   p.copy(pos).addScaledVector(normal,surface===1?.085:.031)
+   stamp(p,normal,b.dir,r,h,b.aspect,wet*(fabric?.52:.86),fabric?.14:.097,b.phase,fabric?1:.64)
+  }
+  stains.length=count
+  for(const d of drops){
+   const r=d.radius*Math.sqrt(d.fade)
+   if(!d.site&&!d.surface){
+    const speed=d.v.length()
+    n.copy(d.v).normalize()
+    stamp(d.pos,n,z,r,r*(1+Math.min(1.9,speed*.19)),1,1,0,0,0)
+   }else{
+    const size=r*(d.surface?.74:.86)
+    const h=Math.min(1.3,size*(d.surface?.16:.47))*(1+.52*d.shock)
+    p.copy(d.pos).addScaledVector(d.n,.08)
+    stamp(p,d.n,d.v,size,h,1+Math.min(.53,d.v.length()*.29),1,.062,d.mass*100,.12)
+   }
+  }
+  mesh.visible=!!mesh.count
+  if(mesh.count)mesh.instanceMatrix.needsUpdate=film.needsUpdate=true
+ }
+ function rinse(at,r){
+  for(let i=stains.length-1;i>=0;i--){
+   const b=stains[i]
+   if(b.pos.distanceToSquared(at)<(r+b.size)**2){stains.splice(i,1);dirty=true}
+  }
+  if(!stains.length)mesh.visible=false
+ }
+ function snapshot(){
+  return stains.map(({site,...rest})=>({...rest,data:site?.data}))
+ }
+ function restore(rows){
+  for(const row of rows){
+   if(stains.length>=limit)stains.shift()
+   const {data,...rest}=row
+   stains.push({...rest,site:data?touch.make(data):null})
+  }
+  dirty=true
+ }
+ return {mesh,stains,leave,impact,draw,clear,rinse,snapshot,restore,get films(){return stains.length}}
+}
+</script>
 <script>// Accelerate the stream in simulation space (+Z up). Keep a circular
 // history of nozzle positions so turning the hand bends liquid already
 // in flight. Each section conserves cross-sectional area times speed.
@@ -71851,7 +72346,7 @@ function makeEtching(touch){
 <script>// Bed coordinates, +Z upward. The nozzle supplies a curved falling
 // column. Its impact wets the moving chart, or feeds a finite reservoir
 // behind an opening. The liquid is drawn separately from the ink atlas.
-function makeSolutions(T,model,patient,loose,controls,touch){
+function makeSolutions(T,model,patient,loose,controls,touch,blood=null){
  const V=T.Vector3
  const root=new T.Group(),channels=new Map()
  root.name='溶液 · 液柱和液面';model.add(root)
@@ -71965,6 +72460,7 @@ function makeSolutions(T,model,patient,loose,controls,touch){
   if(cfg.wash){
    etch.neutralize(op.hit,1.7+r)
    flow.rinse(op.hit,r)
+   blood?.rinse(op.hit,1.75+r)
   }
   // Ordinary pours never enter the paint atlas. A rinse is a
   // subtractive mask on the brush layer, separate from tattoo ink.
@@ -72494,6 +72990,7 @@ function makeEraser(T,ink,bonds,controls){
   dab(q)
  }
  function restore(edit){
+  if(edit.blood)avatar.workshop?.blood?.restore(edit.blood)
   if(edit.ink)ink.undo(24,edit.ink)
   for(let i=edit.rows.length-1;i>=0;i--){
    const patch=edit.rows[i]
@@ -72507,12 +73004,12 @@ function makeEraser(T,ink,bonds,controls){
   current=null;edit.last=null
   if(!bulk&&edit.ink&&!ink.end(ok))edit.ink=null
   if(!ok){restore(edit);return}
-  if(!edit.ink&&!edit.rows.length)return '没有可清除的内容。'
+  if(!edit.ink&&!edit.rows.length&&!edit.blood)return '没有可清除的内容。'
   if(edit.changed)drawWounds()
   history.push(edit)
   if(history.length>16)history.shift()
   const n=edit.rows.length
-  const msg=[n?'已移除 '+n+' 件固定物':'',edit.ink?(edit.layer==='tattoo'?'已擦除刺青':edit.layer==='brush'?'已擦除颜料':'已擦除着色'):''].filter(Boolean).join('，')+'。'
+  const msg=[n?'已移除 '+n+' 件固定物':'',edit.ink?(edit.layer==='tattoo'?'已擦除刺青':edit.layer==='brush'?'已擦除颜料':'已擦除着色'):'',edit.blood?'已清除血污':''].filter(Boolean).join('，')+'。'
   log('橡皮擦',msg);save()
   return msg
  }
@@ -72532,6 +73029,14 @@ function makeEraser(T,ink,bonds,controls){
    for(const row of kit.threads.values())take(row)
   }
   if(config.layer!=='items')current.ink=ink.wipe(config.layer)
+  if(config.layer==='all')current.blood=avatar.workshop?.blood?.clear()
+  return finish(true,true)
+ }
+ function clearBlood(){
+  if(current)return
+  const blood=avatar.workshop?.blood?.clear()
+  if(!blood)return '没有可清除的血污。'
+  current={rows:[],blood}
   return finish(true,true)
  }
  // The rail has its own confirmation panel. Use the very same undo
@@ -72549,7 +73054,7 @@ function makeEraser(T,ink,bonds,controls){
   restore(edit);save()
   return true
  }
- return {layers,set,reset,hit,start,dab,stroke,finish,undo,clear,clearAll,get armed(){return armed}}
+ return {layers,set,reset,hit,start,dab,stroke,finish,undo,clear,clearAll,clearBlood,get armed(){return armed}}
 }
 </script>
 <script>// Extra tools use the original camera hit test, including occlusion,
@@ -72566,7 +73071,8 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
  const panel=el('workbench'),guide=el('brushGuide'),ink=patient.ink
  const points=makeTouchPoints(T,model,patient,loose,ward)
  const bonds=typeof makeBonds==='function'?makeBonds(T,model,patient,loose,ward.props,points):null
- const bath=typeof makeSolutions==='function'?makeSolutions(T,model,patient,loose,controls,points):null
+ const blood=typeof makeBloodFX==='function'?makeBloodFX(T,model,patient,points):null
+ const bath=typeof makeSolutions==='function'?makeSolutions(T,model,patient,loose,controls,points,blood):null
  const probes=typeof makeProbes==='function'?makeProbes(T,model,patient,ward.props,controls,points):null
  const eraser=makeEraser(T,ink,bonds,controls)
  const V=T.Vector3
@@ -72918,6 +73424,7 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
   probes?.follow()
   if(i===18&&!dragMode&&!inside&&!dialog.open)reportDepth()
   bath?.update(t,inside)
+  blood?.update(t,inside||dialog.open)
  }
  function cancel(){
   end(false);bonds?.cancel()
@@ -72928,7 +73435,7 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
   if(begin(p,p,controls.hit(p,p,true)))end(true,p,p)
  }
  show(s.selected)
- return {begin,move,end,cancel,hover,tick,follow,center,show,choice,syncRod,offerLid,releaseLid,eraser,bonds,bath,probes,points,
+ return {begin,move,end,cancel,hover,tick,follow,center,show,choice,syncRod,offerLid,releaseLid,eraser,bonds,bath,blood,probes,points,
   get effect(){return effect},get active(){return active}}
 }
 </script>
@@ -74156,7 +74663,7 @@ function* assembleAvatar(stage=makeWardScene()){
   patient.dyes.refresh()
   // The outer layer has its own solver. A zipper step or a saved
   // cuff setting does not change the skin, shoes or underlying outfit.
-  const stamp=fitToken(false)+'|'+(s.skinTone||'')+'|'+cupSize()+'|'+patient.dyes.version+'|'+s.detail+'|'+(s.sectionOrgans!==false)+'|'+markRevision+'|'+s.motion+'|'+(s.health<=0?2:+isDown())
+  const stamp=fitToken(false)+'|'+(s.skinTone||'')+'|'+(s.lipstick? s.lipstick.color+'/'+s.lipstick.amount+'/'+s.lipstick.gloss:'')+'|'+cupSize()+'|'+patient.dyes.version+'|'+s.detail+'|'+(s.sectionOrgans!==false)+'|'+markRevision+'|'+s.motion+'|'+(s.health<=0?2:+isDown())
   const face=faceState
   const tone=slackFace.active?slackFace.tone:0
   // A quiet island solves a periodic contact check, then goes back
@@ -74525,7 +75032,7 @@ function* assembleAvatar(stage=makeWardScene()){
   // pressure decay through that settling phase, but restore full quality
   // once the solver sleeps even on displays capped to 30 Hz.
   const working=grab||controls.moving||controls.carrying||coats?.moving||ward.props.casting||loose.moving||loose.held||
-   patient.footwear?.moving||patient.precision.current||simulation.hinge||workshop?.active||workshop?.bath?.moving||
+   patient.footwear?.moving||patient.precision.current||simulation.hinge||workshop?.active||workshop?.bath?.moving||workshop?.blood?.moving||
    typeof actions!=='undefined'&&actions.active||
    !restIsland.asleep&&!restIsland.still&&(simulation.contacts>=4||
     simulation.compressed>.15||trunk.upper.vz||trunk.upper.frame.omega.lengthSq()>.000001)
@@ -78134,11 +78641,11 @@ function makeInterface(){
    }
   }
  },true)
- for(const id of ['cleanAll','cleanUndo']){
+ for(const id of ['cleanAll','cleanBlood','cleanUndo']){
   el(id).onclick=()=>{
    const eraser=avatar.workshop.eraser
    if(!eraser)return
-   const text=id==='cleanAll'?eraser.clearAll():eraser.undo()?'已撤销上次擦除。':'尚无可撤销的擦除。'
+   const text=id==='cleanAll'?eraser.clearAll():id==='cleanBlood'?eraser.clearBlood():eraser.undo()?'已撤销上次擦除。':'尚无可撤销的擦除。'
    const b=el('workClear')
    if(b)b.textContent='清除全场 · '+eraser.layers[avatar.workshop.choice(24).layer]
    say(text||'请先结束当前操作。');close()
@@ -78962,7 +79469,7 @@ const tools=[
  ['橡皮擦','清除','轻点移除固定物，按住滑动擦去刺青和颜料。可调范围和擦除对象。',0,0,0,0,0]
 ]
 const clamp=(n,a=0,b=100)=>Math.min(b,Math.max(a,n))
-const initial=()=>({solvent:false,nailLoss:[],tweezerDrag:false,clinic:{},roomHidden:{},apparatus:{owned:[],active:''},coins:0,power:0,training:baseTraining(),folded:false,faceFolded:false,speechFolded:false,pain:0,mind:100,health:100,unlocked:[],pinned:[],marks:[],log:[],total:0,combo:0,last:-1,level:0,taps:0,ending:0,selected:0,sound:true,hurtVoice:true,economy:false,fastFrames:false,quality:'auto',showPerf:false,physicsSleep:true,sectionOrgans:true,motion:true,detail:true,coma:false,cycles:0,far:true,pixel:false,softness:100,mobility:100,cup:'C',outfit:'sailor',palette:0,designs:{},tights:0,footwear:barePair(),lookbook:[],blade:0,loose:{}})
+const initial=()=>({solvent:false,nailLoss:[],tweezerDrag:false,clinic:{},roomHidden:{},apparatus:{owned:[],active:''},coins:0,power:0,training:baseTraining(),folded:false,faceFolded:false,speechFolded:false,pain:0,mind:100,health:100,unlocked:[],pinned:[],marks:[],log:[],total:0,combo:0,last:-1,level:0,taps:0,ending:0,selected:0,sound:true,hurtVoice:true,economy:false,fastFrames:false,quality:'auto',showPerf:false,physicsSleep:true,sectionOrgans:true,motion:true,detail:true,bloodFX:false,coma:false,cycles:0,far:true,pixel:false,softness:100,mobility:100,cup:'C',outfit:'sailor',palette:0,designs:{},tights:0,footwear:barePair(),lookbook:[],blade:0,loose:{}})
 const key='undying-v2'
 // Optional test session for the release link. Do not read, overwrite
 // or reset normal progress, including when the player changes equipment.
@@ -78972,7 +79479,7 @@ if(trial){
  s.unlocked=[4,5,6,7];s.solvent=true
  const focus=new URLSearchParams(location.search).get('focus')
  const label=['wardrobe','coats','footwear','headwear','jewelry'].includes(focus)?'服装试穿':
-  ['character','nails','hair','eyes','brows','skin'].includes(focus)?'角色装扮':
+  ['character','nails','hair','eyes','brows','skin','lipstick'].includes(focus)?'角色装扮':
   focus==='postures'?'姿势体验':focus==='apparatus'||apparatusKeys.includes(focus)?'刑具体验':
   focus==='scenes'||locationKeys.includes(focus)?'场景体验':'工具试用'
  document.title=label+' · 不死实验'
@@ -79001,6 +79508,7 @@ readCloset()
 readSalon()
 readLacquer()
 readDressing()
+s.bloodFX=s.bloodFX===true
 readLocations()
 readApparatus()
 const save=()=>{
@@ -79299,6 +79807,7 @@ function updateEnergy(){
 }
 function hud(){
  const down=isDown()
+ el('cleanBlood').hidden=!s.detail||!s.bloodFX
  el('game').classList.toggle('eco',!!s.economy)
  el('game').classList.toggle('adaptive',s.far!==false)
  el('game').classList.toggle('liteView',s.quality==='light')
@@ -79365,6 +79874,7 @@ function recover(source){
  }
  for(const course of Object.values(s.training))course.held=0
  Object.assign(s,{health:vitalCap('health'),mind:vitalCap('mind'),pain:0,coma:false,marks:[],loose:{},combo:0,last:-1,collarMark:0})
+ avatar?.workshop?.blood?.reset()
  delete s.radiant;delete s.heatedOutfit
  delete s.fatalReserve
  renewNails()
@@ -79472,6 +79982,7 @@ function apply(mx,my,pick,traces=[],paid=null,held=false){
    }
    s.marks.push(entry)
   }
+  avatar.workshop?.blood?.record(additions,q)
   if(split?.crown)avatar.loose.spill(avatar.patient.cranial.build(),q.x<314?-1:1)
   if(p===0&&!locks&&!split&&!cap&&!q.cranial&&!q.globe)rolled=avatar.patient.eyes.impact(additions,avatar.loose)
   if(!local&&additions.some(visceralStroke)){
@@ -80130,6 +80641,22 @@ function displaySettings(){
  }
  sync()
 }
+function bloodSetting(){
+ const control=button('<b>真实血浆<small></small></b><span></span>',()=>{
+  s.bloodFX=!s.bloodFX
+  avatar?.workshop?.blood?.reset()
+  sync();sfx(-1);hud();save()
+ },!s.detail)
+ control.id='bloodSetting'
+ function sync(){
+  const enabled=!!(s.detail&&s.bloodFX)
+  control.setAttribute('aria-pressed',enabled)
+  control.querySelector('span').textContent=enabled?'开启':'关闭'
+  control.querySelector('small').textContent=!s.detail?'先开启上方的血腥细节。':
+   enabled?'新伤口会流血。用「清洁」清除血污，关闭后也会清除。':'新伤口可产生流动、滴落和血污，可能增加设备负载。'
+ }
+ sync()
+}
 function settings(){
  openPanel('实验设置','<p>R30 · '+document.documentElement.dataset.version+'　'+(trial?'全工具试用，本次操作不存档。':canSave?'进度自动保存在当前浏览器。':'浏览器存储不可用，关闭后进度会丢失。')+'</p>')
  // Bundle records read-only. Each model is a JSON string in the native
@@ -80209,9 +80736,11 @@ function settings(){
    s[k]=!s[k]
    if(k==='sound'&&!s.sound)actionCues.hush()
    if(k==='hurtVoice'&&!s.hurtVoice)actionCues.hush(true)
+   if(k==='detail')avatar?.workshop?.blood?.reset()
    sfx(-1);drawWounds();hud();save();settings()
   })
   if(k==='pixel')toggle.id='pixelSetting'
+  if(k==='detail'){toggle.id='detailSetting';bloodSetting()}
  }
  for(const [key,title,min,max] of [['softness','软组织形变',45,155],['mobility','关节活动范围',75,115]]){
   const label=document.createElement('label')
@@ -80276,6 +80805,7 @@ el('help').onclick=()=>{
  点右上角划线眼睛或按反引号键隐藏界面。净屏时长按右上角依次切换拖动、视角与当前工具，轻点或按 Esc 恢复界面。<br>
  左右滑动快捷栏或用滚轮循环浏览，点选的工具会移到中央。点右端「全部」打开工具箱，用星标收藏或移除，点「收藏」只看已收藏的工具。没有收藏时显示已解锁的工具。临时选用其他工具不会改动收藏。<br>
  点工具名称展开说明，点右边的立方体查看 3D 模型。点快捷栏左侧箭头或按 H 收起与展开。取景和缩放保持不变，收起后仍可使用当前工具。右栏「清洁」可清除全场标记和固定物，也能撤销上次擦除。<br>
+ <b>真实血浆</b>　在设置中开启「血腥细节」和「真实血浆」后，新伤口会有液滴流动，落在床单或地面会留下血污。用溶液瓶的冲洗模式局部清洗，或在「清洁」中只清除血污。场内血污不会写入存档。<br>
  数字键 1–9、0、−、= 对应原有工具，T 选择镊子。选择工具会退出拖动和视角模式。<br>
  <b>近身工具</b>　F 砍刀，G 皮鞭，J 绳索，K 针线，X 夹子，Z 橡皮擦。轻点砍击，划动改变方向。指趾和可分切的器官一击可断，手腕、脚腕在同一关节累计三刀才分开。皮鞭可沿划动方向留下痕迹。<br>
  <b>橡皮擦</b>　轻点清除单个橡皮筋、双面胶、夹子、绳索或缝线，沿表面拖动局部擦除刺青与颜料。可以切换清除对象与范围，点「撤销」恢复上一笔。<br>
@@ -80329,7 +80859,7 @@ el('help').onclick=()=>{
  理智或生命力归零后会持续昏迷。仍可继续使用工具。再生针只修复局部，点对白下的恢复按钮才会苏醒并恢复全部部位与状态。</p>
  <p><b>07　服装、角色与场景</b><br>
  <b>搭配簿</b>　左栏「服装」和「角色」各有一本。点星标收藏，再点取消。使用一本的搭配时，另一本的设置会保留。<br>
- <b>角色</b>　按 V 可直接打开。可调整美甲、发型、瞳孔、眉耳和肤色。肤色可选预设、调色器或输入六位十六进制色值。点「原生肤色」恢复默认。<br>
+ <b>角色</b>　按 V 可直接打开。可调整美甲、发型、瞳孔、眉耳、肤色和口红。肤色可选预设、调色器或输入六位十六进制色值。在「口红」中选择颜色、浓度与光泽度，点星标收藏。卸除口红后唇色跟随肤色。<br>
  <b>饰品</b>　按 C 打开「服装」，进入「饰品」。腿环、脚环、手环、项链和戒指可叠戴。选单侧或双侧，戒指再选手指。可在试戴预览中拖动，也可调「位置」「转角」和软带的「松紧」。<br>
  <b>移动与摘取</b>　在场景中切到「拖动」，顺着佩戴部位拖动可移位，横拖可转动。拉到尽头后继续拉，看到「松手摘下」再松手。回拖可取消。也可按住饰品，用另一根手指点下方「摘下」或按 G。摘下后仍可捡起，点「投入服饰」可批量回收。<br>
  <b>罩杯</b>　在衣橱的「套装」或「搭配簿」下方选择 A 至 E，C 是原版尺寸。尺码单独保存，切换搭配不会改变它。<br>
@@ -80485,7 +81015,7 @@ function frameTrial(){
   }
  }
  if(focus==='jewelry')return ()=>openWardrobe({jewelry:true})
- if(['character','nails','headwear','hair','eyes','brows','skin'].includes(focus)){
+ if(['character','nails','headwear','hair','eyes','brows','skin','lipstick'].includes(focus)){
   s.coins=6000;hud()
   return ()=>{
    const id=query.get('piece')
