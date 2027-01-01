@@ -140,8 +140,17 @@ function makeMouthLining(T,skull,face,crowns){
  const U=88,V=9
  const lip=marginSheet(T,skull,'唇内侧',U,V,true)
  const gum=marginSheet(T,skull,'牙龈',U,V)
+ const neutral=new T.Color(),rows=Array.from({length:V},()=>new T.Color())
+ const emission=lip.mesh.material.emissive.clone()
  const band={},p=new T.Vector3()
  let revision=-1
+ function setSkin(gain){
+  // Match the outer roll to the shader and fade back to untinted mucosa
+  // in depth. A colour change can occur while the jaw is completely still.
+  for(let j=0;j<V;j++)rows[j].copy(gain).lerp(neutral,lipSmooth(.2,.94,j/(V-1)))
+  lip.mesh.material.emissive.copy(emission).multiply(gain)
+  revision=-1
+ }
  function pose(inside){
   const g=face.open,jaw=face.jaw,pin=face.lipPin,b=face.lip,c=face.bite,t=face.tension
   const engaged=!inside&&g>.174&&c<.43&&Math.abs(pin.y)>.039
@@ -167,7 +176,8 @@ function makeMouthLining(T,skull,face,crowns){
     const z2=lerp(p.z-.12,z1-.16,v**1.32)+.11*roll
     lip.position.setXYZ(k,x2,y2,z2)
     const shade=(1-.76*v)*(.89+.06*sn+.043*Math.cos(35*angle+3*v))
-    lip.color.setXYZ(k,(.44+.082*roll)*shade,(.091+.024*roll)*shade,(.116+.033*roll)*shade)
+    const tint=rows[j]
+    lip.color.setXYZ(k,(.44+.082*roll)*shade*tint.r,(.091+.024*roll)*shade*tint.g,(.116+.033*roll)*shade*tint.b)
    }
   }
   // Scallops follow the individual necks instead of a horizontal strip.
@@ -193,7 +203,7 @@ function makeMouthLining(T,skull,face,crowns){
   }
   lip.update();gum.update()
  }
- return {lip,gum,pose}
+ return {lip,gum,pose,setSkin}
 }
 
 // A small dental arch sits behind the welded lips. Upper and lower

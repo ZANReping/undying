@@ -1918,10 +1918,9 @@ function* bindPatient(T,parent,skull){
   recoveryTint.value.set(waking.elapsed*.49,waking.shade)
   if(lastSkin!==(s.skinTone||'')){
    lastSkin=s.skinTone||''
-   if(lastSkin){
-    const ref=new T.Color(skinOriginal),color=new T.Color(lastSkin)
-    skinTint.value.set(color.r/ref.r,color.g/ref.g,color.b/ref.b,1)
-   }else skinTint.value.set(1,1,1,0)
+   const gain=complexionGain(T,lastSkin)
+   skinTint.value.set(gain.r,gain.g,gain.b,+!!lastSkin)
+   dentition.lining.setSkin(gain)
   }
   neckTrace.value=s.collarMark||0
   fireActive.value=s.radiant?1:0

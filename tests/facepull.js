@@ -84,6 +84,35 @@
    }
   }
  }
+ function checkLipTone(){
+  const {lip,gum}=dentition.lining,version=face.mouthRevision
+  const initial=lip.color.array.slice(),geometry=lip.position.array.slice()
+  const gums=gum.color.array.slice(),glow=lip.mesh.material.emissive.clone()
+  const C=THREE.Color,ref=new C(skinOriginal)
+  const depth=9,channels=lip.color.itemSize
+  // Switch colour without moving the jaw, including a custom cool colour
+  // and reset. Only the exposed margin follows the scan all the way.
+  for(const tone of ['#50332e','#738ecc','#fff0e4','']){
+   s.skinTone=tone
+   draw()
+   assert.equal(face.mouthRevision,version)
+   assert.deepEqual(lip.position.array,geometry)
+   assert.deepEqual(gum.color.array,gums)
+   const selected=new C(tone||skinOriginal)
+   for(const [k,key] of ['r','g','b'].entries()){
+    const gain=selected[key]/ref[key]
+    assert(Math.abs(lip.mesh.material.emissive[key]-glow[key]*gain)<1e-6)
+    for(let i=k;i<initial.length;i+=depth*channels){
+     const ratio=j=>lip.color.array[i+channels*j]/initial[i+channels*j]
+     assert(Math.abs(ratio(0)-gain)<1e-6)
+     assert(Math.abs(ratio(4)-1)<=Math.abs(gain-1)+1e-6)
+     if(Math.abs(gain-1)>.01)assert(Math.abs(ratio(4)-gain)>.001)
+     assert.equal(ratio(depth-1),1)
+    }
+   }
+   if(!tone)assert.deepEqual(lip.color.array,initial)
+  }
+ }
  function grip(x,eye,upper,baseBlink=0,missing=false){
   if(missing)eyes.parts[0].held=true
   faceState.blink=baseBlink;draw()
@@ -120,7 +149,7 @@
   }else{
    assert(dentition.mesh.visible&&dentition.vestibule.tongue.visible)
    inspect(dentition.lining.lip);inspect(dentition.lining.gum)
-   if(x===.57)oralCoverage()
+   if(x===.57){oralCoverage();checkLipTone()}
    assert(face.open>.60&&face.jaw<face.open*(upper?.1:.39))
    assert(!eyes.lining.mesh.visible)
   }
@@ -141,4 +170,5 @@
  assert(!s.marks.length&&!Object.keys(s.loose).length)
  console.log('OK',count,'samples across both lids, lip rolls, gums and closed eye. Largest tip gap',peak.toFixed(3),'max step',maxStep.toFixed(2))
  console.log('OK',rays,'front and oblique oral rays, independent jaw, opposite eye, finite inward walls and restoration')
+ console.log('OK upper and lower lip tone on a stationary jaw, untinted gums and deep lining, reset')
 }

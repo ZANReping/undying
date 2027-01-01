@@ -6,6 +6,13 @@ const skinPalette=[
  ['可可','#704536'],['深棕','#50332e']
 ]
 const skinOriginal='#ffe0d8'
+// The scan, moving lip lining and book swatch all start in the original
+// complexion. Compute a linear multiplier once per change, never cumulatively.
+function complexionGain(T,tone){
+ if(!tone)return new T.Color()
+ const ref=new T.Color(skinOriginal),color=new T.Color(tone)
+ return color.setRGB(color.r/ref.r,color.g/ref.g,color.b/ref.b)
+}
 function dressHex(value,fallback=''){
  return typeof value==='string'&&/^#[\da-f]{6}$/i.test(value)?value.toLowerCase():fallback
 }
@@ -169,7 +176,7 @@ function makeSkinEditor(canvas,original){
    <label><input type="color" id="skinPicker" aria-label="自定义肤色">自定义</label>
    <label class="hexField"><span>#</span><input id="skinHex" type="text" maxlength="7" autocomplete="off" spellcheck="false" aria-label="肤色十六进制值" placeholder="RRGGBB"></label>
   </div>
-  <p class="dressNote">可直接输入六位色值。切到全身可查看不同部位的肤色。</p>`
+  <p class="dressNote">可直接输入六位色值。唇色随肤色变化，切到全身可查看整体效果。</p>`
  const picker=el('skinPicker'),hex=el('skinHex'),buttons=[...host.querySelectorAll('button')]
  function sync(){
   const color=s.skinTone||skinOriginal
@@ -225,6 +232,7 @@ function makeCharacterBook(canvas,before,idOf){
    const name=coiffureLibrary.nape.find(([k])=>k===hair[3].cut)[1]
    const pupil=pupilShapes.find(([k])=>k===eyes[0].shape)[1]
    const tone=entry.skinTone||skinOriginal
+   const lip=new THREE.Color(0x914f5f).multiply(complexionGain(THREE,entry.skinTone))
    const nail=entry.lacquer[1]
    const ribbon=[hair[0].dye||'#d0bccc',eyes[0].tint||'#bc7791',tone,nail.finish?nail.color:'#f8c7bd']
    const shade=hair[3].dye||'#98829c'
@@ -235,7 +243,7 @@ function makeCharacterBook(canvas,before,idOf){
     <path fill="${ribbon[0]}" d="M16 36Q13 5 40 5T64 36Q49 33 44 22L43 35L34 24Q27 33 16 36"/>
     <g stroke="${brows[0].tint||'#654657'}" stroke-width="2" fill="none"><path d="M25 37q5-3 10 0m10 0q5-3 10 0"/></g>
     ${eyes.map((eye,i)=>`<ellipse cx="${30+20*i}" cy="43" rx="3.4" ry="4.6" fill="${eye.tint||'#bc7791'}" stroke="#3d3044"/><circle cx="${29+20*i}" cy="41" r="1.35" fill="#fff"/>`).join('')}
-    <path d="M36 52q4 3 8 0" fill="none" stroke="#914f5f" stroke-width="1.7"/>
+    <path d="M36 52q4 3 8 0" fill="none" stroke="#${lip.getHexString()}" stroke-width="1.7"/>
    </svg><span>${name}</span><div>${ribbon.map(color=>`<i style="background:${color}"></i>`).join('')}</div>`
    b.title='造型 '+(j+1)+' · '+name+' · '+pupil+' · '+(entry.skinTone||'原生肤色')
    b.setAttribute('aria-label',b.title);b.setAttribute('aria-pressed',selected===j)

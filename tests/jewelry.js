@@ -104,7 +104,9 @@
   for(const region of ['ocular','oralSurface'])
    assert(fragment.includes(region+'(raw.xy,albedo,skinGain,wet)'))
   assert(fragment.includes('skin*skinGain,max(restore,recover)'))
-  assert(fragment.includes('skinAt(p)*skinGain'))
+  const oral=fragment.slice(fragment.indexOf('vec3 oralSurface('),fragment.indexOf('skin=innerContact(skin,p,oralHit'))
+  assert.match(oral,/vec3 skin=skinAt\(p\);[\s\S]*pinchCorner[\s\S]*skin\*=skinGain;[\s\S]*vec3 cavity=/)
+  assert.equal(oral.match(/\bskinGain\b/g).length,2,'one parameter and one use of the gain')
   const tint=shader.uniforms.skinTint
   if(!ref)ref=tint
   assert.equal(ref,tint)

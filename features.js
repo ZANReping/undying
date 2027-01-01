@@ -1159,7 +1159,7 @@ vec3 oralSurface(vec2 p,vec3 base,vec3 skinGain,out float moist){
  // Keep the original lip seam when closed or when clenching the jaw.
  if(gap>.174&&c<.43&&d>.321&&abs(u)<.908)discard;
  float opening=feather(d)*smoothstep(.06,.48,lower-upper);
- vec3 skin=skinAt(p)*skinGain;
+ vec3 skin=skinAt(p);
  float rose=taper*bell((d+.18)/.76);
  float flare=smoothstep(.0,.47,abs(lipPin.y))*arc*taper;
  skin=mix(skin,vec3(.69,.206,.265),.31*rose);
@@ -1169,6 +1169,10 @@ vec3 oralSurface(vec2 p,vec3 base,vec3 skinGain,out float moist){
  skin+=vec3(.085,.046,.042)*bell((k+.5)/.19)*arc*(1.-.63*c);
  float pinchCorner=bell((abs(u)-.919)/.141)*bell((p.y-seam)/1.61)*c;
  skin*=1.-.312*pinchCorner;
+ // The vermilion, seam and lower roll are painted in the same neutral
+ // albedo as the scan. Tint the complete lip once, before oral shadows,
+ // contact marks and the separately lit moisture layer.
+ skin*=skinGain;
  float height=max(.001,lower-upper);
  float uv=h/height;
  vec3 cavity=mix(vec3(.046,.005,.014),vec3(.181,.014,.031),smoothstep(.29,.98,uv));
