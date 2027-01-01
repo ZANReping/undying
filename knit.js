@@ -62,16 +62,36 @@ void bareSkin(vec3 p,vec4 layers,float hosiery,inout vec3 colour,inout float ris
   rise+=.044*papilla-.026*base;
  }
  if(layers.y==4.&&layers.w==4.&&layers.z!=9.&&hosiery<.5&&
-    w<9.&&p.y>264.&&p.y<296.&&abs(p.z+2.4)<22.){
+    w<35.&&p.y>241.&&p.y<296.&&p.z> -23.){
+  // The transverse coordinate turns down the adductors. Using
+  // abs(x) alone would paint a second copy on each inner thigh.
   float v=p.z+2.4;
+  float t=clamp(v/24.7,-1.,1.);
+  float crown=270.1-.35*t+9.92*sqrt(max(0.,1.-t*t))*(1.+.23*t*t);
+  float u=length(vec2(w,max(0.,p.y-crown)));
+  float front=smoothstep(241.,257.,p.y)*(1.-smoothstep(269.,286.,p.y))*
+    smoothstep(5.,19.,p.z)*(1.-smoothstep(24.,35.,w));
+  float groin=front*smoothstep(3.,15.,w)*bell((p.y-275.+.54*w+.008*w*w)/4.1);
+  colour*=1.-vec3(.022,.048,.039)*groin;
   float fade=smoothstep(264.,274.,p.y)*(1.-smoothstep(282.,296.,p.y))*
-    (1.-smoothstep(5.,9.,w))*(1.-smoothstep(14.,22.,abs(v)));
-  float fold=bell((w-3.65-.012*v*v)/1.51)*bell(v/11.);
-  float line=bell(w/.95)*bell((v+1.8)/7.7);
-  float shade=bell(w/1.73)*bell((v+12.8)/5.1);
-  colour*=1.-fade*(vec3(.044,.132,.115)*bell(w/5.)*bell(v/11.)+
-    vec3(.067,.099,.091)*(fold+.73*shade+.35*line));
-  rise+=fade*(.029*line-.023*fold);
+    (1.-smoothstep(6.,11.,u))*smoothstep(-21.,-14.,v);
+  float aa=1.-smoothstep(.36,1.87,max(fwidth(p.x),.57*fwidth(v)));
+  float arc=(v-9.)*(v-9.);
+  float fold=bell((u-2.94+.011*arc)/1.67)*bell((v-9.)/9.4);
+  float rim=bell((u-1.18+.005*arc)/.63)*bell((v-8.)/7.3);
+  float vestibule=bell(u/1.1)*bell((v-7.7)/6.7);
+  float hood=bell(u/1.24)*bell((v-16.1)/3.18);
+  float raphe=bell(u/1.16)*bell((v+5.27)/5.4);
+  float returnEdge=bell(u/1.78)*bell((v+12.8)/4.45);
+  // Keep the two ostia distinct at close range. Filter details
+  // smaller than one pixel rather than darkening the whole seam.
+  float meatus=bell(u/.31)*bell((v-10.88)/.44);
+  float introitus=bell(u/.64)*bell((v-5.64)/2.12);
+  float glans=bell(u/.54)*bell((v-14.31)/.83);
+  float detail=aa*(.62*meatus+introitus-.36*glans);
+  colour*=1.-fade*(vec3(.044,.104,.087)*(.78*fold+.52*hood+.73*raphe)+
+    vec3(.054,.17,.133)*(.84*rim+vestibule)+vec3(.111,.142,.117)*(detail+.52*returnEdge));
+  rise+=fade*(.026*fold+.032*rim+.025*hood+.017*raphe-.019*returnEdge-.031*detail);
  }
 }
 float jersey(float u){

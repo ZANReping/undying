@@ -65,6 +65,15 @@
   const gap=skullGap(headPose()),sag=(at(134).z+at(258).z)*.5-at(195).z
   assert(sag>1.6&&sag<22&&gap>=-1.5&&gap<7,'floor '+[gap,sag])
   console.log('off-bed',f(roll),'waist drop / head clearance',f(sag),f(gap))
+  if(roll===Math.PI){
+   // Both extended knees used to buckle under the pelvis and hold
+   // the body high until it rolled all the way onto its back.
+   assert(d.frame.m.elements[8]<-.8,'prone landing rolled off the folded knees')
+   const height=d.z
+   tick(42)
+   assert(d.frame.grounded&&Math.abs(d.z-height)<1&&d.frame.m.elements[8]<-.8,
+    'prone landing did not stay settled')
+  }
  }
  place();pin(250,12)
  assert(at(134).z<3&&skullGap(headPose())<3,'mattress support did not engage')

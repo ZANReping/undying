@@ -33,6 +33,7 @@
    }
    const version=position.version
    frame()
+   if(restIsland.asleep)assert(restIsland.still,'distant drag froze an unsettled limb')
    asleep+=+restIsland.asleep;quiet+=+restIsland.still
    still+=+note.sleep;uploads+=+(position.version!==version)
    reach=Math.max(reach,vial.pos.distanceTo(pt))
@@ -54,6 +55,18 @@
  for(let i=0;i<15;i++)frame()
  assert(note.pos.distanceTo(goal)>3)
  props.release()
+ // A sleeping leg is supported by the cart, not pinned in space.
+ // Removing the cart must invalidate the rest island on the next tick.
+ const ankle=rig[5].main.nodes[2]
+ for(let i=0;i<90&&!restIsland.asleep;i++)frame()
+ const high=nodeHeight(5,ankle)
+ assert(restIsland.asleep&&high>wardFloorZ+100,'expected a supported shin')
+ s.roomHidden={...s.roomHidden,chart:true}
+ a.ward.syncEquipment()
+ frame()
+ assert(!restIsland.asleep&&nodeHeight(5,ankle)<high,'missing support did not wake the limb')
+ for(let i=0;i<85;i++)frame()
+ assert(nodeHeight(5,ankle)<high-80,'leg suspended after cart removal')
  assert(position.array.every(Number.isFinite)&&normal.array.every(Number.isFinite))
  console.log('OK passive flexion, supported prop, remote motion, pickup',JSON.stringify(report))
 }

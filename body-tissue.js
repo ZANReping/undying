@@ -29,7 +29,10 @@ function makeBodyTissue(){
   }
  }
  let pulse=0
- function startLoads(){used=0;pulse++}
+ function startLoads(){
+  used=0;pulse++
+  for(const p of pelvic)p.drive=0
+ }
  function resolveLoads(){
   if(!used)return
   const yaw=Math.atan2(spine.neck.x-314,230-spine.neck.y)
@@ -82,6 +85,13 @@ function makeBodyTissue(){
    skin:new THREE.Vector3(),fascia:new THREE.Vector3(),v:new THREE.Vector3(),vf:new THREE.Vector3()})
  }
  function pressure(body,x,y,z,force){
+  if(y>241&&Math.abs(x)<33&&z> -16&&bodyShift(278)===body){
+   for(const p of pelvic){
+    const u=((x-p.sign*5)/9)**2
+    const r=Math.min(((y-266)/14)**2+((z-21)/10)**2,((y-279)/8)**2+((z-5)/14)**2)
+    if(u+r<6)p.drive=Math.max(p.drive,force*Math.exp(-.78*(u+r)))
+   }
+  }
   if(y>118&&y<176&&z>6){
    // Local contact is in addition to the broad support of the band.
    // A press on one side must not load the opposite compartment.
@@ -101,6 +111,66 @@ function makeBodyTissue(){
     const d=((x+314-n.x)/16)**2+((y-n.y)/19)**2+((z-n.z)/14)**2
     if(d<6&&bodyShift(n.y)===body)n.pressure=Math.max(n.pressure,force*Math.exp(-.76*d))
    }
+  }
+ }
+ // Each side of the pelvic outlet is tethered to the pubic arch. The
+ // two sides share a centre course, but only the thigh on the loaded
+ // side may displace its adductor pad. Measure in the pelvis frame.
+ const pelvic=[-1,1].map(sign=>({sign,body:null,drive:0,load:0,flex:0,spread:0,pinch:0,pinchV:0,
+  offset:new THREE.Vector3(),speed:new THREE.Vector3(),prev:new THREE.Vector3(),v:new THREE.Vector3()}))
+ function clearPad(p){
+  p.body=null;p.load=p.flex=p.spread=p.pinch=p.pinchV=p.drive=0
+  p.offset.setScalar(0);p.speed.setScalar(0)
+ }
+ const femur={}
+ function advancePelvis(soft){
+  const d=bodyShift(278)
+  const intact=d&&!d.gone&&bodyShift(251)===d
+  for(const p of pelvic){
+   const {sign,offset,speed,prev,v}=p,id=sign<0?5:6,c=rig[id]?.main
+   const joined=intact&&c&&!c.gone&&!c.free&&c.nodes[1]&&!(rig[id].mark?.y<316)
+   if(!joined){clearPad(p);continue}
+   const [a,b]=c.nodes
+   const axis=bodyVector(femur,d,b.x-a.x,b.y-a.y,nodeHeight(id,b)-nodeHeight(id,a),true,278)
+   const m=1/Math.max(1,Math.hypot(axis.x,axis.y,axis.z))
+   const out=sign*axis.x*m,along=axis.y*m,front=axis.z*m
+   // Compare a cross-section 18 units down the adductor with the
+   // ipsilateral pad. Flexion alone can move the thigh clear of it.
+   const gap=Math.hypot(22.8+18*out,18*along-15,18*front-4.7)
+   const closing=footSoft(23.2,18.3,gap)
+   p.spread=footSoft(.025,.7,out)
+   p.flex=footSoft(.14,.82,front)*footSoft(.96,.16,along)
+   bodyVector(gravity,d,0,0,-1,true,278)
+   bodyPoint(pt,d,314+sign*4.6,266,22.6)
+   const bed=gravity.z>0?gravity.z*footSoft(0,3.8,level(pt)-pt.z+.62):0
+   const vx=pt.x-prev.x,vy=pt.y-prev.y,vz=pt.z-prev.z
+   const reset=p.body!==d||vx*vx+vy*vy+vz*vz>625
+   prev.copy(pt);p.body=d
+   bodyVector(change,d,vx-v.x,vy-v.y,vz-v.z,true,278)
+   v.set(reset?0:vx,reset?0:vy,reset?0:vz)
+   // Resolve one peak load per step. A passive fold compresses and
+   // displaces material towards the rim, never through the pelvis.
+   const pinch=clamp(.84*closing*soft,0,1)
+   const target=clamp(Math.max(bed,p.drive*.2)*soft,0,1)
+   p.drive=0
+   const x=clamp(soft*(.16*gravity.x-.035*change.x),-.42,.42)
+   const z=clamp(soft*(.19*gravity.z-.045*change.z),-.48,.48)
+   if(reset||!s.motion){
+    p.pinch=pinch;p.pinchV=0
+    speed.setScalar(0);offset.set(.16*soft*gravity.x,target,.19*soft*gravity.z)
+   }else{
+    const stiffness=.29/(.65+.35*soft)
+    p.pinchV=(p.pinchV+(pinch-p.pinch)*stiffness)*.63
+    p.pinch=clamp(p.pinch+p.pinchV,0,1)
+    speed.x=(speed.x+(x-offset.x)*stiffness)*.69
+    speed.y=(speed.y+(target-offset.y)*stiffness)*.63
+    speed.z=(speed.z+(z-offset.z)*stiffness)*.69
+    offset.add(speed)
+    offset.x=clamp(offset.x,-.48,.48)
+    offset.y=clamp(offset.y,0,1)
+    offset.z=clamp(offset.z,-.54,.54)
+   }
+   p.load=offset.y+p.pinch*(1-offset.y)
   }
  }
  function level(p){
@@ -536,6 +606,7 @@ function makeBodyTissue(){
   sagging=false
   startLoads()
   wall.fill(0);wallState.quiet=0
+  for(const p of pelvic)clearPad(p)
   for(const n of cells){n.body=null;n.load=n.drive=0}
   for(const d of trunk.bands||[])lumbar.delete(d)
   for(const p of patches){
@@ -577,6 +648,7 @@ function makeBodyTissue(){
   const panel=fit.outerTop==='gym'||fit.innerTop==='tank'
   settleBack(soft)
   advanceWall(soft)
+  advancePelvis(soft)
   for(const patch of patches){
    const {rear,sign,nodes}=patch
    const bare=!rear&&fit.visibleTop==='none'
@@ -731,18 +803,38 @@ function makeBodyTissue(){
     const tip=1.09*Math.exp(-((r/1.42)**2.9))
     chest[+(x>0)].push(k,baseRise,tip)
    }
-   if(w>=9||y<=264||y>=296||Math.abs(z+2.4)>=22)continue
-   // Perineal body between the two adductor origins. Follow the
-   // sagittal roll of the saddle through the common centre vertices.
-   const v=z+2.4,envelope=footSoft(264,274,y)*footSoft(296,282,y)*
-    footSoft(9,5,w)*footSoft(22,14,Math.abs(v))
-   const body=.74*bell(x/4.25)*bell((v+4.2)/6.3)
-   const raphe=.21*bell(x/.95)*bell((v+1.8)/7.7)
-   const fold=.42*bell((w-3.65-.012*v*v)/1.51)*bell(v/11)
-   const returnEdge=.44*bell(x/1.73)*bell((v+12.8)/5.1)
-   const h=envelope*(body+raphe-fold-returnEdge)
-   const nz=Math.tanh(v/16)
-   saddle.push(k,h*Math.sqrt(1-nz*nz),h*nz)
+   if(w>=35||y<=241||y>=296||z<=-23)continue
+   // Unroll the saddle from its shared seam. Horizontal distance
+   // alone runs backwards as the skin turns down the inner thigh.
+   const v=z+2.4,c=clamp(v/24.7,-1,1)
+   const crown=270.1-.35*c+9.92*Math.sqrt(1-c*c)*(1+.23*c*c)
+   const u=Math.hypot(w,Math.max(0,y-crown))
+   const edge=footSoft(264,274,y)*footSoft(296,282,y)*footSoft(21,14,-v)*footSoft(11,6,u)
+   const front=footSoft(241,257,y)*footSoft(286,269,y)*footSoft(5,19,z)*footSoft(35,24,w)
+   if(!edge&&!front)continue
+   // Anterior pad, labia majora and minora, hood and posterior
+   // commissure. Keep a continuous convex base under the vestibule.
+   const mons=front*bell(w/11.8)*bell((y-266)/12.8)
+   const v0=v-9,arch=bell(v0/9.4)
+   const outer=arch*bell((u-2.94+.011*v0*v0)/1.67)
+   const inner=bell((v-8)/7.3)*bell((u-1.18+.005*v0*v0)/.89)
+   const hood=bell(u/1.24)*bell((v-16.1)/3.18)
+   const glans=bell(u/.68)*bell((v-14.31)/1.27)
+   const introitus=bell((Math.hypot(u,(v-5.64)*.34)-.77)/.48)
+   const join=bell(u/1.82)*bell((v-.32)/2.15)
+   const body=bell(u/3.86)*bell((v+4.86)/6.26)
+   const raphe=bell(u/1.16)*bell((v+5.27)/5.4)
+   const core=edge*(.42*arch*bell(u/5.24)+.59*outer+.32*inner+.46*hood+.13*glans+
+    .1*introitus+.19*join+.73*body+.14*raphe)
+   // The inguinal ligament runs obliquely towards the iliac crest.
+   // Round both banks, keeping a broad floor under the crease even
+   // when the femur rolls into the front wall.
+   const crease=front*footSoft(3,15,w)*bell((y-275+.54*w+.008*w*w)/6.9)
+   const pad=.99*mons+.39*crease
+   const rim=edge*bell((u-4.57)/2.19)*bell((v-6)/12.7)
+   const nz=Math.tanh(v/16),ny=Math.sqrt(1-nz*nz)
+   saddle.push(k,footSoft(-2.7,2.7,x),ny,nz,core,pad,crease,rim,
+    Math.sign(x)*edge*footSoft(0,2.8,u)*bell((v-7)/12),edge*bell(u/5.5)*bell((v-6)/13.4))
   }
   const lower=Float32Array.from(saddle),upper=chest.map(a=>Float32Array.from(a))
   return function shape(pos,fit,frontOnly,skipFront){
@@ -755,9 +847,17 @@ function makeBodyTissue(){
     }
    }
    if(!frontOnly&&fit.visibleBottom==='none'&&!s.tights){
-    for(let i=0;i<lower.length;i+=3){
-     const k=lower[i]
-     pos[k+1]+=lower[i+1];pos[k+2]+=lower[i+2]
+    const [a,b]=pelvic
+    for(let i=0;i<lower.length;i+=10){
+     const k=lower[i],t=lower[i+1],core=lower[i+4],pad=lower[i+5]
+     const load=lerp(a.load,b.load,t),open=lerp(a.spread,b.spread,t),flex=lerp(a.flex,b.flex,t)
+     const side=lower[i+8],mobile=lower[i+9]
+     // Flat contact spreads into the outer return. Keep the welded
+     // centre continuous during unilateral loading and abduction.
+     const h=core*(1-.45*load-.19*open)+lower[i+7]*(.26*load+.12*open)
+     pos[k]+=side*(.15*open-.08*load)+mobile*lerp(a.offset.x,b.offset.x,t)
+     pos[k+1]+=lower[i+2]*h
+     pos[k+2]+=lower[i+3]*h+pad*(1-.39*load)+.66*flex*lower[i+6]+mobile*lerp(a.offset.z,b.offset.z,t)
     }
    }
   }
@@ -875,7 +975,7 @@ function makeBodyTissue(){
    }
   }
  }
- return {patches,advance,mount,sample,reset,resize,fitFront,evalPatch,patchU,patchV,startLoads,capture,resolveLoads,pressureAt,cells}
+ return {patches,advance,mount,sample,reset,resize,fitFront,evalPatch,patchU,patchV,startLoads,capture,resolveLoads,pressureAt,cells,pelvic}
 }
 const bodyTissue=makeBodyTissue()
 

@@ -449,6 +449,39 @@ function makeOrgans(T,parent,sections,skin,envelope){
  // chest wall and distribute the weight over a short, damped excursion.
  // The standalone viewer and its section planes keep the bind pose.
  const localGravity={x:0,y:0,z:-1}
+ // Anchor both passages above the pelvic floor. Carry pressure from
+ // the same paired pads as the skin, keeping the cervix and bladder
+ // neck fixed. The study and saved loose parts retain their rest mesh.
+ function outlet(part){
+  const skin=part.outlet??=makeVisceralSkin(T,part)
+  const {position}=skin.attributes,src=part.geometry.attributes.position.array
+  const [left,right]=bodyTissue.pelvic
+  const x=.16*(left.offset.x+right.offset.x)+.24*(left.pinch-right.pinch)
+  const z=.2*(left.offset.z+right.offset.z)
+  const pinch=.5*(left.pinch+right.pinch),press=.5*(left.offset.y+right.offset.y)
+  const tilt=.5*(right.offset.y-left.offset.y)
+  const last=skin.userData
+  if(last.x!=null&&Math.abs(last.x-x)+Math.abs(last.z-z)+
+     Math.abs(last.pinch-pinch)+Math.abs(last.press-press)+Math.abs(last.tilt-tilt)<.0001)return skin
+  last.x=x;last.z=z;last.pinch=pinch;last.press=press;last.tilt=tilt
+  const mid=part.key==='bladder'?8.48:3.24,dst=position.array
+  for(let k=0;k<src.length;k+=3){
+   // Fix the lateral ischial origins as well as the upper end of
+   // each passage. Interpolate pressure through the shared midline.
+   const u=src[k]+part.center.x
+   const w=footSoft(249,265,src[k+1]+part.center.y)*footSoft(13,6.8,Math.abs(u))
+   if(!w)continue
+   const pressure=press+tilt*(2*footSoft(-4.2,4.2,u)-1)
+   // Shorten along the applied force, spreading the cross-section
+   // perpendicular to it. The two radial scales have unit product.
+   const scale=1+w*(.071*pressure-.089*pinch)
+   dst[k]=u*scale-part.center.x+w*x
+   dst[k+1]=src[k+1]-.25*w*pressure
+   dst[k+2]=(src[k+2]+part.center.z-mid)/scale+mid-part.center.z+w*(z-.42*pressure)
+  }
+  finishVisceralSkin(skin)
+  return skin
+ }
  function settle(part,t){
   const b=part.support,{center,mesh}=part,k=b.compliance
   const upper=footSoft(232,117,center.y),u=(center.y-109)/116
@@ -588,6 +621,7 @@ function makeOrgans(T,parent,sections,skin,envelope){
    if(!mesh.visible)continue
    unbendInterior(mesh)
    envelope?.release(mesh)
+   if(key==='bladder'||key==='uterus')mesh.geometry=view?part.geometry:outlet(part)
    mesh.castShadow=view&&!ghost
    mat.stencilWrite=shield;mat.stencilRef=1;mat.stencilFunc=T.EqualStencilFunc;mat.stencilWriteMask=255
    mat.depthWrite=!ghost

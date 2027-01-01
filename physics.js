@@ -1079,7 +1079,7 @@ function guideElbow(c){
  b.x+=clamp(a.x+nx*u+px*scale-b.x,-32,32)*weight
  b.y+=clamp(a.y+ny*u+py*scale-b.y,-32,32)*weight
 }
-// Passive hip resistance rises only at deep flexion. With a lifted heel,
+// Passive hip resistance rises at deep flexion. With a lifted heel,
 // the extension moment at the knee alone can keep a thigh balanced
 // against its stop and feed an endless lateral swing into the foot.
 // Turn the complete unsupported leg about the pelvic axis once per tick.
@@ -1087,14 +1087,23 @@ function guideElbow(c){
 function relaxHip(c){
  if(c.guide||c.resting||c.bearing?.grip||c.bearing?.layer||grab?.c===c||c.nodes.length<3)return
  const {id,nodes}=c,[a,b]=nodes,base=limbBase(id)
- if(b.by!==joints[id][1]||base.gone||!base.frame.grounded)return
+ if(b.by!==joints[id][1]||base.gone)return
  for(let i=1;i<nodes.length;i++)if(nodes[i].floorLoad>0||nodes[i].supported||nodes[i].lapLoad>0)return
  const h=nodeHeight(id,a)
  const v=bodyVector(relativeBone,base,b.x-a.x,b.y-a.y,nodeHeight(id,b)-h,true,278)
  if(v.z<=0)return
  const pitch=Math.atan2(v.z,v.y)
  const range=clamp((s.mobility??100)*.01,.8,1.07)
- const twist=.015*footSoft(1.52*range,2.12*range,pitch)
+ let twist=.015*footSoft(1.52*range,2.12*range,pitch)
+ if(!base.frame.grounded){
+  // With the pelvis suspended, a straight knee tensions the hamstrings
+  // before the hip reaches its stop. Let the leg trail the pelvis so
+  // the first toe contact can slide forward. A bent knee unloads it.
+  const ankle=nodes[2],x=ankle.x-b.x,y=ankle.y-b.y,z=nodeHeight(id,ankle)-nodeHeight(id,b)
+  const dot=(x*(b.x-a.x)+y*(b.y-a.y)+z*(nodeHeight(id,b)-h))/
+   (Math.hypot(v.x,v.y,v.z)*Math.hypot(x,y,z)||1)
+  twist=.0055*footSoft(.82*range,1.52*range,pitch)*footSoft(.6,.98,dot)
+ }
  if(!twist)return
  const axis=bodyVector(relativeBone,base,1,0,0,false,278)
  for(let i=1;i<nodes.length;i++){
@@ -2230,7 +2239,9 @@ function simulate(idle=false,intermediate=false){
  // support heartbeat. independentDrag still checks the moving bounds
  // every fixed step, including the first step back into contact range.
  const remote=idle&&sim.touchDisplay&&r.still&&r.quiet>=16&&!dialog.open
- r.asleep=independent&&!sim.predicted&&r.quiet>=8&&r.age<(quiet?16:remote?11:6)
+ // Distance only decouples the prop. A wrist or foot still settling
+ // between checks needs another solve even during a remote drag.
+ r.asleep=independent&&r.still&&!sim.predicted&&r.quiet>=8&&r.age<(quiet?16:remote?11:6)
  if(r.asleep){
   r.age++;r.steps++
   if(profiler)stamp=performance.now()
@@ -2463,7 +2474,7 @@ function simulate(idle=false,intermediate=false){
  sampleRestIsland()
  // A quiet periodic check need not cause a mesh upload on the same
  // frame. Any actual wake invalidates all render-side reuse immediately.
- r.asleep=independent&&r.slow>=4&&independentDrag(idle)
+ r.asleep=independent&&r.still&&r.slow>=4&&independentDrag(idle)
  if(!r.asleep)r.epoch++
  if(raw?.motion)sampleGrip(raw)
  grab=raw

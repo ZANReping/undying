@@ -20,13 +20,13 @@ const organLibrary=[
  ['leftKidney','左肾','腹腔','在腹后壁，内侧与肾血管及输尿管相连。'],
  ['bowel','小肠','腹腔','十二指肠与盘曲的空肠、回肠相连，末端在盲肠汇入。'],
  ['colon','大肠','腹腔','结肠从右侧上行，横过腹部，再从左侧下降，围绕小肠。'],
- ['bladder','膀胱与输尿管','盆腔','两侧输尿管从肾门向下，在盆腔内与膀胱相连。'],
+ ['bladder','膀胱与输尿管','盆腔','两侧输尿管汇入膀胱。尿道沿阴道前壁向下，尿道旁腺的导管开口在尿道口两侧。'],
  ['ribs','肋骨与胸骨','骨骼','弓形肋骨从后方包绕胸腔，前端通过肋软骨连接胸骨。'],
  ['spine','胸腰椎','骨骼','椎体、椎间盘与后方突起共同组成胸腰段的支撑结构。'],
  // Append only. Existing saves index tissue contacts by their original bit.
  ['pelvis','骨盆环','骨骼','髂骨、坐骨与耻骨围成骨盆环。两侧髋臼向外凹入，下方留有闭孔。'],
  ['sacrum','骶骨与尾骨','骨骼','骶骨上接腰椎，向下逐渐变窄。前面有成对的骶孔，下端接尾骨。'],
- ['uterus','子宫与输卵管','盆腔','位于膀胱和直肠之间，体部向前倾，左右输卵管弯向两侧卵巢。'],
+ ['uterus','子宫与生殖道','盆腔','输卵管弯向卵巢。宫颈向下接阴道，通向前庭。阴蒂脚贴近耻骨弓，前庭球与前庭大腺位于两侧。会阴浅层肌群在外侧提供支撑。'],
  ['rightOvary','右卵巢','盆腔','位于子宫右侧，卵圆形，邻近右侧输卵管伞端。'],
  ['leftOvary','左卵巢','盆腔','位于子宫左侧，与右侧有轻微的高低差。'],
  ['rectum','直肠','盆腔','承接乙状结肠，沿骶骨前方弯曲，下段略有扩张。']
@@ -409,7 +409,14 @@ function* organBatches(T){
    p[0]*=1-.22*v;p[1]+=.75*a*a;p[2]-=1.43*v+1.73*v*v
    return .986+.045*cos(6*a+3*b)*sin(11*v)
   },34,27)
+  // A separate lumen from the neck of the bladder to the anterior
+  // vestibule. Keep the urinary and genital tracts independently mobile.
+  tube(0xc78770,[[0,245.4,8.76],[0,249,7.86],[0,253.5,7.17],
+   [0,258.8,7.55],[0,264.4,8.48]],u=>.94+.38*bell(u*6)+.15*bell((u-.57)*8),
+   {lumen:true,edges:16,steps:28,rough:.014})
   for(const d of [-1,1]){
+   bulb(0xc88c77,d*1.42,261.24,7.68,.45,.94,.51,null,12,9)
+   twig(0xcf927e,[[d*1.42,261.24,7.68],[d*1.24,262.78,7.96],[d*1.04,264.14,8.15]],.14)
    twig(0xa95546,[[d*1.56,244.39,11.66],[d*4.75,242,13.9],[d*5.63,239,14.76],[d*5.37,235.68,15.42],[d*3.45,232,14.04]],.197)
   }
  })
@@ -538,7 +545,39 @@ function* organBatches(T){
    return .983-.068*a*a+.038*sin(16*a+v*3)
   },36,30)
   bulb(0xbc6967,0,248.44,-1.14,2.58,3.81,2.41,(p,a,v)=>{p[2]-=.47*v})
+  // The flattened muscular canal surrounds the cervix and turns
+  // forwards above the pelvic floor. Both ends have a rolled inner wall.
+  tube(0xba6b6c,[[0,247.7,-1.17],[0,251.4,-.86],[0,255.5,.66],
+   [0,260.2,2.52],[0,264.68,3.24]],u=>2.34+.61*bell(u*5)+.24*bell((u-.76)*5),
+   {lumen:true,flat:.62,fold:8,steps:36,edges:24,rough:.013})
+  // Follow the inner surface of the pubic arch. The paired crura
+  // converge anteriorly, above the independent urethral outlet.
+  tube(0xb65f69,[[0,256.34,13.08],[0,257.73,14.15],[0,260.2,13.42],[0,262.8,12.54]],
+   u=>1.01-.26*u,{edges:16,steps:17,rough:.016})
+  bulb(0xbf7377,0,262.92,12.09,.93,1.22,1.04,null,17,12)
+  // The perineal body lies behind the vestibule. The transverse
+  // muscles meet here and fan out towards the ischial tuberosities.
+  bulb(0xc18b77,0,262.13,-2.08,1.76,1.49,1.23,null,17,12)
   for(const d of [-1,1]){
+   tube(0xa55b69,[[d*11.83,260.6,.69],[d*8.12,258.61,5.42],
+    [d*5.23,257.21,10.22],[d*2.05,256.44,12.63],[d*.43,256.41,13.12]],
+    u=>.62+.61*bell((u-.41)*3),{edges:13,steps:24,rough:.019})
+   tube(0xac6274,[[d*3.88,261.3,.59],[d*3.96,261.8,3.11],[d*3.3,261.35,6.71],
+    [d*2.46,260.11,9.49],[d*1.07,258.92,11.77]],
+    u=>.54+.87*bell((u-.24)*3.4),{edges:15,steps:22,rough:.023})
+   bulb(0xca897f,d*3.16,263.36,-.38,.89,1.12,1.03,null,13,10)
+   twig(0xc28079,[[d*3.16,263.36,-.38],[d*2.38,263.87,.87],[d*1.61,264.4,1.76]],.24)
+   tube(0xa65950,[[d*.55,262.39,-2.09],[d*4.67,262.6,-2.26],
+    [d*9.76,261.36,-3.92],[d*13.87,260,-5.97]],u=>.44+.52*bell((u-.49)*3),
+    {flat:.63,edges:12,steps:19,rough:.016})
+   // Bulbospongiosus and ischiocavernosus follow separate arcs.
+   // Leave a window between them over the bulb and its gland.
+   tube(0xb66457,[[d*.79,262.4,-1.98],[d*4.65,262.63,-.31],
+    [d*5.22,262.23,3.83],[d*4.69,261.96,7.44],[d*2.7,260.32,10.82],[d*.85,259.15,12.53]],
+    u=>.43+.67*bell((u-.52)*3.1),{flat:.57,edges:13,steps:23,rough:.014})
+   tube(0xa85b52,[[d*13.85,260.41,-4.92],[d*12.57,261.11,.91],
+    [d*9.52,259.69,5.37],[d*6.55,258.18,9.36],[d*2.44,257.55,12.78]],
+    u=>.42+.71*bell((u-.39)*3.3),{flat:.72,edges:13,steps:23,rough:.018})
    const path=[[d*4.77,232.78,3.29],[d*8.48,231.59,2.98],[d*10.31,232.18,1.35],
     [d*12.36,231.77,.46],[d*14.06,233.49,-.88],[d*14.04,236.38,-1.55]]
    tube(0xcb786c,path,t=>.51+.37*t+.28*bell((t-.83)*8),{lumen:true,edges:14,steps:27})

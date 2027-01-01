@@ -48,6 +48,7 @@ const {position,rest,normal}=g.attributes,idsByPosition=new Map(),seams=[]
  process.argv.includes('--coat-contact')?fs.readFileSync(require('node:path').join(__dirname,'coat-contact.js'),'utf8'):
  process.argv.includes('--blood')?fs.readFileSync(require('node:path').join(__dirname,'blood.js'),'utf8'):
  process.argv.includes('--bare-tissue')?fs.readFileSync(require('node:path').join(__dirname,'bare-tissue.js'),'utf8'):
+ process.argv.includes('--pelvic-tissue')?fs.readFileSync(require('node:path').join(__dirname,'pelvic-tissue.js'),'utf8'):
  process.argv.includes('--mobile-view')?fs.readFileSync(require('node:path').join(__dirname,'mobile-view.js'),'utf8'):
  process.argv.includes('--cuffs')?fs.readFileSync(require('node:path').join(__dirname,'cuffs.js'),'utf8'):
  process.argv.includes('--coats')?fs.readFileSync(require('node:path').join(__dirname,'coats.js'),'utf8'):

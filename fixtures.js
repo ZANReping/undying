@@ -166,6 +166,26 @@ function createFixtures(T,room){
   for(let i=0;i<parts.length;i++)if(!disjoint(box,parts[i]))box.list.push(parts[i])
   return box.list
  }
+ // A shin resting on a rounded cart edge can slide along it under
+ // passive joint tension. Resolve slip in the tangent plane at the
+ // measured contact. Use only the current normal impulse, so there
+ // is no anchor to release when the support moves away.
+ function legFriction(g,hit,w,force){
+  const {c,e}=g
+  if(!e||c.id<5||c.free||!c.overhang||c.guide||c.resting||grab?.c===c||
+     hit.z<=.15||!trunk.upper.frame.grounded)return
+  const {a,b}=e,{x,y,z,k}=hit
+  const dx=lerp(a.x-a.px,b.x-b.px,k),dy=lerp(a.y-a.py,b.y-b.py,k)
+  const dz=lerp(a.lift-a.prevLift,b.lift-b.prevLift,k)
+  const normal=dx*x+dy*y+dz*z
+  const u=dx-x*normal,v=dy-y*normal,t=dz-z*normal,slip=Math.hypot(u,v,t)
+  if(!(slip>.00001&&slip<2.6))return
+  const drag=Math.min(1/w,.45*force/slip)*footSoft(2.6,.96,slip)
+  const m=a.invMass*(1-k)*drag,n=b.invMass*k*drag
+  // Tangential motion carries no new vertical support impulse.
+  if(m){a.x-=u*m;a.y-=v*m;a.lift=Math.max(a.lower??0,a.lift-t*m)}
+  if(n){b.x-=u*n;b.y-=v*n;b.lift=Math.max(b.lower??0,b.lift-t*n)}
+ }
  const h={depth:0}
  function solve(g){
   if(g.off)return 0
@@ -189,7 +209,9 @@ function createFixtures(T,room){
    }
    const w=contactMass(g,k,z)
    if(w<.015)continue
-   resolveVolume(g,k,x,y,z,Math.min(6,depth*.89/w),Math.min(6.2,depth),h.a)
+   const force=Math.min(6,depth*.89/w)
+   resolveVolume(g,k,x,y,z,force,Math.min(6.2,depth),h.a)
+   if(p.key&&!p.mobile&&!p.machine)legFriction(g,h,w,force)
    simulation.contacts++;simulation.roomContacts++
    peak=Math.max(peak,depth)
   }

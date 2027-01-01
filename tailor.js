@@ -1665,7 +1665,7 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
    }
   }
  }
- function settleInseam(frames,outer){
+ function settleInseam(frames,outer,paired){
   if(!saddle.length||rig[5].mark?.y<334||rig[6].mark?.y<334||trunk.cuts.some(c=>c.y>261))return
   const a=frames[5][278],b=frames[6][278],f=frames[5][333],g=frames[6][333]
   const dx=f.x-a.x,dy=f.y-a.y,dz=f.z-a.z,ex=g.x-b.x,ey=g.y-b.y,ez=g.z-b.z
@@ -1686,7 +1686,9 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
   const speedL=inwardL*sqrt(ia),speedR=inwardR*sqrt(ib)
   const slant=Math.min(.48,.5*abs(speedL-speedR))
   const pad=hip*slant*slant
-  const gain=smooth(hip+2.2*pad,hip+.25*pad-1.25,span)*smooth(.42,.88,facing)
+  // With both knees up the common plane cuts back into the thigh
+  // root. Transfer part of its load to the paired material rows.
+  const gain=smooth(hip+2.2*pad,hip+.25*pad-1.25,span)*smooth(.42,.88,facing)*(1-.7*paired)
   // The muscle belongs to its own leg. Only a compressive impulse
   // may act across the gap, never an increase in resting volume.
   const closing=speedL+speedR
@@ -2055,14 +2057,17 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
   if(seam)patch.front={indices:Int32Array.from(front),load:Float32Array.from(tension),links:patch.links,buf:patch.buf}
   return patch
  }
- function spreadHip(frames,pressure){
+ function spreadHip(frames,pressure,bare,paired){
   const fit=dressFit(s.outfit),thick=!fit.skirt&&fit.outerBottom!=='none'
   const gain=id=>{
    const a=frames[id][278],axis=a.c*a.cp
-   return thick?smooth(.26,-.31,axis)*smooth(.07,.39,a.sp):
-    smooth(.38,-.49,axis)*smooth(.23,.64,a.sp)
+   if(thick)return smooth(.26,-.31,axis)*smooth(.07,.39,a.sp)
+   // A lateral swing carries the crease around the socket. Release
+   // the front arch before its load can stretch the rear stitch.
+   const arch=bare?.7*smooth(.48,.13,axis)*smooth(.38,.26,abs(a.s*a.cp)):0
+   return Math.max(arch,smooth(.38,-.49,axis))*smooth(.23,.64,a.sp)
   }
-  const l=gain(5),r=gain(6)
+  const l=Math.max(paired,gain(5)),r=Math.max(paired,gain(6))
   if(!l&&!r)return
   hipStencil??=hipPatch(false)
   const {indices,gain:weights,load}=hipStencil
@@ -2080,7 +2085,7 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
    const bend=lerp(shared,own,opening)
    load[h]=.76*weights[i]*bend*smooth(2,9,y-cut)*smooth(3,10,end-y)
   }
-  relaxPatch(hipStencil,4+7*smooth(0,.8,pressure))
+  relaxPatch(hipStencil,4+7*smooth(0,.8,pressure)+17*paired)
  }
  function relaxPatch({indices,links,load,buf},passes,strength=1){
   // The binding has fixed Float32 weights. The wider hip patch uses
@@ -2112,6 +2117,116 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
     p[k]+=buf[i];p[k+1]+=buf[i+1];p[k+2]+=buf[i+2]
    }
   }
+ }
+ // Deep flexion can gather several material rows at the adductor
+ // origin. Re-space them along the *posed* curves. Each curve starts
+ // at the pelvic stitch and ends at the first free thigh (row 304).
+ // This step preserves both ends and works on each leg independently.
+ let outletFit
+ function makeOutletFit(){
+  const count=33,tracks=[]
+  for(const id of [5,6]){
+   const rings=pattern.legBands[id]
+   for(let j=0;j<rings[0].length;j++){
+    const v=rows[rings[0][j]-base]
+    const gain=smooth(25,5,abs(v.x))*smooth(-22,-11,v.z)
+    if(!gain)continue
+    const path=new Int32Array(count+1),arc=new Float64Array(count+1)
+    for(let i=0;i<=count;i++){
+     const k=path[i]=3*rings[i][j]
+     if(!i)continue
+     const a=path[i-1]
+     arc[i]=arc[i-1]+Math.hypot(rest[k]-rest[a],rest[k+1]-rest[a+1],rest[k+2]-rest[a+2])
+    }
+    tracks.push({path,arc,gain})
+   }
+  }
+  // Fair shear across the inner band only. The short anterior
+  // return has a different spacing and stays on the pubic arch.
+  seamStencil??=hipPatch(true)
+  const stencil={...seamStencil,load:seamStencil.load.slice()}
+  for(let j=0;j<stencil.load.length;j++){
+   const k=stencil.indices[3*j]
+   const end=23+.9*smooth(1,6,abs(rest[k]))
+   stencil.load[j]*=smooth(267,275,rest[k+1])*smooth(end,19,rest[k+2])
+  }
+  return {count,tracks,stencil,total:new Float64Array(count+1),buf:new Float64Array(3*count)}
+ }
+ // With both legs tilted to the same side, material points directly
+ // opposite each other can slide past the entire width of the seam.
+ // Absorb shear symmetrically about their moving midpoint. Taper to
+ // zero on the fixed stitch, the lateral thigh and the free shaft.
+ function balanceAdductors(a,b,paired){
+  const axes=a.c*a.cp*b.c*b.cp+a.s*a.cp*b.s*b.cp+a.sp*b.sp
+  const swing=abs(a.s*a.cp+b.s*b.cp)
+  const contact=paired*smooth(-.35,.29,axes)*smooth(.04,.46,swing)*smooth(.37,0,a.s*a.cp-b.s*b.cp)
+  if(!contact)return
+  const L=pattern.legBands[5],R=pattern.legBands[6],n=L[0].length
+  const front=n-(saddle.length-1)
+  for(let j=0;j<n;j++){
+   const start=3*L[0][j],x=abs(rest[start]),z=rest[start+2]
+   const weight=contact*smooth(24,3,x)*smooth(-24,-9,z)
+   if(!weight)continue
+   const opposite=(n+front-j)%n,turn=smooth(12,21,z)
+   for(let h=1;h<43;h++){
+    const k=3*L[h][j],m=3*R[h][opposite]
+    const f=smooth(43,17,h)*weight*lerp(1,smooth(0,8,h),turn)
+    const dy=(p[m+1]-p[k+1])*.42*f,dz=(p[m+2]-p[k+2])*.42*f
+    p[k+1]+=dy;p[m+1]-=dy;p[k+2]+=dz;p[m+2]-=dz
+    const half=.5*(p[m]-p[k]),mid=.5*(p[m]+p[k]),width=.5*(rest[m]-rest[k])
+    const radius=lerp(half,width,.43*f)+.85*smooth(0,7,h)*f
+    p[k]=mid-radius;p[m]=mid+radius
+   }
+  }
+ }
+ // A tightly folded shaft can bear on the far side of the pubic
+ // arch while the knees are at different heights. Preserve a cushion
+ // on the loaded side. Distribute its return down the medial wall,
+ // leaving the centre stitch and the free thigh in place.
+ function supportAdductor(id,r,other,paired){
+  const d=side(id),axis=r.c*r.cp
+  const flex=smooth(.12,-.45,axis)*smooth(.35,.6,r.sp)
+  const inward=smooth(-.34,.28,d*r.s*r.cp)
+  const load=flex*inward*Math.max(smooth(-.1,.23,d*other.s*other.cp),paired)
+  if(!load)return
+  const rings=pattern.legBands[id]
+  for(let j=0;j<rings[0].length;j++){
+   const weight=4.2*d*load*smooth(26,4,abs(rest[3*rings[0][j]]))
+   if(!weight)continue
+   for(let i=2;i<43;i++){
+    const k=3*rings[i][j]
+    p[k]+=weight*smooth(1,17,i)*smooth(43,27,i)*smooth(21,6,rest[k+2])
+   }
+  }
+ }
+ function settleOutlet(frames,paired){
+  const a=frames[5][278],b=frames[6][278]
+  const bend=Math.max(paired,smooth(.36,-.32,a.c*a.cp)*smooth(.22,.69,a.sp),
+   smooth(.36,-.32,b.c*b.cp)*smooth(.22,.69,b.sp))
+  if(!bend)return
+  const {count,tracks,stencil,total,buf}=outletFit??=makeOutletFit()
+  for(const {path,arc,gain} of tracks){
+   for(let i=1;i<=count;i++){
+    const a=path[i-1],k=path[i]
+    total[i]=total[i-1]+Math.hypot(p[k]-p[a],p[k+1]-p[a+1],p[k+2]-p[a+2])
+   }
+   const scale=total[count]/arc[count],amount=.83*gain*bend
+   for(let i=1,j=1;i<count;i++){
+    const length=arc[i]*scale
+    while(j<count&&total[j]<length)j++
+    const a=path[j-1],b=path[j],k=path[i]
+    const t=(length-total[j-1])/Math.max(.00001,total[j]-total[j-1])
+    for(let h=0;h<3;h++)buf[3*i+h]=lerp(p[k+h],lerp(p[a+h],p[b+h],t),amount)
+   }
+   for(let i=1;i<count;i++){
+    const k=path[i]
+    p[k]=buf[3*i];p[k+1]=buf[3*i+1];p[k+2]=buf[3*i+2]
+   }
+  }
+  if(paired)balanceAdductors(a,b,paired)
+  supportAdductor(5,a,b,paired)
+  supportAdductor(6,b,a,paired)
+  relaxPatch(stencil,20*bend,.71)
  }
  const unfold=makeArmSweep(pattern,bind,p)
  const posterior=makeBackSurface(rows,base,p)
@@ -2147,7 +2262,12 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
   fanHip(frames,5,pattern.visibleBottom);fanHip(frames,6,pattern.visibleBottom)
   steady(frames,s.outfit,false)
   const pressure=Math.max(hipPressure(frames,5),hipPressure(frames,6))
-  spreadHip(frames,pressure)
+  const bare=pattern.visibleBottom==='none'&&!s.tights&&saddle.length>0&&
+   !(rig[5].mark?.y<334||rig[6].mark?.y<334||trunk.cuts.some(c=>c.y>260))
+  const left=frames[5][278],right=frames[6][278]
+  const paired=bare?smooth(.93,.42,Math.max(left.c*left.cp,right.c*right.cp))*
+   smooth(.24,.56,Math.min(left.sp,right.sp)):0
+  spreadHip(frames,pressure,bare,paired)
   // Resolve the arm against the actual loaded garment. Displacing the
   // side panel after this step would push it back through the sleeve.
   if(!pattern.blouse)tissueMotion(p,false,pattern,true)
@@ -2217,7 +2337,8 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
    }
    else if(z<wardFloorZ+3)p[k+2]=floorContactZ(z)
   }
-  if(!pattern.skirt)settleInseam(frames,pattern.outerBottom)
+  if(!pattern.skirt)settleInseam(frames,pattern.outerBottom,paired)
+  if(bare)settleOutlet(frames,paired)
   // Fair the weld once, after both sides of the original mesh
   // have received the contact displacement for this frame.
   join.thigh(frames,pattern.visibleBottom)
