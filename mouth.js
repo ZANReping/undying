@@ -141,13 +141,19 @@ function makeMouthLining(T,skull,face,crowns){
  const lip=marginSheet(T,skull,'唇内侧',U,V,true)
  const gum=marginSheet(T,skull,'牙龈',U,V)
  const neutral=new T.Color(),rows=Array.from({length:V},()=>new T.Color())
+ const pigment=new T.Color(),coverage=new Float32Array(V)
  const emission=lip.mesh.material.emissive.clone()
  const band={},p=new T.Vector3()
  let revision=-1
- function setSkin(gain){
+ function setSkin(gain,dye,amount){
   // Match the outer roll to the shader and fade back to untinted mucosa
   // in depth. A colour change can occur while the jaw is completely still.
-  for(let j=0;j<V;j++)rows[j].copy(gain).lerp(neutral,lipSmooth(.2,.94,j/(V-1)))
+  pigment.copy(dye)
+  for(let j=0;j<V;j++){
+   const depth=j/(V-1)
+   rows[j].copy(gain).lerp(neutral,lipSmooth(.2,.94,depth))
+   coverage[j]=amount*(1-lipSmooth(0,.38,depth))
+  }
   lip.mesh.material.emissive.copy(emission).multiply(gain)
   revision=-1
  }
@@ -176,8 +182,9 @@ function makeMouthLining(T,skull,face,crowns){
     const z2=lerp(p.z-.12,z1-.16,v**1.32)+.11*roll
     lip.position.setXYZ(k,x2,y2,z2)
     const shade=(1-.76*v)*(.89+.06*sn+.043*Math.cos(35*angle+3*v))
-    const tint=rows[j]
-    lip.color.setXYZ(k,(.44+.082*roll)*shade*tint.r,(.091+.024*roll)*shade*tint.g,(.116+.033*roll)*shade*tint.b)
+    const tint=rows[j],bare=shade*(1-coverage[j]),coat=shade*coverage[j]*(.4+.15*roll)
+    lip.color.setXYZ(k,(.44+.082*roll)*bare*tint.r+coat*pigment.r,
+     (.091+.024*roll)*bare*tint.g+coat*pigment.g,(.116+.033*roll)*bare*tint.b+coat*pigment.b)
    }
   }
   // Scallops follow the individual necks instead of a horizontal strip.

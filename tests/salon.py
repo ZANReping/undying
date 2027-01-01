@@ -90,12 +90,30 @@ def check(page, mobile):
     hit('#useSkin')
     page.locator('#skinHex').fill('AC7050')
     assert ev('s.skinTone')=='#ac7050'
+    hit('#useLipstick')
+    assert ev('s.lipstick') is None
+    hit('.lipSwatches [value="#85234f"]')
+    page.locator('#lipHex').fill('BA324A')
+    page.locator('#lipAmount').fill('52')
+    page.locator('#lipGloss').fill('85')
+    tint={'color':'#ba324a','amount':52,'gloss':85}
+    assert ev('s.lipstick')==tint
+    frame()
     hit('#saveFit')
+    hit('#removeFit')
+    assert ev('s.lipstick') is None
+    hit('#useSkin')
     hit('#removeFit')
     assert not ev('s.skinTone')
     hit('#useBook')
     hit('#bookEditor .bookShelf button:first-child')
     assert ev('s.skinTone')=='#ac7050'
+    assert ev('s.lipstick')==tint
+    hit('#useLipstick')
+    page.locator('#lipAmount').fill('0')
+    assert ev('s.lipstick') is None and ev('s.characterBook[0].lipstick')==tint
+    hit('#useBook')
+    hit('#bookEditor .bookShelf button:first-child')
     hit('#finishFit')
     hit('#wardrobe')
     assert not page.locator('#useNails').count()
@@ -110,6 +128,7 @@ def check(page, mobile):
     assert ev('s.jewels.thigh5.style')=='medallion'
     assert ev('s.jewels.thigh6.style')=='garter'
     assert ev('s.visage')==original and ev('s.skinTone')=='#ac7050'
+    assert ev('s.lipstick')==tint
     hit('#finishFit')
     assert frame()
     print('OK  eye controls, brow shaping, ear camera, preview isolation, style book')

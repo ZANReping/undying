@@ -29,7 +29,7 @@ const tools=[
  ['橡皮擦','清除','轻点移除固定物，按住滑动擦去刺青和颜料。可调范围和擦除对象。',0,0,0,0,0]
 ]
 const clamp=(n,a=0,b=100)=>Math.min(b,Math.max(a,n))
-const initial=()=>({solvent:false,nailLoss:[],tweezerDrag:false,clinic:{},roomHidden:{},apparatus:{owned:[],active:''},coins:0,power:0,training:baseTraining(),folded:false,faceFolded:false,speechFolded:false,pain:0,mind:100,health:100,unlocked:[],pinned:[],marks:[],log:[],total:0,combo:0,last:-1,level:0,taps:0,ending:0,selected:0,sound:true,hurtVoice:true,economy:false,fastFrames:false,quality:'auto',showPerf:false,physicsSleep:true,sectionOrgans:true,motion:true,detail:true,coma:false,cycles:0,far:true,pixel:false,softness:100,mobility:100,cup:'C',outfit:'sailor',palette:0,designs:{},tights:0,footwear:barePair(),lookbook:[],blade:0,loose:{}})
+const initial=()=>({solvent:false,nailLoss:[],tweezerDrag:false,clinic:{},roomHidden:{},apparatus:{owned:[],active:''},coins:0,power:0,training:baseTraining(),folded:false,faceFolded:false,speechFolded:false,pain:0,mind:100,health:100,unlocked:[],pinned:[],marks:[],log:[],total:0,combo:0,last:-1,level:0,taps:0,ending:0,selected:0,sound:true,hurtVoice:true,economy:false,fastFrames:false,quality:'auto',showPerf:false,physicsSleep:true,sectionOrgans:true,motion:true,detail:true,bloodFX:false,coma:false,cycles:0,far:true,pixel:false,softness:100,mobility:100,cup:'C',outfit:'sailor',palette:0,designs:{},tights:0,footwear:barePair(),lookbook:[],blade:0,loose:{}})
 const key='undying-v2'
 // Optional test session for the release link. Do not read, overwrite
 // or reset normal progress, including when the player changes equipment.
@@ -39,7 +39,7 @@ if(trial){
  s.unlocked=[4,5,6,7];s.solvent=true
  const focus=new URLSearchParams(location.search).get('focus')
  const label=['wardrobe','coats','footwear','headwear','jewelry'].includes(focus)?'服装试穿':
-  ['character','nails','hair','eyes','brows','skin'].includes(focus)?'角色装扮':
+  ['character','nails','hair','eyes','brows','skin','lipstick'].includes(focus)?'角色装扮':
   focus==='postures'?'姿势体验':focus==='apparatus'||apparatusKeys.includes(focus)?'刑具体验':
   focus==='scenes'||locationKeys.includes(focus)?'场景体验':'工具试用'
  document.title=label+' · 不死实验'
@@ -68,6 +68,7 @@ readCloset()
 readSalon()
 readLacquer()
 readDressing()
+s.bloodFX=s.bloodFX===true
 readLocations()
 readApparatus()
 const save=()=>{
@@ -366,6 +367,7 @@ function updateEnergy(){
 }
 function hud(){
  const down=isDown()
+ el('cleanBlood').hidden=!s.detail||!s.bloodFX
  el('game').classList.toggle('eco',!!s.economy)
  el('game').classList.toggle('adaptive',s.far!==false)
  el('game').classList.toggle('liteView',s.quality==='light')
@@ -432,6 +434,7 @@ function recover(source){
  }
  for(const course of Object.values(s.training))course.held=0
  Object.assign(s,{health:vitalCap('health'),mind:vitalCap('mind'),pain:0,coma:false,marks:[],loose:{},combo:0,last:-1,collarMark:0})
+ avatar?.workshop?.blood?.reset()
  delete s.radiant;delete s.heatedOutfit
  delete s.fatalReserve
  renewNails()
@@ -539,6 +542,7 @@ function apply(mx,my,pick,traces=[],paid=null,held=false){
    }
    s.marks.push(entry)
   }
+  avatar.workshop?.blood?.record(additions,q)
   if(split?.crown)avatar.loose.spill(avatar.patient.cranial.build(),q.x<314?-1:1)
   if(p===0&&!locks&&!split&&!cap&&!q.cranial&&!q.globe)rolled=avatar.patient.eyes.impact(additions,avatar.loose)
   if(!local&&additions.some(visceralStroke)){
@@ -1197,6 +1201,22 @@ function displaySettings(){
  }
  sync()
 }
+function bloodSetting(){
+ const control=button('<b>真实血浆<small></small></b><span></span>',()=>{
+  s.bloodFX=!s.bloodFX
+  avatar?.workshop?.blood?.reset()
+  sync();sfx(-1);hud();save()
+ },!s.detail)
+ control.id='bloodSetting'
+ function sync(){
+  const enabled=!!(s.detail&&s.bloodFX)
+  control.setAttribute('aria-pressed',enabled)
+  control.querySelector('span').textContent=enabled?'开启':'关闭'
+  control.querySelector('small').textContent=!s.detail?'先开启上方的血腥细节。':
+   enabled?'新伤口会流血。用「清洁」清除血污，关闭后也会清除。':'新伤口可产生流动、滴落和血污，可能增加设备负载。'
+ }
+ sync()
+}
 function settings(){
  openPanel('实验设置','<p>R30 · '+document.documentElement.dataset.version+'　'+(trial?'全工具试用，本次操作不存档。':canSave?'进度自动保存在当前浏览器。':'浏览器存储不可用，关闭后进度会丢失。')+'</p>')
  // Bundle records read-only. Each model is a JSON string in the native
@@ -1276,9 +1296,11 @@ function settings(){
    s[k]=!s[k]
    if(k==='sound'&&!s.sound)actionCues.hush()
    if(k==='hurtVoice'&&!s.hurtVoice)actionCues.hush(true)
+   if(k==='detail')avatar?.workshop?.blood?.reset()
    sfx(-1);drawWounds();hud();save();settings()
   })
   if(k==='pixel')toggle.id='pixelSetting'
+  if(k==='detail'){toggle.id='detailSetting';bloodSetting()}
  }
  for(const [key,title,min,max] of [['softness','软组织形变',45,155],['mobility','关节活动范围',75,115]]){
   const label=document.createElement('label')
@@ -1343,6 +1365,7 @@ el('help').onclick=()=>{
  点右上角划线眼睛或按反引号键隐藏界面。净屏时长按右上角依次切换拖动、视角与当前工具，轻点或按 Esc 恢复界面。<br>
  左右滑动快捷栏或用滚轮循环浏览，点选的工具会移到中央。点右端「全部」打开工具箱，用星标收藏或移除，点「收藏」只看已收藏的工具。没有收藏时显示已解锁的工具。临时选用其他工具不会改动收藏。<br>
  点工具名称展开说明，点右边的立方体查看 3D 模型。点快捷栏左侧箭头或按 H 收起与展开。取景和缩放保持不变，收起后仍可使用当前工具。右栏「清洁」可清除全场标记和固定物，也能撤销上次擦除。<br>
+ <b>真实血浆</b>　在设置中开启「血腥细节」和「真实血浆」后，新伤口会有液滴流动，落在床单或地面会留下血污。用溶液瓶的冲洗模式局部清洗，或在「清洁」中只清除血污。场内血污不会写入存档。<br>
  数字键 1–9、0、−、= 对应原有工具，T 选择镊子。选择工具会退出拖动和视角模式。<br>
  <b>近身工具</b>　F 砍刀，G 皮鞭，J 绳索，K 针线，X 夹子，Z 橡皮擦。轻点砍击，划动改变方向。指趾和可分切的器官一击可断，手腕、脚腕在同一关节累计三刀才分开。皮鞭可沿划动方向留下痕迹。<br>
  <b>橡皮擦</b>　轻点清除单个橡皮筋、双面胶、夹子、绳索或缝线，沿表面拖动局部擦除刺青与颜料。可以切换清除对象与范围，点「撤销」恢复上一笔。<br>
@@ -1396,7 +1419,7 @@ el('help').onclick=()=>{
  理智或生命力归零后会持续昏迷。仍可继续使用工具。再生针只修复局部，点对白下的恢复按钮才会苏醒并恢复全部部位与状态。</p>
  <p><b>07　服装、角色与场景</b><br>
  <b>搭配簿</b>　左栏「服装」和「角色」各有一本。点星标收藏，再点取消。使用一本的搭配时，另一本的设置会保留。<br>
- <b>角色</b>　按 V 可直接打开。可调整美甲、发型、瞳孔、眉耳和肤色。肤色可选预设、调色器或输入六位十六进制色值。点「原生肤色」恢复默认。<br>
+ <b>角色</b>　按 V 可直接打开。可调整美甲、发型、瞳孔、眉耳、肤色和口红。肤色可选预设、调色器或输入六位十六进制色值。在「口红」中选择颜色、浓度与光泽度，点星标收藏。卸除口红后唇色跟随肤色。<br>
  <b>饰品</b>　按 C 打开「服装」，进入「饰品」。腿环、脚环、手环、项链和戒指可叠戴。选单侧或双侧，戒指再选手指。可在试戴预览中拖动，也可调「位置」「转角」和软带的「松紧」。<br>
  <b>移动与摘取</b>　在场景中切到「拖动」，顺着佩戴部位拖动可移位，横拖可转动。拉到尽头后继续拉，看到「松手摘下」再松手。回拖可取消。也可按住饰品，用另一根手指点下方「摘下」或按 G。摘下后仍可捡起，点「投入服饰」可批量回收。<br>
  <b>罩杯</b>　在衣橱的「套装」或「搭配簿」下方选择 A 至 E，C 是原版尺寸。尺码单独保存，切换搭配不会改变它。<br>
@@ -1552,7 +1575,7 @@ function frameTrial(){
   }
  }
  if(focus==='jewelry')return ()=>openWardrobe({jewelry:true})
- if(['character','nails','headwear','hair','eyes','brows','skin'].includes(focus)){
+ if(['character','nails','headwear','hair','eyes','brows','skin','lipstick'].includes(focus)){
   s.coins=6000;hud()
   return ()=>{
    const id=query.get('piece')

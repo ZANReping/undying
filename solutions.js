@@ -1,7 +1,7 @@
 // Bed coordinates, +Z upward. The nozzle supplies a curved falling
 // column. Its impact wets the moving chart, or feeds a finite reservoir
 // behind an opening. The liquid is drawn separately from the ink atlas.
-function makeSolutions(T,model,patient,loose,controls,touch){
+function makeSolutions(T,model,patient,loose,controls,touch,blood=null){
  const V=T.Vector3
  const root=new T.Group(),channels=new Map()
  root.name='溶液 · 液柱和液面';model.add(root)
@@ -115,6 +115,7 @@ function makeSolutions(T,model,patient,loose,controls,touch){
   if(cfg.wash){
    etch.neutralize(op.hit,1.7+r)
    flow.rinse(op.hit,r)
+   blood?.rinse(op.hit,1.75+r)
   }
   // Ordinary pours never enter the paint atlas. A rinse is a
   // subtractive mask on the brush layer, separate from tattoo ink.

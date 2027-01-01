@@ -112,6 +112,32 @@
    }
    if(!tone)assert.deepEqual(lip.color.array,initial)
   }
+  const {vertexShader,fragmentShader}=THREE.ShaderLib.phong
+  const shader={vertexShader,fragmentShader,uniforms:{}}
+  p.mesh.material.onBeforeCompile(shader,{})
+  const {lipPaint,lipFinish}=shader.uniforms
+  assert.equal(lipPaint.value.w,0)
+  const dye=new C('#1531dd')
+  s.lipstick=cleanLipstick({color:'#1531dd',amount:95,gloss:83})
+  draw()
+  assert(Math.abs(lipPaint.value.w-.95)<1e-6&&Math.abs(lipFinish.value-.83)<1e-6)
+  assert.deepEqual(lipPaint.value.toArray().slice(0,3),dye.toArray())
+  assert.deepEqual(lip.position.array,geometry)
+  assert.deepEqual(gum.color.array,gums)
+  for(let i=0;i<initial.length;i+=depth*channels){
+   assert(lip.color.array[i]<initial[i]&&lip.color.array[i+2]>initial[i+2])
+   for(let j=4*channels;j<depth*channels;j++)assert.equal(lip.color.array[i+j],initial[i+j])
+  }
+  const pigment=lip.color.array.slice()
+  s.lipstick={...s.lipstick,gloss:0}
+  draw()
+  assert.equal(lipFinish.value,0)
+  assert.deepEqual(lip.color.array,pigment)
+  s.lipstick=null
+  draw()
+  assert.equal(lipPaint.value.w,0)
+  assert.deepEqual(lip.color.array,initial)
+  assert.deepEqual(gum.color.array,gums)
  }
  function grip(x,eye,upper,baseBlink=0,missing=false){
   if(missing)eyes.parts[0].held=true

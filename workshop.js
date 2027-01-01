@@ -12,7 +12,8 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
  const panel=el('workbench'),guide=el('brushGuide'),ink=patient.ink
  const points=makeTouchPoints(T,model,patient,loose,ward)
  const bonds=typeof makeBonds==='function'?makeBonds(T,model,patient,loose,ward.props,points):null
- const bath=typeof makeSolutions==='function'?makeSolutions(T,model,patient,loose,controls,points):null
+ const blood=typeof makeBloodFX==='function'?makeBloodFX(T,model,patient,points):null
+ const bath=typeof makeSolutions==='function'?makeSolutions(T,model,patient,loose,controls,points,blood):null
  const probes=typeof makeProbes==='function'?makeProbes(T,model,patient,ward.props,controls,points):null
  const eraser=makeEraser(T,ink,bonds,controls)
  const V=T.Vector3
@@ -364,6 +365,7 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
   probes?.follow()
   if(i===18&&!dragMode&&!inside&&!dialog.open)reportDepth()
   bath?.update(t,inside)
+  blood?.update(t,inside||dialog.open)
  }
  function cancel(){
   end(false);bonds?.cancel()
@@ -374,6 +376,6 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
   if(begin(p,p,controls.hit(p,p,true)))end(true,p,p)
  }
  show(s.selected)
- return {begin,move,end,cancel,hover,tick,follow,center,show,choice,syncRod,offerLid,releaseLid,eraser,bonds,bath,probes,points,
+ return {begin,move,end,cancel,hover,tick,follow,center,show,choice,syncRod,offerLid,releaseLid,eraser,bonds,bath,blood,probes,points,
   get effect(){return effect},get active(){return active}}
 }

@@ -17,6 +17,14 @@ function check(){
  init()
  assert.equal(s.characterBook.length,1)
  assert.equal(s.characterBook[0].skinTone,'#f88db4')
+ assert.equal(s.characterBook[0].lipstick,null)
+ assert.equal(s.lipstick,null)
+ assert.equal(cleanLipstick({color:'#a53c9f',amount:0,gloss:90}),null)
+ assert.equal(cleanLipstick({color:'#a53c9f',amount:-2}),null)
+ for(const color of [null,['#a53c9f'],'url(a)','red','#ff0','#abcdef23'])
+  assert.equal(cleanLipstick({color}),null)
+ assert.deepEqual(cleanLipstick({color:'#000000',gloss:5.8,amount:110}),{color:'#000000',gloss:6,amount:100})
+ assert.deepEqual(cleanLipstick({color:'#20477A',gloss:null}),{color:'#20477a',gloss:42,amount:68})
  assert.equal(s.styleBook[1].eyes[1].shape,'star')
  for(const k of ['coins','marks','health','nailLoss','outfit','headwear'])assert(!Object.hasOwn(s.characterBook[0],k))
  s.footwear[0].sock='long';s.footwear[0].top=389;s.footwear[0].tightness=18
@@ -45,8 +53,18 @@ function check(){
  s.visage.hair[2].cut='curl'
  s.lacquer[2].finish=4
  s.skinTone='#714d31'
+ s.lipstick={color:'#A53C9F',amount:41,gloss:0}
  const custom=characterLook()
+ assert.deepEqual(custom.lipstick,{color:'#a53c9f',amount:41,gloss:0})
  s.characterBook.unshift(custom)
+ s.lipstick.amount=2
+ assert.equal(custom.lipstick.amount,41)
+ s.lipstick=characterLook(custom).lipstick
+ s.characterBook=JSON.parse(JSON.stringify([custom,...s.characterBook]))
+ init()
+ assert.equal(s.characterBook.length,2)
+ assert.deepEqual(s.characterBook[0],custom)
+ assert.notEqual(s.characterBook[0].lipstick,s.lipstick)
  s.coat=null;s.outfit='gym';s.footwear=barePair()
  assert(applyDressKey(legacy))
  assert.equal(fitToken(),legacy)
@@ -60,6 +78,7 @@ function check(){
  assert.equal(JSON.stringify(dressExtras()),copy)
  assert.deepEqual(characterLook(),custom)
  Object.assign(s,characterLook(s.characterBook[1]))
+ assert.equal(s.lipstick,null)
  assert.equal(outfitBookKey(),dressed)
  assert.equal(s.skinTone,'#f88db4')
  assert.equal(s.visage.hair[2].cut,'scan')

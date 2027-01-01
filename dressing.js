@@ -16,13 +16,25 @@ function complexionGain(T,tone){
 function dressHex(value,fallback=''){
  return typeof value==='string'&&/^#[\da-f]{6}$/i.test(value)?value.toLowerCase():fallback
 }
+const lipstickPalette=[
+ ['豆沙','#ad5865'],['裸杏','#c67c69'],['珊瑚','#ed6656'],['玫瑰','#c43762'],
+ ['正红','#c61f32'],['枫叶','#a33a2c'],['莓果','#85234f'],['葡萄','#57244c']
+]
+const lipstickBase={color:lipstickPalette[0][1],amount:68,gloss:42}
+function cleanLipstick(v){
+ const color=dressHex(v?.color)
+ const percent=(x,fallback)=>Number.isFinite(x)?clamp(Math.round(x),0,100):fallback
+ const amount=percent(v?.amount,lipstickBase.amount)
+ return color&&amount?{color,amount,gloss:percent(v.gloss,lipstickBase.gloss)}:null
+}
 function characterLook(v=s){
  const lacquer={}
  for(const id of nailSides)lacquer[id]=cleanLacquer(v?.lacquer?.[id])
- return {visage:salonLook(v?.visage),lacquer,skinTone:dressHex(v?.skinTone)}
+ return {visage:salonLook(v?.visage),lacquer,skinTone:dressHex(v?.skinTone),lipstick:cleanLipstick(v?.lipstick)}
 }
 function readDressing(){
  s.skinTone=dressHex(s.skinTone)
+ s.lipstick=cleanLipstick(s.lipstick)
  s.jewels=cleanJewels(s.jewels)
  readLooseJewels()
  // Previous face-only slots remain independently available in the salon.
@@ -102,7 +114,7 @@ function tagDressPin(button,value){
 }
 function openCharacter(start='hair'){
  const initialLook=characterLook()
- const tabs={nails:['Nails','美甲'],hair:['Hair','发型'],eyes:['Eyes','瞳孔'],brows:['Brows','眉耳'],skin:['Skin','肤色'],book:['Book','搭配簿']}
+ const tabs={nails:['Nails','美甲'],hair:['Hair','发型'],eyes:['Eyes','瞳孔'],brows:['Brows','眉耳'],skin:['Skin','肤色'],lipstick:['Lipstick','口红'],book:['Book','搭配簿']}
  openPanel('<i>'+icon('persona')+'</i>角色<span id="closetCurrent" aria-live="polite"></span>',`
   <div id="closet" data-character>
    ${dressStage()}
@@ -146,6 +158,7 @@ function openCharacter(start='hair'){
   face(0);setFull(false)
   editor=editors[mode]??=(mode==='nails'?makeManicure(canvas,initialLook.lacquer):
    mode==='skin'?makeSkinEditor(canvas,initialLook.skinTone):
+   mode==='lipstick'?makeLipstickEditor(canvas,initialLook.lipstick):
    mode==='book'?makeCharacterBook(canvas,initialLook,idOf):makeSalon(canvas,mode,initialLook.visage))
   editor.host.hidden=false
   remove.disabled=false;remove.title=remove.textContent=editor.remove
@@ -176,7 +189,7 @@ function makeSkinEditor(canvas,original){
    <label><input type="color" id="skinPicker" aria-label="自定义肤色">自定义</label>
    <label class="hexField"><span>#</span><input id="skinHex" type="text" maxlength="7" autocomplete="off" spellcheck="false" aria-label="肤色十六进制值" placeholder="RRGGBB"></label>
   </div>
-  <p class="dressNote">可直接输入六位色值。唇色随肤色变化，切到全身可查看整体效果。</p>`
+  <p class="dressNote">可直接输入六位色值。未涂口红时唇色随肤色变化。</p>`
  const picker=el('skinPicker'),hex=el('skinHex'),buttons=[...host.querySelectorAll('button')]
  function sync(){
   const color=s.skinTone||skinOriginal
@@ -205,11 +218,71 @@ function makeSkinEditor(canvas,original){
  return {host,sync,remove:'原生肤色',clear:()=>set(''),reset:()=>set(original),leave(){delete canvas.salon}}
 }
 
+function makeLipstickEditor(canvas,original){
+ const host=el('lipstickEditor'),label=el('closetCurrent')
+ host.innerHTML=`
+  <div class="lipSwatches" role="group" aria-label="口红色号">
+   ${lipstickPalette.map(([name,color])=>`<button value="${color}" style="--pigment:${color}"><i></i>${name}</button>`).join('')}
+  </div>
+  <div class="pigment">
+   <label><input type="color" id="lipPicker" aria-label="自定义唇色">自定义唇色</label>
+   <label class="hexField">#<input id="lipHex" type="text" maxlength="7" autocomplete="off" spellcheck="false" aria-label="唇色十六进制值" placeholder="RRGGBB"></label>
+  </div>
+  <div class="lipSliders">
+   <label>浓度<input id="lipAmount" type="range" min="0" max="100" step="1"><output for="lipAmount"></output></label>
+   <label>光泽度<input id="lipGloss" type="range" min="0" max="100" step="1"><output for="lipGloss"></output></label>
+  </div>
+  <p class="dressNote">浓度为 0 时恢复自然唇色。点星标保存到角色搭配簿。</p>`
+ const buttons=host.querySelectorAll('.lipSwatches button')
+ const picker=el('lipPicker'),hex=el('lipHex'),amount=el('lipAmount'),gloss=el('lipGloss')
+ let draft={...lipstickBase}
+ function sync(){
+  const paint=s.lipstick
+  if(paint)draft={...paint}
+  const name=paint?(lipstickPalette.find(row=>row[1]===paint.color)?.[0]||'自定义'):'自然唇色'
+  label.title=label.textContent='口红 · '+name
+  picker.value=draft.color;hex.value=draft.color.slice(1).toUpperCase()
+  for(const b of buttons)b.setAttribute('aria-pressed',paint?.color===b.value)
+  host.style.setProperty('--lip',draft.color)
+  amount.value=paint?.amount||0;gloss.value=draft.gloss
+  for(const control of [amount,gloss]){
+   control.nextElementSibling.textContent=control.value+'%'
+   control.setAttribute('aria-valuetext',control.value+'%')
+  }
+  el('resetFit').disabled=JSON.stringify(paint)===JSON.stringify(original)
+  el('removeFit').disabled=!paint
+  canvas.salon={dx:.57,dy:27,dz:30,span:44,width:47}
+  canvas.edit=(canvas.edit||0)+1;canvas.bookBadge()
+ }
+ function set(value,commit=true){
+  s.lipstick=cleanLipstick(value)
+  sync()
+  if(commit)save()
+ }
+ function tint(color,commit){set({...draft,color},commit)}
+ for(const b of buttons)viewerAction(b,()=>tint(b.value))
+ picker.oninput=()=>tint(picker.value,false)
+ picker.onchange=()=>tint(picker.value)
+ hex.oninput=()=>{
+  const color=dressHex('#'+hex.value.replace(/^#/,''))
+  if(color)tint(color)
+ }
+ hex.onblur=sync
+ hex.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();hex.blur()}}
+ amount.oninput=()=>set({...draft,amount:+amount.value},false)
+ gloss.oninput=()=>{
+  draft.gloss=+gloss.value
+  set(s.lipstick&&draft,false)
+ }
+ amount.onchange=gloss.onchange=()=>save()
+ return {host,sync,remove:'卸除口红',clear:()=>set(null),reset:()=>set(original),leave(){delete canvas.salon}}
+}
+
 function makeCharacterBook(canvas,before,idOf){
  const host=el('bookEditor')
  host.innerHTML=`<div class="bookShelf"></div>
   <div class="bookNav"><button aria-label="上一页">‹</button><span></span><button aria-label="下一页">›</button></div>
-  <p class="dressNote">只切换美甲、发型、瞳孔、眉耳和肤色，保留当前服装。</p>`
+  <p class="dressNote">只切换美甲、发型、瞳孔、眉耳、肤色和口红，保留当前服装。</p>`
  const list=host.querySelector('.bookShelf'),nav=host.querySelector('.bookNav')
  const [prev,count,next]=nav.children
  let page=0
@@ -233,8 +306,11 @@ function makeCharacterBook(canvas,before,idOf){
    const pupil=pupilShapes.find(([k])=>k===eyes[0].shape)[1]
    const tone=entry.skinTone||skinOriginal
    const lip=new THREE.Color(0x914f5f).multiply(complexionGain(THREE,entry.skinTone))
+   const paint=entry.lipstick
+   if(paint)lip.lerp(new THREE.Color(paint.color),paint.amount*.01)
    const nail=entry.lacquer[1]
    const ribbon=[hair[0].dye||'#d0bccc',eyes[0].tint||'#bc7791',tone,nail.finish?nail.color:'#f8c7bd']
+   if(paint)ribbon.push(paint.color)
    const shade=hair[3].dye||'#98829c'
    b.innerHTML=`<svg viewBox="0 0 80 76" aria-hidden="true">
     <circle cx="40" cy="37" r="36" fill="${tone}" opacity=".19"/>
@@ -243,9 +319,11 @@ function makeCharacterBook(canvas,before,idOf){
     <path fill="${ribbon[0]}" d="M16 36Q13 5 40 5T64 36Q49 33 44 22L43 35L34 24Q27 33 16 36"/>
     <g stroke="${brows[0].tint||'#654657'}" stroke-width="2" fill="none"><path d="M25 37q5-3 10 0m10 0q5-3 10 0"/></g>
     ${eyes.map((eye,i)=>`<ellipse cx="${30+20*i}" cy="43" rx="3.4" ry="4.6" fill="${eye.tint||'#bc7791'}" stroke="#3d3044"/><circle cx="${29+20*i}" cy="41" r="1.35" fill="#fff"/>`).join('')}
-    <path d="M36 52q4 3 8 0" fill="none" stroke="#${lip.getHexString()}" stroke-width="1.7"/>
+    <path d="M36 52q4 3 8 0" fill="none" stroke="#${lip.getHexString()}" stroke-width="${paint?2.7:1.7}" stroke-linecap="round"/>
+    ${paint?.gloss?`<path d="M39 53.5h2" stroke="#fff" opacity="${paint.gloss*.008}" stroke-linecap="round"/>`:''}
    </svg><span>${name}</span><div>${ribbon.map(color=>`<i style="background:${color}"></i>`).join('')}</div>`
    b.title='造型 '+(j+1)+' · '+name+' · '+pupil+' · '+(entry.skinTone||'原生肤色')
+   if(paint)b.title+=' · 口红 '+paint.color+' · 浓度 '+paint.amount+'% · 光泽度 '+paint.gloss+'%'
    b.setAttribute('aria-label',b.title);b.setAttribute('aria-pressed',selected===j)
    viewerAction(b,()=>apply(entry));list.append(b)
   }

@@ -276,7 +276,7 @@ function* assembleAvatar(stage=makeWardScene()){
   patient.dyes.refresh()
   // The outer layer has its own solver. A zipper step or a saved
   // cuff setting does not change the skin, shoes or underlying outfit.
-  const stamp=fitToken(false)+'|'+(s.skinTone||'')+'|'+cupSize()+'|'+patient.dyes.version+'|'+s.detail+'|'+(s.sectionOrgans!==false)+'|'+markRevision+'|'+s.motion+'|'+(s.health<=0?2:+isDown())
+  const stamp=fitToken(false)+'|'+(s.skinTone||'')+'|'+(s.lipstick? s.lipstick.color+'/'+s.lipstick.amount+'/'+s.lipstick.gloss:'')+'|'+cupSize()+'|'+patient.dyes.version+'|'+s.detail+'|'+(s.sectionOrgans!==false)+'|'+markRevision+'|'+s.motion+'|'+(s.health<=0?2:+isDown())
   const face=faceState
   const tone=slackFace.active?slackFace.tone:0
   // A quiet island solves a periodic contact check, then goes back
@@ -645,7 +645,7 @@ function* assembleAvatar(stage=makeWardScene()){
   // pressure decay through that settling phase, but restore full quality
   // once the solver sleeps even on displays capped to 30 Hz.
   const working=grab||controls.moving||controls.carrying||coats?.moving||ward.props.casting||loose.moving||loose.held||
-   patient.footwear?.moving||patient.precision.current||simulation.hinge||workshop?.active||workshop?.bath?.moving||
+   patient.footwear?.moving||patient.precision.current||simulation.hinge||workshop?.active||workshop?.bath?.moving||workshop?.blood?.moving||
    typeof actions!=='undefined'&&actions.active||
    !restIsland.asleep&&!restIsland.still&&(simulation.contacts>=4||
     simulation.compressed>.15||trunk.upper.vz||trunk.upper.frame.omega.lengthSq()>.000001)

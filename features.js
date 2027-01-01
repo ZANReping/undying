@@ -978,6 +978,8 @@ uniform vec3 oral;
 uniform float lipBias,defocus;
 uniform vec4 lipPin;
 uniform float clenched;
+uniform vec4 lipPaint;
+uniform float lipFinish;
 uniform mat3 eyeRotation;
 uniform sampler2D source,dermis;
 varying float zone;
@@ -1173,6 +1175,22 @@ vec3 oralSurface(vec2 p,vec3 base,vec3 skinGain,out float moist){
  // albedo as the scan. Tint the complete lip once, before oral shadows,
  // contact marks and the separately lit moisture layer.
  skin*=skinGain;
+ // Signed distances to the moving upper and lower margins. Keep a small
+ // Cupid's bow, a fuller lower roll and falloff at both commissures.
+ float coat=0.,shine=0.;
+ if(lipPaint.a>0.&&taper>0.){
+  float top=step(h,k);
+  float arch=.87+.33*bell((abs(u)-.31)/.22)-.14*bell(u/.16);
+  float span=mix(1.34,arch,top)*pow(arc,.59)*(1.-.17*c);
+  float coverage=smoothstep(-.12,.2,span+d)*(1.-smoothstep(.82,1.,abs(u)));
+  coat=lipPaint.a*coverage;
+  // Paint replaces albedo only. Keep the occluded seam and the upper
+  // lip in shade. Actual gloss is lit by the scene, including during drag.
+  float roll=bell((d+.46*span)/(.16+.25*span));
+  float relief=(.79+.19*roll-.13*top)*(1.-.59*contour)*(1.-.32*pinchCorner);
+  skin=mix(skin,lipPaint.rgb*relief,coat);
+  shine=lipFinish*(.44+.56*roll)*(1.-.26*top)*(1.-.44*contour);
+ }
  float height=max(.001,lower-upper);
  float uv=h/height;
  vec3 cavity=mix(vec3(.046,.005,.014),vec3(.181,.014,.031),smoothstep(.29,.98,uv));
@@ -1192,9 +1210,13 @@ vec3 oralSurface(vec2 p,vec3 base,vec3 skinGain,out float moist){
  float fold=bell((d-.42-.05*sin(11.*u))/.21)*smoothstep(.47,.96,abs(u));
  cavity+=vec3(.091,.014,.018)*fold;
  float lipWet=rose*.176+flare*.229*bell((d+.34)/.44),cavityWet=.044+.069*tongue+.136*fold;
+ lipWet=mix(lipWet,.012+.97*shine,coat);
  skin=innerContact(skin,p,oralHit,scarAxis[2],d,lipWet);
  cavity=innerContact(cavity,p,oralHit,scarAxis[2],d,cavityWet);
  moist=mix(lipWet,cavityWet,opening);
- return mix(base,mix(skin,cavity,opening),.79+.21*smoothstep(.0,.14,gap+stress*.41));
+ // At full coverage the original scan must not bleach the colour when
+ // the lips meet. Preserve the unpainted scan blend at the feathered edge.
+ float scanMix=.79+.21*smoothstep(.0,.14,gap+stress*.41);
+ return mix(base,mix(skin,cavity,opening),mix(scanMix,1.,coat));
 }
 `

@@ -92,6 +92,7 @@ function makeEraser(T,ink,bonds,controls){
   dab(q)
  }
  function restore(edit){
+  if(edit.blood)avatar.workshop?.blood?.restore(edit.blood)
   if(edit.ink)ink.undo(24,edit.ink)
   for(let i=edit.rows.length-1;i>=0;i--){
    const patch=edit.rows[i]
@@ -105,12 +106,12 @@ function makeEraser(T,ink,bonds,controls){
   current=null;edit.last=null
   if(!bulk&&edit.ink&&!ink.end(ok))edit.ink=null
   if(!ok){restore(edit);return}
-  if(!edit.ink&&!edit.rows.length)return '没有可清除的内容。'
+  if(!edit.ink&&!edit.rows.length&&!edit.blood)return '没有可清除的内容。'
   if(edit.changed)drawWounds()
   history.push(edit)
   if(history.length>16)history.shift()
   const n=edit.rows.length
-  const msg=[n?'已移除 '+n+' 件固定物':'',edit.ink?(edit.layer==='tattoo'?'已擦除刺青':edit.layer==='brush'?'已擦除颜料':'已擦除着色'):''].filter(Boolean).join('，')+'。'
+  const msg=[n?'已移除 '+n+' 件固定物':'',edit.ink?(edit.layer==='tattoo'?'已擦除刺青':edit.layer==='brush'?'已擦除颜料':'已擦除着色'):'',edit.blood?'已清除血污':''].filter(Boolean).join('，')+'。'
   log('橡皮擦',msg);save()
   return msg
  }
@@ -130,6 +131,14 @@ function makeEraser(T,ink,bonds,controls){
    for(const row of kit.threads.values())take(row)
   }
   if(config.layer!=='items')current.ink=ink.wipe(config.layer)
+  if(config.layer==='all')current.blood=avatar.workshop?.blood?.clear()
+  return finish(true,true)
+ }
+ function clearBlood(){
+  if(current)return
+  const blood=avatar.workshop?.blood?.clear()
+  if(!blood)return '没有可清除的血污。'
+  current={rows:[],blood}
   return finish(true,true)
  }
  // The rail has its own confirmation panel. Use the very same undo
@@ -147,5 +156,5 @@ function makeEraser(T,ink,bonds,controls){
   restore(edit);save()
   return true
  }
- return {layers,set,reset,hit,start,dab,stroke,finish,undo,clear,clearAll,get armed(){return armed}}
+ return {layers,set,reset,hit,start,dab,stroke,finish,undo,clear,clearAll,clearBlood,get armed(){return armed}}
 }

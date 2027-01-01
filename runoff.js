@@ -1,10 +1,12 @@
 // A parcel carries fluid volume, momentum and dye. A wet parcel follows
 // its triangle's three vertices between downhill transfers. On leaving
 // an edge it inherits the motion of that surface, then falls freely.
-function makeRunoff(T,patient,touch,root,etch,optics){
- const V=T.Vector3,Z=new V(0,0,1),capacity=48
+function makeRunoff(T,patient,touch,root,etch,optics,medium=null){
+ const V=T.Vector3,Z=new V(0,0,1),capacity=medium?.capacity||48
  const active=[],spare=[]
- const sheet=makeWaterSheet(T,root,optics),drops=sheet.mesh
+ // Different fluids share contact transport, never their reservoirs,
+ // reactions, surface films or history.
+ const sheet=medium?.sheet||makeWaterSheet(T,root,optics),drops=sheet.mesh
  const origin=new V(),delta=new V(),dir=new V(),target=new V()
  const ray=new T.Raycaster(),hits=[]
  let seed=0,cursor=0,budget=0,merged=0,landings=0,dripped=0
@@ -79,6 +81,7 @@ function makeRunoff(T,patient,touch,root,etch,optics){
    const old=active[k]
    old.site=old.ink=old.feed=null;spare.push(old);active[k]=d
   }else active.push(d)
+  return d
  }
  function fall(d){
   if(d.site&&d.site.ok)sheet.leave(d)
@@ -171,6 +174,7 @@ function makeRunoff(T,patient,touch,root,etch,optics){
    pos.z=d.surface===2?wardFloorZ:bed
    v.z=0;v.multiplyScalar(.44-.32*d.mu)
    d.n.copy(Z);d.carry.setScalar(0);landings++
+   sheet.impact?.(d)
   }
  }
  function settled(d,dt){
@@ -213,7 +217,8 @@ function makeRunoff(T,patient,touch,root,etch,optics){
  function update(ms,current){
   if(!active.length&&!sheet.films)return
   const dt=clamp(ms*.06,.06,4.3)
-  budget=s.economy?4:7
+  const queries=medium?.queries?.()??(s.economy?4:7)
+  budget=queries
   // Rotate the first query so long pours do not starve slow parcels.
   for(let j=0;j<active.length;j++){
    const d=active[(cursor+j)%active.length]
@@ -223,11 +228,11 @@ function makeRunoff(T,patient,touch,root,etch,optics){
    else airborne(d,dt,current)
    d.radius=Math.cbrt(d.mass)*(d.surface?8.1:d.site?4.7:2.35)
   }
-  cursor+=s.economy?4:7
+  cursor+=queries
   if(active.length>1)coalesce()
   let k=0
   for(const d of active){
-   const fade=1-footSoft(5,12,d.age/(1000+830*d.mu))
+   const fade=1-footSoft(5,12,d.age/((1000+830*d.mu)*(medium?.life||1)))
    if(!fade||!d.mass||!Number.isFinite(d.pos.lengthSq())){
     d.site=d.ink=d.feed=null;spare.push(d);continue
    }

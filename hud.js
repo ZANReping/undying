@@ -465,11 +465,11 @@ function makeInterface(){
    }
   }
  },true)
- for(const id of ['cleanAll','cleanUndo']){
+ for(const id of ['cleanAll','cleanBlood','cleanUndo']){
   el(id).onclick=()=>{
    const eraser=avatar.workshop.eraser
    if(!eraser)return
-   const text=id==='cleanAll'?eraser.clearAll():eraser.undo()?'已撤销上次擦除。':'尚无可撤销的擦除。'
+   const text=id==='cleanAll'?eraser.clearAll():id==='cleanBlood'?eraser.clearBlood():eraser.undo()?'已撤销上次擦除。':'尚无可撤销的擦除。'
    const b=el('workClear')
    if(b)b.textContent='清除全场 · '+eraser.layers[avatar.workshop.choice(24).layer]
    say(text||'请先结束当前操作。');close()
