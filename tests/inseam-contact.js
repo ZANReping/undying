@@ -246,6 +246,48 @@
  console.log(checks,'contact views, max front gap',maxWidth.toFixed(3),'max area',maxArea.toFixed(3))
  console.log('Worst release slope',maxSlope.toFixed(3),'stationary thigh drift',maxDrift.toFixed(4))
 
+ // A lining can hide a gap between the underlying adductors. Exercise
+ // the bare mesh in the same projections, including an ankle dragged
+ // across a free knee and released on the mattress.
+ {
+  s.tights=0
+  init('none',true);step(42);render()
+  for(const list of [points,crest,...edges,triangles,adjacent])list.length=0
+  mapPanel()
+  let width=0,area=0,views=0
+  function inspect(label,limit=.8){
+   const fields=assess()
+   assert(fields.pop()>.45,'bare medial fold '+label)
+   assert(fields[0]<limit&&fields[1]<2,'bare opening '+label+' '+fields.slice(0,2))
+   width=Math.max(width,fields[0])
+   for(let j=0;j<fields.length;j+=2){
+    assert(fields[j]<1.4&&fields[j+1]<2.65,'bare silhouette '+[label,j/2,...fields.slice(j,j+2)])
+    area=Math.max(area,fields[j+1]);views++
+   }
+   return fields[0]
+  }
+  inspect('supine',.4)
+  const c=rig[6].main,edge=c.edges[1],n=edge.b
+  grab={c,n,edge,k:1,x:n.x,y:n.y,startX:n.x,startY:n.y,spatial:true,height:n.lift||0,zero:n.lift||0,roll:0,raise:0}
+  for(let i=1;i<=60;i++){
+   const t=Math.min(i/42,1)
+   grab.x=grab.startX-65*t;grab.y=grab.startY-25*t
+   grab.height=grab.zero+18*Math.min(1,3*t)
+   simulate()
+  }
+  render();inspect('crossed',.4)
+  grab=null;step(68);render()
+  const released=inspect('released',.4)
+  for(const [x,y,f,h] of pressed)for(const args of [[x,y,f,h],[-y,-x,h,f]]){
+   orient(...args)
+   for(let j=0;j<16;j++){bodyTissue.startLoads();bodyTissue.resolveLoads();bodyTissue.advance()}
+   render();inspect(args.join(','),x===5?.1:.8)
+  }
+  orient(-22,22,0,0)
+  assert(assess()[0]>10,'bare contact persisted after separating the legs')
+  console.log(views,'bare views, max front gap',width.toFixed(3),'max area',area.toFixed(3),'release',released.toFixed(3))
+ }
+
  // Optional broader sweep includes adjacent courses beyond the binding.
  // Run with --inseam-contact --sweep [--fit=tee.none.none.biker].
  if(process.argv.includes('--sweep')){
@@ -275,6 +317,15 @@
   if(process.argv.includes('--roll')){
    for(const pitch of [30,32,34,35,36,37,38,40,42]){
     for(const yaw of [-42,-41,-40,-39,-38,-37,-35])for(const fixed of [-2,2,5,8])check(fixed,yaw,-3,pitch)
+   }
+   // At shallow lift the front of the moving thigh rolls across
+   // the join between short fitted courses and long scan triangles.
+   // Cover the intermediate angles on both triangulations.
+   if(outfit==='none')for(const pitch of [14,16,18,20,21,22,23,24,25,26,27]){
+    for(const [fixed,yaw] of [[20,-39],[20,-41],[23,-41],[12,-33]]){
+     check(fixed,yaw,-3,pitch)
+     check(-yaw,-fixed,pitch,-3)
+    }
    }
    // A difference in height also occurs in hip extension. Exercise
    // both directions so that folding one leg back does not activate

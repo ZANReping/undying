@@ -109,12 +109,13 @@ TEST = r"""() => {
   }finally{window.testTorso=false;r.setRenderTarget(null)}
  }
  let time=1100
- const select=(upper)=>{
+ const select=(upper,front=false)=>{
   const keep=i=>{
    if(i<patient.scanned||i>=patient.vertexCount)return false
    const id=reg[i]
    if(id!==3&&id!==5&&id!==6)return false
    const k=i*3,w=Math.abs(raw[k]),y=raw[k+1],z=raw[k+2]
+   if(front)return w<9&&y>251&&y<274&&z>15
    return upper?(id===3&&w<31&&y>132&&y<169&&z>9):(w<10&&y>265&&y<295&&Math.abs(z+2.4)<22)
   }
   const f=[],I=src.index.array
@@ -122,11 +123,12 @@ TEST = r"""() => {
    if(keep(I[j])&&keep(I[j+1])&&keep(I[j+2]))f.push(I[j],I[j+1],I[j+2])
   if(f.length<200)throw Error('empty torso '+upper+' '+s.outfit)
   geo.setIndex(f)
-  const centre=new V(314,upper?152:279,upper?32:-2.4).applyMatrix4(body.matrix)
-  const axis=new V(0,upper?0:1,upper?1:0).transformDirection(body.matrix)
+  const centre=new V(314,upper?152:front?264:279,upper?32:front?21:-2.4).applyMatrix4(body.matrix)
+  const frontal=upper||front
+  const axis=new V(0,frontal?0:1,frontal?1:0).transformDirection(body.matrix)
   c.position.copy(centre).addScaledVector(axis,150)
-  c.up.set(0,upper?-1:0,upper?0:1).transformDirection(body.matrix)
-  c.zoom=upper?1:1.6;c.lookAt(centre);c.updateProjectionMatrix()
+  c.up.set(0,frontal?-1:0,frontal?0:1).transformDirection(body.matrix)
+  c.zoom=upper?1:front?2.4:1.6;c.lookAt(centre);c.updateProjectionMatrix()
   paint(mat,actual);paint(ref,plain)
   let count=0,change=0,peak=0,total=0
   for(let j=0;j<actual.length;j+=4){
@@ -147,9 +149,10 @@ TEST = r"""() => {
   body.matrix.copy(mesh.matrixWorld)
   // The fitted and layered programs have different cache keys.
   ref.needsUpdate=true
-  const chest=select(true),saddle=select(false)
+  const chest=select(true),saddle=select(false),front=select(false,true)
   const expect=(m,show)=>m.count>=1000&&(show?m.peak>=2&&m.total>=1200:m.change===0)
-  rows.push({outfit,tights,tone,chest,saddle,pass:expect(chest,expectUpper)&&expect(saddle,expectLower)})
+  rows.push({outfit,tights,tone,chest,saddle,front,
+   pass:expect(chest,expectUpper)&&expect(saddle,expectLower)&&expect(front,expectLower)})
  }
  check('none',0,'',true,true)
  check('none',0,'#6d4533',true,true)

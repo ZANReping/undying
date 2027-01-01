@@ -11,7 +11,10 @@
   span:627,view:c=>c,contains:()=>true,fx:x=>x,fy:y=>y},reticle:{style:{},classList:{toggle(){}},firstElementChild:{}}})
  avatar=a
  simulation.webBudget=18
- function init(bed,outfit='none.none.blush.petal'){
+ // Include the stock lining by default. --fit=none exercises the
+ // independent bare hip and adductor contact on the same grip paths.
+ const fit=process.argv.find(v=>v.startsWith('--fit='))?.slice(6)||'none.none.blush.petal'
+ function init(bed,outfit=fit){
   a.anchors.clear()
   Object.assign(s,{outfit,marks:[],roomHidden:{bed:!bed},footwear:barePair(),
    motion:true,softness:100,mobility:100,physicsSleep:false,pain:0,health:100,mind:100,loose:{},detail:true})

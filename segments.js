@@ -1452,12 +1452,47 @@ function armCushion(x,y,z){
  const w=footSoft(-51,-32,z)*footSoft(0,-9,overEdge(x,y))
  return lerp(z,-24-5*Math.tanh((-24-z)/5),w)
 }
+// The front pressure guides transfer load to the springs, but the
+// lowest point can move between guides as the lower pole rolls. Resolve
+// the remaining clearance against the actual sheet after the turn.
+function makeChestContact(P,N,region,scanned,count,rest){
+ const points=[]
+ for(let i=scanned;i<count;i++){
+  if(region[i]!==3)continue
+  const k=3*i,x=Math.abs(rest[k]),y=rest[k+1],z=rest[k+2]
+  const weight=footSoft(119,136,y)*footSoft(174,165,y)*footSoft(4,15,z)*footSoft(36,28,x)
+  if(weight)points.push(k,weight)
+ }
+ const front=Float32Array.from(points)
+ return function settleFront(){
+  if(dressFit(s.outfit).visibleTop!=='none')return
+  for(let j=0;j<front.length;j+=2){
+   const k=front[j],z=P[k+2]
+   if(z>=mattressZ+2||z<=mattressZ-24)continue
+   const x=P[k],y=P[k+1],edge=-overEdge(x,y)
+   if(edge<=0)continue
+   const h=footBed(x,y)-z+.015,soft=.69
+   if(h<=-soft)continue
+   // A quadratic transition has zero slope on first contact. Use
+   // the derivative to flatten the normal over the same footprint.
+   const weight=front[j+1]*footSoft(0,8,edge)*footSoft(-24,-8,z-mattressZ)
+   const load=h>=soft?1:(h+soft)/(2*soft)
+   P[k+2]+=weight*(h>=soft?h:soft*load*load)
+   const blend=weight*load*footSoft(-.05,-.6,N[k+2])
+   if(!blend)continue
+   const a=N[k]*(1-blend),b=N[k+1]*(1-blend),c=N[k+2]
+   const inv=1/Math.sqrt(a*a+b*b+c*c)
+   N[k]=a*inv;N[k+1]=b*inv;N[k+2]=c*inv
+  }
+ }
+}
 // The pelvis is posed without any assumption about what is below it.
 // Project the final surface once, after the spine, pelvic roll and both
 // thighs have been brought into the same world coordinates. Nothing here
 // depends on the angle at which a player happens to sit the figure.
 function seatMaterial(id,y){return y>=214&&(id===3||(id===5||id===6)&&y<=315)}
 function makePelvicContact(P,N,B,region,scanned,count,rest,pool){
+ const settleFront=makeChestContact(P,N,region,scanned,count,rest)
  const rows=[[],[]],decks=[]
  for(let i=0;i<count;i++){
   const id=region[i],y=B[i*3+1]
@@ -1503,6 +1538,8 @@ function makePelvicContact(P,N,B,region,scanned,count,rest,pool){
     decks.push(v);high=Math.max(high,v.z1)
    }
   }
+  if(bed)settleFront()
+  const bareSeat=bed&&!surface&&!s.tights&&dressFit(s.outfit).visibleBottom==='none'
   const slots=surface?raw:fit
   const stance=simulation.postures?.active
   const loaded=stance&&stance.progress===1&&(stance.kind==='duck'||stance.kind==='cross')
@@ -1527,7 +1564,7 @@ function makePelvicContact(P,N,B,region,scanned,count,rest,pool){
    heights.set(chart[surface?0:1],slots.length)
    ops.seat(P.byteOffset,N.byteOffset,chunk.byteOffset,chunk.byteOffset+4*slots.length,slots.length,
     +surface,+bed,mattressZ,wardFloorZ,high,tables.byteOffset,decks.length,
-    +!!loaded,loaded?stance.site.x:0,loaded?stance.site.y:0,report.byteOffset)
+    +!!loaded,loaded?stance.site.x:0,loaded?stance.site.y:0,report.byteOffset,+bareSeat)
    stats.points=report[0];stats.peak=report[1];stats.sideways=report[2];low=report[3]
   }else for(let j=0;j<slots.length;j++){
    const k=slots[j],z=P[k+2]
@@ -1551,8 +1588,12 @@ function makePelvicContact(P,N,B,region,scanned,count,rest,pool){
       const depth=top-z,back=z-mattressZ+38
       // A loose hem can fold at the edge. The fitted surface bears
       // the weight of the pelvis and compresses into the cushion.
+      // A side-lying hip can sink 24 units before the torso settles.
+      // Blend to the underside over the last 12 units of thickness,
+      // keeping the edge and the underside free of upward traction.
+      const room=bareSeat?back*(4/3):back
       const lift=surface?compression(depth,edge,.45*back):
-       depth*footSoft(0,Math.min(16,depth+.08),Math.min(edge,back))
+       depth*footSoft(0,Math.min(16,depth+.08),Math.min(edge,room))
       level=z+lift;soft=.64
      }
     }
@@ -1570,7 +1611,15 @@ function makePelvicContact(P,N,B,region,scanned,count,rest,pool){
    if(depth<=0)continue
    // The substrate and tissue share penetration in series. Outward
    // displacement follows the tangential part of the surface normal.
-   const loss=soft*Math.tanh(depth/soft),indent=depth-loss
+   // Round off the load at the perimeter of each bare buttock.
+   // A longer compression curve yields gradually into the thigh.
+   // Keep the original contact on fabric, hard decks and the floor.
+   let loss=soft*Math.tanh(depth/soft)
+   if(bareSeat&&soft===.64){
+    const row=B[k+1],weight=footSoft(224,245,row)*footSoft(300,276,row)
+    loss+=weight*(depth/Math.sqrt(1+depth*depth/(.90*.90))-loss)
+   }
+   const indent=depth-loss
    const nx=N[k],ny=N[k+1],nz=N[k+2]
    const slide=1.85*Math.tanh(indent*.27)*footSoft(.18,-.35,nz)*footSoft(299,281,B[k+1])
    P[k]+=slide*nx;P[k+1]+=slide*ny;P[k+2]=z+indent

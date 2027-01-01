@@ -95,9 +95,19 @@ function makeBodyTissue(){
   if(y>118&&y<176&&z>6){
    // Local contact is in addition to the broad support of the band.
    // A press on one side must not load the opposite compartment.
-   const front=patches[x<0?0:1]
+   const front=patches[x<0?0:1],bare=dressFit(s.outfit).visibleTop==='none'
    for(const n of front.nodes){
-    const d=((x+314-n.x-n.disp.x)/12)**2+((y-n.y-n.disp.y)/14)**2+((z-n.z-n.disp.z)/12)**2
+    let dx=x+314-n.x-n.disp.x,dy=y-n.y-n.disp.y,dz=z-n.z-n.disp.z
+    if(bare&&n.l){
+     // Pressure acts at the evaluated surface, not the control
+     // point that may be several units below it during compression.
+     const [sx,sz,w]=anterior[3*(n.j+1)+n.i+1],m=front.surface
+     const u=patchU(n.x-314,false),v=patchV(n.y,false)
+     dx=x-front.sign*sx-w*evalPatch(m,0,u,v)
+     dy=y-n.y-w*evalPatch(m,9,u,v)
+     dz=z-sz-w*evalPatch(m,18,u,v)
+    }
+    const d=(dx/12)**2+(dy/14)**2+(dz/12)**2
     if(d<5&&bodyShift(n.y)===body)n.pressure=Math.max(n.pressure,force*Math.exp(-.78*d))
    }
   }
@@ -335,9 +345,9 @@ function makeBodyTissue(){
  // The last coordinate is the falloff of the size and weight field.
  // Both layers feel the same support, even at an oblique bed contact.
  const anterior=[
-  [7.7,24.6,.30],[19.3,26.4,.64],[30.7,17.6,.29],
-  [7.5,31.8,.49],[20.6,35.7,1],[31.9,26.4,.51],
-  [7.0,26.2,.37],[19.7,29.8,.75],[30.4,19.7,.38]]
+  [7.6,23.7,.30],[19.3,25.3,.64],[30.8,17.2,.29],
+  [7,31.9,.49],[18.5,35.9,1],[32,27,.51],
+  [6.7,27,.37],[19.7,32.6,.75],[30.6,19.8,.38]]
  function frontContact({nodes,sign},give){
   for(let i=0;i<9;i++){
    const n=nodes[i],d=bodyShift(n.y)
@@ -382,32 +392,47 @@ function makeBodyTissue(){
   patches.push({rear,sign,nodes,load:0,squeeze:0,deep:new Float64Array(27),surface:new Float64Array(27),
    pad:{x:0,y:0,z:0,bearing:0},ribPad:rear?null:{x:0,y:0,z:0}})
  }
- function frontMask(w,y,z){
+ function frontMask(w,y,z,bare=false){
   const u=(w-18.3-.056*(y-150))/17.6,v=(y-150)/(y<150?21:16)
-  const fade=footSoft(2,14,z)*footSoft(119,138,y)*footSoft(174,161,y)*footSoft(.8,11,w)*footSoft(36,25,w)
+  // End the mobile layer before the armhole turns back on itself.
+  // Keep the full width down at the lateral pole and on garments.
+  const rim=bare?33+3*footSoft(132,146,y):36
+  const fade=footSoft(2,14,z)*footSoft(119,138,y)*footSoft(174,161,y)*footSoft(.8,11,w)*footSoft(rim,25,w)
   return fade*(.25+.75*Math.exp(-u*u)*Math.exp(-v*v))
+ }
+ // The lower pole can roll over the attachment. Drive this extra
+ // travel from the spring solution, including inertia during a turn.
+ // Subtract the size offset so changing size cannot apply a load.
+ function lowerWeight(x,y,z){
+  if(y<137||y>=174||z<=4||x>=35)return 0
+  const a=(x-16.35)/11.45,t=(y-160.45+.043*(x-16.35)**2)/7.98
+  return footSoft(4,15,z)*footSoft(.6,8,x)*footSoft(35,28,x)*footSoft(174,166,y)*Math.exp(-a*a-t*t)
+ }
+ function lowerSag(m){
+  return 2.65*Math.tanh((evalPatch(m,9,.5,.5)-.17*grade)*.58)
  }
  // Integrate a sparse copy of the fitted skin, in the rib frame, with
  // a fixed perimeter. The two symmetric halves share reference samples
  // but have independent volume constraints. No live vertex readback.
- const cols=13,rows=15
+ const cols=19,rows=29
  let chart,volumeGrade,referenceVolume
  function fitFront(pattern,shape){
   if(chart)return
   const nearest=new Float64Array(cols*rows).fill(Infinity)
-  chart=Array.from(nearest,(_,i)=>({x:i%cols*3,y:118+4*Math.floor(i/cols),z:0,
-   u:0,v:0,weight:0,gain:0,X:0,Y:0,Z:0}))
+  chart=Array.from(nearest,(_,i)=>({x:i%cols*2,y:118+2*Math.floor(i/cols),z:0,
+   u:0,v:0,weight:0,lower:0,gain:0,X:0,Y:0,Z:0}))
   for(let i=0;i<pattern.length;i++){
    const {id,x,y,z}=pattern[i]
    if(id!==3||x<0||x>37||y<117||y>175||z<2)continue
-   const a=Math.round(x/3),b=Math.round((y-118)/4),index=a+b*cols
-   const dist=(x-3*a)**2+(y-118-4*b)**2
+   const a=Math.min(cols-1,Math.round(x/2)),b=Math.min(rows-1,Math.round((y-118)/2)),index=a+b*cols
+   const dist=(x-2*a)**2+(y-118-2*b)**2
    if(dist>=nearest[index])continue
    nearest[index]=dist
    const r=chart[index],k=3*i
+   r.lower=lowerWeight(x,y,z)
    r.x=shape[k];r.y=shape[k+1];r.z=shape[k+2]
    r.u=patchU(x,false);r.v=patchV(y,false)
-   r.weight=a&&a<cols-1&&b&&b<rows-1?frontMask(x,y,z):0
+   r.weight=a&&a<cols-1&&b&&b<rows-1?frontMask(x,y,z,true):0
    // Bernstein interpolation of i² + j² - .78. Keep more of the
    // correction on the shoulders than in the centre of a depression.
    r.gain=r.weight*(.22+2*(r.u-.5)**2+2*(r.v-.5)**2)
@@ -423,10 +448,11 @@ function makeBodyTissue(){
  const neutral=new Float64Array(27),integral={sum:0,slope:0}
  function volume(field,sign){
   let sum=0,slope=0
+  const sag=lowerSag(field)
   for(const p of chart){
    const {u,v,weight}=p
    p.X=p.x+sign*weight*evalPatch(field,0,u,v)
-   p.Y=p.y+weight*evalPatch(field,9,u,v)
+   p.Y=p.y+weight*evalPatch(field,9,u,v)+sag*p.lower
    p.Z=p.z+weight*evalPatch(field,18,u,v)
   }
   // Six times the signed volume and its exact derivative with respect
@@ -449,8 +475,9 @@ function makeBodyTissue(){
    referenceVolume=volume(neutral,1).sum
   }
   const {sum,slope}=volume(p.surface,p.sign)
-  // Bound the reaction during a violent impact or a resize.
-  const dz=clamp((referenceVolume-sum)/Math.max(1,slope),-6.4,6.4)
+  // Leave room for the lower pole to roll at full compliance. This
+  // bounds the guide correction, before the skin falloff is applied.
+  const dz=clamp((referenceVolume-sum)/Math.max(1,slope),-8.5,8.5)
   for(let i=9;i<18;i++){
    const n=p.nodes[i]
    n.disp.z+=dz*(n.i*n.i+n.j*n.j-.78)
@@ -483,7 +510,7 @@ function makeBodyTissue(){
     const flow=4.5*Math.tanh(loss/(3.15*(1+.13*grade)))
     disp.x+=sign*(i*(1+.17*i)*flow+1.16*dx)
     disp.y+=.92*j*flow+.96*dy
-    disp.z+=(i*i+j*j-1-.57*j)*.54*flow+.72*(dx*i+dy*j)-1.45*n.press
+    disp.z+=(i*i+j*j-1.21-.69*j)*.8*flow+.72*(dx*i+dy*j)-1.45*n.press
    }
    return
   }
@@ -671,9 +698,11 @@ function makeBodyTissue(){
     // Rotate gravity into the material frame. Relative acceleration
     // drives inertia, so a steady drag cannot permanently stretch a patch.
     bodyVector(gravity,d,0,0,-1,true,n.y)
-    const spring=rear?(l?.164:.26):(l?(bare?.132:.145):.235)/(1+.063*grade)
+    // The upper attachment takes tension first. The lower superficial
+    // row has a slower response to acceleration and a longer return.
+    const spring=rear?(l?.164:.26):(l?(bare?.117-.021*j:.145):.235)/(1+.063*grade)
     const mobility=(l?1:.42)*(1-.122*(i*i+j*j))*(rear&&j>0?.74:1)*give
-    const scale=reset||!s.motion?0:mobility*(rear?.115:bare?.19:.159)
+    const scale=reset||!s.motion?0:mobility*(rear?.115:bare?.205+.024*j:.159)
     const ax=clamp(change.x,-4.2,4.2)*scale
     const ay=clamp(change.y,-4.2,4.2)*scale
     const az=clamp(change.z,-4.2,4.2)*scale
@@ -712,9 +741,10 @@ function makeBodyTissue(){
      // The inferior pole hangs farther from the upper attachment.
      const back=Math.max(0,-gravity.z),depth=back*(.77+.23*back)
      const lean=sign*gravity.x,spread=depth+(.9-.46*depth)*load
-     gx=mobility*((4.55-1.05*lean)*gravity.x+sign*(2.94+1.68*i)*spread)
-     gy=mobility*((3.37+.54*j)*gravity.y+(.14+1.08*j)*spread)
-     gz=mobility*(1.11+1.64*facing-5.27*depth-.94*lean-6.9*load)
+     const hanging=Math.max(0,gravity.y)
+     gx=mobility*((6.13-1.37*lean)*gravity.x+sign*((5.56+2.5*i+.56*j)*spread-.18*hanging))
+     gy=mobility*((4.21+2.28*j-.31*i)*gravity.y+(-.34+1.61*j)*spread)
+     gz=mobility*(1.03+1.64*facing-(7.18+3.1*j)*depth-1.42*lean-7.11*load+.36*hanging*j)
     }else{
      // Normal weight reduces projection against the rib cage. Displace
      // material toward the free flanks and both outer edges of the
@@ -740,7 +770,8 @@ function makeBodyTissue(){
      sx+=other.offset.x-disp.x;sy+=other.offset.y-disp.y;sz+=other.offset.z-disp.z
     }
     const inner=nodes[index+(l?-9:9)],mate=inner.body===d?inner.offset:disp
-    const k=l?.055:.035,t=l?.087:.044,drag=l?(bare?.773-.14*load:.736):.663
+    const k=l?.055:.035,t=l?(bare?.076-.023*j:.087):.044
+    const drag=l?(bare?.789+.02*j-.14*load:.736):.663
     speed.x=(speed.x+spring*(gx-disp.x)+sx*k+t*(mate.x-disp.x)-ax)*drag
     speed.y=(speed.y+spring*(gy-disp.y)+sy*k+t*(mate.y-disp.y)-ay)*drag
     speed.z=(speed.z+spring*(gz-disp.z)+sz*k+t*(mate.z-disp.z)-az)*drag
@@ -788,12 +819,16 @@ function makeBodyTissue(){
  // (see bareSkin in knit.js). Keep them out of the base pattern: several
  // lined garments are also cut from that same, otherwise bare block.
  function landmarks(rest,region,base,end){
-  const chest=[[],[]],saddle=[]
+  const chest=[[],[]],lowerPole=[[],[]],saddle=[]
   const bell=x=>Math.exp(-x*x)
   for(let i=base;i<end;i++){
    const id=region[i],k=3*i
    if(id!==3&&id!==5&&id!==6)continue
    const x=rest[k],y=rest[k+1],z=rest[k+2],w=Math.abs(x)
+   if(id===3){
+    const weight=lowerWeight(w,y,z)
+    if(weight>1e-5)lowerPole[+(x>0)].push(k,weight)
+   }
    if(id===3&&z>12&&Math.abs(y-152)<8&&Math.abs(w-16.78)<8){
     // A broad areola and a short, rounded papilla on the oblique
     // tangent plane. The centre coincides with a fitted course.
@@ -837,9 +872,12 @@ function makeBodyTissue(){
     Math.sign(x)*edge*footSoft(0,2.8,u)*bell((v-7)/12),edge*bell(u/5.5)*bell((v-6)/13.4))
   }
   const lower=Float32Array.from(saddle),upper=chest.map(a=>Float32Array.from(a))
+  const pole=lowerPole.map(a=>Float32Array.from(a))
   return function shape(pos,fit,frontOnly,skipFront){
    if(!skipFront&&fit.visibleTop==='none')for(let side=0;side<2;side++){
     const rows=upper[side],patch=patches[side],d=patch.sign
+    const list=pole[side],sag=lowerSag(patch.surface)
+    for(let j=0;j<list.length;j+=2)pos[list[j]+1]+=sag*list[j+1]
     const press=patch.squeeze
     for(let i=0;i<rows.length;i+=3){
      const k=rows[i],h=rows[i+1]*(1-.36*press)+rows[i+2]*(1-.79*press)
@@ -865,7 +903,7 @@ function makeBodyTissue(){
  function mount(rest,bind,region,base,n,pool){
   const shape=landmarks(rest,region,base,n)
   const backs=[[],[]],abdomen=[[],[]]
-  const groups=Array.from({length:8},()=>[]),bell=x=>Math.exp(-x*x),ease=footSoft
+  const groups=Array.from({length:10},()=>[]),bell=x=>Math.exp(-x*x),ease=footSoft
   for(let i=0;i<n;i++){
    const id=region[i],k=i*3,scan=i<base
    if(id!==3&&id<5)continue
@@ -888,7 +926,12 @@ function makeBodyTissue(){
    if(weight<.00001)continue
    if(scan&&id!==3)continue
    const q=(rear?2:0)+(x>=0?1:0)
-   groups[q+(scan?4:0)].push(k,patchU(x,rear),patchV(y,rear),weight,id,y)
+   const u=patchU(x,rear),v=patchV(y,rear)
+   groups[q+(scan?4:0)].push(k,u,v,weight,id,y)
+   if(!scan&&!rear){
+    const free=frontMask(w,y,z,true)
+    if(free>=.00001)groups[8+q].push(k,u,v,free,id,y)
+   }
   }
   const layers=groups.map(list=>({rows:Float32Array.from(list),delta:new Float64Array(list.length/2)}))
   const rows=backs.map(list=>Float32Array.from(list))
@@ -955,7 +998,8 @@ function makeBodyTissue(){
    for(let q=skipFront?2:0;q<(frontOnly?2:4);q++){
     const rear=q>=2
     if(!!scan!==!!(rear?fit.skirt:fit.blouse))continue
-    const layer=layers[q+(scan?4:0)],{rows:list,delta}=layer
+    const slot=scan?4:!rear&&fit.visibleTop==='none'?8:0
+    const layer=layers[q+slot],{rows:list,delta}=layer
     if(!list.length)continue
     const m=patches[q].surface,scale=scan?(rear?.54:.77):1
     if(batch){applyPatch(pos,layer,m,scale,false);continue}

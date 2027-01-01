@@ -1841,7 +1841,7 @@ typedef struct {
 EXPORTED(seat)
 void seat(float *p,float *n,const u32 *rows,const float *material,int count,
           int skirt,int bed,double sheet,double floor,double high,const Shelf *table,int decks,
-          int loaded,double sx,double sy,double *out){
+          int loaded,double sx,double sy,double *out,int bare){
  double low=__builtin_inf(),peak=0,side=0;
  int points=0;
  for(int j=0;j<count;j++){
@@ -1859,7 +1859,8 @@ void seat(float *p,float *n,const u32 *rows,const float *material,int count,
     double top=sheetZ(x,y);
     if(z<top){
      double depth=top-z,back=z-sheet+38;
-     double rise=skirt?contactRoom(depth,edge,.45*back):depth*soft(0,lo(16,depth+.08),lo(edge,back));
+     double room=bare?back*(4./3.):back;
+     double rise=skirt?contactRoom(depth,edge,.45*back):depth*soft(0,lo(16,depth+.08),lo(edge,room));
      level=z+rise;yield=.64;
     }
    }
@@ -1875,7 +1876,12 @@ void seat(float *p,float *n,const u32 *rows,const float *material,int count,
   }
   double depth=level-z;
   if(depth<=0)continue;
-  double indent=depth-yield*hostTanh(depth/yield);
+  double loss=yield*hostTanh(depth/yield);
+  if(bare&&yield==.64){
+   double weight=soft(224,245,material[j])*soft(300,276,material[j]);
+   loss+=weight*(depth/root(1+depth*depth/(.90*.90))-loss);
+  }
+  double indent=depth-loss;
   double nx=n[i],ny=n[i+1],nz=n[i+2];
   double slide=1.85*hostTanh(indent*.27)*soft(.18,-.35,nz)*soft(299,281,material[j]);
   p[i]=x+slide*nx;p[i+1]=y+slide*ny;p[i+2]=z+indent;

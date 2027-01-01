@@ -3,7 +3,7 @@
  let t=0
  // The same sweep runs on the underlying joint, with an elastic
  // binding, a folded hem, and a woven or stretch trouser panel.
- for(const outfit of ['none.none.sun.lemon']){
+ for(const outfit of ['none.none.sun.lemon','none']){
   resetCarrier()
   Object.assign(s,{outfit,motion:false,pain:0,marks:[]})
   markRevision++;rebuildRig()
@@ -62,7 +62,7 @@
     }
     last=stats.peak
    }
-   console.log('OK pressure, release and untouched material',roll,angle)
+   console.log('OK pressure, release and untouched material',outfit,roll,angle)
   }
  }
 }

@@ -50,6 +50,19 @@
   d.frame.q.setFromEuler(new THREE.Euler(rx,ry,0))
   refreshFrame(d);d.z=height
  }
+ // Compare the same surface vertex in the rib frame. A nearly rigid
+ // dome can pass a volume test while scarcely settling under gravity.
+ function gravityProfile(rx,height){
+  pose(rx,0,height);wall.reset();step(72)
+  P.set(B);apply(P,false,fit,true)
+  return tips.map(k=>new V().fromArray(P,k))
+ }
+ const tall=gravityProfile(-Math.PI/2,160),flat=gravityProfile(0,1)
+ for(let i=0;i<2;i++){
+  const shift=flat[i].clone().sub(tall[i])
+  assert((i?1:-1)*shift.x>2.7&&shift.y< -2.8&&shift.z< -4.45,
+   'insufficient lateral spread, lower pole travel or settling '+shift.toArray())
+ }
  // Match gravity in both side poses, but not the amount of travel:
  // on the dependent side the flank supports the soft tissue.
  pose(0,Math.PI/2,75);wall.reset();step(64)

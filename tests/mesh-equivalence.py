@@ -19,7 +19,8 @@ SCENES = [('stack', 'sailor'), ('split', 'sailor'), ('lift', 'sailor'), ('wrist'
           ('ties', 'sailor'), ('pinch', 'sailor'), ('sleeves', 'storm.gym.none.none'),
           ('lift', 'gym'), ('wrist', 'tee.denim.none.none'), ('floor', 'sailor'),
           ('crown', 'sailor'), ('crown', 'gym'), ('panels', 'gym'), ('flexcut', 'gym'),
-          ('crossing', 'none.none.blush.petal'), ('crossing', 'tee.denim.none.biker')]
+          ('crossing', 'none.none.blush.petal'), ('crossing', 'tee.denim.none.biker'),
+          ('crossing', 'none')]
 
 
 def run(native, task, **params):

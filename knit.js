@@ -49,6 +49,15 @@ vec3 scanSkin(float y,float w,float front){
 // in body-tissue.js. Apply before the selected skin tone and lighting.
 void bareSkin(vec3 p,vec4 layers,float hosiery,inout vec3 colour,inout float rise){
  float w=abs(p.x);
+ if(layers.x==4.&&layers.z==4.&&p.z>4.&&p.y>149.&&p.y<175.&&w<35.){
+  // Follow the return of the unsupported lower pole. Let lighting
+  // provide the moving shadow, with a soft change in tone at the root.
+  float t=p.y-167.15+.046*(w-15.4)*(w-15.4);
+  float edge=smoothstep(4.,16.,p.z)*smoothstep(149.,161.,p.y)*
+    smoothstep(1.,9.,w)*(1.-smoothstep(27.,35.,w));
+  float fold=bell(t/2.42)*bell((w-15.8)/13.);
+  colour*=1.-vec3(.026,.057,.049)*edge*fold;
+ }
  if(layers.x==4.&&layers.z==4.&&p.z>12.&&abs(p.y-152.)<9.&&abs(w-16.78)<9.){
   float v=p.y-152.;
   vec2 uv=vec2(1.17*(w-16.78+.06*v),v);
@@ -73,6 +82,18 @@ void bareSkin(vec3 p,vec4 layers,float hosiery,inout vec3 colour,inout float ris
     smoothstep(5.,19.,p.z)*(1.-smoothstep(24.,35.,w));
   float groin=front*smoothstep(3.,15.,w)*bell((p.y-275.+.54*w+.008*w*w)/4.1);
   colour*=1.-vec3(.022,.048,.039)*groin;
+  // Continue the paired folds over the anterior turn of the arch.
+  // Integrate the narrow centre across the pixel footprint so the
+  // line fades at a distance and never jumps to a crossing thigh.
+  float arch=smoothstep(260.5,268.5,p.y)*smoothstep(9.,19.,p.z)*(1.-smoothstep(5.,9.,u));
+  float radius=.315+.15*smoothstep(264.,274.,p.y);
+  float span=length(vec2(radius,.48*fwidth(p.x)));
+  float cleft=bell(u/span)*(radius/span);
+  float ridge=bell((u-3.05-.1*max(0.,269.-p.y))/2.72);
+  float turn=bell((u-5.9-.2*max(0.,270.-p.y))/1.4)*smoothstep(262.,274.,p.y);
+  colour*=1.-arch*(vec3(.103,.212,.163)*cleft+vec3(.027,.071,.054)*bell(u/1.63)+
+    vec3(.013,.041,.032)*ridge+vec3(.019,.046,.041)*turn);
+  rise+=arch*(.019*ridge-.038*cleft-.012*turn);
   float fade=smoothstep(264.,274.,p.y)*(1.-smoothstep(282.,296.,p.y))*
     (1.-smoothstep(6.,11.,u))*smoothstep(-21.,-14.,v);
   float aa=1.-smoothstep(.36,1.87,max(fwidth(p.x),.57*fwidth(v)));
