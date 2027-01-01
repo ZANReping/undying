@@ -91,7 +91,10 @@
    }
    const right=pose(0,Math.PI/2,70),left=pose(0,-Math.PI/2,70)
    assert(right.x>left.x+1&&right.left>left.left+1,'lateral gravity failed')
-   const load=pose(0,Math.PI,6),free=pose(0,Math.PI,96)
+   // Put the uncovered skin on the bed at each size. A fixed carrier
+   // height would leave the smallest size suspended in air.
+   const height=fit.visibleTop==='none'?6+cupGrade()*2.55:6
+   const load=pose(0,Math.PI,height),free=pose(0,Math.PI,96)
    assert(free.z>load.z+.4,'prone contact persisted after lift')
   }
   return deflection
@@ -99,6 +102,8 @@
  const fitted=check('underwear'),sport=check('gym')
  assert(fitted>sport+.65,'garment support lost')
  for(const outfit of ['classic','sailor','tee.none.blush.petal'])check(outfit)
+ const bare=check('none')
+ assert(bare>fitted+.55,'missing unsupported supine response')
  // A steady pose must not retain permanent strain after resizing,
  // including in the static wardrobe with secondary motion disabled.
  s.motion=false;s.outfit='gym';resetCarrier()
@@ -110,5 +115,5 @@
  const baseline=read('C')
  for(let i=0;i<4;i++){read('A');read('E');assert.deepEqual(read('C'),baseline)}
  assert(position.array.every(Number.isFinite)&&normal.array.every(Number.isFinite))
- console.log({poses,facets,peakError,volumeLoss,fitted,sport})
+ console.log({poses,facets,peakError,volumeLoss,fitted,sport,bare})
 }

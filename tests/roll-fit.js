@@ -49,7 +49,11 @@
  s.marks.push({p:1,id:1,i:7,cut:true,...cutSite(1,263)})
  rebuild()
  C.reset(true);C.beginGrip({n:d,c:spine,world:new V(314+d.x,-d.frame.cy-d.y,d.z)},313,313,2)
- for(const [j,key] of ['underwear','gym','classic','sailor','gym-sailor','sailor-gym','tunic.indigo.blush.petal','sailor.denim.tank.biker'].entries()){
+ // Follow the loaded denim turn with two more turns on bare skin.
+ // Keep the same grip so the opposite thigh can cross the midline.
+ const looks=['underwear','gym','classic','sailor','gym-sailor','sailor-gym',
+  'tunic.indigo.blush.petal','sailor.denim.tank.biker','none','none']
+ for(const [j,key] of looks.entries()){
   s.outfit=key;rebuild()
   if(j>=3)measure()
   assert(C.flip(j%2))

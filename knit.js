@@ -45,6 +45,35 @@ vec3 scanSkin(float y,float w,float front){
  base+=vec3(.008,.007,.006)*sin(.175*w+.036*y)*sin(.121*y-.064*w);
  return base;
 }
+// Pigment follows the same undeformed coordinates as the skin relief
+// in body-tissue.js. Apply before the selected skin tone and lighting.
+void bareSkin(vec3 p,vec4 layers,float hosiery,inout vec3 colour,inout float rise){
+ float w=abs(p.x);
+ if(layers.x==4.&&layers.z==4.&&p.z>12.&&abs(p.y-152.)<9.&&abs(w-16.78)<9.){
+  float v=p.y-152.;
+  vec2 uv=vec2(1.17*(w-16.78+.06*v),v);
+  float r=length(uv);
+  float aa=min(2.,.55*fwidth(r));
+  float rim=length(uv*vec2(.98,1.04))+.08*sin(1.9*uv.x+.7*v)*sin(v);
+  float areola=1.-smoothstep(3.36-aa,5.56+aa,rim);
+  float papilla=1.-smoothstep(.84-aa,1.77+aa,r);
+  float base=bell((r-1.69)/.53)*(1.-smoothstep(.35,1.5,aa));
+  colour*=1.-vec3(.113,.354,.299)*areola-vec3(.081,.119,.105)*papilla-.052*base;
+  rise+=.044*papilla-.026*base;
+ }
+ if(layers.y==4.&&layers.w==4.&&layers.z!=9.&&hosiery<.5&&
+    w<9.&&p.y>264.&&p.y<296.&&abs(p.z+2.4)<22.){
+  float v=p.z+2.4;
+  float fade=smoothstep(264.,274.,p.y)*(1.-smoothstep(282.,296.,p.y))*
+    (1.-smoothstep(5.,9.,w))*(1.-smoothstep(14.,22.,abs(v)));
+  float fold=bell((w-3.65-.012*v*v)/1.51)*bell(v/11.);
+  float line=bell(w/.95)*bell((v+1.8)/7.7);
+  float shade=bell(w/1.73)*bell((v+12.8)/5.1);
+  colour*=1.-fade*(vec3(.044,.132,.115)*bell(w/5.)*bell(v/11.)+
+    vec3(.067,.099,.091)*(fold+.73*shade+.35*line));
+  rise+=fade*(.029*line-.023*fold);
+ }
+}
 float jersey(float u){
  float fade=1.-smoothstep(.21,.81,fwidth(u));
  return fade*(.64*sin(6.24*u)+.36*sin(12.48*u));

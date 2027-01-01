@@ -165,7 +165,7 @@
  }
  // Also exercise the final cloth under load. The inside and outside
  // ends of the hem come under tension at different abduction angles.
- for(const outfit of ['none.none.sun.lemon','gym','tee.denim.none.biker','classic','tee.none.none.biker']){
+ for(const outfit of ['none.none.sun.lemon','gym','tee.denim.none.biker','classic','tee.none.none.biker','none']){
   a.anchors.clear()
   reset(false,outfit)
   d.z=249;d.frame.q.setFromAxisAngle(new V(0,1,0),Math.PI)

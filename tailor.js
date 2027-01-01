@@ -950,6 +950,7 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
   // Where native cloth replaces one half, the other half may meet
   // unadorned skin, not the unseen part of a second fitted garment.
   const upper=grade(fit.up||4,true,fit.visibleTop),lower=grade(fit.down||4,false,fit.visibleBottom)
+  if(fit.visibleTop==='none')bodyTissue.fitFront(rows,upper)
   const top=garmentCodes[fit.visibleTop]>4
   const bottom=garmentCodes[fit.visibleBottom]>4
   const out={x:0,y:0,z:0}
@@ -1980,7 +1981,14 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
     const lateral=-d*(x*ez-z*ex),across=x*ex+z*ez
     const r=ct*across-st*b
     if(r<=4||lateral>=53||lateral<=-43)continue
-    const contact=gain*smooth(4,14,r)*smooth(1,14,y-last)*smooth(1,14,near-y)
+    let contact=gain*smooth(4,14,r)*smooth(1,14,y-last)*smooth(1,14,near-y)
+    if(pass){
+     // During a roll a crossed thigh's bisector can reach the far
+     // hip. Taper its load over the abdominal wall before the welded
+     // row, where the other femur takes over. Keep the centre shared.
+     const w=abs(rest[k])
+     contact*=smooth(42,21,w)*(1-smooth(17,36,w)*smooth(245,268,y))
+    }
     const weight=contact*smooth(53,29,lateral)*smooth(-43,-25,lateral)*smooth(79,58,dist)*smooth(1,9,dist)
     // Both skins approach the same rounded profile. The soft positive
     // part tapers compression to zero before the surfaces separate.

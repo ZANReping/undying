@@ -257,7 +257,7 @@ function frontBearing(out,d,side,y,curved=false){
  const pad=bodyTissue.patches[side].pad
  const k=footSoft(132,148,y)*footSoft(172,156,y)
  const x=314+(side?18:-18)+k*pad.x
- const z=36-4*Math.abs((y-152)/15)+k*pad.z
+ const z=36-4*Math.abs((y-152)/15)+k*pad.bearing
  return (curved?bodyPoint:rigidBodyPoint)(out,d,x,y+k*pad.y,z)
 }
 // Paired posterior contact pads sit to either side of the spine. The

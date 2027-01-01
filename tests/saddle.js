@@ -87,14 +87,14 @@
   spine.head=vec(314,56);spine.neck=vec(314,111)
   markRevision++;rebuildRig();step(34)
  }
- for(const cut of (process.env.LOOK||'underwear tank petal lemon biker classic gym denim').split(' ')){
+ for(const cut of (process.env.LOOK||'none underwear tank petal lemon biker classic gym denim').split(' ')){
   const layered=['classic','gym','denim'].includes(cut)
-  const outfit=layered?layerKey('tee',cut,'none','biker'):
+  const outfit=cut==='none'?'none':layered?layerKey('tee',cut,'none','biker'):
    layerKey('tee','none',cut==='tank'?'tank':'none',cut==='tank'?'none':cut)
   Object.assign(s,{outfit,motion:false,pain:0,health:100,mind:100,marks:[],loose:{},detail:true,footwear:barePair()})
   reset()
   measure('rest')
-  if(!layered&&cut!=='tank'){
+  if(!layered&&cut!=='tank'&&cut!=='none'){
    // Compare the centre of the lining to matching courses on both
    // sides. A uniform translation cannot fix the original notch.
    const row=[]
@@ -113,7 +113,7 @@
   step(49);measure('close')
   Object.assign(grab,{x:260,y:279,raise:112})
   step(62);measure('raised')
-  if(cut==='biker')switchOrder()
+  if(cut==='none'||cut==='biker')switchOrder()
   Object.assign(grab,{x:184,y:315,raise:54})
   step(60);measure('abducted')
   reset()

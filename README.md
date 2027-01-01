@@ -2,7 +2,7 @@
 
 中文单人 3D 游戏，提供网页版和原生客户端。角色弥生为虚构的成年不死人。含非色情的虚构血腥表现，可在设置里关闭血腥细节、音效和命中闪光。人体结构用于游戏演示。
 
-## 原生客户端 30.20.5 与网页版 3019.34
+## 原生客户端 30.20.5 与网页版 3019.35
 
 [在线游玩](https://undying-zan.zanreping.chatgpt.site)　·　[安装与迁移指南](native/INSTALL.md)　·　[原生工程与构建方法](native/README.md)　·　[校验文件](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.5/SHA256SUMS.txt)
 
@@ -15,7 +15,7 @@
 
 客户端包含游戏资源，安装后可离线启动。游戏采用 Godot、C++ 和内嵌 V8，保留原有 Three.js 场景和 JS 玩法。应用各自保存进度。
 
-网页版 3019.34 仍用 1/60 秒的固定步长。每帧按实测耗时安排补算，触屏的参考预算为 18 毫秒，其他设备为 22 毫秒。每帧最多执行 6 次实际求解，含休眠检查最多处理 12 步。最后一次实际求解会完成接触修正，单次复杂碰撞可能超过预算。超过上限或预算的整步会丢弃，只把不足一步的时间留给下一帧。持续过载时动作可能变慢。切回前台会重置时钟。
+网页版 3019.35 仍用 1/60 秒的固定步长。每帧按实测耗时安排补算，触屏的参考预算为 18 毫秒，其他设备为 22 毫秒。每帧最多执行 6 次实际求解，含休眠检查最多处理 12 步。最后一次实际求解会完成接触修正，单次复杂碰撞可能超过预算。超过上限或预算的整步会丢弃，只把不足一步的时间留给下一帧。持续过载时动作可能变慢。切回前台会重置时钟。
 
 头部接触面按附近的实际采样范围更新，超出边界时会补齐整张接触面。头部、分段躯干和四肢的接触检测会批量处理候选点，仍按原精度计算最终接触位置。腔壁和器官贴合复用投影缓冲区。肢体分段后，衣物会按袖口或裤腿所属的关节继续批量计算。浏览器不支持 WebAssembly 时保留逐点计算。
 
@@ -31,6 +31,13 @@
 展开「碰撞耗时明细」可查看各类碰撞每帧的平均值和 P95。详细计时只在快速性能测试期间开启。JSON 的 `collisionMs`、`collisionP95Ms` 是物理时间中的分项，不要再与物理总耗时相加。`partsMs` 单独列出伤口、断面与碎片、器官与腔壁、腔体碰撞面更新和接触面投影。`work` 记录头部局部修正、检测与复用次数、分区休眠和形变缓存命中，以及预算丢步 `budgetDrops` 和长停顿丢步 `stallDrops`。分区次数按部件累计，一帧可能出现多次。报告沿用 v2 格式，新字段在早期版本中不存在。
 
 「接触面计算明细」中的 `surfaceMs` 与 `surfaceP95Ms` 记录生成头部接触面、头部采样、躯干采样和肢体间采样的平均值与 P95。这些时间已包含在碰撞耗时内。`work` 中的 `headWindows`、`headFull` 统计局部和完整接触面生成次数，`headExpanded` 是其中从局部扩至完整的次数。`batchPoints`、`prunedPoints`、`scalarPoints` 和 `interiorProbes` 分别记录批量处理、提前排除、逐点处理的点数与内部探测次数。`settings.freeChains` 和 `settings.bodyBands` 记录开始时的独立肢体链数和躯干分段数。
+
+### 网页版 3019.35
+
+- 素体增加乳头、乳晕和会阴的局部起伏与肤色过渡。细节随皮肤一起形变，穿回上衣或下装会分别遮住对应区域，连裤袜也会遮住会阴。
+- 仰卧时胸部自然向外摊开，侧卧时上侧随重力下移，下侧受到躯干支撑。俯卧时按床面接触范围压平，周围软组织向外铺开。解除压力后逐渐回弹。可在设置中调整「软组织形变」，关闭动效时保留重力和支撑造成的静态形变。
+- 修正翻身时屈腿跨过身体中线可能拉长另一侧髋部接缝的问题。保留下腹与大腿之间的接触支撑。
+- 新增姿势、挤压、回弹和换装遮挡测试。对 A 至 E 五档尺寸、三档柔软度和两种动效状态共测 1,350 组姿势与受力组合，另测 7,215 帧连续翻滚。按同一尺寸和设置下的单侧胸前网格计算，体积最大波动分别小于 0.32% 和 0.40%。
 
 ### 网页版 3019.34
 
@@ -192,7 +199,7 @@
 
 对照 Humanoit 的[轮廓调整](https://github.com/azakhary/humanoit/blob/7be097b523e7ee72f44a9f1845c4f15da371e1f5/src/epic/contour.js#L126-L137)和[短裤裁片](https://github.com/azakhary/humanoit/blob/7be097b523e7ee72f44a9f1845c4f15da371e1f5/src/clothing/sand-shorts.js#L31-L47)，两条裤腿之间的布料可以有独立的弧度。本项目继续用原有的连续网格。换装时预计算裆片余量，并腿时只调整转弯的几排顶点。大幅内收时，左右裤脚各自分担拉力，让中间部分更多地跟随骨盆。
 
-用 `node tests/continuity.cjs --seam-profile` 从正面和左右斜角检查衣料表面，覆盖静止、并腿、贴紧、抬腿、交叉和松手。`--hip-transport` 增加了 150 组左右腿内收抬起的测试，检查靠近接缝的三角面。用 `--saddle` 检查八款衣物的三角面拉伸、翻折与接缝交叠，用 `--thigh-contact` 检查双腿实际间距。
+用 `node tests/continuity.cjs --seam-profile` 从正面和左右斜角检查衣料表面，覆盖静止、并腿、贴紧、抬腿、交叉和松手。`--hip-transport` 增加了 150 组左右腿内收抬起的测试，检查靠近接缝的三角面。用 `--saddle` 检查素体与八款衣物的三角面拉伸、翻折与接缝交叠，用 `--thigh-contact` 检查双腿实际间距。
 
 ### 网页版 3019.18
 
@@ -201,7 +208,7 @@
 - **肩臂和背部**　调整悬空时上臂的旋转。肩胛随抬臂和前伸分别滑动，脊柱两侧和腰背轮廓会跟着弯曲。统一后脑与后颈的肤色和法线过渡。
 - **髋关节和腿部**　大腿贴近时，内侧软组织接触后能沿对方表面滑动。屈髋和侧摆共用骨盆坐标，俯卧且腿向前折时，膝部和大腿承受的支撑力会传回骨盆。深屈髋时，下腹和大腿共同分担压力，裤脚沿接触面滑动。
 
-用 `node tests/continuity.cjs --hip-bearing` 检查深屈髋与固定后的承重，并在五套装扮下对 360 组左右腿姿态检查最终网格的交叠和翻折。换用 `--hip-transport`、`--thigh-contact`、`--shoulder-load`、`--back-surface` 检查其他形变。固定点测试有 `--pin-body`、`--pin-objects`、`--pin-outfits`、`--pin-worn`、`--pin-sock`、`--pin-locks` 和 `--pin-part`。按键与触控入口用 `node tests/trunk-ui.cjs` 检查。
+用 `node tests/continuity.cjs --hip-bearing` 检查深屈髋与固定后的承重，并在素体和五套装扮下对 432 组左右腿姿态检查最终网格的交叠和翻折。换用 `--hip-transport`、`--thigh-contact`、`--shoulder-load`、`--back-surface` 检查其他形变。固定点测试有 `--pin-body`、`--pin-objects`、`--pin-outfits`、`--pin-worn`、`--pin-sock`、`--pin-locks` 和 `--pin-part`。按键与触控入口用 `node tests/trunk-ui.cjs` 检查。
 
 ### 网页版 3019.17
 
@@ -233,7 +240,7 @@
 
 ### 网页版和模型下载
 
-[下载离线 HTML](https://github.com/ZANReping/undying/raw/backup-r30-3019.34/play/Undying.html) · [轻量包](https://github.com/ZANReping/undying/raw/backup-r30-3019.34/play/Undying-R30-lite.zip) · [模型及全部发布文件的还原说明](https://github.com/ZANReping/undying/tree/backup-r30-3019.34)
+[下载离线 HTML](https://github.com/ZANReping/undying/raw/backup-r30-3019.35/play/Undying.html) · [轻量包](https://github.com/ZANReping/undying/raw/backup-r30-3019.35/play/Undying-R30-lite.zip) · [模型及全部发布文件的还原说明](https://github.com/ZANReping/undying/tree/backup-r30-3019.35)
 
 在本地开发服务器打开 [实机指南](changes-r30.html)，可以先看动作和造型，再进入独立的试用存档。下载后游玩请直接打开 `Undying.html`。原来的角色、进度和衣橱搭配均可继续使用。
 
@@ -341,11 +348,19 @@ done
 python3 tests/mesh-equivalence.py --frames 64
 node tests/clear-view.cjs
 node tests/dressing.cjs
+node tests/continuity.cjs --chest-fit
+node tests/continuity.cjs --bare-tissue --sweep --settle
+node tests/continuity.cjs --bare-tissue --sweep --mobile-view
+node tests/continuity.cjs --saddle
+node tests/continuity.cjs --hip-bearing
+node tests/continuity.cjs --roll-fit
 node tests/continuity.cjs --facepull
 node tests/continuity.cjs --blood
 node tests/continuity.cjs --blood --mobile-view
 node tests/continuity.cjs --cavities
 python3 tools/build.py dist --release
+python3 tests/body-material.py dist/Undying.html
+python3 tests/body-material.py dist/Undying.html --touch
 python3 tests/salon.py dist/Undying.html
 python3 tests/postures.py dist/Undying.html
 python3 tests/portable30.py dist --browser
@@ -354,7 +369,7 @@ python3 tests/portable30.py dist --browser
 工程源码在 `main`，可用 `git clone --single-branch --branch main https://github.com/ZANReping/undying.git` 单独下载。发布文件在 `backups`。每次完成更新，先验证本地发布文件，再提交和推送源码及同名版本标签。执行下列命令时把版本号换成新版本，保留前一版标签。最后一步需要有该仓库写权限的 GitHub CLI 登录状态。它只上传选定的发布目录，校验远端内容并创建对应的 `backup-版本号` 标签。
 
 ```sh
-version=r30-3019.34
+version=r30-3019.35
 python3 tools/backup/release.py "$version" dist --verify-local
 git tag "$version"
 git push --atomic origin main "refs/tags/$version"
@@ -539,7 +554,7 @@ python3 tests/streaming.py
 ### 变形与存档
 
 - `layers.js` 按上身外衣、下身外衣、上身内衣、下身内衣的顺序记录选择。`wardrobe.js` 单独管理试穿与已购清单。`blouses.js` 和 `bottoms.js` 处理新增的上下装。外衣遮住内搭时，衣橱仍会记住内搭选项。
-- `tailor.js` 和 `bottoms.js` 按裆片弧面的法线保持布料厚度，抬腿时分别处理前片压缩与后片拉伸。用 `node tests/continuity.cjs --saddle` 检查八种下装的并腿、抬腿、外展和翻身，用 `node tests/continuity.cjs --garments` 核对换装前后的面片伸长和面积变化。
+- `tailor.js` 和 `bottoms.js` 按裆片弧面的法线保持布料厚度，抬腿时分别处理前片压缩与后片拉伸。用 `node tests/continuity.cjs --saddle` 检查素体与八种下装的并腿、抬腿、外展和翻身，用 `node tests/continuity.cjs --garments` 核对换装前后的面片伸长和面积变化。
 - `node tests/continuity.cjs --knees` 检查两膝从伸直到 142° 时的面片方向和碰撞点位置。`--joint-fit` 检查碰撞体和表面的间距。`--lift-cost` 预热 38 帧后，测量整身抬起并横移 100 帧的 CPU 耗时，同时检查腿骨长度。测试使用模拟渲染器，不含 GPU 绘制时间。
 - `node tests/continuity.cjs --saw-cost` 比较电锯连续预览与取消后重建的面数、深度和开口。`--organ-cost` 验证器官分批生成、断面法线和拾取，分别测量四种场景。`--moved-cost` 测量躯干平移后拖手时的物理和网格更新，设环境变量 `POSE=floor` 测量移到地面后的同一操作。
 - 肩根分离后，可以继续选中上臂靠近肩端的区域，界面会提示“肩臂连接处切割”。用 `python3 tests/fieldcuts.py dist/Undying.html --shoulders` 检查手机和桌面端的两次连续操作。
@@ -651,7 +666,7 @@ R29 提供单文件游戏、源码和试用目录。离线使用时，将 `Undyi
 - 外衣和内衣各有上身、下身两行。左右滑动每行或点两端箭头翻页。选中卡片后，可用左右键移动焦点，Home、End 跳到首尾。
 - 点带锁的单品可以免费试穿。点「购买并穿上」才会扣除金币并解锁，也可点「取消」。试穿未购买的单品时不能收藏。已解锁的单品可反复使用，「还原」不会撤销购买。
 - 点「单看内衣」暂时隐藏盖住内搭的外衣，点「查看叠穿」返回。深海连体衣会盖住下身内衣，换下连体衣后自动恢复原来的选择。裤子和裙子仍可搭在连体衣外面。
-- 点这一行的「脱下」只移除对应衣物，点「全部脱下」同时移除所有衣物和鞋袜，显示光滑、无私密细节的风格化人偶素体。露出的部分沿用角色原来的肤色、皮肤明暗和指甲高光。配色只作用于布料。
+- 点这一行的「脱下」只移除对应衣物，点「全部脱下」同时移除所有衣物和鞋袜，显示风格化素体。胸部和会阴的细节随相应区域的衣物分别显隐。露出的部分沿用角色原来的肤色、皮肤明暗和指甲高光。配色只作用于布料。
 - 拖动预览转动，双指缩放或扭转，也可以用鼠标滚轮缩放。点「全身」「衣装」切换构图。预览聚焦后，方向键旋转，空格回正。这里的转动不会改变病房的机位。
 - 「套装」里的四张图一键穿上原款套装并返回。「还原」找回打开衣橱时的服装、款式、鞋袜和袜面状态。点「完成」或关闭面板保留当前选择。试用中的搭配和收藏只在当前页面有效。
 - 点星标收藏当前搭配、款式与鞋袜，再点取消收藏。「搭配簿」每页显示四组，用两侧箭头翻页。更换单件后保留其他衣物的痕迹。换回之前的衣物时仍有效的痕迹会重新显示。切换同一件的款式保留该件的痕迹。
@@ -850,7 +865,7 @@ R29 提供单文件游戏、源码和试用目录。离线使用时，将 `Undyi
 
 - `neck.js` 按肩线和头部的相对方向分配颈部转角。替换上衣时，`patterns.js` 依颈围角度缝接两圈不同密度的顶点。光照法线随转动更新。
 - `segments.js` 为可分离的躯干和头部维护四元数和局部坐标系。旋转时保持抓点，重新分段后保持原来的世界坐标，切面、内部结构、支撑范围和工具采样都跟随各自的部位。
-- `body-tissue.js` 使用四块双层软组织，每层 3 × 3 个控制点。深层贴近固定基础，浅层会受到接触压力、重力方向和瞬时加速度影响。颈肩、腰胯及腿根的外形沿用平滑、非露骨的人偶风格。
+- `body-tissue.js` 使用四块双层软组织，每层 3 × 3 个控制点。深层贴近固定基础，浅层受到接触压力、重力方向和瞬时加速度影响。素体胸部按左右两侧分别采样支撑面，将压缩量分散到受力点周围，再用 13 × 15 采样网格估算体积并修正。皮肤起伏与 `knit.js` 中的局部着色共用形变前的坐标。
 - `chest-wall.js` 仅在打开检视或对应部位需要分层截面时构建内部网格。两侧分层共用呼吸运动，层间位移各不相同。检视姿势与病房内的实时状态分开。
 
 原始 `123.glb` 没有骨架与表情。R21 以扫描数据为基础，在浏览器内建立可变形的网格，逐帧更新姿势与表情。

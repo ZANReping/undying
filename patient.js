@@ -262,6 +262,7 @@ function* bindPatient(T,parent,skull){
     // describe the uncovered waist, before the chosen lower piece begins.
     float kind=garment<.5?4.:garment;
     diffuseColor.rgb=tailored(raw,sectionPoint.xyz/max(.001,-sectionPoint.w),kind,wet,stitchHeight,clothMask);
+    if(kind==4.)bareSkin(raw,garmentLayers,${typeof tightsShader==='string'?'tightsStyle':'0.'},diffuseColor.rgb,stitchHeight);
    #endif
    }else if(sectionPoint.x<-.001&&sectionPoint.w<.5){
     // Keep the cravat, skirt and lining dyeable, but exclude the small
