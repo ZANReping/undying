@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-version="3019.30">
+<html lang="zh-CN" data-version="3019.31">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#060a13">
@@ -28706,7 +28706,7 @@ vec3 oralSurface(vec2 p,vec3 base,vec3 skinGain,out float moist){
  // Keep the original lip seam when closed or when clenching the jaw.
  if(gap>.174&&c<.43&&d>.321&&abs(u)<.908)discard;
  float opening=feather(d)*smoothstep(.06,.48,lower-upper);
- vec3 skin=skinAt(p)*skinGain;
+ vec3 skin=skinAt(p);
  float rose=taper*bell((d+.18)/.76);
  float flare=smoothstep(.0,.47,abs(lipPin.y))*arc*taper;
  skin=mix(skin,vec3(.69,.206,.265),.31*rose);
@@ -28716,6 +28716,10 @@ vec3 oralSurface(vec2 p,vec3 base,vec3 skinGain,out float moist){
  skin+=vec3(.085,.046,.042)*bell((k+.5)/.19)*arc*(1.-.63*c);
  float pinchCorner=bell((abs(u)-.919)/.141)*bell((p.y-seam)/1.61)*c;
  skin*=1.-.312*pinchCorner;
+ // The vermilion, seam and lower roll are painted in the same neutral
+ // albedo as the scan. Tint the complete lip once, before oral shadows,
+ // contact marks and the separately lit moisture layer.
+ skin*=skinGain;
  float height=max(.001,lower-upper);
  float uv=h/height;
  vec3 cavity=mix(vec3(.046,.005,.014),vec3(.181,.014,.031),smoothstep(.29,.98,uv));
@@ -28884,8 +28888,17 @@ function makeMouthLining(T,skull,face,crowns){
  const U=88,V=9
  const lip=marginSheet(T,skull,'唇内侧',U,V,true)
  const gum=marginSheet(T,skull,'牙龈',U,V)
+ const neutral=new T.Color(),rows=Array.from({length:V},()=>new T.Color())
+ const emission=lip.mesh.material.emissive.clone()
  const band={},p=new T.Vector3()
  let revision=-1
+ function setSkin(gain){
+  // Match the outer roll to the shader and fade back to untinted mucosa
+  // in depth. A colour change can occur while the jaw is completely still.
+  for(let j=0;j<V;j++)rows[j].copy(gain).lerp(neutral,lipSmooth(.2,.94,j/(V-1)))
+  lip.mesh.material.emissive.copy(emission).multiply(gain)
+  revision=-1
+ }
  function pose(inside){
   const g=face.open,jaw=face.jaw,pin=face.lipPin,b=face.lip,c=face.bite,t=face.tension
   const engaged=!inside&&g>.174&&c<.43&&Math.abs(pin.y)>.039
@@ -28911,7 +28924,8 @@ function makeMouthLining(T,skull,face,crowns){
     const z2=lerp(p.z-.12,z1-.16,v**1.32)+.11*roll
     lip.position.setXYZ(k,x2,y2,z2)
     const shade=(1-.76*v)*(.89+.06*sn+.043*Math.cos(35*angle+3*v))
-    lip.color.setXYZ(k,(.44+.082*roll)*shade,(.091+.024*roll)*shade,(.116+.033*roll)*shade)
+    const tint=rows[j]
+    lip.color.setXYZ(k,(.44+.082*roll)*shade*tint.r,(.091+.024*roll)*shade*tint.g,(.116+.033*roll)*shade*tint.b)
    }
   }
   // Scallops follow the individual necks instead of a horizontal strip.
@@ -28937,7 +28951,7 @@ function makeMouthLining(T,skull,face,crowns){
   }
   lip.update();gum.update()
  }
- return {lip,gum,pose}
+ return {lip,gum,pose,setSkin}
 }
 
 // A small dental arch sits behind the welded lips. Upper and lower
@@ -58102,6 +58116,13 @@ const skinPalette=[
  ['可可','#704536'],['深棕','#50332e']
 ]
 const skinOriginal='#ffe0d8'
+// The scan, moving lip lining and book swatch all start in the original
+// complexion. Compute a linear multiplier once per change, never cumulatively.
+function complexionGain(T,tone){
+ if(!tone)return new T.Color()
+ const ref=new T.Color(skinOriginal),color=new T.Color(tone)
+ return color.setRGB(color.r/ref.r,color.g/ref.g,color.b/ref.b)
+}
 function dressHex(value,fallback=''){
  return typeof value==='string'&&/^#[\da-f]{6}$/i.test(value)?value.toLowerCase():fallback
 }
@@ -58265,7 +58286,7 @@ function makeSkinEditor(canvas,original){
    <label><input type="color" id="skinPicker" aria-label="自定义肤色">自定义</label>
    <label class="hexField"><span>#</span><input id="skinHex" type="text" maxlength="7" autocomplete="off" spellcheck="false" aria-label="肤色十六进制值" placeholder="RRGGBB"></label>
   </div>
-  <p class="dressNote">可直接输入六位色值。切到全身可查看不同部位的肤色。</p>`
+  <p class="dressNote">可直接输入六位色值。唇色随肤色变化，切到全身可查看整体效果。</p>`
  const picker=el('skinPicker'),hex=el('skinHex'),buttons=[...host.querySelectorAll('button')]
  function sync(){
   const color=s.skinTone||skinOriginal
@@ -58321,6 +58342,7 @@ function makeCharacterBook(canvas,before,idOf){
    const name=coiffureLibrary.nape.find(([k])=>k===hair[3].cut)[1]
    const pupil=pupilShapes.find(([k])=>k===eyes[0].shape)[1]
    const tone=entry.skinTone||skinOriginal
+   const lip=new THREE.Color(0x914f5f).multiply(complexionGain(THREE,entry.skinTone))
    const nail=entry.lacquer[1]
    const ribbon=[hair[0].dye||'#d0bccc',eyes[0].tint||'#bc7791',tone,nail.finish?nail.color:'#f8c7bd']
    const shade=hair[3].dye||'#98829c'
@@ -58331,7 +58353,7 @@ function makeCharacterBook(canvas,before,idOf){
     <path fill="${ribbon[0]}" d="M16 36Q13 5 40 5T64 36Q49 33 44 22L43 35L34 24Q27 33 16 36"/>
     <g stroke="${brows[0].tint||'#654657'}" stroke-width="2" fill="none"><path d="M25 37q5-3 10 0m10 0q5-3 10 0"/></g>
     ${eyes.map((eye,i)=>`<ellipse cx="${30+20*i}" cy="43" rx="3.4" ry="4.6" fill="${eye.tint||'#bc7791'}" stroke="#3d3044"/><circle cx="${29+20*i}" cy="41" r="1.35" fill="#fff"/>`).join('')}
-    <path d="M36 52q4 3 8 0" fill="none" stroke="#914f5f" stroke-width="1.7"/>
+    <path d="M36 52q4 3 8 0" fill="none" stroke="#${lip.getHexString()}" stroke-width="1.7"/>
    </svg><span>${name}</span><div>${ribbon.map(color=>`<i style="background:${color}"></i>`).join('')}</div>`
    b.title='造型 '+(j+1)+' · '+name+' · '+pupil+' · '+(entry.skinTone||'原生肤色')
    b.setAttribute('aria-label',b.title);b.setAttribute('aria-pressed',selected===j)
@@ -60458,10 +60480,9 @@ function* bindPatient(T,parent,skull){
   recoveryTint.value.set(waking.elapsed*.49,waking.shade)
   if(lastSkin!==(s.skinTone||'')){
    lastSkin=s.skinTone||''
-   if(lastSkin){
-    const ref=new T.Color(skinOriginal),color=new T.Color(lastSkin)
-    skinTint.value.set(color.r/ref.r,color.g/ref.g,color.b/ref.b,1)
-   }else skinTint.value.set(1,1,1,0)
+   const gain=complexionGain(T,lastSkin)
+   skinTint.value.set(gain.r,gain.g,gain.b,+!!lastSkin)
+   dentition.lining.setSkin(gain)
   }
   neckTrace.value=s.collarMark||0
   fireActive.value=s.radiant?1:0
