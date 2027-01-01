@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-version="3019.29">
+<html lang="zh-CN" data-version="3019.30">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#060a13">
@@ -1746,7 +1746,8 @@ body{
 }
 #turnPad button{padding:0 var(--inset,.9em);gap:.42em;touch-action:none;color:#f6f9ff;white-space:nowrap}
 #turnPad #fixGrab{color:var(--champagne);min-width:64px}
-#turnPad #turnOver[hidden]+#fixGrab{padding:0 1.35em}
+#turnPad #turnOver[hidden]+#fixGrab:has(+#unclasp[hidden]){padding:0 1.35em}
+#turnPad #unclasp{min-width:68px;color:#adeee1}
 #turnPad svg,#poseList svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 #turnPad button:not([hidden])+button:before{content:"";width:1px;height:58%;background:var(--hairline);transform:translateX(calc(-1 * var(--inset,.9em)))}
 @media(max-width:480px){
@@ -2553,7 +2554,9 @@ dialog:not([open])::backdrop{opacity:0;pointer-events:none}
 #closet #jewelEditor .paintWells button{height:26px;min-height:22px;padding:0}
 #closet .jewelOptions{display:grid;gap:5px}
 #closet #jewelEditor .studioLine input{margin:0 6px}
-#closet #jewelEditor output{min-width:3em}
+#closet #jewelEditor output{min-width:3.6em}
+#panel #closet #jewelEditor{overflow-y:auto;justify-content:safe center}
+#panel #closet #jewelEditor>*{flex-shrink:0}
 #panel #closet #jewelEditor #clearJewels{min-height:27px;font-size:12px;padding-inline:8px}
 #closet .jewelSummary span{min-width:0;line-height:1.35}
 @media(max-width:900px){
@@ -2793,7 +2796,7 @@ const wardLoader=(()=>{
    <header>废料池<button class="popClose" aria-label="关闭废料池菜单"><i data-i="close"></i></button></header>
    <p id="binHint"></p>
    <button id="binAction" hidden title="保留部位 · 分解完成前可取回">投入全部保留部位</button>
-   <button id="binWearAction" hidden title="脱下的鞋袜、袜段和头饰 · 分解完成前可取回">投入服饰</button>
+   <button id="binWearAction" hidden title="已脱下的鞋袜、袜段、头饰、外套和饰品 · 分解完成前可取回">投入服饰</button>
    <button id="binOrganAction" hidden title="已移出的器官、眼球和独立器官切片 · 分解完成前可取回">投入器官</button>
   </section>
   <section id="cleanPanel" class="sideSheet glass" hidden aria-label="清洁">
@@ -2865,6 +2868,9 @@ const wardLoader=(()=>{
    </button>
    <button id="fixGrab" title="固定当前抓点 · F · 用橡皮擦解除" aria-keyshortcuts="F">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/></svg>固定
+   </button>
+   <button id="unclasp" title="摘下手里的饰品 · G" aria-keyshortcuts="G" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 5a9 9 0 1 0 11 0M12 3v11m-4-4 4 4 4-4"/></svg>摘下
    </button>
   </div>
     </div>
@@ -7065,6 +7071,7 @@ function projectGaze(){
 // Sample the face after reflexes and gaze limits, before external grips.
 // This survives an impact and any number of physics steps between draws.
 // Nothing here enters the save. A restored passive face is already at rest.
+const loadExpression={pitch:-.49,blink:.12}
 const slackFace={active:false,x:0,y:0,skew:0,lip:0,tone:0,
  drawn:{ready:false,x:0,y:0,lids:[0,0],open:0,lip:0,bite:0,tension:0,blank:0},
  vx:0,vy:0,vskew:0,vlip:0,vtone:0,vblink:0,vjaw:0}
@@ -7130,16 +7137,26 @@ function yieldFace(t){
    body[name]=target;p[speed]=0
   }
  }
+ // Keep the last loaded eye pose while the loop remains attached.
+ // Changing just the spring targets preserves continuity on release,
+ // even if several fixed ticks elapsed between two rendered frames.
+ const mount=typeof simulation!=='undefined'&&simulation.machine?.current
+ const held=!!(mount?.suspendedGaze&&mount.engaged&&!s.health&&!neckJoint.mark&&!trunk.upper.gone)
+ // A stow or unload can follow a long paused menu. None of the time
+ // in that menu counts towards relaxing the newly released eyes.
+ const released=!first&&p.held&&!held
+ p.held=held
+ const lidDelay=released?age:53
  settle(p,'tone','vtone',1,78)
- settle(f,'blink','vblink',clamp(.706+.123*gy+.034*gz,.53,.865),120,53)
+ settle(f,'blink','vblink',held?loadExpression.blink:clamp(.706+.123*gy+.034*gz,.53,.865),120,lidDelay)
  // Use the same response for both lids. Even a fully shut single lid
  // will stay within its own range as the mean and difference relax.
- settle(p,'skew','vskew',clamp(.025*gx+.012*p.side,-.036,.036),120,53)
+ settle(p,'skew','vskew',held?0:clamp(.025*gx+.012*p.side,-.036,.036),120,lidDelay)
  settle(f,'jaw','vjaw',clamp(.259+.126*gy+.051*gz,.157,.422),110,12)
  settle(p,'lip','vlip',clamp(.34*gx,-.42,.42),114,41)
- settle(p,'x','vx',.89*Math.tanh(1.66*gx+.63*side),97,42)
+ settle(p,'x','vx',held?0:.89*Math.tanh(1.66*gx+.63*side),97,released?age:42)
  const down=.75*Math.tanh(1.39*gy+.106)
- settle(p,'y','vy',down*(down<0?.096/.126:1),119,35)
+ settle(p,'y','vy',held?loadExpression.pitch/.126:down*(down<0?.096/.126:1),119,released?age:35)
  f.clench=0
 }
 
@@ -16739,7 +16756,7 @@ function bindDressStage(canvas,current){
  inspectionInput(canvas,pose,()=>{},{
   start(e){current()?.start?.(e)},
   adjust(x,y,z){return current()?.adjust?.(x,y,z)},
-  cancel(){current()?.cancel?.()}
+  cancel(abort){current()?.cancel?.(abort)}
  })
  canvas.onkeydown=e=>{
   const delta=Math.PI/12
@@ -16762,6 +16779,7 @@ function openWardrobe(back=null){
  dialog.addEventListener('close',()=>{
   if(s!==wardrobeOwner)return
   avatar?.patient.footwear?.loose?.fromCloset(originalPair)
+  avatar?.patient.jewels?.fromCloset(originalAccessories.jewels)
   avatar?.coats?.returnWorn()
   save()
  },{once:true})
@@ -18158,7 +18176,7 @@ function makeProps(T,room,fixtures,contact){
  const dir=new V(),spin=new Q(),basis=new T.Matrix3(),rotation=new T.Matrix4()
  const h={depth:0},origin={x:0,y:0,z:0,k:0}
  const probe={a:origin,b:origin,l2:0,x:0,y:0,z:0,r:1,g:{c:{id:1}}}
- const zAxis=new V(0,0,1),assemblies=new Set()
+ const zAxis=new V(0,0,1),assemblies=new Set(),rimReaction=new V()
  let handMotion=null,handTrace=null,lastTurn=-Infinity
  let held=null,settled=0,pending=false,revision=0
  const settleSteps=19
@@ -18520,7 +18538,12 @@ function makeProps(T,room,fixtures,contact){
  function resolve(p,shape,u,point,depth){
   const other=shape?.g
   const b=other?.mobile&&other!==p?other:null
-  const support=u.z>.51
+  // Two sloping surfaces can cradle a small rim even when neither
+  // normal supports it on its own. Use their combined upward reaction
+  // for settling, but keep each impulse on its actual contact.
+  const rim=p.kind==='jewel'&&u.z>0
+  if(rim)rimReaction.add(u)
+  const support=u.z>.51||rim&&rimReaction.z>.51*rimReaction.length()
   if(support){if(p.seat)p.seat.index=-1;p.grounded=true;p.supportShape=shape;p.on=b?.dock||(other?.group&&!b?other:null)}
   if(b?.sleep&&!b.fixed&&(depth>.21||p.held)&&(!support||depth>.62))wake(b)
   const share=b&&!b.held&&!b.sleep&&!b.fixed?(p.held?.12:b.mass/(p.mass+b.mass)):1
@@ -18544,8 +18567,9 @@ function makeProps(T,room,fixtures,contact){
    }
   }
   if(support&&!p.held){
-   if(p.digit){
-    // Friction at a small curved contact couples sliding to rolling.
+   if(p.digit||p.kind==='jewel'){
+    // The thin rim of a ring and a fingertip both roll on a small
+    // curved contact. Centre damping alone leaves a spin at the rim.
     // Apply an opposing tangential impulse at the same lever arm.
     delta.crossVectors(p.spin,lever).add(p.velocity)
     if(b)delta.sub(b.velocity)
@@ -18645,6 +18669,7 @@ function makeProps(T,room,fixtures,contact){
   }
  }
  function project(p){
+  if(p.kind==='jewel')rimReaction.setScalar(0)
   if(p.z0<wardFloorZ)collision(p,null)
   const wall=wardWalk
   let dx=Math.max(0,wall.x0-p.x0)-Math.max(0,p.x1-wall.x1)
@@ -20341,7 +20366,7 @@ function makeRemnants(T,model,patient,loose,props){
 // silently alter the equipped levels of the older training courses.
 const roomKits={
  recycler:{name:'废料桶',price:680,where:'床尾右侧',tint:'#82d9cb',
-  desc:'可移动的废料池。可分类投入保留部位、已脱下的鞋袜和头饰、已移出的各类器官，12 秒内可取回。池水会随投入物变色、变浑。',
+  desc:'可移动的废料池。可分类投入保留部位、已脱下的外套、鞋袜、头饰和饰品，以及已移出的器官。12 秒内可取回。池水会随投入物变色、变浑。',
   art:'<path d="M7 11h26l-2 23H9zM5 7h30M15 6V3h10v3M14 17l1 11m5-11v11m6-11-1 11"/>'},
  rapid:{name:'快速康复',price:940,where:'监护车 · 绿键',tint:'#8fe5ae',
   desc:'拖动模式下，单击监护车上的绿色十字键。清醒时也能立即复原，沿用当前的断离保留设置。',
@@ -21015,6 +21040,7 @@ function makeDisposal(T,ward,patient,loose,remnants,workshop,field,headwear,coat
    attr.needsUpdate=true
   }
   pending.delete(r.key)
+  if(r.subject?.leaveBin===r.leaveBin&&r.leaveBin)delete r.subject.leaveBin
   if(r.kind==='prop')freeLoad(r.subject.key)
   if(r.kind==='organ')freeLoad(r.key)
   if(s.dissolving)delete s.dissolving[r.key]
@@ -21045,6 +21071,9 @@ function makeDisposal(T,ward,patient,loose,remnants,workshop,field,headwear,coat
    const elapsed=Number(s.dissolving?.[key])
    r={key,label,subject,kind,meshes:[],uniform:{value:0},time:Number.isFinite(elapsed)?clamp(elapsed,0,duration-1200):0}
    pending.set(key,r)
+   // A loose accessory can be worn again before the timer expires.
+   // Restore its materials and cancel this exact transfer immediately.
+   if(kind==='prop'&&subject.kind==='jewel')subject.leaveBin=r.leaveBin=()=>clear(r)
    if(kind==='prop')for(const b of subject.articulation?.bodies||[subject])effect(r,b.group)
    if(kind==='organ')effect(r,object)
    bathTint(T,r,patient)
@@ -21080,6 +21109,7 @@ function makeDisposal(T,ward,patient,loose,remnants,workshop,field,headwear,coat
    if(wear)for(const row of wear.values())visit(row.p,false)
    if(headwear)for(const p of headwear.loose.values())visit(p,false)
    if(coats)for(const p of coats.loose.values())visit(p,false)
+   if(patient.jewels)for(const p of patient.jewels.loose.values())visit(p,false)
    return
   }
   const organs=category==='organ'
@@ -23548,7 +23578,7 @@ function createControls(T,model,ward){
   list.length=barriers.length=bodyHits.length=roomHits.length=0
   model.traverseVisible(o=>{if(o.isMesh&&!o.userData.binding&&!(o.userData.sock&&dragMode)
    &&!(o.userData.coat&&s.grabThroughCoat===true&&intent!=='zipAim')
-   &&(!(o.userData.millinery||o.userData.coat)||equipment&&(dragMode||intent==='manual'||intent==='zipAim'||s.selected===12&&s.tweezerDrag))
+   &&(!(o.userData.millinery||o.userData.coat||o.userData.jewel)||equipment&&(dragMode||intent==='manual'||intent==='zipAim'||s.selected===12&&s.tweezerDrag))
    &&!(o.userData.lacquer&&(s.selected!==1||dragMode||intent==='manual')))list.push(o)})
   let h=ray.intersectObjects(list,false,bodyHits)[0]
   if(h?.object.userData.sectionMask){
@@ -23605,6 +23635,10 @@ function createControls(T,model,ward){
   }
   if(!h)return null
   const pt=h.point
+  if(h.object.userData.jewel){
+   const item=avatar.patient.jewels.worn.get(h.object.userData.jewel)
+   return item?{item,world:pt,distance:h.distance}:null
+  }
   if(h.object.userData.coat&&avatar?.coats?.item){
    const item=avatar.coats.item,z=item.fabric.zip
    return {item,world:pt,distance:h.distance,slider:!!z&&h.faceIndex>=z.first&&h.faceIndex<z.end}
@@ -23738,18 +23772,48 @@ function createControls(T,model,ward){
   reticle.firstElementChild.textContent=text
  }
  const propAxis=new T.Vector3()
- function clothing(item){return item.coat?avatar.coats:avatar.headwear}
+ function clothing(item){return item.jewel?avatar.patient.jewels:item.coat?avatar.coats:avatar.headwear}
+ function grabHit(x,y,e){
+  const intent=e.button===0?'tool':'manual'
+  const q=hit(x,y,true,intent)
+  if(q?.item||q?.machine||q?.binding||!dragMode&&e.button!==2&&!(s.selected===12&&s.tweezerDrag))return q
+  const jewels=typeof avatar!=='undefined'&&avatar?.patient?.jewels
+  if(!jewels||!jewels.worn.size&&!jewels.loose.size)return q
+  const pad=(e.pointerType==='touch'?9:4)*627/(target.clientWidth||627)
+  const snap=jewels.near(x,y,camera,pad)
+  if(!snap)return q
+  const seen=hit(snap.x,snap.y,true,intent)
+  cast(x,y)
+  return seen?.item===snap.item?seen:q
+ }
  function beginProp(q,x,y){
   const pt=new T.Vector3(q.world.x,-q.world.y,q.world.z)
   const item=q.item.attached?q.item:ward.props.begin(q.item,pt)
+  const depth=-q.world.clone().applyMatrix4(camera.matrixWorldInverse).z
   if(item.attached){
-   if(item.coat){
+   if(item.jewel){
+    const view=new T.Vector3(0,0,-1).applyQuaternion(camera.quaternion);view.y*=-1
+    const vertical=new T.Vector3(0,-1,0).applyQuaternion(camera.quaternion);vertical.y*=-1
+    const pixel=2*depth*Math.tan(camera.fov*Math.PI/360)/(target.clientWidth||627)
+    if(!clothing(item).begin(item,pt,view,vertical,pixel))return
+   }else if(item.coat){
     const view=new T.Vector3(0,0,-1).applyQuaternion(camera.quaternion);view.y*=-1
     clothing(item).begin(item,pt,view)
    }else clothing(item).begin(item,pt)
   }
-  carrying={...q,item,x,y,px:x,py:y,bottom:item.z0,lift:0,raise:0,travel:0,pt,
-   depth:-q.world.clone().applyMatrix4(camera.matrixWorldInverse).z}
+  carrying={...q,item,x,y,px:x,py:y,bottom:item.z0,lift:0,raise:0,travel:0,pt,depth}
+ }
+ function unclasp(){
+  if(!carrying?.item.jewel)return false
+  const free=clothing(carrying.item).detach(true)
+  if(!free)return false
+  const p=carrying
+  p.pt.copy(free.grasp).applyQuaternion(free.q).add(free.pos)
+  p.depth=-new T.Vector3(p.pt.x,-p.pt.y,p.pt.z).applyMatrix4(camera.matrixWorldInverse).z
+  p.x=p.px;p.y=p.py;p.travel=p.lift=p.raise=0
+  p.item=free;p.bottom=free.z0
+  hoverLabel(p.x,p.y,free.label+' · 已摘下',true)
+  return true
  }
  function adjustProp(angle=0,height=0,around='roll'){
   const p=carrying
@@ -23779,6 +23843,12 @@ function createControls(T,model,ward){
     p.turn=0
     if(!free){
      const grip=clothing(p.item).held,stretch=grip?.stress||0,coat=p.item.coat
+     if(p.item.jewel&&grip){
+      const msg=grip.ready?'松手摘下 · 回拖取消':stretch>.01?'继续拉动摘下 '+Math.min(99,Math.round(stretch*100))+'%':
+       '位置 '+grip.value.height+'% · '+(grip.value.turn||0)+'°'
+      hoverLabel(x,y,jewelKinds[p.item.slot.kind].name+' · '+msg,true)
+      return
+     }
      const cuff=grip?.slide
      const msg=coat?(cuff?.moved?(cuff.side?'左袖':'右袖')+' · '+coatSleeveLabel(cuff.length):'拉动衣料'):
       stretch>.22?'摘下 '+Math.round(stretch*100)+'%':'移位'
@@ -23824,7 +23894,10 @@ function createControls(T,model,ward){
  function release(coast=false){
   if(carrying){
    if(carrying.zip)avatar.coats.endZip()
-   else if(carrying.item.attached)clothing(carrying.item).finish()
+   else if(carrying.item.jewel){
+    const free=clothing(carrying.item).finish(false,coast)
+    if(free)say('已摘下'+free.label+'。可以捡起或用「投入服饰」回收。')
+   }else if(carrying.item.attached)clothing(carrying.item).finish()
    else if(carrying.item.mobile)ward.props.release(coast)
    carrying=null;reticle.style.display='none'
    syncLayout();save()
@@ -24191,7 +24264,7 @@ function createControls(T,model,ward){
    if(s.selected===0&&!mode&&!dragMode&&e.button===0&&!e.ctrlKey&&!e.altKey&&!e.shiftKey&&actions.bladePress(x,y,hit,e)){
     ignoreClick=true;gesture='tool';return
    }
-   const q=mode?null:hit(x,y,true,e.button===0?'tool':'manual')
+   const q=mode?null:grabHit(x,y,e)
    if(e.button===1||e.shiftKey&&!(q&&(dragMode||e.button===2))||mode&&e.button===2)gesture='pan'
    else if(e.ctrlKey||e.altKey)gesture=e.ctrlKey?'roll':'orbit'
    else if(!mode&&dragMode&&e.button===0&&ward.machine?.current?.aiming&&!q?.machine?.startsWith('dart')&&
@@ -24229,7 +24302,7 @@ function createControls(T,model,ward){
     const {item}=q
     if(item.mobile)beginProp(q,x,y)
     else carrying={...q,x,y,px:item.x,py:item.y,dz:ray.ray.direction.z}
-    hoverLabel(x,y,item.label,true)
+    hoverLabel(x,y,item.jewel?'顺向移位 · 横拖转动 · 拉过边缘摘下':item.label,true)
    }else if(q?.patch&&e.button===0)gesture='tool'
    else if(q?.patch)gesture='orbit'
    else if(!mode&&q&&(dragMode||e.button===2)&&actions.gripAt(x,y,q,e,true)){
@@ -24345,7 +24418,7 @@ function createControls(T,model,ward){
     hoverLabel(x,y,q.station==='recycler'?'投入全部保留部位':q.station==='recyclerWear'?'投入服饰':q.station==='recyclerOrgan'?'投入器官':roomKits[q.station].name+' · 单击',true);target.style.cursor='pointer'
    }
    else if(q?.zip){hoverLabel(x,y,'镊子 · 夹住拉链头',true);target.style.cursor='grab'}
-   else if(q?.item)hoverLabel(x,y,q.item.label+(q.item.coat?' · 拖动衣料，沿手臂推拉袖口':q.item.attached?' · 轻拖移位，拉远摘下':s.selected===12&&!dragMode&&(!s.tweezerDrag||!q.item.mobile)?' · 拖动转镜':' · 拖动'),true)
+   else if(q?.item)hoverLabel(x,y,q.item.label+(q.item.jewel?' · 拖动移位，拉过边缘摘下':q.item.coat?' · 拖动衣料，沿手臂推拉袖口':q.item.attached?' · 轻拖移位，拉远摘下':s.selected===12&&!dragMode&&(!s.tweezerDrag||!q.item.mobile)?' · 拖动转镜':' · 拖动'),true)
    else if(q?.attire)hoverLabel(x,y,q.attire.mesh.name+(q.attire.kind==='shoe'?' · 拖动脱下':
     s.selected===7||s.selected===19?' · 请移向袜面内侧':' · 镊子 / 尖嘴钳'),true)
    else if(q&&!dragMode)hoverLabel(x,y,contactLabel(q),false)
@@ -24447,7 +24520,7 @@ function createControls(T,model,ward){
   for(const name of ['onpointerdown','onpointermove','onpointerup','onwheel'])target[name]=timedGrip(target[name])
   reset()
  }
- return {camera,renderCamera,place,resize,postures,frameLift,flip:turns.flip,canFlip:turns.canFlip,canPin,pinDrag,install,toggle,hit,state,reset,panorama,beginGrip,linkGrip,unlinkGrip,moveGrip,orbit,cancel,restoreLayout,get carrying(){return carrying?.item},get mode(){return mode},get moving(){return !!active.size}}
+ return {camera,renderCamera,place,resize,postures,frameLift,flip:turns.flip,canFlip:turns.canFlip,canPin,pinDrag,unclasp,install,toggle,hit,state,reset,panorama,beginGrip,linkGrip,unlinkGrip,moveGrip,orbit,cancel,restoreLayout,get carrying(){return carrying?.item},get mode(){return mode},get moving(){return !!active.size}}
 }
 </script>
 <script>// Add locally refined regions without indexing beyond the original
@@ -27984,7 +28057,7 @@ function makeFeatures(T,scan,source,stamp,locks){
    const limit=Math.min(1,1.19/Math.max(.01,Math.hypot(gx,gy)))
    const roll=simulation.machine?.current?.distress||0,blank=face.blank
    last.x=gx*limit*(1-blank)*(1-roll)
-   last.y=lerp(lerp(gy*limit*(gy<0?.096:.126),.21*.065,blank),-.49,roll)/.126
+   last.y=lerp(lerp(gy*limit*(gy<0?.096:.126),.21*.065,blank),loadExpression.pitch,roll)/.126
   }
   const direction=passive&&slackFace.active?slackFace:last
   const a=-direction.x*.165,b=direction.y*.126
@@ -28037,7 +28110,7 @@ function makeFeatures(T,scan,source,stamp,locks){
    if(!passive){
     const flinch=f.flinch*(reaction.side===d?1.28:.82)
     const natural=clamp(f.blink+d*waking.skew+flinch+.21*(bitePreview?0:Math.max(0,stress-face.alarm))+.56*hurt,0,1)
-    const active=Math.max(lidPreview??lerp(lerp(natural,.12,strain),1,droop),smooth(.06,.552,bite))
+    const active=Math.max(lidPreview??lerp(lerp(natural,loadExpression.blink,strain),1,droop),smooth(.06,.552,bite))
     lid=lerp(active,lerp(.258+d*.018+.09*hurt,1,droop),blank)
     if(record)last.lids[i]=lid
    }else if(relaxing)lid=lerp(clamp(f.blink+d*slackFace.skew,0,1),1,droop*tone)
@@ -28493,7 +28566,7 @@ vec3 innerContact(vec3 base,vec2 p,vec4 hit,vec2 tangent,float edge,inout float 
  wet=mix(wet,kind>4.5&&kind<5.5?.013:.26+.47*band,broad);
  return outTint;
 }
-vec3 ocular(vec2 p,vec3 base,out float wet){
+vec3 ocular(vec2 p,vec3 base,vec3 skinGain,out float wet){
  float side=sign(p.x-.46),x=abs(p.x-.46),y=p.y;
  float u=clamp((x-15.18)/7.27,-1.,1.);
  float a=max(0.,1.-u*u);
@@ -28531,7 +28604,9 @@ vec3 ocular(vec2 p,vec3 base,out float wet){
  skin*=1.-cheekRise*(vec3(.018,.129,.102)+hatch*vec3(.072,.107,.086));
  float recover=smoothstep(.0,.45,shut);
  float restore=smoothstep(top-6.25,top-4.57,y)*(1.-smoothstep(bottom+.16,bottom+1.26,y));
- vec3 lid=mix(base,skin,max(restore,recover));
+ // Base is the tinted scan. Match the reconstructed lid to it before
+ // applying the independent lash, tear line and moving globe colours.
+ vec3 lid=mix(base,skin*skinGain,max(restore,recover));
  // Transport the true liner, including the tapered wing, with the lid.
  vec3 ink=originalAt(vec2(p.x,top+h*(1.+.43*shut)));
  float weight=(1.-smoothstep(.027,.16,ink.r))*smoothstep(-3.35,-1.65,h)*(1.-feather(h-.11));
@@ -28606,7 +28681,7 @@ vec3 ocular(vec2 p,vec3 base,out float wet){
  wet=mix(lidWet,.31+.26*lowerTear,mask);
  return mix(lid,globe,mask);
 }
-vec3 oralSurface(vec2 p,vec3 base,out float moist){
+vec3 oralSurface(vec2 p,vec3 base,vec3 skinGain,out float moist){
  float gap=oral.x,stress=oral.y,c=clenched;
  float width=4.41+stress*.72+gap*.53+1.085*c-.46*defocus;
  float u=(p.x-.57)/width;
@@ -28631,7 +28706,7 @@ vec3 oralSurface(vec2 p,vec3 base,out float moist){
  // Keep the original lip seam when closed or when clenching the jaw.
  if(gap>.174&&c<.43&&d>.321&&abs(u)<.908)discard;
  float opening=feather(d)*smoothstep(.06,.48,lower-upper);
- vec3 skin=skinAt(p);
+ vec3 skin=skinAt(p)*skinGain;
  float rose=taper*bell((d+.18)/.76);
  float flare=smoothstep(.0,.47,abs(lipPin.y))*arc*taper;
  skin=mix(skin,vec3(.69,.206,.265),.31*rose);
@@ -50545,6 +50620,7 @@ function makeApparatus(T,room,fixtures){
   m.lever=m.speed=m.bladeV=m.goal=m.gate=m.swing=m.sway=m.drop=m.paid=m.feed=m.slack=0
   m.ticks=m.heat=m.tension=m.elapsed=m.angle=m.blade=0
   m.load=m.exposure=m.distress=m.rigid=m.effort=0;m.stage=''
+  m.suspendedGaze=false
   m.inStock=m.buckled=m.drive=m.brake=m.waiting=m.opening=m.struck=m.fire=m.release=false
   if(m.contacts)reopen()
  }
@@ -50591,6 +50667,7 @@ function makeApparatus(T,room,fixtures){
   m.drive=m.fire=m.brake=false
   m.speed=0
   m.tension=m.ticks=m.load=m.exposure=m.distress=m.rigid=m.effort=m.slack=m.feed=m.paid=0
+  m.suspendedGaze=false
   if(!stowing){draw();awake();inform('release')}
  }
  function unload(){
@@ -50652,7 +50729,9 @@ function makeApparatus(T,room,fixtures){
   const contact=footSoft(36,10,vec.distanceTo(reachPalm))
   m.gripDrive[id]=contact*m.effort
   m.gripPhase[id]=beat
-  bodyVector(reachWrist,d,sig*(.88-.18*close),.52+.20*close,.37+.12*reach,false,113)
+  // Keep the wrists below the fingers. A lateral approach would put
+  // the target along the fingers, beyond what pronation can correct.
+  bodyVector(reachWrist,d,sig*(.55-.18*close),.9+.20*close,.22+.12*reach,false,113)
   // Target the pad in front of the knuckles. The fingertip end of
   // the last link needs room to pass the contact as the fingers curl.
   reachPalm.addScaledVector(reachWrist.setLength(hand),-.16)
@@ -50673,18 +50752,24 @@ function makeApparatus(T,room,fixtures){
   reachElbow.projectOnPlane(reachAxis).setLength(Math.sqrt(Math.max(0,a*a-along*along)))
   reachElbow.addScaledVector(reachAxis,along).add(shoulder)
   const gain=m.effort*(.86+.14*Math.cos(beat*.76))
-  // Align the flexion plane to the forearm, so the palm can face the
-  // loop without demanding an anatomically impossible sideways bend.
-  vec.subVectors(reachPalm,reachWrist).normalize()
-  delta.subVectors(reachElbow,reachWrist)
+  // Project an inward, slightly posterior normal into the actual
+  // metacarpal frame used by the finger solver. A plane alone leaves
+  // the two faces of the hand indistinguishable after pronation.
+  vec.set(end.x-wrist.x,end.y-wrist.y,nodeHeight(id,end)-nodeHeight(id,wrist)).normalize()
+  bodyVector(delta,d,-sig,0,-.64,false,113)
   const palm=c.edges[2],xy=Math.hypot(vec.x,vec.y)
-  if(xy>.01){
+  if(xy>.001){
    const sideways=(vec.y*delta.x-vec.x*delta.y)/xy
-   const inward=xy*delta.z-(vec.x*delta.x+vec.y*delta.y)*vec.z/xy
-   let angle=wrap(Math.atan2(-sideways,inward)-(palm.mount||0))
-   if(Math.abs(angle)>1.68)angle-=Math.sign(angle)*Math.PI
+   const down=(vec.x*delta.x+vec.y*delta.y)*vec.z/xy-xy*delta.z
+   const drive=gain*footSoft(.015,.3,sideways*sideways+down*down)
+   let angle=wrap(Math.atan2(sideways,down)-(palm.mount||0))
+   // Keep the same anatomical stop across the +/- pi seam. Share
+   // the last part of the turn with the arm, within the usual limits.
+   if(angle*sig>2.5)angle-=sig*2*Math.PI
+   const twist=clamp(angle-wristAngle(c,angle),-.31,.31)
+   c.rollV=(c.rollV||0)+.45*drive*twist
    palm.live=true
-   palm.rollV=clamp(.6*(palm.rollV||0)+gain*.16*(angle-(palm.roll||0)),-.14,.14)
+   palm.rollV=clamp(.6*(palm.rollV||0)+drive*.21*(wristAngle(c,angle)-(palm.roll||0)),-.14,.14)
   }
   for(let j=0;j<3;j++){
    const p=c.nodes[j+1]
@@ -50731,6 +50816,7 @@ function makeApparatus(T,room,fixtures){
  // or taking it out interrupts the reaction without a pending timer.
  function response(){
   m.gripDrive?.fill(0)
+  if(s.health||!m.engaged||neckJoint.mark||trunk.upper.gone)m.suspendedGaze=false
   const active=!isDown()&&m.engaged&&!neckJoint.mark&&!trunk.upper.gone
   const t=active?m.tension:0
   m.load=lerp(m.load,m.tension,m.tension>m.load?.31:.21)
@@ -51358,6 +51444,9 @@ function apparatusImpact(T,patient,m,type,contact){
   s.pain=clamp(s.pain+pain,0,vitalCap('pain'))
   s.mind=clamp(s.mind-shock,0,vitalCap('mind'))
   chargeHealth(harm,lethal)
+  // Latch only the terminal load event, never a collapse from a tool
+  // or a body placed here afterwards. Slack alone keeps the loop on.
+  if(type==='tension'&&!s.health)m.suspendedGaze=true
   power=Math.round(power*(1+.25*s.level))
   s.power+=power;s.total+=power;s.taps++
  }else power=0
@@ -57187,7 +57276,11 @@ function jewelValue(style,v={}){
  const def=jewelStyles[style]
  const norm=(n,fallback)=>Number.isFinite(n)?clamp(Math.round(n),0,100):fallback
  const tone=typeof v.tone==='string'&&/^#[\da-f]{6}$/i.test(v.tone)?v.tone.toLowerCase():def.tone
- return {style,tone,height:norm(v.height,50),pressure:def.press?norm(v.pressure,def.press):0}
+ const value={style,tone,height:norm(v.height,50),pressure:def.press?norm(v.pressure,def.press):0}
+ // Keep the canonical encoding of older saved outfits when facing forward.
+ const turn=Number.isFinite(v.turn)?((Math.round(v.turn)%360+540)%360)-180:0
+ if(turn)value.turn=turn
+ return value
 }
 function cleanJewels(v){
  const clean={}
@@ -57196,6 +57289,33 @@ function cleanJewels(v){
   if(typeof style==='string'&&Object.hasOwn(jewelStyles,style)&&jewelStyles[style].kind===slot.kind)clean[key]=jewelValue(style,row)
  }
  return clean
+}
+
+// There can be one loose copy of each design per mount. Validate a
+// saved pose before constructing a physical item, independent of books.
+function readLooseJewels(){
+ const clean={}
+ for(const [key,row] of Object.entries(s.floorJewels||{})){
+  const slot=row?.slot,style=row?.value?.style
+  if(typeof slot!=='string'||typeof style!=='string'||!Object.hasOwn(jewelSlots,slot)||!Object.hasOwn(jewelStyles,style)||
+     key!==slot+'-'+style||jewelStyles[style].kind!==jewelSlots[slot].kind||
+     s.jewels[slot]?.style===style||!Array.isArray(row.pose)||row.pose.length!==7||
+     !row.pose.every(Number.isFinite)||!row.pose.slice(3).every(v=>Math.abs(v)<=1.001))continue
+  const pose=row.pose.slice()
+  if(Math.hypot(...pose.slice(3))<.01)continue
+  clean[key]={slot,value:jewelValue(style,row.value),pose}
+ }
+ s.floorJewels=clean
+ // Ignore transfers whose matching object was discarded during load,
+ // so a later removal of the same design starts with a fresh timer.
+ for(const [field,prefix] of [['binLoads','jewel-'],['dissolving','p-jewel-']]){
+  const records=s[field]
+  if(!records)continue
+  for(const key of Object.keys(records)){
+   if(key.startsWith(prefix)&&!Object.hasOwn(clean,key.slice(prefix.length)))delete records[key]
+  }
+  if(!Object.keys(records).length)delete s[field]
+ }
 }
 
 // The local frame uses +Y along the limb, +Z out through the clasp.
@@ -57211,13 +57331,15 @@ function makeJewelry(T,parent,patient){
  const axis=new V(),u=new V(),v=new V(),mid=new V(),tmp=new V(),end=new V(),mat=new M()
  const gravity=new V(0,0,-1),orientation=new T.Quaternion()
  const shapes=new Map()
- let moving=false,lastTime,table,lastSet
+ let moving=false,lastTime,table,lastSet,grip=null,props,owner
+ const loose=new Map()
  function changed(){
-  if(lastSet!==s.jewels)return true
+  if(grip||lastSet!==s.jewels||props&&owner!==s.floorJewels)return true
   let count=0
   for(const key in lastSet){
    const row=worn.get(key),v=lastSet[key]
-   if(!row||row.style!==v.style||row.tone!==v.tone||row.height!==v.height||row.pressure!==v.pressure)return true
+   if(!row||row.style!==v.style||row.tone!==v.tone||row.height!==v.height||row.pressure!==v.pressure||
+    row.turn!==v.turn||row.pull)return true
    count++
   }
   return count!==worn.size
@@ -57371,13 +57493,14 @@ function makeJewelry(T,parent,patient){
   geometry.boundingSphere=new T.Sphere(new V(),60)
   add(row.group,geometry,row.bandMat)
  }
- function make(key,value){
+ function make(key,value,attached=true){
   const def=jewelStyles[value.style],group=new T.Group(),slot=jewelSlots[key]
   const row={key,def,group,slot,style:value.style,scan:new Float32Array(N*3),surface:new Float32Array(N*3),
    center:new V(),normal:new V(),axis:new V(),offset:0,speed:0,
+   label:jewelKinds[slot.kind].name+' · '+def.name,mobile:true,jewel:true,attached,
    gold:metal(0xffd687),color:metal(value.tone,def.press?16:57),gem:metal(0x6eabd7,87)}
   group.name='Jewel '+key
-  root.add(group);worn.set(key,row)
+  if(attached){root.add(group);worn.set(key,row)}
   if(def.form==='chain'||def.form==='pearls'){
    const chain=def.form==='chain'
    const num=row.count=2*Math.round(Math.PI*(jewelKinds[slot.kind].r+def.width*.57)/(def.width*(chain?.92:1.04)))
@@ -57388,12 +57511,23 @@ function makeJewelry(T,parent,patient){
    field.receiveShadow=true;group.add(field)
   }else band(row)
   ornament(row)
+  group.traverse(o=>{
+   if(!o.isMesh)return
+   if(attached)o.userData.jewel=key
+   // Instance positions, not just the source bead's local bounds,
+   // determine visibility when the ring is lying in the room.
+   if(o.isInstancedMesh)o.userData.deforms=true
+  })
   return row
  }
- function drop(row){
-  root.remove(row.group)
+ function dispose(row){
   row.bandMat?.dispose();row.geo?.dispose();row.links?.dispose();row.stem?.dispose()
   row.color.dispose();row.gold.dispose();row.gem.dispose()
+ }
+ function drop(row){
+  if(grip?.item===row)grip=null
+  root.remove(row.group)
+  dispose(row)
   worn.delete(row.key)
  }
  function dye(row,tone){
@@ -57472,10 +57606,12 @@ function makeJewelry(T,parent,patient){
   const start=slot.f===4?.69:slot.f===3?.6:a
   return 263+bone[1]+bone[5][0]*lerp(start,b,t/100)
  }
- function focus(key){
+ function focus(key,reference=false){
   const slot=jewelSlots[key],row=worn.get(key)
   const span=jewelKinds[slot.kind].span
-  if(row?.group.visible){
+  // Frame the middle of the available travel during fitting. Following
+  // the clasp as it rotates would visually undo the player's adjustment.
+  if(!reference&&row?.group.visible){
    mid.copy(row.center);axis.copy(row.axis);u.copy(row.normal)
   }else if(!locate(slot,bindHeight(slot,50)))return {center:mid.set(314,190,3),span:460}
   // Frame the selected piece from its outward normal even if the
@@ -57488,6 +57624,10 @@ function makeJewelry(T,parent,patient){
  // relative to the moving anchor. Joint stops bound travel in bind space.
  function slip(row,dt,range,y){
   if(!row.def.slip)return y
+  if(grip?.item===row){
+   row.prevAnchor?.copy(mid);row.speed=0
+   return clamp(y+row.offset,range[0],range[1])
+  }
   const {prevAnchor}=row
   if(!prevAnchor){row.prevAnchor=mid.clone();return y}
   const shift=tmp.subVectors(mid,prevAnchor)
@@ -57524,6 +57664,10 @@ function makeJewelry(T,parent,patient){
   if(!locate(slot,base))return false
   const y=slip(row,dt,catalog.range,base)
   if(y!==base&&!locate(slot,y))return false
+  if(value.turn){
+   u.applyAxisAngle(axis,value.turn*Math.PI/180)
+   v.crossVectors(axis,u).normalize()
+  }
   const chain=id?segmentAt(id,y):null,version=patient.surfaceIndex.version
   const r=f!=null?handBones[f][3]:catalog.r
   if(!row.contact||row.contact.chain!==chain||row.contact.version!==version||
@@ -57534,7 +57678,7 @@ function makeJewelry(T,parent,patient){
     data:{region:id,bind:[314,base,0]},chain,neck:!id,node:row.node,pin:f!=null?{op:{f}}:null
    })
   }
-  const pitch=def.width*.5,depth=value.pressure*.01,layer=textile(slot,y)
+  const pitch=def.width*.5,depth=value.pressure*.01*(1-row.pull*.85),layer=textile(slot,y)
   // Sample the compressed surface, then roll back just this band if
   // the centre no longer has a supporting cross-section.
   const contact=row.contact
@@ -57564,7 +57708,8 @@ function makeJewelry(T,parent,patient){
   for(let i=0;i<3*N;i++){
    const j=i%N
    const a=scan[j?i-1:i+N-1],b=scan[j+1===N?i-N+1:i+1]
-   surface[i]=Math.max(scan[i],.38*(a+b)+.24*scan[i])+extra
+   const lift=row.pull?row.pull*Math.min(6,r*.33)*Math.max(0,cs[j]*grip.nz+sn[j]*grip.nx)**2:0
+   surface[i]=Math.max(scan[i],.38*(a+b)+.24*scan[i])+extra+lift
   }
   return true
  }
@@ -57665,6 +57810,255 @@ function makeJewelry(T,parent,patient){
   head.quaternion.setFromUnitVectors(down,dir)
   row.stem.quaternion.copy(head.quaternion)
  }
+ // A free band keeps its colour and details. Relax the fitted contour
+ // to an ellipse and give the rim its own rounded arc contacts, leaving
+ // the hole open. All coordinates here use the room's positive Y down.
+ function relax(row){
+  const {slot,def,surface,group}=row,kind=slot.kind,chain=!!row.links
+  const size=kind==='ring'?handBones[slot.f][3]:jewelKinds[kind].r
+  const a=size*(chain?1.16:1)+.22,b=size*(chain?.81:1)+.22
+  const lip=chain?def.width*(def.form==='chain'?.39:.47):kind==='ring'?.28:.49
+  const radius=t=>1/Math.hypot(Math.sin(t)/a,Math.cos(t)/b)
+  row.fall=0
+  for(let i=0;i<N;i++)surface[i]=surface[N+i]=surface[2*N+i]=radius(i*TAU/N)
+  if(chain)thread(row)
+  else sew(row)
+  const contacts=[],count=kind==='ring'?8:12
+  const rim=chain?def.width*.88:kind==='ring'?.74:1.32
+  const point=t=>new V(Math.sin(t),0,Math.cos(t)).multiplyScalar(radius(t)+lip)
+  for(let i=0;i<count;i++){
+   const lo=point((i-.5)*TAU/count),hi=point((i+.5)*TAU/count)
+   const center=lo.clone().lerp(hi,.5),dir=hi.sub(lo)
+   contacts.push({center:center.toArray(),size:[dir.length()+rim*.56,def.width,rim],
+    q:new T.Quaternion().setFromAxisAngle(down,Math.atan2(-dir.z,dir.x)),round:rim*.44})
+  }
+  if(row.pivot){
+   const {head,pivot,stem}=row,r=head.scale.x,len=def.swing||0
+   pivot.position.set(0,0,b+(chain?def.width*.66:lip+.19))
+   // Unloaded pendants lie outward from the loop. Keep their connector
+   // and charm in the same contact frame when picking them up again.
+   if(len){
+    head.position.set(0,0,len)
+    stem.rotation.x=head.rotation.x=Math.PI/2
+    contacts.push({center:[0,0,pivot.position.z+len*.5],size:[1.18,1.18,len],round:.57})
+   }
+   const width=def.ornament==='bow'?3.5:def.ornament==='rose'?2.7:2
+   contacts.push({center:[0,0,pivot.position.z+len+r*.19],size:[width*r,len?r*1.18:2*r,len?2*r:1.2*r],round:r*.53})
+  }
+  group.updateMatrix()
+  return contacts
+ }
+ const token=(key,value)=>key+'-'+value.style
+ function recall(id){
+  const p=loose.get(id)
+  if(!p)return false
+  if(owner===s.floorJewels){
+   delete owner[id]
+   p.leaveBin?.()
+   if(s.binLoads?.[p.key]){
+    delete s.binLoads[p.key]
+    if(!Object.keys(s.binLoads).length)delete s.binLoads
+   }
+   if(s.dissolving){
+    delete s.dissolving['p-'+p.key]
+    if(!Object.keys(s.dissolving).length)delete s.dissolving
+   }
+  }
+  loose.delete(id);props.remove(p)
+  return true
+ }
+ function spawn(id,record){
+  const {slot,value,pose}=record
+  const row=make(slot,value,false),{group,def}=row
+  dye(row,value.tone)
+  const shapes=relax(row)
+  group.position.fromArray(pose).clamp(new V(wardWalk.x0,wardWalk.y0,wardFloorZ),new V(wardWalk.x1,wardWalk.y1,wardPoseZ))
+  group.quaternion.fromArray(pose,3).normalize()
+  const mass={thigh:.33,ankle:.13,wrist:.105,ring:.036,neck:.19}[def.kind]
+  const p=props.add('jewel-'+id,row.label,group,{record:false,kind:'jewel',mass,shapes})
+  p.jewelRow=row
+  p.dispose=()=>dispose(row)
+  p.recycle=()=>recall(id)
+  p.savePose=()=>{
+   if(owner!==s.floorJewels||loose.get(id)!==p)return
+   p.pos.toArray(pose);p.q.toArray(pose,3)
+  }
+  loose.set(id,p);props.wake(p);p.savePose()
+  group.updateWorldMatrix(true,true)
+  return p
+ }
+ function syncLoose(){
+  if(!props)return
+  if(owner!==s.floorJewels){
+   grip=null
+   for(const id of loose.keys())recall(id)
+   owner=s.floorJewels??={}
+   for(const [id,record] of Object.entries(owner))spawn(id,record)
+  }
+  // Trying a different design, then using Reset, must not eat an item
+  // or cancel a running bin timer. Reconcile on leaving the fitting room.
+  if(loose.size&&!dialog.open)for(const [key,value] of Object.entries(s.jewels||{}))recall(token(key,value))
+ }
+ function connect(roomProps){
+  props=roomProps
+  syncLoose()
+ }
+ function placeFree(key,value,point,q){
+  const id=token(key,value)
+  if(loose.has(id))return loose.get(id)
+  const pose=[...point.toArray(),...q.toArray()]
+  return spawn(id,owner[id]={slot:key,value:jewelValue(value.style,value),pose})
+ }
+ function fromCloset(before){
+  if(!props)return
+  syncLoose()
+  // Only pieces actually removed in this visit go to the floor. A
+  // change of colour or a swap is a fitting, not another physical copy.
+  for(const [key,value] of Object.entries(before)){
+   if(s.jewels[key])continue
+   const slot=jewelSlots[key],r=jewelKinds[slot.kind].r
+   if(!locate(slot,bindHeight(slot,value.height)))continue
+   const sign=slot.id?side(slot.id):1
+   const point=mid.clone()
+   point.x+=sign*(r*2+18)
+   point.z+=r+10
+   if(slot.f!=null)point.y+=slot.f*10
+   placeFree(key,value,point,new T.Quaternion().setFromAxisAngle(right,Math.PI/2))
+  }
+ }
+ function clear(){
+  for(const id of loose.keys())recall(id)
+ }
+
+ // Freeze the guide at pointer-down. Gravity and the underlying bone
+ // can still move; neither counts towards the player's removal gesture.
+ function begin(item,point,view=new V(0,0,-1),vertical=new V(0,1,0),pixel=.28,fitting=false){
+  if(grip||!props||!root.visible||!item?.group.visible||worn.get(item.key)!==item)return false
+  const value=s.jewels[item.key]
+  if(value?.style!==item.style)return false
+  const axis=item.axis.clone(),guide=axis.clone().projectOnPlane(view)
+  const projection=guide.length()
+  if(projection<.14)guide.copy(vertical)
+  else guide.normalize()
+  const across=new V().crossVectors(view,guide).normalize()
+  const local=point.clone().sub(item.center).applyQuaternion(item.group.quaternion.clone().invert())
+  const radius=Math.hypot(local.x,local.z)||1
+  const length=bindHeight(item.slot,100)-bindHeight(item.slot,0)
+  // A tiny finger chart still gets enough screen travel for fine input.
+  const span=clamp(length*projection,pixel*45,pixel*245)
+  const reach=jewelKinds[item.slot.kind].r
+  grip={item,base:value,value,local,guide,across,span,view:view.clone(),point:point.clone(),
+   fitting,path:fitting?null:dragTrace(0,0,0),
+   nx:local.x/radius,nz:local.z/radius,delta:new V(),stress:0,turn:0,edge:0,
+   slack:clamp(reach*1.7+item.def.width,pixel*58,pixel*104),pixel}
+  return true
+ }
+ function move(delta,height=0,angle=0){
+  if(!grip)return
+  const g=grip,{item,guide,across,span,base,slack,pixel}=g
+  const d=g.delta.set(delta.x,-delta.y,delta.z+height)
+  g.turn+=angle
+  const along=d.dot(guide),cross=d.dot(across)
+  const wanted=base.height+100*along/span
+  const stop=clamp(wanted,0,100)
+  // Turn the clasp around the fitted cross-section. Sideways motion
+  // alone never opens a clasp, even during a twist or a long swipe.
+  const radians=cross/Math.max(pixel*54,jewelKinds[item.slot.kind].r*1.6)+g.turn
+  g.value=jewelValue(base.style,{...base,height:stop,turn:(base.turn||0)+radians*180/Math.PI})
+  if(g.fitting)return
+  g.path.point(d.x,d.y,d.z)
+  const extra=(wanted-stop)*span/100
+  const edge=Math.sign(extra)
+  // Require further outward motion past the stop. A single noisy
+  // event followed by sub-pixel jitter cannot unlatch the band.
+  if(!edge||edge!==g.edge){
+   g.edge=edge
+   g.threshold=Math.max(slack,Math.abs(extra)+pixel*8)
+  }
+  const tension=Math.abs(extra)/g.threshold
+  g.stress=tension
+  g.ready=tension>=1
+  g.pull=clamp(tension,0,1)
+ }
+ function detach(carry=false){
+  if(!grip||grip.fitting)return
+  const g=grip,{item,value,base,local}=g,{key,group,slot}=item
+  if(s.jewels[key]!==base||!group.visible||!root.visible){
+   grip=null
+   return
+  }
+  const q=group.quaternion.clone()
+  const aim=g.delta.clone()
+  const dir=aim.clone().projectOnPlane(item.axis)
+  const reach=jewelKinds[slot.kind].r
+  // Open the clasp towards the camera, clear the supporting limb and
+  // hand the actual grabbed point to the shared free-body solver.
+  const lift=g.view.clone().negate().projectOnPlane(item.axis)
+  if(lift.lengthSq()<.04)lift.copy(item.normal)
+  lift.normalize()
+  if(dir.lengthSq()<1)dir.copy(lift)
+  else dir.normalize().addScaledVector(lift,.82).normalize()
+  if(dir.z<-.1)dir.copy(lift)
+  const pos=g.point.clone().add(aim).sub(local.clone().applyQuaternion(q))
+  const separation=pos.clone().sub(item.center).dot(dir)
+  pos.addScaledVector(dir,Math.max(0,reach*2+item.def.width*.6+2-separation))
+  const baseZ=bedPresent()&&!belowBed(pos.x,pos.y,pos.z)?mattressZ:wardFloorZ
+  pos.z=Math.max(pos.z,baseZ+reach+3)
+  delete s.jewels[key]
+  // A quick button release may precede the first posed drag frame.
+  // Force the next skin update to restore the pressure imprint.
+  grip=null;lastSet=null
+  const p=placeFree(key,value,pos,q)
+  drop(item)
+  if(carry)return props.begin(p,local.clone().applyQuaternion(p.q).add(p.pos))
+  // Transfer the last deliberate hand motion. The clearance correction
+  // and spring opening are not part of that velocity. An off-centre
+  // pull shares its impulse between translation and tumbling.
+  const lever=local.clone().applyQuaternion(p.q)
+  p.velocity.copy(g.path.velocity(5.4))
+  p.spin.crossVectors(lever,p.velocity).multiplyScalar(1/Math.max(1,reach*reach+lever.lengthSq())).clampLength(0,.125)
+  p.velocity.sub(tmp.crossVectors(p.spin,lever))
+  return p
+ }
+ function finish(cancel=false,release=false){
+  if(!grip)return
+  const {item,base,value,ready}=grip
+  if(!cancel&&s.jewels[item.key]===base){
+   if(release&&ready)return detach()
+   s.jewels[item.key]=value
+  }
+  grip=null
+ }
+
+ // Resolve tiny targets in screen space only on pointer-down. Sample
+ // actual band or link surfaces, never the empty centre of the loop.
+ // The controller re-casts through the best sample to test occlusion.
+ function near(x,y,camera,pad){
+  let best=null,d2=pad*pad
+  const sample=new V(),matrix=new M()
+  function consider(row,item){
+   if(!row.group.visible)return
+   const {geo,links}=row
+   const n=links?links.count:N
+   for(let i=0;i<n;i++){
+    if(links){
+     links.getMatrixAt(i,matrix)
+     sample.set(0,row.def.form==='chain'?1:0,0).applyMatrix4(matrix)
+    }else{
+     const pos=geo.attributes.position
+     sample.fromBufferAttribute(pos,4*N+i).lerp(end.fromBufferAttribute(pos,4*N+(i+1)%N),.35)
+    }
+    sample.applyMatrix4(row.group.matrixWorld).project(camera)
+    if(sample.z>1||sample.z< -1)continue
+    const px=(1+sample.x)*313.5,py=(1-sample.y)*313.5
+    const score=(x-px)**2+(y-py)**2
+    if(score<d2){best={x:px,y:py,item};d2=score}
+   }
+  }
+  if(root.visible)for(const row of worn.values())consider(row,row)
+  for(const p of loose.values())consider(p.jewelRow,p)
+  return best
+ }
  function restore(){
   const changed=pressed.length>0
   while(pressed.length)pressed.pop().revert()
@@ -57672,7 +58066,8 @@ function makeJewelry(T,parent,patient){
  }
  function pose(t,inside,rows){
   if(rows)table=rows
-  moving=false
+  syncLoose()
+  moving=!!grip
   const dt=lastTime==null||t-lastTime>350?0:clamp((t-lastTime)*.001,0,.08)
   lastTime=t
   const requested=lastSet=s.jewels
@@ -57680,10 +58075,11 @@ function makeJewelry(T,parent,patient){
   root.visible=false
   if(inside||!requested)return false
   for(const key in requested){
-   const value=requested[key]
+   const held=grip?.item.key===key&&requested[key]===grip.base
+   const value=held?grip.value:requested[key]
    if(!Object.hasOwn(jewelSlots,key)||jewelStyles[value?.style]?.kind!==jewelSlots[key].kind)continue
    const row=worn.get(key)||make(key,value)
-   row.height=value.height;row.pressure=value.pressure
+   row.height=value.height;row.pressure=value.pressure;row.turn=value.turn;row.pull=held?grip.pull||0:0
    dye(row,value.tone)
    row.group.visible=fit(row,value,dt)
    if(!row.group.visible){row.live=false;continue}
@@ -57694,7 +58090,8 @@ function makeJewelry(T,parent,patient){
   }
   return pressed.length>0
  }
- return {root,worn,focus,restore,pose,changed,get moving(){return moving}}
+ return {root,worn,focus,restore,pose,changed,connect,loose,begin,move,finish,detach,fromCloset,clear,near,
+  get held(){return grip},get moving(){return moving||!!grip}}
 }
 </script>
 <script>// Each book captures one side of a look. Keep the existing outfit and
@@ -57716,6 +58113,7 @@ function characterLook(v=s){
 function readDressing(){
  s.skinTone=dressHex(s.skinTone)
  s.jewels=cleanJewels(s.jewels)
+ readLooseJewels()
  // Previous face-only slots remain independently available in the salon.
  const rows=Array.isArray(s.characterBook)?s.characterBook:
   (s.styleBook||[]).filter(Boolean).map(visage=>({visage,skinTone:s.skinTone,lacquer:s.lacquer}))
@@ -57981,6 +58379,47 @@ function jewelIcon(def){
     <g transform="translate(34 ${ring?8:pendant?36:twin?28:25})" fill="currentColor" stroke="${trim}" stroke-width="1">${charms[def.ornament]||''}</g>
    </g></svg>`
 }
+// The close-up is orthographic. Use the same slide and twist coordinates
+// as the room, but fitting does not open a clasp or create floor items.
+function jewelInspection(canvas,select,preview,commit){
+ let held=null
+ function start(e){
+  const cam=canvas.jewelCamera,key=canvas.jewelSlot,system=avatar?.patient.jewels
+  if(!cam||canvas.pose.full||!system?.root.visible||!system.worn.has(key))return
+  const r=canvas.getBoundingClientRect(),ray=new THREE.Raycaster()
+  if(!r.width||!r.height)return
+  ray.setFromCamera({x:(e.clientX-r.left)*2/r.width-1,y:1-(e.clientY-r.top)*2/r.height},cam)
+  const meshes=[avatar.patient.mesh]
+  system.root.traverseVisible(o=>{if(o.isMesh)meshes.push(o)})
+  const hit=ray.intersectObjects(meshes,false)[0]
+  if(hit?.object.userData.jewel!==key)return
+  const scale=(cam.top-cam.bottom)/r.height,q=cam.quaternion.clone()
+  const axis=(y,z)=>{
+   const v=new THREE.Vector3(0,y,z).applyQuaternion(q)
+   v.y*=-1;return v
+  }
+  const pt=hit.point.clone();pt.y*=-1
+  if(!system.begin(system.worn.get(key),pt,axis(0,-1),axis(-1,0),scale,true))return
+  held={system,scale,q,offset:new THREE.Vector3(),step:new THREE.Vector3()}
+  canvas.style.cursor='grabbing'
+  select(jewelSlots[key])
+ }
+ function adjust(x,y,wheel=0){
+  if(!held?.system.held?.fitting)return false
+  const {system,scale,q,offset,step}=held
+  offset.add(step.set(x*scale,-y*scale,0).applyQuaternion(q))
+  system.move(offset,0,wheel*.004)
+  preview(system.held.value)
+  return true
+ }
+ function cancel(abort=false){
+  if(!held)return
+  if(held.system.held?.fitting)held.system.finish(abort)
+  held=null;canvas.style.cursor=''
+  commit(abort)
+ }
+ return {start,adjust,cancel}
+}
 function makeJeweler(canvas,before){
  const host=el('jewelEditor'),badge=el('closetCurrent'),remove=el('removeFit')
  const tones=['#f1c571','#cdddef','#eaa68c','#fff0d8','#df8192','#9b2f51','#765986','#375566','#498c82','#292833']
@@ -58002,11 +58441,12 @@ function makeJeweler(canvas,before){
     <label title="自定义饰品颜色"><input type="color" id="jewelColor" aria-label="自定义饰品颜色"><span>＋</span></label>
    </div>
    <label class="studioLine"><strong>位置</strong><input id="jewelHeight" type="range" min="0" max="100"><output for="jewelHeight"></output></label>
+   <label class="studioLine"><strong>转角</strong><input id="jewelTurn" type="range" min="-180" max="179"><output for="jewelTurn"></output></label>
    <label class="studioLine"><strong>松紧</strong><input id="jewelPressure" type="range" min="0" max="100"><output for="jewelPressure"></output></label>
   </div>
   <div class="jewelSummary"><span></span><button id="clearJewels">全部摘下</button></div>`
  const $=sel=>host.querySelector(sel),all=sel=>Array.from(host.querySelectorAll(sel))
- const slider=el('jewelHeight'),tension=el('jewelPressure'),picker=el('jewelColor')
+ const slider=el('jewelHeight'),turn=el('jewelTurn'),tension=el('jewelPressure'),picker=el('jewelColor')
  const cards=all('[data-jewel]'),kinds=all('[data-kind]'),sides=all('[data-scope]'),digits=all('[data-digit]'),colors=all('[data-dye]')
  const initial=Object.keys(s.jewels)[0]
  let kind=jewelSlots[initial]?.kind||'thigh',scope=0,finger=jewelSlots[initial]?.f??2
@@ -58044,25 +58484,36 @@ function makeJeweler(canvas,before){
   $('.jewelOptions').hidden=!one
   if(one){
    picker.value=one.tone;host.style.setProperty('--lacquer',one.tone)
-   const set=(input,key,row)=>{
-    input.value=row[key]
-    input.nextElementSibling.textContent=common(key)?row[key]+'%':'各异'
-   }
-   set(slider,'height',one)
+   display(slider,one.height,'%',common('height'))
+   display(turn,one.turn||0,'°',common('turn'))
    const soft=values.find(v=>jewelStyles[v?.style]?.press)
    tension.parentNode.hidden=!soft
-   if(soft)set(tension,'pressure',soft)
+   if(soft)display(tension,soft.pressure,'%',common('pressure'))
   }
   const total=Object.keys(s.jewels).length
   el('clearJewels').disabled=!total
-  $('.jewelSummary span').textContent=total?'已佩戴 '+total+' 件 · '+(one&&jewelStyles[one.style].press?'可调松紧':'可分侧搭配'):'选择款式试戴，可叠戴不同部位'
+  $('.jewelSummary span').textContent=total?'已佩戴 '+total+' 件 · 拖动移位，横拖旋转':'选择款式试戴，可叠戴不同部位'
   remove.disabled=!one
   el('resetFit').disabled=JSON.stringify(cleanJewels(s.jewels))===JSON.stringify(before)
   canvas.bookBadge()
  }
+ function display(input,value,suffix,same=true){
+  input.value=value
+  input.nextElementSibling.textContent=same?value+suffix:'各异'
+ }
+ const drag=jewelInspection(canvas,slot=>{
+  // Direct manipulation addresses just the piece under the pointer.
+  scope=slot.id?jewelKinds[kind].ids.indexOf(slot.id)+1:0
+  sync()
+ },value=>{
+  display(slider,value.height,'%')
+  display(turn,value.turn||0,'°')
+  canvas.edit++
+ },abort=>{sync();if(!abort)save()})
+ dialog.addEventListener('close',()=>drag.cancel(),{once:true})
  function edit(fn,commit=true){
   for(const key of keys()){
-   const next=fn(s.jewels[key])
+   const next=fn(s.jewels[key],key)
    if(next)s.jewels[key]=next
    else delete s.jewels[key]
   }
@@ -58074,15 +58525,17 @@ function makeJeweler(canvas,before){
  for(const b of kinds)viewerAction(b,()=>{kind=b.value;sync()})
  for(const b of sides)viewerAction(b,()=>{scope=+b.value;sync()})
  for(const b of digits)viewerAction(b,()=>{finger=+b.value;sync()})
- for(const b of cards)viewerAction(b,()=>edit(v=>v?.style===b.value?v:jewelValue(b.value)))
+ for(const b of cards)viewerAction(b,()=>edit((v,key)=>v?.style===b.value?v:
+  jewelValue(b.value,s.floorJewels?.[key+'-'+b.value]?.value)))
  for(const b of colors)viewerAction(b,()=>set('tone',b.value))
- for(const [el,property] of [[slider,'height'],[tension,'pressure'],[picker,'tone']]){
+ for(const [el,property] of [[slider,'height'],[turn,'turn'],[tension,'pressure'],[picker,'tone']]){
   const value=()=>property==='tone'?el.value:+el.value
   el.oninput=()=>set(property,value(),false)
   el.onchange=()=>set(property,value())
  }
  el('clearJewels').onclick=()=>{s.jewels={};sync();save()}
- return {host,sync,remove:'摘下所选',clear:()=>edit(()=>null),reset(){s.jewels=cleanJewels(before);sync();save()},leave(){delete canvas.jewelSlot}}
+ return {host,sync,...drag,remove:'摘下所选',clear:()=>edit(()=>null),reset(){s.jewels=cleanJewels(before);sync();save()},
+  leave(){drag.cancel();delete canvas.jewelSlot;delete canvas.jewelCamera}}
 }
 </script>
 <script>// The source is an unrigged, welded scan. The reduced surface carries the
@@ -58285,14 +58738,6 @@ function* bindPatient(T,parent,skull){
     float closed=raw.x<.46?lids.x:lids.y;
     wing=smoothstep(.13,.81,closed)*smoothstep(59.3,60.62,raw.y)*(1.-smoothstep(65.3,66.9,raw.y))
       *smoothstep(19.,20.66,abs(raw.x-.46));
-   }
-   if(abs(zone)>.001||wing>.001){
-    vec3 albedo=diffuseColor.rgb/diffuse;
-    vec3 colour;
-    if(zone>=0.)colour=ocular(raw.xy,albedo,wet);
-    else colour=oralSurface(raw.xy,albedo,wet);
-    diffuseColor.rgb=mix(diffuseColor.rgb,colour*diffuse,max(wing,abs(zone)));
-    wet*=abs(zone);
    }
    if(blend< -1.5 && sectionPoint.w<.5){
     brushHair(raw,-vViewPosition,diffuseColor.rgb,wet,microHeight);
@@ -58512,10 +58957,22 @@ function* bindPatient(T,parent,skull){
    }
    // Tint in linear albedo space after all scan repairs (including the
    // nape), before brows, sheer fabrics, section faces and surface ink.
+   vec3 skinGain=vec3(1.);
    if(skinTint.w>.5&&sectionPoint.w<.5&&lockWeight<.01){
-    float exposed=(1.-clothMask)*(1.-smoothstep(.007,.17,max(abs(zone),wing)));
+    float exposed=1.-clothMask;
     if(lowerDress<.5&&hand.x<-.5&&hand.x>-1.5)exposed=0.;
-    diffuseColor.rgb*=mix(vec3(1.),skinTint.rgb,clamp(exposed,0.,1.));
+    skinGain=mix(vec3(1.),skinTint.rgb,clamp(exposed,0.,1.));
+    diffuseColor.rgb*=skinGain;
+   }
+   // Zone is a blend between two skin charts, not an eye/mouth opening
+   // mask. Both sides of the seam need the same gain, exactly once.
+   if(abs(zone)>.001||wing>.001){
+    vec3 albedo=diffuseColor.rgb/diffuse;
+    vec3 colour;
+    if(zone>=0.)colour=ocular(raw.xy,albedo,skinGain,wet);
+    else colour=oralSurface(raw.xy,albedo,skinGain,wet);
+    diffuseColor.rgb=mix(diffuseColor.rgb,colour*diffuse,max(wing,abs(zone)));
+    wet*=abs(zone);
    }
    if(blend>1.001&&raw.y>40.&&raw.y<59.25&&raw.z>18.&&abs(raw.x-.46)<26.6)
     diffuseColor.rgb=tintBrow(diffuseColor.rgb,raw,browAA);
@@ -68019,6 +68476,11 @@ function makeWorldPins(T,model,patient,loose,ward,points,headwear,coats){
     const offset=c.pt.clone().sub(point)
     return {kind:'coat',key:p.config.style,index:node.k,offset:offset.toArray(),target:offset.add(node).toArray()}
    }
+   if(p.jewel&&patient.jewels?.held){
+    const local=patient.jewels.held.local.clone()
+    const goal=local.clone().applyQuaternion(p.group.quaternion).add(p.center)
+    return {kind:'jewel',key:p.key,style:p.style,id:p.slot.id,y:p.y,local:local.toArray(),target:goal.toArray()}
+   }
    if(p.attached&&headwear?.held){
     const local=headwear.held.grip.clone().add(p.origin)
     const goal=local.clone().applyQuaternion(p.root.quaternion).add(p.root.position)
@@ -68130,6 +68592,15 @@ function makeWorldPins(T,model,patient,loose,ward,points,headwear,coats){
    r.head=true;r.edge=r.chain=null
    return true
   }
+  if(d.kind==='jewel'){
+   const band=patient.jewels.worn.get(d.key)
+   if(!band?.group.visible||band.style!==d.style){
+    const p=props.items.get('jewel-'+d.key+'-'+d.style)
+    return p&&migrate(r,p,r.target)
+   }
+   d.y=band.y
+   point=at.fromArray(d.local).applyQuaternion(band.group.quaternion).add(band.center)
+  }
   let c=segmentAt(d.id,d.y,site?.data.cap)
   if(d.kind==='attire'){
    const side=patient.footwear.sides[d.id-5],item=side[d.shoe?'shoe':'sock']
@@ -68155,7 +68626,8 @@ function makeWorldPins(T,model,patient,loose,ward,points,headwear,coats){
   if(r.chain){
    const e=c.edges.find(e=>d.y<=e.b.by)||c.edges.at(-1)
    if(!e)return false
-   if(r.edge!==e){
+   if(r.edge!==e||d.kind==='jewel'&&r.y!==d.y){
+    if(d.kind==='jewel')r.y=d.y
     r.edge=e;r.k=clamp((d.y-e.a.by)/Math.max(.0001,e.b.by-e.a.by),0,1)
     c.parked=false;c.resting=null
    }
@@ -73629,6 +74101,7 @@ function* assembleAvatar(stage=makeWardScene()){
  const anchors=simulation.anchors=typeof makeWorldPins==='function'?makeWorldPins(T,model,patient,loose,ward,
   workshop?.points||makeTouchPoints(T,model,patient,loose,ward),headwear,coats):null
  const waste=makeDisposal(T,ward,patient,loose,remnants,workshop,field,headwear,coats)
+ patient.jewels?.connect(ward.props)
  let hairStudy=false,hatFit=null,poseTime=-Infinity,poseBlink=-1,poseJaw=0,poseBite=0,poseTone=0,poseStamp='',poseEpoch=-1,poseRoll=0,poseTilt=0,poseTurn=0
  // headPose returns scratch storage. Posing a carrier also requests a
  // head in *local* coordinates. Cache the world transform we actually
@@ -74124,8 +74597,11 @@ function* assembleAvatar(stage=makeWardScene()){
      shot(studio.getContext('2d'),x,y-4,z,Math.max(157,145*H/W)*zoom,yaw,pitch,true,W/H,roll)
      studio.hatCamera=cam
     }else if(studio.jewelSlot&&!full&&patient.jewels){
-     const {center,span,basis}=patient.jewels.focus(studio.jewelSlot)
+     const {center,span,basis}=patient.jewels.focus(studio.jewelSlot,true)
      shot(studio.getContext('2d'),center.x,center.y,center.z,Math.max(span,span*.92*H/W)*zoom,yaw,pitch,true,W/H,roll,0,basis)
+     // The same orthographic camera is reused for the portrait inset.
+     if(studio.jewelCamera)studio.jewelCamera.copy(cam)
+     else studio.jewelCamera=cam.clone()
     }else if(studio.coatView&&!full){
      const span=Math.max(353,220*H/W)*zoom
      shot(studio.getContext('2d'),314,150,5,span,yaw,pitch,true,W/H,roll)
@@ -74315,7 +74791,7 @@ function inspectionInput(view,state,onChange=()=>{},handles){
   state.pitch=clamp(state.pitch+(y*c-x*s)*.007,-1.48,1.48)
  }
  view.onlostpointercapture=view.onpointercancel=view.onpointerup=e=>{
-  if(active.delete(e.pointerId))handles?.cancel()
+  if(active.delete(e.pointerId))handles?.cancel(e.type!=='pointerup')
  }
  return active
 }
@@ -79129,10 +79605,17 @@ function installPostures(){
 function showTurns(){
  const keys=!dialog.open&&avatar?.controls
  const flip=!!keys?.canFlip?.(),pin=!!keys?.canPin?.()
- const [across,over,fix]=turnPad.children
+ const jewel=!!keys?.carrying?.jewel
+ const [across,over,fix,unclasp]=turnPad.children
  if(across.hidden===flip)across.hidden=over.hidden=!flip
  if(fix.hidden===pin)fix.hidden=!pin
- if(turnPad.hidden===(flip||pin))turnPad.hidden=!(flip||pin)
+ if(unclasp.hidden===jewel)unclasp.hidden=!jewel
+ if(turnPad.hidden===(flip||pin||jewel))turnPad.hidden=!(flip||pin||jewel)
+}
+function removeHeldJewel(){
+ if(dialog.open||!avatar?.controls.unclasp?.())return
+ showTurns()
+ say('饰品已摘下。继续拖动可移动，松手放下。')
 }
 function fixHeld(){
  if(dialog.open||!avatar?.controls.pinDrag?.())return
@@ -79153,7 +79636,7 @@ function installTurns(){
  }
  document.addEventListener('keydown',e=>{if(e.code==='Escape')showTurns()})
  for(const [axis,button] of Array.from(turnPad.children).entries()){
-  const execute=button.id==='fixGrab'?fixHeld:()=>turnHeld(axis)
+  const execute=button.id==='unclasp'?removeHeldJewel:button.id==='fixGrab'?fixHeld:()=>turnHeld(axis)
   button.onpointerdown=e=>{
    if(e.button!==0)return
    e.preventDefault();e.stopPropagation();execute()
@@ -79723,6 +80206,10 @@ function settings(){
   avatar.coats.clear();save();settings()
  })
  const floorWear=avatar?.patient.footwear?.loose
+ const floorJewels=avatar?.patient.jewels
+ if(floorJewels?.loose.size)button('收起场内饰品<span>'+floorJewels.loose.size+' 件</span>',()=>{
+  floorJewels.clear();save();settings()
+ })
  if(floorWear&&s.floorWear?.length)button('收起场内鞋袜<span>'+s.floorWear.length+' 件</span>',()=>{
   floorWear.clear();save();settings()
  })
@@ -79798,12 +80285,12 @@ el('help').onclick=()=>{
  点「视角」或按 V 可从任意位置旋转。按 M 或点「全景」查看四周空地，按 R 或点「回正」重置镜头。可拖动输液架、药品车、监护车、病历车和已购买的废料桶，床架、其他设备和管线会限制移动。点「设备归位」或按 Shift + R 复位。<br>
  <b>拿取小件</b>　点「拖动」后抓药瓶、输液瓶、托盘、单片纱布、器械镊、无菌包、病历夹或笔。滚轮或双指开合升降，Q、E 转动，W、S 或 A、D 翻动。抓车框移动整辆车。<br>
  <b>病房升级</b>　可单独显示或收起设备。收起病床后复原，角色直接躺在地面。在商店购买后点「定位」。拖动模式下，点监护车绿色十字键复原，橙色闪电键放电。角色仍在病床上时，放电会使生命力归零。<br>
- <b>废料桶</b>　拖动池沿可移位。点右栏「投入」可批量投入物品。「投入服饰」收集已脱下的鞋、袜、袜段、头饰和外套。「投入器官」收集已移出的器官、眼球和独立切片。其他保留部位另有按钮。12 秒内可拖出单件，或点对应的「取回」分批撤回。分解会使池水变色、变浑浊。衣橱里的款式会保留。</p>
+ <b>废料桶</b>　拖动池沿可移位。点右栏「投入」可批量投入物品。「投入服饰」收集已脱下的鞋、袜、袜段、头饰、外套和饰品。「投入器官」收集已移出的器官、眼球和独立切片。其他保留部位另有按钮。12 秒内可拖出单件，或点对应的「取回」分批撤回。分解会使池水变色、变浑浊。衣橱里的款式会保留。</p>
  <p><b>特殊刑具</b><br>
  在「商店 → 刑具」购买，点「布置」对准装置。每次布置一台，取下角色后可收起或免费更换。右栏「刑具」展开操作，点装置名重新对准。关闭面板不会停止运行。<br>
  点「放入角色」，或先点「同框」，把躯干拖到装置入口，看到「松开放入」再松手。放入会解除角色固定点，装置需要手动启动。拖动模式下可直接操作红柄、轮缘、曲柄、开关和门扇。<br>
  放入后仍能拖动躯干和四肢。点束带图标调节手脚或躯干，亮点表示已扣紧。松开后，先把对应部位拖回附近才能再次扣上。分离的部分会保留原处的束带。<br>
- 断头台先合枷再落刃，三个开口分别判定。绞刑架打开踏板后可拖动身体摆动，向上托起可让绳圈松弛。<br>
+ 断头台先合枷再落刃，三个开口分别判定。绞刑架打开踏板后可拖动身体摆动。绳圈受力时双手向内抓握，向上托起可卸力。若绞刑导致生命力清零，视线会保持上翻，取下角色后再逐渐放松。<br>
  死亡之轮点「投刀」后，从正面点轮面。拖动刀柄可单独取回，点「收回」取回全部，点「退出投刀」恢复拖动角色。<br>
  转叉烤架分开控制转动和炉火。拖动「火势」调节受热速度和火焰音量，持续翻转时受热更均匀。铁处女的门可拖到任意开度，开合途中可暂停或反向。<br>
  点「取下角色」会先停机并解除约束。恢复、切换场景或重载进度会清空装置，保留购买记录。</p>
@@ -79822,7 +80309,8 @@ el('help').onclick=()=>{
  <p><b>07　服装、角色与场景</b><br>
  <b>搭配簿</b>　左栏「服装」和「角色」各有一本。点星标收藏，再点取消。使用一本的搭配时，另一本的设置会保留。<br>
  <b>角色</b>　按 V 可直接打开。可调整美甲、发型、瞳孔、眉耳和肤色。肤色可选预设、调色器或输入六位十六进制色值。点「原生肤色」恢复默认。<br>
- <b>饰品</b>　按 C 打开「服装」，进入「饰品」。腿环、脚环、手环、项链和戒指可叠戴。选单侧或双侧，戒指再选手指。滑动「位置」调整佩戴处，软带还可调「松紧」。<br>
+ <b>饰品</b>　按 C 打开「服装」，进入「饰品」。腿环、脚环、手环、项链和戒指可叠戴。选单侧或双侧，戒指再选手指。可在试戴预览中拖动，也可调「位置」「转角」和软带的「松紧」。<br>
+ <b>移动与摘取</b>　在场景中切到「拖动」，顺着佩戴部位拖动可移位，横拖可转动。拉到尽头后继续拉，看到「松手摘下」再松手。回拖可取消。也可按住饰品，用另一根手指点下方「摘下」或按 G。摘下后仍可捡起，点「投入服饰」可批量回收。<br>
  <b>罩杯</b>　在衣橱的「套装」或「搭配簿」下方选择 A 至 E，C 是原版尺寸。尺码单独保存，切换搭配不会改变它。<br>
  <b>美甲</b>　选择手指或脚趾，可改两侧或单侧的款式、颜色、甲型和长度。「特写」能查看单片，鞋袜会在趾甲特写时暂时隐藏。放大后用尖嘴钳夹住甲片，拉动后松开可拔除，使用再生针可恢复。<br>
  <b>头饰</b>　选中未购买的款式可试戴，点购买才会扣款。云朵帽一次解锁奶油白、驼棕、咖啡和曜黑四种配色。帽子、眼镜各选一件，饰品可叠戴。黑布和白棉蒙眼布在眼镜栏里，共用解锁。可直接拖动预览中的发卡或用滑杆调整。在场内选择「拖动」，小幅挪动调整佩戴位置，向外拉远即可摘下。<br>
@@ -79853,6 +80341,9 @@ document.addEventListener('keydown',e=>{
  if(!ready||e.ctrlKey||e.metaKey||e.altKey||dialog.open||e.repeat)return
  if(e.code==='Escape'){actions.cancel();avatar?.workshop?.releaseLid();avatar?.workshop?.cancel();avatar?.field?.cancel();return}
  if(e.target.closest?.('input,textarea,select,[contenteditable]'))return
+ if(e.code==='KeyG'&&avatar?.controls.carrying?.jewel){
+  e.preventDefault();removeHeldJewel();return
+ }
  if(e.code==='KeyF'&&avatar?.controls.canPin?.()){
   e.preventDefault();fixHeld();return
  }
