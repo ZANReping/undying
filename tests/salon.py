@@ -93,10 +93,12 @@ def check(page, mobile):
     hit('#useLipstick')
     assert ev('s.lipstick') is None
     hit('.lipSwatches [value="#85234f"]')
+    assert page.locator('.lipShapes button').count()==8
+    hit('.lipShapes [value=heart]')
     page.locator('#lipHex').fill('BA324A')
     page.locator('#lipAmount').fill('52')
     page.locator('#lipGloss').fill('85')
-    tint={'color':'#ba324a','amount':52,'gloss':85}
+    tint={'color':'#ba324a','amount':52,'gloss':85,'shape':'heart'}
     assert ev('s.lipstick')==tint
     frame()
     hit('#saveFit')
@@ -110,6 +112,7 @@ def check(page, mobile):
     assert ev('s.skinTone')=='#ac7050'
     assert ev('s.lipstick')==tint
     hit('#useLipstick')
+    assert page.locator('.lipShapes [value=heart]').get_attribute('aria-pressed')=='true'
     page.locator('#lipAmount').fill('0')
     assert ev('s.lipstick') is None and ev('s.characterBook[0].lipstick')==tint
     hit('#useBook')

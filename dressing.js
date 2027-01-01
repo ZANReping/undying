@@ -21,11 +21,44 @@ const lipstickPalette=[
  ['正红','#c61f32'],['枫叶','#a33a2c'],['莓果','#85234f'],['葡萄','#57244c']
 ]
 const lipstickBase={color:lipstickPalette[0][1],amount:68,gloss:42}
+// [upper roll, bow peaks, centre notch, lower roll] in scan units.
+// [relative width, taper power, feathering, lower centre cleft].
+// Both previews and the animated material evaluate the same profile.
+const lipShapes=[
+ {id:'natural',name:'自然',curve:[.87,.33,.14,1.34],edge:[1,.59,0,0]},
+ {id:'full',name:'丰润',curve:[1.39,.28,.10,1.98],edge:[1,.43,.04,0]},
+ {id:'slim',name:'薄唇',curve:[.51,.14,.08,.68],edge:[.99,.64,0,0]},
+ {id:'bow',name:'唇峰',curve:[.90,.88,.48,1.19],edge:[1,1.03,0,0]},
+ {id:'heart',name:'心形',curve:[1.44,.72,.70,1.96],edge:[.74,1.08,.02,0]},
+ {id:'round',name:'圆唇',curve:[1.37,.025,0,1.66],edge:[.82,.48,.09,0]},
+ {id:'petal',name:'花瓣',curve:[.99,.79,.37,1.79],edge:[.92,.93,.10,.44]},
+ {id:'blur',name:'咬唇',curve:[.99,.33,.14,1.39],edge:[.91,.92,.92,0]}
+]
+function lipProfile(paint){
+ return lipShapes.find(shape=>shape.id===paint?.shape)||lipShapes[0]
+}
+function lipSilhouette(shape){
+ const [base,arch,notch,lower]=shape.curve,[width,power,feather,cleft]=shape.edge
+ const upper=[],bottom=[],bell=u=>Math.exp(-u*u)
+ for(let i=-16;i<=16;i++){
+  const u=i/16,a=Math.abs(u),x=(4.41*u*width).toFixed(2),y=-.62*u*u
+  const span=(1-u*u)**power*(1-.31*feather)
+  const top=base+arch*bell((a-.31)/.22)-notch*bell(a/.16)
+  upper.push(x+','+(y-top*span).toFixed(2))
+  bottom.push(x+','+(y+(lower-cleft*bell(a/.22))*span).toFixed(2))
+ }
+ return 'M'+upper.join(' ')+' '+bottom.reverse().join(' ')+'Z'
+}
 function cleanLipstick(v){
  const color=dressHex(v?.color)
  const percent=(x,fallback)=>Number.isFinite(x)?clamp(Math.round(x),0,100):fallback
  const amount=percent(v?.amount,lipstickBase.amount)
- return color&&amount?{color,amount,gloss:percent(v.gloss,lipstickBase.gloss)}:null
+ if(!color||!amount)return null
+ const paint={color,amount,gloss:percent(v.gloss,lipstickBase.gloss)}
+ // Preserve the previous natural look and its book key byte for byte.
+ const shape=lipProfile(v)
+ if(shape!==lipShapes[0])paint.shape=shape.id
+ return paint
 }
 function characterLook(v=s){
  const lacquer={}
@@ -221,6 +254,13 @@ function makeSkinEditor(canvas,original){
 function makeLipstickEditor(canvas,original){
  const host=el('lipstickEditor'),label=el('closetCurrent')
  host.innerHTML=`
+  <div class="lipShapes" role="group" aria-label="口红形状">
+   ${lipShapes.map(shape=>`<button value="${shape.id}" aria-label="${shape.name}唇妆"><svg viewBox="-4.8 -2.35 9.6 4.7" aria-hidden="true">
+    ${shape.id==='blur'?'<defs><radialGradient id="lipTintFade"><stop offset=".22" stop-color="var(--lip)"/><stop offset="1" stop-color="var(--lip)" stop-opacity=".23"/></radialGradient></defs>':''}
+    <path fill="${shape.id==='blur'?'url(#lipTintFade)':'var(--lip)'}" stroke="#ffe5e6" stroke-width=".16" d="${lipSilhouette(shape)}"/>
+    <path d="M-3 -.33Q0 .39 3 -.33" stroke="#4a081673" stroke-width=".19" fill="none"/>
+   </svg>${shape.name}</button>`).join('')}
+  </div>
   <div class="lipSwatches" role="group" aria-label="口红色号">
    ${lipstickPalette.map(([name,color])=>`<button value="${color}" style="--pigment:${color}"><i></i>${name}</button>`).join('')}
   </div>
@@ -232,7 +272,8 @@ function makeLipstickEditor(canvas,original){
    <label>浓度<input id="lipAmount" type="range" min="0" max="100" step="1"><output for="lipAmount"></output></label>
    <label>光泽度<input id="lipGloss" type="range" min="0" max="100" step="1"><output for="lipGloss"></output></label>
   </div>
-  <p class="dressNote">浓度为 0 时恢复自然唇色。点星标保存到角色搭配簿。</p>`
+  <p class="dressNote">浓度为 0 时唇色跟随肤色。点星标收藏唇妆。</p>`
+ const shapes=host.querySelectorAll('.lipShapes button')
  const buttons=host.querySelectorAll('.lipSwatches button')
  const picker=el('lipPicker'),hex=el('lipHex'),amount=el('lipAmount'),gloss=el('lipGloss')
  let draft={...lipstickBase}
@@ -240,7 +281,9 @@ function makeLipstickEditor(canvas,original){
   const paint=s.lipstick
   if(paint)draft={...paint}
   const name=paint?(lipstickPalette.find(row=>row[1]===paint.color)?.[0]||'自定义'):'自然唇色'
-  label.title=label.textContent='口红 · '+name
+  const profile=lipProfile(draft)
+  label.title=label.textContent=paint?'口红 · '+profile.name+' · '+name:'口红 · '+name
+  for(const b of shapes)b.setAttribute('aria-pressed',profile.id===b.value)
   picker.value=draft.color;hex.value=draft.color.slice(1).toUpperCase()
   for(const b of buttons)b.setAttribute('aria-pressed',paint?.color===b.value)
   host.style.setProperty('--lip',draft.color)
@@ -260,6 +303,7 @@ function makeLipstickEditor(canvas,original){
   if(commit)save()
  }
  function tint(color,commit){set({...draft,color},commit)}
+ for(const b of shapes)viewerAction(b,()=>set({...draft,shape:b.value}))
  for(const b of buttons)viewerAction(b,()=>tint(b.value))
  picker.oninput=()=>tint(picker.value,false)
  picker.onchange=()=>tint(picker.value)
@@ -319,11 +363,13 @@ function makeCharacterBook(canvas,before,idOf){
     <path fill="${ribbon[0]}" d="M16 36Q13 5 40 5T64 36Q49 33 44 22L43 35L34 24Q27 33 16 36"/>
     <g stroke="${brows[0].tint||'#654657'}" stroke-width="2" fill="none"><path d="M25 37q5-3 10 0m10 0q5-3 10 0"/></g>
     ${eyes.map((eye,i)=>`<ellipse cx="${30+20*i}" cy="43" rx="3.4" ry="4.6" fill="${eye.tint||'#bc7791'}" stroke="#3d3044"/><circle cx="${29+20*i}" cy="41" r="1.35" fill="#fff"/>`).join('')}
-    <path d="M36 52q4 3 8 0" fill="none" stroke="#${lip.getHexString()}" stroke-width="${paint?2.7:1.7}" stroke-linecap="round"/>
-    ${paint?.gloss?`<path d="M39 53.5h2" stroke="#fff" opacity="${paint.gloss*.008}" stroke-linecap="round"/>`:''}
+    ${paint?`<g transform="translate(40 52.8) scale(1.32 1.22)"><path d="${lipSilhouette(lipProfile(paint))}" fill="#${lip.getHexString()}"/>
+     <path d="M-3 -.35Q0 .5 3 -.35" stroke="#39071177" stroke-width=".38" fill="none"/>
+     <path d="M-.67 .43h1.34" stroke="#fff" stroke-width=".42" opacity="${paint.gloss*.008}" stroke-linecap="round"/></g>`:
+     `<path d="M36 52q4 3 8 0" fill="none" stroke="#${lip.getHexString()}" stroke-width="1.7" stroke-linecap="round"/>`}
    </svg><span>${name}</span><div>${ribbon.map(color=>`<i style="background:${color}"></i>`).join('')}</div>`
    b.title='造型 '+(j+1)+' · '+name+' · '+pupil+' · '+(entry.skinTone||'原生肤色')
-   if(paint)b.title+=' · 口红 '+paint.color+' · 浓度 '+paint.amount+'% · 光泽度 '+paint.gloss+'%'
+   if(paint)b.title+=' · '+lipProfile(paint).name+'口红 '+paint.color+' · 浓度 '+paint.amount+'% · 光泽度 '+paint.gloss+'%'
    b.setAttribute('aria-label',b.title);b.setAttribute('aria-pressed',selected===j)
    viewerAction(b,()=>apply(entry));list.append(b)
   }

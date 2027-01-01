@@ -66,18 +66,21 @@ function makeRunoff(T,patient,touch,root,etch,optics,medium=null){
    d.v.addScaledVector(d.n,(style.jet?1.63:1.06)-.66*mu)
    if(style.direction)d.v.addScaledVector(dir.copy(style.direction).projectOnPlane(d.n),style.jet?1.36:.23)
   }
-  if(active.length===capacity){
+  if(active.length>=capacity+(style.draft?medium?.reserve||0:0)){
    // Preserve nearby volume even at the particle budget. A remote, dry
    // trace can be retired without evicting a new stream or falling bead.
-   let k=0,r=-Infinity
+   let k=-1,r=-Infinity
    for(let i=0;i<active.length;i++){
     const b=active[i]
-    if(!splash&&b.site&&b.pos.distanceToSquared(d.pos)<6&&b.n.dot(d.n)>.6){
+    if(!b.mass){k=i;break}
+    if(style.draft&&!b.feed?.draft)continue
+    if(!splash&&!!style.draft===!!b.feed?.draft&&b.site&&b.pos.distanceToSquared(d.pos)<6&&b.n.dot(d.n)>.6){
      mix(b,d);d.site=d.ink=d.feed=null;spare.push(d);return
     }
     const f=b.age*(b.surface?1.3:1)/(b.mass+.05)
     if(f>r){k=i;r=f}
    }
+   if(k<0){d.site=d.ink=d.feed=null;spare.push(d);return}
    const old=active[k]
    old.site=old.ink=old.feed=null;spare.push(old);active[k]=d
   }else active.push(d)
@@ -172,9 +175,9 @@ function makeRunoff(T,patient,touch,root,etch,optics,medium=null){
   if(pos.z<=wardFloorZ||pos.z<=bed&&origin.z>=bed-.74){
    d.surface=pos.z<=wardFloorZ?2:1;d.shock=1
    pos.z=d.surface===2?wardFloorZ:bed
+   sheet.impact?.(d,Math.max(0,-v.z))
    v.z=0;v.multiplyScalar(.44-.32*d.mu)
    d.n.copy(Z);d.carry.setScalar(0);landings++
-   sheet.impact?.(d)
   }
  }
  function settled(d,dt){
@@ -196,8 +199,8 @@ function makeRunoff(T,patient,touch,root,etch,optics,medium=null){
    if(!a.site&&!a.surface||!a.mass)continue
    for(let j=i+1;j<active.length;j++){
     const b=active[j]
-    if(!b.mass||a.surface!==b.surface||!!a.site!==!!b.site)continue
-    if(a.site&&a.site.data.region!==b.site.data.region)continue
+    if(!b.mass||a.surface!==b.surface||!!a.site!==!!b.site||!!a.feed?.draft!==!!b.feed?.draft)continue
+    if(a.site&&(a.site.data.region!==b.site.data.region||a.site.data.loose!==b.site.data.loose))continue
     const r2=a.pos.distanceToSquared(b.pos)
     if(r2>196||a.n.dot(b.n)<.72)continue
     const overlap=(a.radius+b.radius)*(a.surface?.78:.54)
@@ -222,6 +225,7 @@ function makeRunoff(T,patient,touch,root,etch,optics,medium=null){
   // Rotate the first query so long pours do not starve slow parcels.
   for(let j=0;j<active.length;j++){
    const d=active[(cursor+j)%active.length]
+   if(!d.mass)continue
    d.age+=ms;d.acid=Math.max(0,d.acid-ms*.00042)
    if(d.site)attached(d,dt,current)
    else if(d.surface)settled(d,dt)

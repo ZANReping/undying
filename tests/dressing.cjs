@@ -25,6 +25,18 @@ function check(){
   assert.equal(cleanLipstick({color}),null)
  assert.deepEqual(cleanLipstick({color:'#000000',gloss:5.8,amount:110}),{color:'#000000',gloss:6,amount:100})
  assert.deepEqual(cleanLipstick({color:'#20477A',gloss:null}),{color:'#20477a',gloss:42,amount:68})
+ const natural=cleanLipstick(lipstickBase)
+ assert.deepEqual(cleanLipstick({...natural,shape:'natural'}),natural)
+ for(const shape of ['toString','unknown',13,['full'],null])assert.deepEqual(cleanLipstick({...natural,shape}),natural)
+ const cards=new Set(),keys=new Set()
+ for(const shape of lipShapes){
+  const look=characterLook({lipstick:{...natural,shape:shape.id}})
+  assert.equal(lipProfile(look.lipstick),shape)
+  assert.deepEqual(characterLook(JSON.parse(JSON.stringify(look))),look)
+  assert(!lipSilhouette(shape).includes('NaN'))
+  cards.add(lipSilhouette(shape));keys.add(JSON.stringify(look))
+ }
+ assert.equal(cards.size,8);assert.equal(keys.size,8)
  assert.equal(s.styleBook[1].eyes[1].shape,'star')
  for(const k of ['coins','marks','health','nailLoss','outfit','headwear'])assert(!Object.hasOwn(s.characterBook[0],k))
  s.footwear[0].sock='long';s.footwear[0].top=389;s.footwear[0].tightness=18

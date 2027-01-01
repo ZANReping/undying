@@ -144,11 +144,12 @@ function makeMouthLining(T,skull,face,crowns){
  const pigment=new T.Color(),coverage=new Float32Array(V)
  const emission=lip.mesh.material.emissive.clone()
  const band={},p=new T.Vector3()
- let revision=-1
- function setSkin(gain,dye,amount){
+ let revision=-1,reach=1,feather=0
+ function setSkin(gain,dye,amount,edge){
   // Match the outer roll to the shader and fade back to untinted mucosa
   // in depth. A colour change can occur while the jaw is completely still.
   pigment.copy(dye)
+  reach=edge[0];feather=edge[2]
   for(let j=0;j<V;j++){
    const depth=j/(V-1)
    rows[j].copy(gain).lerp(neutral,lipSmooth(.2,.94,depth))
@@ -167,6 +168,7 @@ function makeMouthLining(T,skull,face,crowns){
   for(let i=0;i<U;i++){
    const angle=i*(2*Math.PI/U),cs=Math.cos(angle),sn=Math.sin(angle)
    const x=.57+width*.956*cs
+   const painted=1-lipSmooth(.82-.39*feather,1,Math.abs(.956*cs)/reach)
    lipSection(band,x,g,t,b,c,face.bias,face.blank,pin)
    const center=.5*(band.upper+band.lower)
    const y=center+clamp(sn/.31,-1,1)*(.5*(band.lower-band.upper)+.08)
@@ -182,7 +184,7 @@ function makeMouthLining(T,skull,face,crowns){
     const z2=lerp(p.z-.12,z1-.16,v**1.32)+.11*roll
     lip.position.setXYZ(k,x2,y2,z2)
     const shade=(1-.76*v)*(.89+.06*sn+.043*Math.cos(35*angle+3*v))
-    const tint=rows[j],bare=shade*(1-coverage[j]),coat=shade*coverage[j]*(.4+.15*roll)
+    const tint=rows[j],amount=coverage[j]*painted,bare=shade*(1-amount),coat=shade*amount*(.4+.15*roll)
     lip.color.setXYZ(k,(.44+.082*roll)*bare*tint.r+coat*pigment.r,
      (.091+.024*roll)*bare*tint.g+coat*pigment.g,(.116+.033*roll)*bare*tint.b+coat*pigment.b)
    }

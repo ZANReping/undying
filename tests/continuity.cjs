@@ -19,7 +19,9 @@ if(phone){
 }
 const gripLine={firstElementChild:{style:{}}}
 const interactive=process.argv.includes('--apparatus')||process.argv.includes('--jewel-drag')
-const el=id=>id==='gripLine'?gripLine:phone?{classList:{remove(){},toggle(){},contains(){return false}},addEventListener(){}}:interactive?{addEventListener(){}}:{}
+const sawUI=process.argv.includes('--blood')&&new Set(['toolProgress','bladePin','bladeSetup','bladeCancel','bladeStart','bladeRange'])
+const el=id=>sawUI&&sawUI.has(id)?{addEventListener(){},querySelector:()=>({style:{}}),classList:{remove(){}}}:
+ id==='gripLine'?gripLine:phone?{classList:{remove(){},toggle(){},contains(){return false}},addEventListener(){}}:interactive?{addEventListener(){}}:{}
 const s={outfit:'sailor',marks:[],health:100,mind:100,motion:true}
 const cut=p=>s.marks.find(m=>m.id==p)
 const hitAt=-5000,heal=false,flashPoint=[0,0]

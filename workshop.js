@@ -365,7 +365,7 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
   probes?.follow()
   if(i===18&&!dragMode&&!inside&&!dialog.open)reportDepth()
   bath?.update(t,inside)
-  blood?.update(t,inside||dialog.open)
+  blood?.update(t,inside||dialog.open,typeof actions==='undefined'?null:actions.active)
  }
  function cancel(){
   end(false);bonds?.cancel()

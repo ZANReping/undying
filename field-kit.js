@@ -663,6 +663,7 @@ function makeFieldKit(T,model,patient,ward,controls,workshop,kit){
   if(q.organ||q.loose){
    const plan=organSawPlan(T,q)
    if(!plan||!avatar.loose.splitOrgan(q,plan))return '这块组织没有可分切的区域。'
+   workshop.blood?.splitPieces(plan)
    c.section='soft'
    const label=plan.part.label||organLibrary[plan.part.index][1]
    if(!q.loose&&fatalRequirement(plan.part))applyOrganLoss(plan.part)
@@ -673,6 +674,7 @@ function makeFieldKit(T,model,patient,ward,controls,workshop,kit){
   const part=digitSlice(q,patient.precision)
   if(part){
    if(!addLocalCut(part))return '这一指趾已经分离。'
+   workshop.blood?.local(part,q)
    c.section='snap';c.gain=pay(c,q,.61,true)
    return part.label+'已分离。切换「拖动」可拿取。'
   }

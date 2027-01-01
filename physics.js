@@ -343,9 +343,11 @@ function changeBedSupport(added){
  }
 }
 function bedPresent(){return s.roomHidden?.bed!==true}
+const mattressBounds={x:314,y:303,w:102,h:296}
 function overEdge(x,y){
  if(!bedPresent())return roomSpan
- return Math.max(Math.abs(x-314)-102,Math.abs(y-303)-296)
+ const b=mattressBounds
+ return Math.max(Math.abs(x-b.x)-b.w,Math.abs(y-b.y)-b.h)
 }
 // Each sample carries a centre, transverse axis and dorsal axis. A thumb
 // cannot be described by the same plane of flexion as the four fingers.

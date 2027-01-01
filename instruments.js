@@ -547,6 +547,7 @@ function makeInstruments(T){
    // Local X of the cutting envelope at the nose. The cutters sit
    // 1.23 beyond the chain pitch circle and have half-height .9.
    root.userData.nose=left-r-1.23-.9
+   root.userData.guide={start:left,end:81.1-40.9/2,half:r-.555,z:1.5}
    box(base,steel,(left+right)/2,0,0,L,2*r-1.11,3,.23,1)
    for(const x of [left,right])rivet(base,steel,x,0,-1.51,r-.41,3.02)
    box(base,iron,41,0,1.58,52.8,3.09,.18,1)

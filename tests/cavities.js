@@ -51,13 +51,33 @@
  const mesh=hit.mesh
  const q={organ:hit,world:mesh.localToWorld(new V())}
  const site=organSawPlan(THREE,q)
+ s.bloodFX=true
+ const blood=makeBloodFX(THREE,a.model,a.patient,makeTouchPoints(THREE,a.model,a.patient,a.loose,a.ward))
  assert(site&&a.loose.splitOrgan(q,site))
+ blood.splitPieces(site)
  steps(4)
+ let time=5000
+ for(let i=0;i<10;i++)blood.update(time+=45)
+ assert.equal(site.pieces.length,2)
+ assert.equal(blood.active,2)
+ const keys=new Set(blood.flow.sheet.stains.flatMap(b=>b.site?.data.loose?[b.site.data.loose]:[]))
+ assert.equal(keys.size,2)
  assert(!mesh.visible)
  assert.equal(Object.keys(s.loose).length,2)
  const child=[...a.loose.pieces.values()].find(p=>p.mesh.visible)
  const q2={loose:child,world:child.mesh.localToWorld(new V())}
- assert(a.loose.splitOrgan(q2,organSawPlan(THREE,q2)))
+ const plan2=organSawPlan(THREE,q2)
+ assert(a.loose.splitOrgan(q2,plan2))
+ blood.splitPieces(plan2)
+ for(let i=0;i<15;i++)blood.update(time+=60)
+ assert.equal(blood.active,3)
+ const removed=plan2.pieces[0].key
+ s.loose[removed].gone=true;blood.update(time+=50)
+ assert.equal(blood.active,2)
+ assert(!blood.flow.sheet.stains.some(b=>b.site?.data.loose===removed))
+ delete s.loose[removed].gone
+ s.bloodFX=false;blood.update(time+=50)
+ console.log('OK active flows followed both cut faces, re-slicing and removal')
  steps(12)
  assert.equal(Object.keys(s.loose).length,3)
  s.loose=JSON.parse(JSON.stringify(s.loose));a.loose.hydrate()

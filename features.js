@@ -980,6 +980,7 @@ uniform vec4 lipPin;
 uniform float clenched;
 uniform vec4 lipPaint;
 uniform float lipFinish;
+uniform vec4 lipCurve,lipEdge;
 uniform mat3 eyeRotation;
 uniform sampler2D source,dermis;
 varying float zone;
@@ -1180,9 +1181,15 @@ vec3 oralSurface(vec2 p,vec3 base,vec3 skinGain,out float moist){
  float coat=0.,shine=0.;
  if(lipPaint.a>0.&&taper>0.){
   float top=step(h,k);
-  float arch=.87+.33*bell((abs(u)-.31)/.22)-.14*bell(u/.16);
-  float span=mix(1.34,arch,top)*pow(arc,.59)*(1.-.17*c);
-  float coverage=smoothstep(-.12,.2,span+d)*(1.-smoothstep(.82,1.,abs(u)));
+  float a=abs(u)/max(.01,lipEdge.x);
+  float arch=lipCurve.x+lipCurve.y*bell((a-.31)/.22)-lipCurve.z*bell(a/.16);
+  float bottom=lipCurve.w-lipEdge.w*bell(a/.22);
+  float span=mix(bottom,arch,top)*pow(max(0.,1.-a*a),lipEdge.y)*(1.-.17*c);
+  float soft=lipEdge.z;
+  float coverage=smoothstep(-.12-.18*soft,.2+.27*soft,span+d)*(1.-smoothstep(.82-.39*soft,1.,a));
+  // A gradient tint is strongest against the moving seam, not in the
+  // centre of the screen. Keep the wet cavity and teeth outside the mask.
+  coverage*=mix(1.,smoothstep(-.04,.89,1.+d/max(.01,span)),soft);
   coat=lipPaint.a*coverage;
   // Paint replaces albedo only. Keep the occluded seam and the upper
   // lip in shade. Actual gloss is lit by the scene, including during drag.

@@ -47,6 +47,7 @@ function* bindPatient(T,parent,skull){
  const hairFrame={value:new T.Matrix3()}
  const skinTint={value:new T.Vector4(1,1,1,0)}
  const lipPaint={value:new T.Vector4(0,0,0,0)},lipFinish={value:0},lipDye=new T.Color()
+ const lipCurve={value:new T.Vector4()},lipEdge={value:new T.Vector4()}
  let lastSkin='',lastLip=null
  const fireDose={value:new Float32Array(36)},fireActive={value:0},heatedFabric={value:0},neckTrace={value:0}
  const footR={value:new T.Vector4()},footL={value:new T.Vector4()}
@@ -73,7 +74,7 @@ function* bindPatient(T,parent,skull){
   const scan=program==='scan',basic=program!=='layers'
   const prefix=(scan?'#define NATIVE_SCAN\n':'')+(basic?'#define BASIC_WEAVE\n':'')
   Object.assign(shader.uniforms,{...textile.uniforms,tightsStyle:tights?.style||{value:0},cranialPlane:cranial.plane,customDress,lowerDress,garmentLayers,wardPalette,showDetail,recoveryTint,hairFrame,footR,footL,creaseR,creaseL,deepR,deepL,creaseLoad,...face.uniforms,...dyes.fibre,...dyes.pigment,...ink.uniforms})
-  Object.assign(shader.uniforms,{fireDose,fireActive,heatedFabric,neckTrace,skinTint,lipPaint,lipFinish})
+  Object.assign(shader.uniforms,{fireDose,fireActive,heatedFabric,neckTrace,skinTint,lipPaint,lipFinish,lipCurve,lipEdge})
   shader.vertexShader=`
    uniform vec3 fireDose[12];
    uniform float fireActive;
@@ -1926,7 +1927,9 @@ function* bindPatient(T,parent,skull){
    lipDye.set(paint?.color||0)
    lipPaint.value.set(lipDye.r,lipDye.g,lipDye.b,(paint?.amount||0)*.01)
    lipFinish.value=(paint?.gloss||0)*.01
-   dentition.lining.setSkin(gain,lipDye,lipPaint.value.w)
+   const profile=lipProfile(paint)
+   lipCurve.value.fromArray(profile.curve);lipEdge.value.fromArray(profile.edge)
+   dentition.lining.setSkin(gain,lipDye,lipPaint.value.w,profile.edge)
   }
   neckTrace.value=s.collarMark||0
   fireActive.value=s.radiant?1:0

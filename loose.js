@@ -916,6 +916,7 @@ function makeLooseParts(T,model,patient,bench=false){
    a.spring?.reset();a.spring?.update(null)
    project(a);showPose(a);record(a)
   }
+  site.pieces=pair
   changed=pending=true
   return true
  }

@@ -44,7 +44,7 @@
  const begin=clock()
  advance(225)
  console.log('Transport CPU',((clock()-begin)/225).toFixed(3),'ms/frame, landings',flow.landings,'stains',sheet.stains.length)
- assert(!blood.active&&flow.landings>0)
+ assert(blood.active&&flow.landings>0)
  advance(170,48)
  assert(!active.length&&!blood.moving&&sheet.stains.length&&blood.group.visible)
  assert(sheet.stains.some(p=>p.site))
@@ -69,6 +69,44 @@
  next.sutures=[{}];advance(1)
  assert.equal(blood.active,0)
  blood.clear();advance(1)
+ // The same sewn seam closes a long stroke immediately. A longer
+ // stroke should still have several ports open well after a point hit.
+ const long={...wound,trace:[-25,-12,0,12,25].map(d=>[q.x,q.y+d,q.depthZ,1])}
+ s.marks.push(long);blood.record([long],q);advance(8)
+ assert.equal(blood.active,1)
+ assert(Math.max(...sheet.stains.map(b=>b.pos.y))-Math.min(...sheet.stains.map(b=>b.pos.y))>14)
+ advance(248,50)
+ assert(blood.active&&active.length&&sheet.stains.some(b=>b.surface))
+ long.sutures=[{}];advance(2)
+ assert(!blood.active)
+ blood.clear()
+ // A wet surface can print on contact and while sliding. No prints
+ // suspended above the bed, no unbounded build-up while stationary.
+ {
+  const ink=makeBloodLayer(T,new T.Group(),{read:()=>true},24,{version:0})
+  const bedZ=footBed(256,381)
+  const row={ok:true,data:{},pos:new V(256,381,bedZ+4),normal:new V(0,0,-1)}
+  ink.leave({site:row,pos:row.pos,n:row.normal,mass:.13,v:new V()})
+  ink.draw([],50);assert.equal(ink.films,1)
+  row.pos.z=bedZ+.12;ink.draw([],50)
+  for(let i=0;i<26;i++)ink.draw([],50)
+  assert.equal(ink.films,2)
+  row.pos.x+=4;row.pos.z=footBed(row.pos.x,row.pos.y)
+  ink.draw([],50);assert.equal(ink.films,3)
+  assert(ink.stains.at(-1).aspect>1.1)
+  const shader={...T.ShaderLib.phong,uniforms:{}}
+  ink.mesh.material.onBeforeCompile(shader,{capabilities:{isWebGL2:true}})
+  assert(shader.vertexShader.includes('stainHeight')&&shader.fragmentShader.includes('moisture'))
+  const {stainHeight,stainBounds,stainBase}=shader.uniforms,map=stainHeight.value.image
+  const [u,v,w,h]=stainBounds.value.toArray()
+  let delta=0
+  for(let y=0;y<map.height;y+=4)for(let x=0;x<map.width;x+=3){
+   const a=map.data[y*map.width+x]/12+stainBase.value
+   delta=Math.max(delta,Math.abs(a-footBed(u-w+x*2,v-h+y*2)))
+  }
+  assert(delta<.05)
+  ink.mesh.material.dispose()
+ }
  // Simulate a falling bead outside the body on both supports.
  for(const bed of [true,false]){
   s.roomHidden.bed=!bed
@@ -128,8 +166,33 @@
  for(let j=0;j<60;j++){
   s.marks.push({...wound,i:6})
   advance(1)
-  assert(blood.active<=6&&active.length<=28&&sheet.stains.length<=128&&drops.count<=160)
+  assert(blood.active<=8&&active.length<=32&&sheet.stains.length<=176&&drops.count<=208)
  }
+ // A reversible cut can still spray at both budgets. Discarding it
+ // must not evict a single earlier pool or exceed the GPU allocation.
+ blood.clear()
+ const drop={surface:2,v:new V(),pos:new V(),mass:.13}
+ for(let i=0;i<176;i++){
+  drop.pos.set(12*(i%16),13*Math.floor(i/16),wardFloorZ)
+  sheet.impact(drop)
+ }
+ const existing=sheet.stains.slice()
+ assert.equal(existing.length,176)
+ const style={color:'#801423',mu:.54,opacity:100}
+ for(let i=0;i<32;i++)flow.emit(site,style,.05,null,true)
+ const preview={...style,draft:true}
+ for(let i=0;i<40;i++){
+  drop.pos.set(302+i*10,0,wardFloorZ)
+  sheet.impact({...drop,feed:preview})
+  flow.emit(site,preview,.05,null,true)
+ }
+ assert(active.some(d=>d.feed===preview))
+ flow.update(1)
+ assert.equal(sheet.films,200)
+ assert.equal(drops.count,drops.instanceMatrix.count)
+ sheet.finishTrial(false)
+ assert.deepEqual(sheet.stains,existing)
+ blood.clear()
  const snap=JSON.stringify(s.marks)
  s.detail=false;advance(1)
  assert(!blood.moving&&!blood.group.visible&&!sheet.stains.length)
@@ -149,7 +212,71 @@
   advance(2)
   assert.equal(blood.active,2)
   for(const free of [true,false])assert(sheet.stains.some(b=>b.site?.data.cap?.free===free))
+  const landings=flow.landings
+  advance(100,50)
+  assert(blood.active===2&&flow.landings>landings)
+  assert(sheet.stains.some(b=>b.surface))
   blood.clear()
  }
- console.log('OK opt-in, committed contact, drying, cleaning and undo, bed/ground, bounded work, no replay')
+ s.marks=[];markRevision++;rebuildRig()
+ for(let j=0;j<5;j++)simulate()
+ a.render(t+=80);a.scene.updateMatrixWorld(true)
+ // Run the contact controller and the actual tool transform together.
+ // Stub just the HUD, audio and the economy side of the final commit.
+ {
+  Object.assign(globalThis,{say(){},unlocked:()=>true,cooldown:-1,reticle:{style:{}},dragMode:false,
+   continuousSound:()=>null,paintHeatTiles:()=>true,drawWounds(){},renderArea:{clientWidth:627},
+   apply(x,y,q,list){
+    const cut=sawSite(q)
+    const marks=cut?[{...cut,p:q.p,region:cut.id,i:7,cut:true}]:list
+    s.marks.push(...marks);blood.record(marks,q);s.taps++;markRevision++
+    rebuildRig()
+   }})
+  s.bloodFX=true;s.selected=7;s.taps=0;s.sound=false;advance(1)
+  const fx=makeInstrumentFX(T,a.scene,patient,controls.camera)
+  const acts=globalThis.actions=createActions()
+  const q=hit(296,453)
+
+  acts.hover(q.x,q.y,q);fx.update(t)
+  blood.update(t+=48,false,acts.active)
+  assert(!blood.flow?.active.length&&!blood.flow?.sheet.films&&!blood.barLoad)
+  for(const cancel of [true,false]){
+   acts.begin(q.x,q.y,q,{pointerType:'touch'})
+   const c=acts.active
+   assert(c.cut&&c.phase==='press')
+   acts.end(q.x,q.y,()=>q)
+   t=c.start
+   let n=0
+   for(let j=1;j<=31;j++){
+    t=c.start+j/32*c.duration
+    acts.tick(t)
+    blood.update(t,false,acts.active);fx.update(t)
+    if(c.bar)n++
+   }
+   const {sheet,active}=blood.flow
+   const bar=fx.rack.getObjectByName('锯条 · 溅痕')
+   assert(blood.barLoad>0&&bar.visible&&bar.count>=20)
+   assert(!fx.kit.get(7).root.getObjectByName(bar.name))
+   assert(n===31&&sheet.stains.length>5&&sheet.stains.every(b=>b.draft))
+   assert(sheet.stains.some(b=>b.site)&&sheet.stains.some(b=>!b.site))
+   if(cancel){
+    acts.begin(q.x,q.y,q);advance(2)
+    assert(!blood.moving&&!blood.group.visible&&!sheet.stains.length&&!blood.barLoad)
+   }else{
+    acts.tick(c.start+c.duration+2)
+    for(let j=0;j<4;j++)simulate()
+    a.render(t+=80);a.scene.updateMatrixWorld(true)
+    advance(2)
+    assert(sheet.stains.every(b=>!b.draft))
+    assert(blood.active===2&&blood.barLoad>0)
+    advance(240,50)
+    assert(blood.active===2)
+    const wash=blood.clear()
+    assert.equal(blood.barLoad,0)
+    blood.restore(wash);assert(blood.barLoad>0)
+    blood.clear()
+   }
+  }
+ }
+ console.log('OK opt-in, duration, transfer, drying, cleanup/undo, bounded work, saw commit/cancel and 2 moving cut faces')
 }

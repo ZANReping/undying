@@ -235,6 +235,7 @@ function createActions(){
   sound?.stop();sound=null
  }
  function cancel(){
+  if(contact?.i===7)avatar?.workshop?.blood?.finishSaw(contact,false)
   if(contact?.nail)avatar.patient.nails.tension(contact.nail.key,null)
   undo(contact);clearPlan()
   handles.finish(false)
@@ -583,6 +584,7 @@ function createActions(){
   if(c.site?.organ){
    const label=c.site.part.label||organLibrary[c.site.part.index][1]
    if(!avatar.loose.splitOrgan(q,c.site)){say('此处未能分开，请换个位置。');return}
+   avatar.workshop?.blood?.finishSaw(c,true)
    const attached=!q.loose&&!isolatedSite(q.p,q.y,q.c,q.cap)
    if(!q.loose&&fatalRequirement(c.site.part))applyOrganLoss(c.site.part)
    markRevision++;s.taps++;cooldown=performance.now()+195
@@ -590,7 +592,9 @@ function createActions(){
    say(label+'已分开。切换「拖动」可以分别移动。')
    log('电锯 · '+label,'分切');hud();save();sfx(7,null,{cut:'soft',hurt:attached?.76:0,held});return
   }
+  const previous=s.taps
   apply(c.x,c.y,q,c.list,live?c.earned:null,held)
+  if(c.i===7)avatar.workshop?.blood?.finishSaw(c,s.taps!==previous)
  }
  function end(x,y,hit,e={}){
   if(plan){plan.down=false;plan.pad=null;return}

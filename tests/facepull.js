@@ -133,6 +133,15 @@
   draw()
   assert.equal(lipFinish.value,0)
   assert.deepEqual(lip.color.array,pigment)
+  for(const shape of lipShapes){
+   s.lipstick=cleanLipstick({...s.lipstick,shape:shape.id})
+   draw()
+   assert.deepEqual(shader.uniforms.lipCurve.value.toArray(),shape.curve)
+   assert.deepEqual(shader.uniforms.lipEdge.value.toArray(),shape.edge)
+   assert.deepEqual(lip.position.array,geometry)
+   assert.deepEqual(gum.color.array,gums)
+   if(shape.edge[0]<.95)assert.deepEqual(lip.color.array.slice(0,3),initial.slice(0,3))
+  }
   s.lipstick=null
   draw()
   assert.equal(lipPaint.value.w,0)

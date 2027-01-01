@@ -1121,9 +1121,10 @@ dialog:not([open])::backdrop{opacity:0;pointer-events:none}
 #panel #bloodSetting small{display:block;font-size:13px;line-height:1.5;font-weight:400;color:#c5d1de;margin-top:3px}
 #panel #bloodSetting span{white-space:nowrap}
 #closet #lipstickEditor>*{flex-shrink:0}
-#closet .lipSwatches{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
-#panel #closet .lipSwatches button{display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:44px;font-size:var(--small)}
-#closet .lipSwatches i{display:block;width:min(80%,64px);height:17px;border-radius:45% 26% 46% 25% / 27% 65% 40% 70%;transform:rotate(-5deg);background:linear-gradient(172deg,#ffffff40,transparent 43%,#31062038),var(--pigment);box-shadow:inset 0 0 0 1px #fff3,0 2px 4px #0d101b55}
+#closet :is(.lipShapes,.lipSwatches){display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+#panel #closet :is(.lipShapes,.lipSwatches) button{display:flex;justify-content:center;align-items:center;min-height:36px;font-size:var(--text);white-space:nowrap}
+#closet .lipShapes svg{display:block;flex:1 1 32px;max-width:40px;min-width:0;height:22px;filter:drop-shadow(0 2px 2px #15081142)}
+#closet .lipSwatches i{display:block;width:min(42%,34px);height:16px;border-radius:45% 26% 46% 25% / 27% 65% 40% 70%;transform:rotate(-5deg);background:linear-gradient(172deg,#ffffff40,transparent 43%,#31062038),var(--pigment);box-shadow:inset 0 0 0 1px #fff3,0 2px 4px #0d101b55}
 #closet .lipSliders{display:grid;gap:5px}
 #closet .lipSliders label{display:grid;grid-template-columns:3.5em minmax(0,1fr) 3.7em;align-items:center;gap:9px;font-size:var(--text);min-height:30px;cursor:pointer}
 #closet .lipSliders input{width:100%;min-width:0;margin:0;accent-color:var(--champagne);background:transparent;cursor:pointer}
@@ -1133,7 +1134,11 @@ dialog:not([open])::backdrop{opacity:0;pointer-events:none}
  #panel #closet[data-character] .closetTabs{gap:2px}
  #panel #closet[data-character] .closetTabs button:not(#saveFit){padding-inline:2px;font-size:clamp(11px,3.2vw,14px)}
  #panel #closet[data-character] .closetTabs #saveFit{padding-inline:3px}
- #panel #closet .lipSwatches button{font-size:12px;padding:4px}
+ #panel #closet #lipstickEditor :is(.lipShapes,.lipSwatches) button{font-size:clamp(12px,3.65vw,14px);min-height:34px;padding:3px;gap:3px}
  #closet #lipstickEditor .pigment{margin:0}
  #closet #lipstickEditor .pigment label{font-size:13px}
+}
+@media(max-width:660px) and (min-height:681px){
+ #closet[data-macro=lipstick]{grid-template-rows:clamp(141px,calc(95dvh - 538px),408px) auto}
+ #closet[data-macro=lipstick] .dressOptions{min-height:420px}
 }

@@ -276,7 +276,7 @@ function* assembleAvatar(stage=makeWardScene()){
   patient.dyes.refresh()
   // The outer layer has its own solver. A zipper step or a saved
   // cuff setting does not change the skin, shoes or underlying outfit.
-  const stamp=fitToken(false)+'|'+(s.skinTone||'')+'|'+(s.lipstick? s.lipstick.color+'/'+s.lipstick.amount+'/'+s.lipstick.gloss:'')+'|'+cupSize()+'|'+patient.dyes.version+'|'+s.detail+'|'+(s.sectionOrgans!==false)+'|'+markRevision+'|'+s.motion+'|'+(s.health<=0?2:+isDown())
+  const stamp=fitToken(false)+'|'+(s.skinTone||'')+'|'+(s.lipstick? s.lipstick.color+'/'+s.lipstick.amount+'/'+s.lipstick.gloss+'/'+(s.lipstick.shape||''):'')+'|'+cupSize()+'|'+patient.dyes.version+'|'+s.detail+'|'+(s.sectionOrgans!==false)+'|'+markRevision+'|'+s.motion+'|'+(s.health<=0?2:+isDown())
   const face=faceState
   const tone=slackFace.active?slackFace.tone:0
   // A quiet island solves a periodic contact check, then goes back

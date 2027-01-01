@@ -149,6 +149,9 @@ function makeInstrumentFX(T,scene,patient,camera){
    else if(arc||ice)col.setHex(d>.7?0xffffff:0x6feaff)
    else if(med)col.setHex(i===10?0xc8b2ff:0x93ffdd)
    else if(i===6&&d>.45)col.setHex(0xffd586)
+   // A physical spill already carries the red particles to a surface.
+   // Keep sparks, clippings and smoke without a second fading red burst.
+   else if(s.detail&&s.bloodFX&&(i===7||i===6||i===0||i===1))continue
    else col.setHex(s.detail?j%2?0x802023:0x591120:0x978ea4)
    col.toArray(tint,base)
    size[h]=smoke?(9+32*u)*k:(.98+2.81*c)*k*(hair&&!med?.48:1)
@@ -292,6 +295,42 @@ function makeInstrumentFX(T,scene,patient,camera){
   notch.position.set(.24,.5*notch.scale.y,.67)
  }
  let current=null,last=0
+ // A single draw on the two faces of the guide. Keep this layer next to
+ // the shaft, so borrowing the tool for its icon never borrows the spill.
+ let smears
+ function makeSmears(guide){
+  const g=new T.CircleGeometry(1,12),p=g.attributes.position
+  for(let j=1;j<p.count;j++){
+   const r=.67+.46*rand(j%12)
+   p.setXY(j,p.getX(j)*r,p.getY(j)*r)
+  }
+  const mat=new T.MeshPhongMaterial({color:0x690815,shininess:74,specular:0x614340,
+   transparent:true,opacity:.91,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1})
+  const spots=new T.InstancedMesh(g,mat,84),o=new T.Object3D(),tint=new T.Color()
+  spots.name='锯条 · 溅痕';spots.raycast=()=>{};spots.frustumCulled=false
+  for(let j=0;j<spots.instanceMatrix.count;j++){
+   const face=j%2?-1:1,d=rand(300+j)>.5?1:-1
+   const width=.13+.81*rand(800+j)**2
+   o.position.set(lerp(guide.start,guide.end-3,rand(j+5)**1.57),d*guide.half*(.39+.43*rand(j+39)),face*(guide.z+.034))
+   o.rotation.set(face<0?Math.PI:0,0,(rand(j+4)-.5)*.55)
+   o.scale.set((1+3.5*rand(j+7))*width,width,1)
+   o.updateMatrix();spots.setMatrixAt(j,o.matrix)
+   spots.setColorAt(j,tint.setScalar(.59+.73*rand(j+50)))
+  }
+  local.add(spots)
+  return spots
+ }
+ function coatBar(i,shaft){
+  const blood=i===7&&avatar?.workshop?.blood
+  const load=blood?.barLoad
+  if(!load){if(smears)smears.visible=false;return}
+  smears??=makeSmears(shaft.userData.guide)
+  smears.visible=true;smears.position.copy(shaft.position)
+  smears.count=Math.ceil(smears.instanceMatrix.count*load*.5)*2
+  const wet=blood.barWet
+  smears.material.color.setRGB(.05+.156*wet,.0048-.003*wet,.003+.004*wet)
+  smears.material.specular.setScalar(.006+.16*wet)
+ }
  function hide(){
   rack.visible=false;lamp.intensity=0
  }
@@ -451,6 +490,7 @@ function makeInstrumentFX(T,scene,patient,camera){
   if(i===4&&moving)shaft.position.y+=.18*Math.sin(t*.33)
   shaft.rotation.z=i===2&&moving?.15*snap:0
   inst.animate(t,drive,dt)
+  coatBar(i,shaft)
   rack.visible=true;plume.visible=arc.visible=particles.visible=aura.visible=false
   lint.visible=false
   flake.visible=!hair&&i===1&&done&&moving&&retreat<.8
