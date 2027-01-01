@@ -38,6 +38,7 @@
 - 两侧软组织分别响应大腿内收、外展、重力和接触压力。受压处变扁，周围组织向外扩展，松开后逐渐复位。深屈髋时按弯曲后的弧长分配皮肤，缓解腿根挤成尖角和内侧穿插。关闭动效会保留静态受力。
 - 「器官 → 盆腔」增加尿道、尿道旁腺、阴道、阴蒂体与阴蒂脚、前庭球、前庭大腺与导管，以及会阴体、会阴浅横肌、球海绵体肌和坐骨海绵体肌。活动时下段随局部压力变化，骨盆附着点保持稳定。独立观察时保持原形。沿用原来的器官分组和存档编号。
 - 修复俯卧离床时双膝在骨盆下卡住、落地后身体仍悬高的问题。腿搭在推车上时，支撑点的摩擦能减少滑移。拖动远处道具时，肢体停稳后才能休眠，撤去支撑会唤醒身体。
+- 修复网页从 2048 像素贴图切换到 4096 像素贴图时的 WebGL 上传错误。高清贴图解码失败时保留已加载的低分辨率贴图。
 - 新增 `--pelvic-tissue --sweep` 回归，检查 1,819 组姿势中的面片面积、相邻法线与边长。另对其中 495 组姿势沿矢状面每隔半个模型单位取样，检查双腿内壁是否相交。用 `--body-support` 检查俯卧落地后的稳定性，用 `--quiet-load` 检查静止、远处拖动和移除支撑后的唤醒。
 
 ### 网页版 3019.35
@@ -373,6 +374,9 @@ node tests/continuity.cjs --cavities
 python3 tools/build.py dist --release
 python3 tests/body-material.py dist/Undying.html
 python3 tests/body-material.py dist/Undying.html --touch
+# 另行生成的站点目录用于检查逐步加载和高清贴图回退
+python3 tests/body-material.py /tmp/undying-site/dist --touch
+python3 tests/body-material.py /tmp/undying-site/dist --touch --fallback
 python3 tests/salon.py dist/Undying.html
 python3 tests/postures.py dist/Undying.html
 python3 tests/portable30.py dist --browser

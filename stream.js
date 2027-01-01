@@ -113,7 +113,15 @@ const wardStream=(()=>{
     let done
     upload=new Promise(resolve=>{done=resolve})
     await other
-    if(texture){texture.image=image;texture.needsUpdate=true}
+    if(texture){
+     // Three.js allocates immutable WebGL2 storage for the first mip.
+     // Release it before uploading a larger image on the same texture.
+     // Keep the texture reference and sampling settings on all materials.
+     const old=texture.image
+     if(old.width!==image.width||old.height!==image.height)texture.dispose()
+     texture.image=image
+     texture.needsUpdate=true
+    }
     requestAnimationFrame(done)
     return true
    }catch{return false}

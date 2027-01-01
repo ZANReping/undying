@@ -6,6 +6,7 @@ saddle triangles to an sRGB buffer. No screenshots or external requests.
 import argparse
 import os
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from playwright.sync_api import sync_playwright
 from browser import launch_page
@@ -26,6 +27,53 @@ class BodyOnly:
           }
         }""")
         return page
+
+
+def launch_site(client, root, touch, fallback):
+    """Exercise real low-resolution uploads before swapping the two maps."""
+    origin = 'http://localhost:3000'
+    files = {f.relative_to(root).as_posix(): f for f in root.rglob('*') if f.is_file()}
+    errors = []
+    high = {'assets/scan/color.jpg', 'assets/scan/normal.jpg'}
+    requested = set()
+
+    def serve(route):
+        url = urlsplit(route.request.url)
+        key = url.path[1:] or 'index.html'
+        if url.scheme+'://'+url.netloc != origin or key not in files:
+            errors.append('unexpected request '+key)
+            return route.abort()
+        if key in high:
+            requested.add(key)
+            if fallback:
+                return route.fulfill(content_type='image/jpeg', body=b'')
+        return route.fulfill(path=files[key])
+
+    page = client.new_page(viewport={'width': 390, 'height': 844} if touch else {'width': 1280, 'height': 800},
+                           is_mobile=touch, has_touch=touch, service_workers='block')
+    page.set_default_timeout(160000)
+    page.route('**/*', serve)
+    page.on('pageerror', lambda err: errors.append(str(err)[:300]))
+    page.on('console', lambda m: errors.append(m.text[:300]) if m.type == 'error' else None)
+    page.add_init_script("""{
+      const frame=requestAnimationFrame.bind(window)
+      window.requestAnimationFrame=f=>f.name==='animate'?0:frame(f)
+    }""")
+    page.goto(origin+'/')
+    page.wait_for_function("wardLoader.failed || (typeof ready !== 'undefined' && ready)")
+    assert page.evaluate('ready && !wardLoader.failed'), errors
+    ok, sizes, error = page.evaluate("""async()=>{
+      s.sound=false
+      const ok=await wardStream.refineMaps()
+      renderFigure(100)
+      const {renderer,patient}=avatar
+      const maps=[patient.map,patient.mesh.material.normalMap]
+      for(const texture of maps)renderer.initTexture(texture)
+      return [ok,maps.map(t=>t.image.width),renderer.getContext().getError()]
+    }""")
+    assert requested == high and ok == (not fallback), (requested, ok, errors)
+    assert sizes == [2048 if fallback else 4096]*2 and error == 0, (sizes, error, errors)
+    return page, errors
 
 
 TEST = r"""() => {
@@ -126,12 +174,18 @@ if __name__ == '__main__':
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('game', type=Path)
     cli.add_argument('--touch', action='store_true')
+    cli.add_argument('--fallback', action='store_true', help='Simulate failed decoding of both streamed 4K maps.')
     args = cli.parse_args()
+    if args.fallback and not args.game.is_dir():
+        cli.error('--fallback requires the hosted dist directory')
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM'), headless=True,
                                      args=['--enable-unsafe-swiftshader'])
         try:
-            page, errors = launch_page(BodyOnly(browser), args.game.read_bytes(), args.touch)
+            if args.game.is_dir():
+                page, errors = launch_site(BodyOnly(browser), args.game, args.touch, args.fallback)
+            else:
+                page, errors = launch_page(BodyOnly(browser), args.game.read_bytes(), args.touch)
             report = page.evaluate(TEST)
             assert not errors, errors
             assert report['replaced'] >= 2, 'missing layered material program'
