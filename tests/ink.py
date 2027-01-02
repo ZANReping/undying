@@ -48,6 +48,8 @@ def check(page, phone):
     shot(page,label+'-nib')
     press('#workFold')
     x,y=mid
+    now=ev('screenAt(291,442)')
+    assert max(abs(x-now[0]),abs(y-now[1]))<.5, (mid,now)
     assert ev("document.elementFromPoint(...screenAt(291,442)).id==='target'")
     gesture('Start',[x-21,y+18])
     page.wait_for_function("avatar.workshop.active?.i===16", timeout=4000)

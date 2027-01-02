@@ -259,7 +259,7 @@ def check(browser, path, touch):
                 return hit && node.contains(hit)
               }
               const controls=[el('canalMini'),el('canalOpen'),el('contactActor'),el('contactPump'),
-                ...p.querySelectorAll('input[type=range]')]
+                p.querySelector('[data-setting=degree]'),p.querySelector('[data-setting=depth]')]
               return [r.left,r.top,innerWidth-r.right,innerHeight-r.bottom,
                       p.clientWidth-p.scrollWidth,p.clientHeight-p.scrollHeight,
                       m.left,m.top,innerWidth-m.right,innerHeight-m.bottom,

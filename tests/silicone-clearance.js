@@ -8,13 +8,56 @@
  const cfg={...workDefaults[25],natural:true,depth:71,stroke:57,degree:87,auto:false}
  Object.assign(s,{outfit:'none',tights:0,footwear:barePair(),motion:true,loose:{},marks:[]})
  a.ward.syncEquipment();resetCarrier()
- let time=1000,poses=0,samples=0
+ let time=1000,poses=0,samples=0,faces=0,pairs=0
  function step(n){
   for(let i=0;i<n;i++){simulate();tool.prepare();a.render(time+=71);tool.follow(time)}
  }
  function apply(marks){s.marks=marks;markRevision++;rebuildRig();step(3)}
  apply([])
  const inv=new T.Quaternion(),r=new V(),bind=g.attributes.bindPoint
+ const skin=patient.surfaceIndex
+ // A round surface can pierce the middle of a flat triangle even
+ // when all of its vertices are clear. Cast the finite edges of
+ // both triangles, independently of the projected support solver.
+ const ray=new T.Ray(),hit=new V(),body=[new V(),new V(),new V()],prop=body.map(()=>new V())
+ const bounds=new T.Box3(),box=new T.Box3(),other=new T.Box3()
+ function crosses(a,b,from){
+  for(let i=0;i<3;i++){
+   ray.origin.copy(a[i]);ray.direction.subVectors(a[(i+1)%3],a[i])
+   if(ray.intersectTriangle(b[0],b[1],b[2],false,hit)&&hit.z>from&&
+      hit.distanceToSquared(a[i])<ray.direction.lengthSq())return true
+  }
+  return false
+ }
+ function checkFaces(m,c,bins){
+  const index=skin.triangles,P=m.geometry.attributes.position,I=m.geometry.index.array
+  const from=c.id?-Infinity:c.amount+3
+  bounds.setFromBufferAttribute(P)
+  for(const bin of skin.bins()){
+   if(c.id?bin.id!==c.id:![3,5,6].includes(bin.id)||bin.material.max.y<=260||bin.material.min.y>=356)continue
+   for(const j of bin.list){
+    const y=bind.getY(index[j])
+    if(c.id?y<joints[c.id][2]:y<253||y>362)continue
+    for(let u=0;u<3;u++)body[u].fromBufferAttribute(position,index[j+u]).sub(m.position).applyQuaternion(inv)
+    box.setFromPoints(body)
+    if(box.max.z<from||!bounds.intersectsBox(box))continue
+    faces++
+    const last=Math.floor(2*box.max.z)
+    for(let k=Math.floor(2*box.min.z);k<=last;k++){
+     const row=bins.get(k)
+     if(!row)continue
+     for(const i of row){
+      for(let u=0;u<3;u++)prop[u].fromBufferAttribute(P,I[i+u])
+      other.setFromPoints(prop)
+      if(!box.intersectsBox(other)||Math.floor(2*Math.max(box.min.z,other.min.z))!==k)continue
+      pairs++
+      if(crosses(body,prop,from)||crosses(prop,body,from))
+       assert.fail('triangle crossing '+[c.key,poses,index[j],cfg.degree,cfg.depth,cfg.stroke])
+     }
+    }
+   }
+  }
+ }
  // Ray parity along local X. The renderer does not run. Use every
  // triangle including the flared base, the fillet and the return edge.
  function sample(){
@@ -31,6 +74,7 @@
     bins.get(i).push(j)
    }
   }
+  checkFaces(m,c,bins)
   return v=>{
    r.fromBufferAttribute(position,v).sub(m.position).applyQuaternion(inv)
    // Treat the inserted length and the soft rim separately in live-canal.
@@ -79,7 +123,6 @@
   assert.equal(poses,240)
  }else{
   const sweep=process.argv.includes('--sweep'),D=Math.PI/180,d=trunk.upper
-  const surface=patient.surfaceIndex
   const set=(id,n,v)=>{
    n.px=n.x=v.x;n.py=n.y=v.y;n.lift=n.prevLift=v.z-bindHeight(id,n)
    n.z=n.liftV=n.vz=0
@@ -99,10 +142,10 @@
   }
   function inspect(){
    const check=sample(),seen=new Set()
-   for(const bin of surface.bins()){
+   for(const bin of skin.bins()){
     if(![3,5,6].includes(bin.id)||bin.material.max.y<=260||bin.material.min.y>=356)continue
     for(const k of bin.list){
-     const i=surface.triangles[k]
+     const i=skin.triangles[k]
      if(seen.has(i)||bind.getY(i)<253||bind.getY(i)>362)continue
      seen.add(i);check(i)
     }
@@ -138,6 +181,6 @@
   }
   assert.equal(poses,sweep?784:352)
  }
- assert(samples>10000)
- console.log('Mould clearance OK',{poses,samples})
+ assert(samples>10000&&faces>1000&&pairs>1000)
+ console.log('Mould clearance OK',{poses,samples,faces,pairs})
 }

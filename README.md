@@ -42,6 +42,8 @@
 - 接触和移动会带动角色动作与神态。「角色高潮」和「模拟射精」分别按实际滑动距离累积，蓄满自动触发，也可以直接点按触发。两者单独恢复。内部流动可在剖面里观察，外部液滴会逐渐消退。关闭设置里的界面动效可停用角色反应。
 - 切换工具会保留接触，重新选回后点「取下」即可结束。阴道、口腔、双手和双足在部位断离后仍能保持或重新建立接触。离体部位不触发角色反应。部位被回收或被衣物遮挡时，失效的接触会解除。
 - 存档保留调节值和外观。重新载入后需再选一次接触部位，临时反应与液滴不写入存档。工具本身不增加伤害或收益。结构、接触与反应均为游戏模拟。
+- 小屏上展开「调节」时，剖面会移入面板。收起时恢复独立小窗。修复了聚焦调色按钮时画面可能横移、触点偏离原位置的问题。
+- 手掌、脚底与大腿按弯曲后的工具网格计算接触。测试同时检查顶点与三角形边，覆盖并腿、单侧屈腿、翻身、断离和工具底座经过足弓等情况。
 
 ### 网页版 3019.38
 
@@ -411,6 +413,7 @@ node tests/continuity.cjs --blood --mobile-view
 node tests/continuity.cjs --cavities
 python3 tools/build.py dist --release
 python3 tests/silicone.py dist/Undying.html
+python3 tests/ink.py dist/Undying.html
 python3 tests/body-material.py dist/Undying.html
 python3 tests/body-material.py dist/Undying.html --touch
 # 另行生成的站点目录用于检查逐步加载和高清贴图回退

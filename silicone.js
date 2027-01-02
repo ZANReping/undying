@@ -2,22 +2,33 @@
 // index changes only with the local shape, never as the contact moves.
 // Query either along local X for a palm/sole, or Y for a thigh.
 function makeMouldEnvelope(){
- const bins=[],result={fit,interval,lo:0,hi:0}
+ const bins=[],result={fit,interval,overlap,lo:0,hi:0}
+ const d={},e={},f={},front=new Float64Array(48*57),back=front.slice()
+ let stamp=0,visited=new Uint32Array()
  let cache,version=-1,mode=-1,P,I,U,X
  function fit(geometry,lateral=false){
   const attr=geometry.attributes.position
   if(cache===attr&&version===attr.version&&mode===lateral)return
   cache=attr;version=attr.version;mode=lateral
   P=attr.array;I=geometry.index.array
+  if(visited.length<I.length)visited=new Uint32Array(I.length)
   X=lateral?1:0;U=1-X
   for(const b of bins)if(b)b.length=0
+  front.fill(-Infinity);back.fill(-Infinity)
   for(let k=0;k<I.length;k+=3){
    const i=3*I[k],j=3*I[k+1],l=3*I[k+2]
    const a=P[i+U],b=P[j+U],c=P[l+U]
    const d=P[i+2],e=P[j+2],f=P[l+2]
+   const far=Math.max(P[i+X],P[j+X],P[l+X]),near=-Math.min(P[i+X],P[j+X],P[l+X])
    const first=Math.floor(Math.min(a,b,c))+24,last=Math.floor(Math.max(a,b,c))+24
    for(let v=Math.floor(Math.min(d,e,f))+4,end=Math.floor(Math.max(d,e,f))+4;v<=end;v++){
-    for(let u=first;u<=last;u++)(bins[48*v+u]??=[]).push(k)
+    for(let u=first;u<=last;u++){
+     const cell=48*v+u
+     const bin=bins[cell]??=[]
+     bin.push(k)
+     if(far>front[cell])front[cell]=far
+     if(near>back[cell])back[cell]=near
+    }
    }
   }
  }
@@ -43,6 +54,60 @@ function makeMouldEnvelope(){
   }
   result.lo=lo;result.hi=hi
   return hi>lo
+ }
+ // A curved support can enter the centre of a coarse face without
+ // enclosing a vertex. Project both faces along the contact normal.
+ // Separation is linear over the common polygon. Its extrema occur
+ // at a contained corner or at the crossing of two projected edges.
+ function corner(p,a,b,c,sign){
+  const by=b.y-a.y,bz=b.z-a.z,cy=c.y-a.y,cz=c.z-a.z
+  const det=by*cz-bz*cy
+  if(Math.abs(det)<1e-10)return -Infinity
+  const y=p.y-a.y,z=p.z-a.z
+  const s=(y*cz-z*cy)/det,t=(by*z-bz*y)/det
+  if(s<0||t<0||s+t>1)return -Infinity
+  return sign*(a.x-p.x+s*(b.x-a.x)+t*(c.x-a.x))
+ }
+ function crossing(a,b,d,e,sign){
+  const y=b.y-a.y,z=b.z-a.z,u=e.y-d.y,v=e.z-d.z
+  const det=y*v-z*u
+  if(Math.abs(det)<1e-10)return -Infinity
+  const dy=d.y-a.y,dz=d.z-a.z
+  const s=(dy*v-dz*u)/det,t=(dy*z-dz*y)/det
+  if(s<0||s>1||t<0||t>1)return -Infinity
+  return sign*(d.x-a.x+t*(e.x-d.x)-s*(b.x-a.x))
+ }
+ function edge(a,b,sign){
+  return Math.max(crossing(a,b,d,e,sign),crossing(a,b,e,f,sign),crossing(a,b,f,d,sign))
+ }
+ function read(p,k){p.x=P[k+X];p.y=P[k+U];p.z=P[k+2]}
+ function overlap(a,b,c,sign,best){
+  const lo=Math.min(a.y,b.y,c.y),hi=Math.max(a.y,b.y,c.y)
+  const min=Math.min(a.z,b.z,c.z),max=Math.max(a.z,b.z,c.z)
+  const near=Math.min(sign*a.x,sign*b.x,sign*c.x)
+  const horizon=sign>0?front:back
+  const u0=Math.max(0,24+Math.floor(lo)),u1=Math.min(47,24+Math.floor(hi))
+  const v0=Math.max(0,4+Math.floor(min)),v1=Math.min(56,4+Math.floor(max))
+  if(++stamp>0xffffffff){visited.fill(0);stamp=1}
+  for(let v=v0;v<=v1;v++)for(let u=u0;u<=u1;u++){
+   const cell=48*v+u
+   if(horizon[cell]-near<=best)continue
+   const bin=bins[cell]
+   for(let h=0;h<bin.length;h++){
+    const k=bin[h]
+    if(visited[k]===stamp)continue
+    visited[k]=stamp
+    const i=3*I[k],j=3*I[k+1],l=3*I[k+2]
+    if(Math.max(sign*P[i+X],sign*P[j+X],sign*P[l+X])-near<=best)continue
+    read(d,i);read(e,j);read(f,l)
+    if(Math.max(d.y,e.y,f.y)<lo||Math.min(d.y,e.y,f.y)>hi||
+       Math.max(d.z,e.z,f.z)<min||Math.min(d.z,e.z,f.z)>max)continue
+    best=Math.max(best,corner(a,d,e,f,sign),corner(b,d,e,f,sign),corner(c,d,e,f,sign),
+     corner(d,a,b,c,-sign),corner(e,a,b,c,-sign),corner(f,a,b,c,-sign),
+     edge(a,b,sign),edge(b,c,sign),edge(c,a,sign))
+   }
+  }
+  return best
  }
  return result
 }
@@ -427,6 +492,50 @@ function makeSilicone(T,model,patient,points,loose){
  }
  // The clothing solver has just welded both sides. Its coordinates
  // include the carrier offset, but not the final pelvic rotation.
+ // Cache only faces belonging to this support. A cut, a change of
+ // clothing or a new distal chain may replace the surface indices.
+ const patches=[]
+ function patch(id,strip,first,end){
+  const surface=patient.surfaceIndex,key=strip?id+7:id
+  let bank=patches[key]
+  if(bank?.version===surface.version&&bank.strip===strip)return bank
+  const vertices=[],faces=[],index=new Map(),indices=surface.triangles
+  const allowed=strip?new Set():null
+  if(strip)for(const row of strip)for(const i of row)allowed.add(i)
+  // The toes and heel meet an older, coarser sole. Include the
+  // connecting triangles on both sides of that row of vertices.
+  const bind=patient.mesh.geometry.attributes.bindPoint
+  const inside=i=>{
+   if(allowed)return allowed.has(i)
+   const h=bind.getY(i)
+   return (id>=5||h<=295.8)&&(i>=first&&i<end||h>=joints[id][2]-2)
+  }
+  function point(i){
+   let p=index.get(i)
+   if(!p){
+    p={k:3*i,x:0,y:0,z:0,mask:0}
+    vertices.push(p);index.set(i,p)
+   }
+   return p
+  }
+  for(const bin of surface.bins())if(bin.id===id)for(const j of bin.list){
+   const a=indices[j],b=indices[j+1],c=indices[j+2]
+   if(inside(a)||inside(b)||inside(c))faces.push(point(a),point(b),point(c))
+  }
+  return patches[key]={version:surface.version,strip,vertices,faces}
+ }
+ function project(bank,P,p,x,y,z,from,to,width){
+  const {vertices}=bank
+  let changed=false
+  for(let i=0;i<vertices.length;i++){
+   const a=vertices[i],k=a.k,dx=P[k]-p.x,dy=P[k+1]-p.y,dz=P[k+2]-p.z
+   const u=x.x*dx+x.y*dy+x.z*dz,v=y.x*dx+y.y*dy+y.z*dz,w=z.x*dx+z.y*dy+z.z*dz
+   if(a.x!==u||a.y!==v||a.z!==w)changed=true
+   a.x=u;a.y=v;a.z=w
+   a.mask=(a.z<from?1:a.z>to?2:0)|(a.y< -width?4:a.y>width?8:0)
+  }
+  return changed
+ }
  const guide={origin:new V(),u:new V(),v:new V(),w:new V(),gravity:new V(),samples:new Float64Array(4*52)}
  function seatThighs(P,bands){
   const c=contact
@@ -451,7 +560,9 @@ function makeSilicone(T,model,patient,points,loose){
   for(const id of [5,6]){
    const strip=bands[id],sign=side(id)
    const fold=footSoft(.57,.94,bodyTissue.pelvic[id-5].flex)
-   const size=lerp(1444,820,fold),fade=lerp(12,7,fold)
+   // Either thigh can rotate the shared inlet towards the opposite
+   // side. Shorten both transitions, retaining an immobile first row.
+   const size=lerp(1444,820,fold),fade=lerp(12,7,footSoft(.57,.94,Math.max(l.flex,r.flex)))
    // Keep the largest reaction at each axial station. A dense ring
    // of vertices must not exert a larger force than a sparse one.
    samples.fill(0)
@@ -473,6 +584,23 @@ function makeSilicone(T,model,patient,points,loose){
      samples[s]=Math.min(19,need);samples[s+1]=P[i];samples[s+2]=P[i+1];samples[s+3]=P[i+2]
      start=Math.min(start,n);end=Math.max(end,n)
     }
+   }
+   const bank=patch(id,strip),{faces}=bank
+   const base=target.copy(origin).addScaledVector(w,-amount)
+   project(bank,P,base,v,u,w,amount+2.2,length+2,2.5*R+length*Math.abs(bx)*.5)
+   for(let j=0;j<faces.length;j+=3){
+    const a=faces[j],b=faces[j+1],c=faces[j+2]
+    if(a.mask&b.mask&c.mask||Math.min(sign*a.x,sign*b.x,sign*c.x)>18)continue
+    const z=(a.z+b.z+c.z)/3-amount
+    if(z<2.2||z>length-amount+2)continue
+    const n=Math.floor(z),s=4*n
+    const limit=Math.max(-.1,samples[s]-.18)
+    const gap=envelope.overlap(a,b,c,sign,limit)
+    if(gap<=limit)continue
+    const need=gap+.18
+    samples[s]=Math.min(19,need)
+    for(let k=0;k<3;k++)samples[s+k+1]=(P[a.k+k]+P[b.k+k]+P[c.k+k])/3
+    start=Math.min(start,n);end=Math.max(end,n)
    }
    if(start>end)continue
    // Spread the response over a smooth patch. Taper to zero at the
@@ -613,22 +741,30 @@ function makeSilicone(T,model,patient,points,loose){
   const count=(palm?handCount:footCount)/2
   const first=palm?handStart+(c.id-1)*count:footStart+(c.id-5)*count
   const attrs=patient.mesh.geometry.attributes,P=attrs.position.array,B=attrs.bindPoint.array
-  const end=3*(first+count),p=mesh.position
-  envelope.fit(mesh.geometry)
-  let shift=-Infinity
-  for(let j=3*first;j<end;j+=3){
-   if(palm&&B[j+1]>295.8||B[j+1]<c.anchor.chain.start)continue
-   const dx=P[j]-p.x,dy=P[j+1]-p.y,dz=P[j+2]-p.z
-   const x=normal.x*dx+normal.y*dy+normal.z*dz
-   if(Math.abs(x)>2.2*c.radius)continue
-   const y=cross.x*dx+cross.y*dy+cross.z*dz
-   const z=axis.x*dx+axis.y*dy+axis.z*dz
-   if(!envelope.interval(y,z))continue
-   if(palm&&x>1.4)continue
-   shift=Math.max(shift,x-envelope.lo+.037+c.layer)
+  const p=mesh.position,shape=mesh.geometry.attributes.position,start=c.anchor.chain.start
+  const bank=patch(c.id,null,first,first+count),{faces}=bank
+  const moved=project(bank,P,p,normal,cross,axis,-2,c.length+2,2.5*c.radius+c.length*Math.abs(c.by)*.5)
+  // Reuse a stationary support only while every projected corner,
+  // the contact chain and the deformed tool are identical.
+  if(moved||bank.shape!==shape||bank.revision!==shape.version||bank.start!==start){
+   envelope.fit(mesh.geometry)
+   // The hand can open out, but a clear finger on the far side
+   // must never pull the tool backwards through the palm.
+   let shift=palm?-.037:-Infinity
+   for(let j=0;j<faces.length;j+=3){
+    const a=faces[j],b=faces[j+1],d=faces[j+2]
+    if(a.mask&b.mask&d.mask||Math.max(a.x,b.x,d.x)< -2.4*c.radius)continue
+    if(Math.max(B[a.k+1],B[b.k+1],B[d.k+1])<start)continue
+    if(palm&&Math.min(a.x,b.x,d.x)>1.4)continue
+    shift=envelope.overlap(a,b,d,-1,shift)
+   }
+   bank.shape=shape;bank.revision=shape.version;bank.start=start;bank.clearance=shift
   }
-  if(shift===-Infinity)return 0
-  const advance=clamp(shift,palm?0:-1.14*c.radius,palm?.87:1.8*c.radius)
+  if(bank.clearance===-Infinity)return 0
+  const shift=bank.clearance+.037+c.layer
+  // When the foot lies flat the flare must roll to its free edge.
+  // The required clearance can exceed the radius of the flare itself.
+  const advance=clamp(shift,palm?0:-1.14*c.radius,palm?.87:4*c.radius)
   centre.addScaledVector(normal,advance)
   p.addScaledVector(normal,advance)
   return advance
@@ -638,7 +774,7 @@ function makeSilicone(T,model,patient,points,loose){
   // Check the actual bent surface, including the wider base. A small
   // clearance error is taken up by the pad, never by moving the limb.
   const p=mesh.position,vertices=mesh.geometry.attributes.position.array
-  if(c.gap>c.length+3*c.radius)return true
+  if(c.gap>c.length+3*c.radius)return false
   let lift=0
   for(let i=0;i<vertices.length;i+=3){
    const a=vertices[i],b=vertices[i+1],d=vertices[i+2]
@@ -650,7 +786,7 @@ function makeSilicone(T,model,patient,points,loose){
    lift=Math.max(lift,need)
   }
   p.z+=lift;centre.z+=lift
-  return true
+  return lift>0
  }
  function pose(){
   const c=contact
@@ -704,8 +840,8 @@ function makeSilicone(T,model,patient,points,loose){
    onSupport(mesh,c)
    // Seating on the pad can lower the opposite end into the bed.
    // Project the two constraints once more if that end moved down.
-   if(seatPad(mesh,c)*normal.z<0){
-    onSupport(mesh,c);seatPad(mesh,c);onSupport(mesh,c)
+   if(seatPad(mesh,c)*normal.z<0&&onSupport(mesh,c)){
+    seatPad(mesh,c);onSupport(mesh,c)
    }
    hold(c.edge,c)
   }
