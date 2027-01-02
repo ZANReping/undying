@@ -36,7 +36,7 @@ def check(page, phone):
           return screenAt(291,442)
         }""")
     mid=frame()
-    assert ev("tools.length===25&&el('tools').children.length===25")
+    assert ev("tools.length===26&&el('tools').children.length===26")
     ev("useTool(16);avatar.render(2016)")
     press('#workFold')
     press('[data-tone="#282643"]')
@@ -50,6 +50,7 @@ def check(page, phone):
     x,y=mid
     assert ev("document.elementFromPoint(...screenAt(291,442)).id==='target'")
     gesture('Start',[x-21,y+18])
+    page.wait_for_function("avatar.workshop.active?.i===16", timeout=4000)
     gesture('Move',[x,y])
     page.wait_for_function("avatar.workshop.active?.length>1",polling=20)
     ev('peek()')

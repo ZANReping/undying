@@ -169,6 +169,121 @@ function fitToThorax(mesh,center,breath,dress){
  }
  mesh.position.z+=.91*breath*top
 }
+// The external bind mesh and the anatomy atlas have different
+// lengths. Transport the attained fraction between the same two
+// landmarks. Ease in ahead of the rounded tip and keep a layer
+// between the two sides of the wall even at maximum distension.
+function distendCanal(part,dst,depth,radius,base=0){
+ if(!depth||!radius)return
+ const {first,sides,rings,fornix}=part.canal
+ const source=part.geometry.attributes.position.array
+ const tip=264.22-(264.22-255.5)*depth
+ const rise=footSoft(0,.106,depth)
+ for(let i=1;i<fornix;i++){
+  const row=rings[i]
+  const contact=rise*footSoft(-1.19,2.19,Math.min(264.22,row.y)-tip)
+  if(!contact)continue
+  const scale=radius+.58*row.layer,rx=Math.max(scale,row.width),rz=scale*(1-.047*row.layer)
+  const origin=row.z-part.center.z
+  for(let j=0,k=3*(first+1+(i-1)*sides);j<sides;j++,k+=3){
+   // Material angles are shared by the two layers. Recover them from
+   // the reference ring, never from a previously displaced position.
+   const angle=j*2*Math.PI/sides
+   dst[k-base]+=contact*(rx*Math.cos(angle)-part.center.x-source[k])
+   dst[k-base+2]+=contact*(origin+rz*Math.sin(angle)-source[k+2])
+  }
+ }
+}
+// Reveal the posterior half of the *same* ring mesh in the atlas.
+// Double the cut edges so the section face has its own flat shading.
+// All buffers belong to this view, including the temporary pressure.
+function makeCanalSection(T,part){
+ const {first,count,rings,sides,mouth,inside,fornix}=part.canal,half=sides/2
+ const source=part.geometry.attributes,offset=first*3
+ const rest=source.position.array.subarray(offset,offset+count*3),sample=rest.slice()
+ const g=new T.BufferGeometry(),indices=[],map=[],edges=[[],[]]
+ const last=rings.length-1
+ const index=(i,j)=>!i?0:i===last?count-1:1+(i-1)*sides+(j+half)%sides
+ let prev
+ for(let i=0;i<=last;i++){
+  const row=[]
+  for(let j=0;j<=half;j++){
+   const id=index(i,j)
+   if(!j||i&&i!==last)map.push(id)
+   row.push(map.length-1)
+   if(!j||j===half)edges[j?1:0].push(id)
+  }
+  if(i)for(let j=0;j<half;j++){
+   const a=prev[j],b=prev[j+1],c=row[j],d=row[j+1]
+   if(a!==b)indices.push(a,c,b)
+   if(c!==d)indices.push(b,c,d)
+  }
+  prev=row
+ }
+ const skinCount=map.length
+ for(const edge of edges)map.push(...edge)
+ const coord=new Float32Array(map.length*3),tint=coord.slice(),layers=coord.slice()
+ const tissue=new T.Color(0xe99e90),cervix=new T.Color(0xedada0),colors=source.color.array
+ for(let j=0;j<map.length;j++){
+  const i=map[j]*3
+  coord.set(rest.subarray(i,i+3),3*j)
+  if(j<skinCount)tint.set(colors.subarray(offset+i,offset+i+3),3*j)
+  else{
+   const r=rings[(j-skinCount)%rings.length]
+   const top=r.zone==='arch'||r.zone==='cervix'
+   const shade=top?cervix:tissue
+   shade.toArray(tint,j*3)
+   // Interpolate through the actual cut from the mucosa (0) to the
+   // exterior (1). Adjacent organs and uncut faces have a zero mask.
+   layers[3*j]=r.layer
+   layers[3*j+1]=top?0:footSoft(249.7,252.8,r.y)
+   layers[3*j+2]=1
+  }
+ }
+ g.setAttribute('tissueHome',new T.BufferAttribute(coord.slice(),3))
+ g.setAttribute('wallSpace',new T.BufferAttribute(layers,3))
+ g.setAttribute('color',new T.BufferAttribute(tint,3))
+ g.setAttribute('position',new T.BufferAttribute(coord,3).setUsage(T.DynamicDrawUsage))
+ g.setAttribute('normal',new T.BufferAttribute(new Float32Array(coord.length),3).setUsage(T.DynamicDrawUsage))
+ // The fornix is concave but never dilates. Tessellate it once.
+ // Match the remaining edges by axial position. This keeps triangles
+ // short on the curved wall and the topology stable at every pressure.
+ for(const start of [skinCount,skinCount+rings.length]){
+  let b=fornix-1,a=rings.findIndex(r=>r.y>=rings[b].y)
+  const ids=[],points=[]
+  for(let i=0;i<=last;i++)if(i<=a||i>=b){
+   const k=3*(start+i)
+   ids.push(start+i)
+   points.push(new T.Vector2(coord[k],coord[k+1]))
+  }
+  for(const tri of T.ShapeUtils.triangulateShape(points,[]))
+   for(const v of tri)indices.push(ids[v])
+  while(b-a>1){
+   const lip=a>=mouth-1&&b<=inside
+   const advance=lip?a-mouth<=inside-b-1:
+    a<mouth-1&&(b===inside||rings[a+1].y<rings[b-1].y)
+   const next=advance?a+1:b-1
+   if(start===skinCount)indices.push(start+a,start+b,start+next)
+   else indices.push(start+a,start+next,start+b)
+   if(advance)a++;else b--
+  }
+ }
+ g.setIndex(indices);g.setDrawRange(0,indices.length)
+ g.boundingBox=new T.Box3();g.boundingSphere=new T.Sphere()
+ let depth=-1,radius=-1
+ return function section(state){
+  if(depth===state.depth&&radius===state.radius)return g
+  depth=state.depth;radius=state.radius
+  sample.set(rest)
+  distendCanal(part,sample,depth,radius,offset)
+  for(let i=0;i<map.length;i++){
+   const k=map[i]*3
+   coord[i*3]=sample[k];coord[i*3+1]=sample[k+1];coord[i*3+2]=sample[k+2]
+  }
+  finishVisceralSkin(g)
+  return g
+ }
+}
 function makeOrgans(T,parent,sections,skin,envelope){
  const group=new T.Group(),root=new T.Group(),V=T.Vector3
  parent.add(group);group.add(root);group.visible=false;group.name='Thorax, abdomen and pelvis'
@@ -460,10 +575,12 @@ function makeOrgans(T,parent,sections,skin,envelope){
   const z=.2*(left.offset.z+right.offset.z)
   const pinch=.5*(left.pinch+right.pinch),press=.5*(left.offset.y+right.offset.y)
   const tilt=.5*(right.offset.y-left.offset.y)
+  const depth=part.canal?bodyTissue.canalDepth:0,radius=depth?3*bodyTissue.shaft:0
   const last=skin.userData
-  if(last.x!=null&&Math.abs(last.x-x)+Math.abs(last.z-z)+
+  if(last.x!=null&&last.depth===depth&&last.radius===radius&&Math.abs(last.x-x)+Math.abs(last.z-z)+
      Math.abs(last.pinch-pinch)+Math.abs(last.press-press)+Math.abs(last.tilt-tilt)<.0001)return skin
   last.x=x;last.z=z;last.pinch=pinch;last.press=press;last.tilt=tilt
+  last.depth=depth;last.radius=radius
   const mid=part.key==='bladder'?8.48:3.24,dst=position.array
   for(let k=0;k<src.length;k+=3){
    // Fix the lateral ischial origins as well as the upper end of
@@ -479,6 +596,7 @@ function makeOrgans(T,parent,sections,skin,envelope){
    dst[k+1]=src[k+1]-.25*w*pressure
    dst[k+2]=(src[k+2]+part.center.z-mid)/scale+mid-part.center.z+w*(z-.42*pressure)
   }
+  if(depth)distendCanal(part,dst,depth,radius)
   finishVisceralSkin(skin)
   return skin
  }
@@ -621,7 +739,12 @@ function makeOrgans(T,parent,sections,skin,envelope){
    if(!mesh.visible)continue
    unbendInterior(mesh)
    envelope?.release(mesh)
-   if(key==='bladder'||key==='uterus')mesh.geometry=view?part.geometry:outlet(part)
+   if(key==='bladder'||key==='uterus'){
+    if(view&&focus.canal&&part.canal){
+     part.section??=makeCanalSection(T,part)
+     mesh.geometry=part.section(focus.canal)
+    }else mesh.geometry=view?part.geometry:outlet(part)
+   }
    mesh.castShadow=view&&!ghost
    mat.stencilWrite=shield;mat.stencilRef=1;mat.stencilFunc=T.EqualStencilFunc;mat.stencilWriteMask=255
    mat.depthWrite=!ghost
@@ -761,7 +884,7 @@ vec3 organAlbedo(vec3 c){
  float vessel=1.-smoothstep(.008,.028+.16*min(.21,footprint),vein);
  float haze=1.-smoothstep(.021,.094,vein);
  float density=.31;
- float rough=.58;
+ float rough=.58,section=0.;
  float warm=(cloud-.5)*.11;
  float t=type>7.5?arcWall.z:phase;
  if(type<1.5){
@@ -787,6 +910,16 @@ vec3 organAlbedo(vec3 c){
   // Oblique muscle bundles and a warmer, softer interstitial layer.
   rough=.92;density=.41;
   c*=vec3(.981+.073*fibre*fine,.92+.099*fibre*fine,.945+.083*fibre*fine)*(.82+.21*clouds+.15*pulp);
+  // In the longitudinal section, follow tissue depth rather than a
+  // screen-space stripe. The layers thin together under pressure.
+  float aa=min(.22,.54*fwidth(arcWall.x));
+  float w=arcWall.x+.046*(clouds-.5);
+  float mucosa=1.-smoothstep(.12-aa,.22+aa,w);
+  float muscle=smoothstep(.18-aa,.28+aa,w)*(1.-smoothstep(.8-aa,.94+aa,w));
+  vec3 bands=vec3(1.09,1.13,1.06)-vec3(.074,.49,.35)*muscle
+    -vec3(.04,.24,.09)*mucosa;
+  c*=mix(vec3(1.),bands,arcWall.y);
+  section=arcWall.z;
  }else if(type<7.5){
   rough=.55;density=.64;
   c*=.884+.165*cloud+.045*clouds+.057*fibre*fine;
@@ -811,6 +944,8 @@ vec3 organAlbedo(vec3 c){
  wetFilm=clamp(.78+.65*(clouds-.45)+.54*(pore-.51)*fine-.33*capillary,.23,1.27);
  wetFilm*=1.+sheath*(.58*fresh+bead*1.29);
  microRelief+=(.013+.017*fresh)*bead*sheath;
+ wetFilm*=1.-.67*section;
+ microRelief*=1.-.62*section;
  c*=1.+sheath*fresh*vec3(.068,-.044,-.027);
  c*=1.-.29*partState.x;
  if(partState.x>.001||marks3d[0].w<0.){

@@ -225,6 +225,7 @@ function createControls(T,model,ward){
   const list=hitList
   list.length=barriers.length=bodyHits.length=roomHits.length=0
   model.traverseVisible(o=>{if(o.isMesh&&!o.userData.binding&&!(o.userData.sock&&dragMode)
+   &&!(o.userData.silicone&&(dragMode||intent!=='tool'||s.selected!==25))
    &&!(o.userData.coat&&s.grabThroughCoat===true&&intent!=='zipAim')
    &&(!(o.userData.millinery||o.userData.coat||o.userData.jewel)||equipment&&(dragMode||intent==='manual'||intent==='zipAim'||s.selected===12&&s.tweezerDrag))
    &&!(o.userData.lacquer&&(s.selected!==1||dragMode||intent==='manual')))list.push(o)})
@@ -1019,7 +1020,7 @@ function createControls(T,model,ward){
       beginProp(last.pick,last.x,last.y);gesture='equipment'
      }else gesture='orbit'
     }
-    if(gesture==='work')avatar.workshop.move(x,y,s.selected<15?null:hit(x,y,true),e)
+    if(gesture==='work')avatar.workshop.move(x,y,s.selected<15||s.selected===25?null:hit(x,y,true),e)
     else if(gesture==='equipment'&&carrying)moveItem(x,y)
     else if(h&&(h.look||e.altKey||e.shiftKey||e.buttons&2||e.buttons&4)){
      if(e.shiftKey||e.buttons&4){pan(dx,dy);place()}

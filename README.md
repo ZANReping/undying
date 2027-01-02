@@ -1,8 +1,8 @@
 # 不死实验 · UNDYING R30
 
-中文单人 3D 游戏，提供网页版和原生客户端。角色弥生为虚构的成年不死人。含非色情的虚构血腥表现，可在设置里关闭血腥细节、音效和命中闪光。人体结构用于游戏演示。
+中文单人 3D 游戏，提供网页版和原生客户端。角色弥生为虚构的成年不死人。网页版含可选的成人互动。游戏有虚构血腥表现，可在设置里关闭血腥细节、音效和命中闪光。人体结构用于游戏演示。
 
-## 原生客户端 30.20.5 与网页版 3019.37
+## 原生客户端 30.20.5 与网页版 3019.38
 
 [在线游玩](https://undying-zan.zanreping.chatgpt.site)　·　[安装与迁移指南](native/INSTALL.md)　·　[原生工程与构建方法](native/README.md)　·　[校验文件](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.5/SHA256SUMS.txt)
 
@@ -15,7 +15,7 @@
 
 客户端包含游戏资源，安装后可离线启动。游戏采用 Godot、C++ 和内嵌 V8，保留原有 Three.js 场景和 JS 玩法。应用各自保存进度。
 
-网页版 3019.37 仍用 1/60 秒的固定步长。每帧按实测耗时安排补算，触屏的参考预算为 18 毫秒，其他设备为 22 毫秒。每帧最多执行 6 次实际求解，含休眠检查最多处理 12 步。最后一次实际求解会完成接触修正，单次复杂碰撞可能超过预算。超过上限或预算的整步会丢弃，只把不足一步的时间留给下一帧。持续过载时动作可能变慢。切回前台会重置时钟。
+网页版 3019.38 仍用 1/60 秒的固定步长。每帧按实测耗时安排补算，触屏的参考预算为 18 毫秒，其他设备为 22 毫秒。每帧最多执行 6 次实际求解，含休眠检查最多处理 12 步。最后一次实际求解会完成接触修正，单次复杂碰撞可能超过预算。超过上限或预算的整步会丢弃，只把不足一步的时间留给下一帧。持续过载时动作可能变慢。切回前台会重置时钟。
 
 头部接触面按附近的实际采样范围更新，超出边界时会补齐整张接触面。头部、分段躯干和四肢的接触检测会批量处理候选点，仍按原精度计算最终接触位置。腔壁和器官贴合复用投影缓冲区。肢体分段后，衣物会按袖口或裤腿所属的关节继续批量计算。浏览器不支持 WebAssembly 时保留逐点计算。
 
@@ -31,6 +31,17 @@
 展开「碰撞耗时明细」可查看各类碰撞每帧的平均值和 P95。详细计时只在快速性能测试期间开启。JSON 的 `collisionMs`、`collisionP95Ms` 是物理时间中的分项，不要再与物理总耗时相加。`partsMs` 单独列出伤口、断面与碎片、器官与腔壁、腔体碰撞面更新和接触面投影。`work` 记录头部局部修正、检测与复用次数、分区休眠和形变缓存命中，以及预算丢步 `budgetDrops` 和长停顿丢步 `stallDrops`。分区次数按部件累计，一帧可能出现多次。报告沿用 v2 格式，新字段在早期版本中不存在。
 
 「接触面计算明细」中的 `surfaceMs` 与 `surfaceP95Ms` 记录生成头部接触面、头部采样、躯干采样和肢体间采样的平均值与 P95。这些时间已包含在碰撞耗时内。`work` 中的 `headWindows`、`headFull` 统计局部和完整接触面生成次数，`headExpanded` 是其中从局部扩至完整的次数。`batchPoints`、`prunedPoints`、`scalarPoints` 和 `interiorProbes` 分别记录批量处理、提前排除、逐点处理的点数与内部探测次数。`settings.freeChains` 和 `settings.bodyBands` 记录开始时的独立肢体链数和躯干分段数。
+
+### 网页版 3019.38
+
+[单独试用新工具](https://undying-zan.zanreping.chatgpt.site/?trial=30&focus=silicone) · [查看阴道纵剖面](https://undying-zan.zanreping.chatgpt.site/?trial=30&focus=canal)　两项试用均独立于正式存档。
+
+- 打开「全部 → 假阳具」，或按 `]`。点「调节」可选择阴道、口腔、左手、右手、左足或右足。也可以直接点场景里的相应部位。一次使用一个部位。
+- 上下拖动工具，或调节「深度」「行程」。默认按接触时的实际滑动距离逐渐勃起。停住、抵到尽头后继续推、切换部位都不会累积摩擦。拖动「勃起」可直接切换到手动，范围为 0% 到 100%。点「摩擦自动」从当前数值继续。
+- 阴道和口腔的可用深度受姿势和内部空间限制。下装、内裤和连裤袜会挡住下身，鞋会挡住对应的脚。手或脚贴床太紧时，先用「拖动」稍微抬起，再退出拖动模式。
+- 点「取下」或切到其他工具即可结束。存档保留调节值，重新打开时需要重新选择部位。使用此工具不增加伤害或收益。工具图鉴和离线工具模型增至 26 件。
+- 调整了前庭和入口两侧的褶皱。内壁从入口延伸到宫颈周围，带有横向皱襞、前后纵嵴和穹窿。接触时，相应区域的皱襞变浅，内外两层一起移动。模型保留原来的身体比例。
+- 点「器官 → 检视部位 → 子宫与生殖道 → 阴道剖面」可旋转、缩放，并试调受压范围。打开时读取当前接触进度。工具的深度按当前可用行程计算，剖面按通道长度显示受压范围，两个百分比可能不同。试调只影响剖面，退出后恢复原视角。结构与受力均为游戏模拟。
 
 ### 网页版 3019.37
 
@@ -256,7 +267,7 @@
 
 ### 网页版和模型下载
 
-[下载离线 HTML](https://github.com/ZANReping/undying/raw/backup-r30-3019.37/play/Undying.html) · [轻量包](https://github.com/ZANReping/undying/raw/backup-r30-3019.37/play/Undying-R30-lite.zip) · [模型及全部发布文件的还原说明](https://github.com/ZANReping/undying/tree/backup-r30-3019.37)
+[下载离线 HTML](https://github.com/ZANReping/undying/raw/backup-r30-3019.38/play/Undying.html) · [轻量包](https://github.com/ZANReping/undying/raw/backup-r30-3019.38/play/Undying-R30-lite.zip) · [模型及全部发布文件的还原说明](https://github.com/ZANReping/undying/tree/backup-r30-3019.38)
 
 在本地开发服务器打开 [实机指南](changes-r30.html)，可以先看动作和造型，再进入独立的试用存档。下载后游玩请直接打开 `Undying.html`。原来的角色、进度和衣橱搭配均可继续使用。
 
@@ -364,11 +375,17 @@ done
 python3 tests/mesh-equivalence.py --frames 64
 node tests/clear-view.cjs
 node tests/dressing.cjs
+node tests/tool-sprites.cjs
+node tests/continuity.cjs --canal
+node tests/continuity.cjs --silicone
+node tests/continuity.cjs --silicone --mobile-view
 node tests/continuity.cjs --chest-fit
 node tests/continuity.cjs --bare-tissue --sweep --settle
 node tests/continuity.cjs --bare-tissue --sweep --mobile-view
 node tests/continuity.cjs --pelvic-tissue --sweep
 node tests/continuity.cjs --pelvic-tissue --sweep --mobile-view
+node tests/continuity.cjs --pelvic-tissue --sweep --silicone-load
+node tests/continuity.cjs --pelvic-tissue --sweep --silicone-load --mobile-view
 node tests/continuity.cjs --inseam-contact --sweep --fit=none --roll
 node tests/continuity.cjs --hip-reach --fit=none --grip-range
 node tests/continuity.cjs --seat-contact
@@ -383,9 +400,11 @@ node tests/continuity.cjs --blood
 node tests/continuity.cjs --blood --mobile-view
 node tests/continuity.cjs --cavities
 python3 tools/build.py dist --release
+python3 tests/silicone.py dist/Undying.html
 python3 tests/body-material.py dist/Undying.html
 python3 tests/body-material.py dist/Undying.html --touch
 # 另行生成的站点目录用于检查逐步加载和高清贴图回退
+python3 tests/silicone.py /tmp/undying-site/dist
 python3 tests/body-material.py /tmp/undying-site/dist --touch
 python3 tests/body-material.py /tmp/undying-site/dist --touch --fallback
 python3 tests/salon.py dist/Undying.html
@@ -396,7 +415,7 @@ python3 tests/portable30.py dist --browser
 工程源码在 `main`，可用 `git clone --single-branch --branch main https://github.com/ZANReping/undying.git` 单独下载。发布文件在 `backups`。每次完成更新，先验证本地发布文件，再提交和推送源码及同名版本标签。执行下列命令时把版本号换成新版本，保留前一版标签。最后一步需要有该仓库写权限的 GitHub CLI 登录状态。它只上传选定的发布目录，校验远端内容并创建对应的 `backup-版本号` 标签。
 
 ```sh
-version=r30-3019.37
+version=r30-3019.38
 python3 tools/backup/release.py "$version" dist --verify-local
 git tag "$version"
 git push --atomic origin main "refs/tags/$version"
@@ -839,7 +858,7 @@ R29 提供单文件游戏、源码和试用目录。离线使用时，将 `Undyi
 - 在设置中切换「场景像素后期」。新存档默认关闭，开启后在渲染完成的画面上增加像素效果。放大的面部特写始终按高清绘制。
 - 点击快捷栏左上方的头像打开面部特写，移动鼠标或在特写上滑动，让视线跟随。点击关闭按钮或按 Esc 返回。
 - 数字键 1 至 9、0、减号、等号对应原有十二件工具，T 选择镊子。抓住可翻面的物件时，空格和 Shift 加空格可分别左右翻、上下翻。普通工具模式下空格可对躯干使用当前工具。需要拖动的工具请直接在场景中使用。
-- 点下方工具名称或旁边的立方体，可以旋转、缩放、暂停和切换 25 件三维工具。未购买的工具也可预览。图鉴不会购买、使用或切换游戏内已选的工具。
+- 点下方工具名称或旁边的立方体，可以旋转、缩放、暂停和切换 26 件三维工具。未购买的工具也可预览。图鉴不会购买、使用或切换游戏内已选的工具。
 - 选手术刀后点击放置刀尖，观察深度，再按「下刀」跟随移动轨迹。也可以直接按住刀尖划动，单点刀尖做短划。手机用滑块，电脑用滚轮。「渐深」参考之前的笔触深度。
 - 尖嘴钳按住约四分之一秒，看到「已夹紧」后向外拖动。距离达到阈值才提交一次。拖回、提前松手或按 Esc 取消，表面会回弹。手机放第二指可撤回未提交的抓取并转为视角手势。
 - 电锯接触后持续推进。导板对齐当前表面的切线，锯尖随切割前沿移动，旋转镜头也保持方向。左右侧进刀方向相反。松开鼠标后仍会推进，再次按下或按 Esc 中止。
@@ -943,7 +962,7 @@ R29 提供单文件游戏、源码和试用目录。离线使用时，将 `Undyi
 - `anatomy.js` 沿角色骨轴拟合骨干、关节和成对长骨的截面，估算表面到骨质的距离。腹部中央等区域不会强行出现骨面。这些是适配此角色的近似截面。衣料仍与身体共用表面，深度和热量属于游戏表现，不能用来推断真实人体内部结构。
 - `organ-model.js` 生成心脏、肺、气道、血管、膈肌、消化和泌尿结构等 20 组几何体。`organs.js` 读取各网格的正反面深度，按遮挡顺序分配接触，骨性遮挡会停止向后的传递。贯穿外表的区域使用模板缓冲限制可见范围。`organ-screen.js` 与病房共享同一份模型、运动和局部状态。
 - 内部接触按绑定姿势的前后深度分层，随身体主轴一起移动。多层重叠、极端侧视和大量痕迹叠加时仍可能有局部偏差。每个部位最多显示 10 处采样细节，完整度按保留的全部记录计算。系统没有模拟真实的生理过程。
-- `instruments.js` 建立 25 件工具和图鉴，活动件可独立变换。`instrument-fx.js` 根据命中点与镜头调整工具姿势、局部灯光和粒子。锯链沿导板循环运动，切割进度与结果分开处理。
+- `instruments.js` 建立 26 件工具和图鉴，活动件可独立变换。`instrument-fx.js` 根据命中点与镜头调整工具姿势、局部灯光和粒子。锯链沿导板循环运动，切割进度与结果分开处理。
 - `tissue.js` 单独维护正在喷射的热量。按住移动时只更新所经区域，接触时累积电量，松手确认，取消撤回。保留衣料、发束和皮肤各自的受热方式。
 - `model.js`、`ward.js` 和 `camera.js` 管理三维病房、光影、特写、视角和射线拾取。射线命中活动网格后转换回骨骼绑定坐标。
 - `post.js` 让浏览器直接显示 WebGL 绘制的病房。打开查看器时保留病房最后一帧，开启像素效果时才逐帧做降采样和颗粒合成。

@@ -60,7 +60,7 @@ with sync_playwright() as pw:
         if(tail>1e-5||peak>1)fail('audio range '+[tail,peak])
         return {peak,late,last:last/rate}
       }
-      for(let i=0;i<25;i++){
+      for(let i=0;i<26;i++){
         reset()
         const motor=continuousSound(i,skin)
         if(motor)loops.push(i)
@@ -106,6 +106,6 @@ with sync_playwright() as pw:
       return {samples:takes.length,groups:Object.keys(actionBank.takes).length,tools:tools.length,loops,splits,voices:voices.map(v=>v.last.toFixed(3))}
     }""")
     assert not errors, errors
-    assert info['tools'] == 25 and info['loops'] == [4,5,7,16,17], info
+    assert info['tools'] == 26 and info['loops'] == [4,5,7,16,17], info
     print('OK offline bank, continuous, reactions and mute', info)
     b.close()

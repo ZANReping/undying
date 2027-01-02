@@ -529,6 +529,24 @@ body{
 .workModes,.eraseLayers{display:flex;align-items:center;gap:5px}
 .toneRow{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;padding:4px 1px}
 .workModes button,.eraseLayers button{flex:1}
+#siliconeLevel{align-self:center;min-width:5.35em;text-align:center;font-size:.92em;color:var(--champagne);font-variant-numeric:tabular-nums}
+.contactSites{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+#workbench[data-active="25"] .workModes{border-top:1px solid #ffffff24;margin-top:5px;padding-top:10px}
+#game #workOptions :is([data-contact],#contactAuto,#contactManual,#contactRemove){padding-inline:3px;min-height:39px}
+#game #workOptions button[data-contact][aria-pressed=true]{color:#ffe3ed;background-color:#dc76aa38;border-color:#ef9abf99}
+#game #workOptions #contactRemove:disabled{opacity:.46}
+#workbench[data-active="25"] .workSlide[hidden]{display:none}
+#workbench[data-active="25"] .workSlide:has(:disabled){opacity:.54}
+@media(max-height:500px) and (min-width:540px){
+ #workbench[data-active="25"] #workOptions{
+  display:grid;width:min(570px,100vw - var(--left) - var(--right));padding:10px 12px;
+  grid-template-columns:minmax(202px,1fr) minmax(0,1.25fr);grid-template-rows:repeat(3,36px);gap:4px 14px}
+ #workbench[data-active="25"] .contactSites{grid-column:1;grid-row:1/3;gap:4px}
+ #workbench[data-active="25"] .workModes{grid-column:1;grid-row:3;border:0;margin:0;padding:0}
+ #game #workOptions :is([data-contact],#contactAuto,#contactManual,#contactRemove){min-height:36px}
+ #workbench[data-active="25"] .workSlide{grid-column:2;min-height:34px;grid-template-columns:2.4em minmax(0,1fr) 3em}
+ #workbench[data-active="25"] #workHint{grid-column:2;align-self:center;margin:0;line-height:1.4}
+}
 #game #workOptions [data-tone]{padding:0;width:100%;min-height:0;height:auto;aspect-ratio:1;border-radius:50%;background:var(--tone);border:1px solid #ffffff50}
 #game #workOptions [data-tone][aria-pressed=true]{box-shadow:0 0 0 2px var(--gold);border:1px solid #0d162a}
 #game .eraseLayers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}

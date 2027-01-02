@@ -94,8 +94,8 @@ def phone(browser, data):
     assert ev('s.taps===1')
     previous = ev("JSON.stringify(s)")
     page.locator('#inspectTool').tap()
-    assert ev("dialog.open && el('inventoryList').children.length===25")
-    for i in range(19):
+    assert ev("dialog.open && el('inventoryList').children.length===26")
+    for i in range(26):
         page.locator("#inventoryList button").nth(i).tap()
         assert ev(f"el('instrumentView').controls.i==={i}")
         ev(f"avatar.render({1700+i*130})")
@@ -116,7 +116,7 @@ def phone(browser, data):
     assert ev("el('instrumentView').controls.play")
     page.locator('#close').tap()
     assert previous==ev("JSON.stringify(s)")
-    print('OK  19 freely inspectable models, studio twist, zoom, playback and state isolation')
+    print('OK  26 freely inspectable models, studio twist, zoom, playback and state isolation')
     # A compatibility click must not land on the backdrop of the shop
     # or a newly exposed part of the scene when the meter disappears.
     ev("s.unlocked=[];s.coins=500;cooldown=0")

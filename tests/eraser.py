@@ -68,7 +68,7 @@ def check(page, phone):
         return room()
 
     frame()
-    assert ev('!!mid.anchor && !!edge.anchor && tools.length===25')
+    assert ev('!!mid.anchor && !!edge.anchor && tools.length===26')
     ev("""()=>{
      const config=(i,color)=>Object.assign(W.choice(i),{color,opacity:100,size:6})
      config(16,'#252341');config(15,'#fb7566')

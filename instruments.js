@@ -1,3 +1,81 @@
+// The catalogue and the contact tool share a single mould. Its local
+// +Z axis runs outwards from the rounded tip. Distances here are along
+// the centreline, so bending never pumps the shaft through a contact.
+function makeSiliconeMesh(T){
+ const sides=32,rows=[],indices=[],colors=[],cx=[],cy=[]
+ const plum=0xa45189,rose=0xdf82ac,grape=0x583660,gold=0xffc17b
+ // Each section is measured in tip radii, shaft lengths and base radii.
+ function ring(t,u,r,color){
+  const c=new T.Color(color),start=colors.length/3
+  rows.push({t,u,r,start})
+  for(let j=0;j<(r?sides:1);j++)colors.push(c.r,c.g,c.b)
+  if(!start)return
+  const prev=rows.at(-2)
+  for(let j=0;j<sides;j++){
+   const k=(j+1)%sides,a=prev.start,b=start
+   if(!prev.r)indices.push(a,b+k,b+j)
+   else if(!r)indices.push(a+j,a+k,b)
+   else indices.push(a+j,a+k,b+j,b+j,a+k,b+k)
+  }
+ }
+ for(let j=0;j<sides;j++){
+  cx.push(Math.cos(2*Math.PI*j/sides));cy.push(Math.sin(2*Math.PI*j/sides))
+ }
+ for(let j=0;j<=9;j++){
+  const a=j*Math.PI/18
+  ring(1.28*(1-Math.cos(a)),0,.985*Math.sin(a),rose)
+ }
+ ring(1.6,0,1.012,rose);ring(1.81,0,1,rose)
+ ring(1.94,0,.947,0xd171a2);ring(2.06,0,.904,0xbc5d93);ring(2.2,0,.902,0xc2689a)
+ for(let i=0;i<=24;i++){
+  const u=i/24
+  const shade=new T.Color(0xdd80a9).lerp(new T.Color(plum),u*u)
+  ring(2.35-4.45*u,u,.914+.096*u+.032*Math.sin(Math.PI*u*2),shade)
+ }
+ for(const [z,r,col] of [[-1.89,1.019,plum],[-1.74,1.036,grape],[-1.69,1.055,grape],
+    [-1.65,1.06,gold],[-1.51,1.06,gold],[-1.47,1.055,grape],[-1.4,1.045,grape],
+    [-1.27,1.04,plum],[-1.12,1.07,plum],[-.93,1.17,plum],[-.76,1.34,plum],
+    [-.61,1.6,0xb75b92],[-.48,1.8,0xbc6899],[-.35,1.88,0xbc6899],[-.23,1.89,plum],
+    [-.09,1.82,grape],[0,1.67,grape],[-.01,1.47,grape],[-.16,1.31,grape],[-.31,.95,plum],[-.4,0,plum]]){
+  ring(z,1,r,col)
+ }
+ const geometry=new T.BufferGeometry()
+ const position=new T.BufferAttribute(new Float32Array(colors.length),3).setUsage(T.DynamicDrawUsage)
+ geometry.setAttribute('position',position)
+ geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+ geometry.setIndex(indices)
+ const mesh=new T.Mesh(geometry,new T.MeshPhongMaterial({vertexColors:true,shininess:29,specular:0x413342}))
+ mesh.castShadow=mesh.receiveShadow=true
+ mesh.userData.deforms=true
+ let last=null
+ function shape(length,radius,pivot,bendX,bendY,press=0,external=false){
+  if(last&&last[6]===external&&Math.abs(last[0]-length)+Math.abs(last[1]-radius)+
+     Math.abs(last[2]-pivot)+Math.abs(last[3]-bendX)+Math.abs(last[4]-bendY)+Math.abs(last[5]-press)<.0005)return
+  last=[length,radius,pivot,bendX,bendY,press,external]
+  const arc=Math.hypot(bendX,bendY),curve=arc/length
+  const dx=arc?bendX/arc:0,dy=arc?bendY/arc:0
+  for(const {t,u,r,start} of rows){
+   const h=t*radius+u*length,offset=h-pivot
+   const a=curve*(external?offset:Math.max(0,offset))
+   const co=Math.cos(a),sn=Math.sin(a)
+   const centre=a?(1-co)/curve:0,z=a?pivot+sn/curve:h
+   // The narrow compression band travels with the point of support.
+   const k=1-press*Math.exp(-((offset/(radius*1.64))**2))
+   const R=radius*r
+   for(let j=0;j<(r?sides:1);j++){
+    const x=R*cx[j]*k,y=R*cy[j]*(external?1/k:k),dot=x*dx+y*dy
+    const shift=centre+(co-1)*dot
+    position.setXYZ(start+j,x+dx*shift,y+dy*shift,z-sn*dot)
+   }
+  }
+  position.needsUpdate=true
+  geometry.computeVertexNormals()
+  geometry.computeBoundingSphere()
+  if(geometry.boundingBox)geometry.computeBoundingBox()
+ }
+ return {mesh,shape}
+}
+
 // Original bedside instruments, in the same units as the posed figure.
 // Local X runs from the working end to the operator. Static parts are
 // merged by finish. The jaws, chain, bit, slide and plungers stay movable.
@@ -376,6 +454,15 @@ function makeInstruments(T){
     for(const x of [13.32,34.07])box(sleeve,0x91dbd6,x,0,z,.37,11.24,.19,.04)
    }
    drive.push((t,p)=>{tip.scale.set(1-.1*p,1+.035*p,1+.068*p);sleeve.position.x=-1.23*p})
+  }else if(i===25){
+   const mould=makeSiliconeMesh(T)
+   base.add(mould.mesh)
+   mould.mesh.rotation.y=Math.PI/2
+   drive.push((t,p)=>{
+    const length=46-14*p
+    mould.mesh.position.set((46-length)*.5,4*p,0)
+    mould.shape(length,3.08-.95*p,0,0,-.69*p)
+   })
   }else if(i===18){
    const body=part(36)
    axle(body,0x397e78,-31,31,5.02,5.02,0,0,0,36)
@@ -749,7 +836,7 @@ function openInstrument(){
  // A paused display still needs a fresh copy when its backing store returns.
  view.addEventListener('contextrestored',()=>{state.drawn=null})
  function home(){
-  const angle=[-.34,-.29,.68,-.27,-.18,-.2,-.25,-.153,-.24,-.53,-.35,-.35,-.35,.23,-.39,-.49,-.41,-.37,-.42,-.32,-.25,-.61,-.46,-.31,-.52][state.i]
+  const angle=[-.34,-.29,.68,-.27,-.18,-.2,-.25,-.153,-.24,-.53,-.35,-.35,-.35,.23,-.39,-.49,-.41,-.37,-.42,-.32,-.25,-.61,-.46,-.31,-.52,-.42][state.i]
   Object.assign(state,{yaw:.24,pitch:.23,roll:angle,zoom:1,drawn:null})
  }
  function status(){

@@ -1,4 +1,4 @@
-// node tests/continuity.cjs --pelvic-tissue [--sweep] [--mobile-view]
+// node tests/continuity.cjs --pelvic-tissue [--sweep] [--mobile-view] [--silicone-load]
 // Material and collision tests confined to the pelvic ring and thigh roots.
 {
  const V=THREE.Vector3,d=trunk.upper,T=bodyTissue,[left,right]=T.pelvic
@@ -71,6 +71,20 @@
  assert(relief().every(x=>x===0),'surface details leaked through hosiery')
  s.tights=0
  assert(Math.max(...restShape)>.8&&Math.min(...restShape)>=0)
+ // Compare the same pose at constant load. The centre stays welded,
+ // the two sides take up the pressure, and release leaves no offset.
+ const surface=fit=>{
+  buf.set(B);apply(buf,false,dressFit(fit))
+  return Float32Array.from(local,k=>buf[k])
+ }
+ const neutral=surface('none'),lined=surface('underwear')
+ T.setInlet(.96,.96)
+ const held=surface('none'),delta=held.map((v,j)=>v-neutral[j])
+ assert(Math.max(...delta)>.6&&Math.min(...delta)<-.6,'missing bilateral contact')
+ assert(surface('underwear').every((v,j)=>v===lined[j]),'contact displaced clothing')
+ T.setInlet(0,0)
+ assert(surface('none').every((v,j)=>v===neutral[j]),'unreleased pad')
+ assert(relief().every((v,j)=>v===restShape[j]),'unreleased rim')
  load(1,6);const first=right.load
  load(25,6)
  assert(first>0&&first<right.load*.55&&right.load>.9&&left.load<.7)
@@ -161,6 +175,7 @@
  assert(triangles.length>6500&&pairs.length>9600)
  let min=1,max=1,dot=1,longest=0,poses=0
  function check(id,spread,flex,force){
+  if(process.argv.includes('--silicone-load'))T.setInlet(.96,.96)
   render()
   for(const [i,j,k,n,base] of triangles){
    const a=area(P,i,j,k,n)

@@ -188,6 +188,7 @@ const actionCues=(()=>{
    case 15:case 24:stroke(i,q);break
    case 16:case 17:break // held sounds, started and stopped by the active stroke
    case 18:sound('rod',.32,.76);break
+   case 25:sound('rod',.22,.92);break
    case 19:
     sound('swing',.29,1.38)
     sound(cut?'chop':'cleave',.4*impact,.89,.058)

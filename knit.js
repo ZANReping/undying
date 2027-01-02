@@ -99,7 +99,8 @@ void bareSkin(vec3 p,vec4 layers,float hosiery,inout vec3 colour,inout float ris
   float aa=1.-smoothstep(.36,1.87,max(fwidth(p.x),.57*fwidth(v)));
   float arc=(v-9.)*(v-9.);
   float fold=bell((u-2.94+.011*arc)/1.67)*bell((v-9.)/9.4);
-  float rim=bell((u-1.18+.005*arc)/.63)*bell((v-8.)/7.3);
+  float ostium=v-5.64;
+  float rim=bell((u-1.15+.005*arc-.19*bell(ostium/3.34))/.63)*bell((v-8.)/7.3);
   float vestibule=bell(u/1.1)*bell((v-7.7)/6.7);
   float hood=bell(u/1.24)*bell((v-16.1)/3.18);
   float raphe=bell(u/1.16)*bell((v+5.27)/5.4);
@@ -107,12 +108,21 @@ void bareSkin(vec3 p,vec4 layers,float hosiery,inout vec3 colour,inout float ris
   // Keep the two ostia distinct at close range. Filter details
   // smaller than one pixel rather than darkening the whole seam.
   float meatus=bell(u/.31)*bell((v-10.88)/.44);
-  float introitus=bell(u/.64)*bell((v-5.64)/2.12);
+  // Sample the vestibule in its material coordinates. The two banks
+  // move with the skin and the finer relief fades below a pixel.
+  float ellipse=length(vec2(u,.316*ostium));
+  float introitus=bell(u/(.46+.18*bell(ostium/1.81)))*bell(ostium/2.28);
+  float border=bell((ellipse-.83)/.27);
+  float join=bell((v-2.32-.31*u*u)/1.33)*bell(u/1.97);
+  float margin=aa*(.6*border+.55*join);
+  float ridgelet=aa*rim*bell(ostium/4.2)*sin(4.*v+.63*p.x+.33*sin(2.1*v));
   float glans=bell(u/.54)*bell((v-14.31)/.83);
   float detail=aa*(.62*meatus+introitus-.36*glans);
   colour*=1.-fade*(vec3(.044,.104,.087)*(.78*fold+.52*hood+.73*raphe)+
     vec3(.054,.17,.133)*(.84*rim+vestibule)+vec3(.111,.142,.117)*(detail+.52*returnEdge));
   rise+=fade*(.026*fold+.032*rim+.025*hood+.017*raphe-.019*returnEdge-.031*detail);
+  colour*=1.-fade*(vec3(.028,.11,.084)*margin+vec3(.009,.021,.018)*ridgelet);
+  rise+=fade*(.018*margin+.006*ridgelet);
  }
 }
 float jersey(float u){

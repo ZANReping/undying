@@ -28,7 +28,7 @@ def check(page, phone):
       }
       showTest(254,226,0,300)
     }""")
-    assert ev('tools.length===25 && avatar.field && document.querySelectorAll(".tool").length===25')
+    assert ev('tools.length===26 && avatar.field && document.querySelectorAll(".tool").length===26')
     def use(i):
         ev('i=>useTool(i)',i)
     def act(x,y,z=0,n=1):
@@ -41,7 +41,8 @@ def check(page, phone):
     for i,key in enumerate('fgjkx',19):
         page.keyboard.press(key)
         assert ev('s.selected')==i
-        assert ev("document.querySelector('#quickTools [aria-pressed=true]')?.offsetWidth>0")
+        # The carousel scrolls to a shortcut over several animation frames.
+        page.wait_for_function("document.querySelector('#quickTools [aria-pressed=true]')?.offsetWidth>0")
     use(23)
     act(255,216,10)
     act(249,238,7)

@@ -9,7 +9,7 @@ const out=path.resolve(process.argv[2]||'dist/Undying-instruments-r29.glb')
 const read=name=>fs.readFileSync(path.join(__dirname,'..',name+'.js'),'utf8')
 const catalog=read('game').match(/const tools=\[([\s\S]*?)\n\]/)[1]
 const labels=Array.from(catalog.matchAll(/^\s*\['([^']+)'/gm),m=>m[1])
-assert.equal(labels.length,25,'Expected the complete R29 toolbox')
+assert.equal(labels.length,26,'Expected the complete toolbox')
 const columns=Math.ceil(Math.sqrt(labels.length)),rows=Math.ceil(labels.length/columns)
 const kit=Function('T','"use strict";\n'+read('instruments')+'\nreturn makeInstruments(T)')(T)
 const unit=.002899628132581711,steps=48,dt=1000/steps
@@ -31,7 +31,7 @@ function finishIndex(mat){
  materials.set(mat,index)
  return index
 }
-function primitive(o,name){
+function primitive(o,name,instrument){
  if(meshes.has(o))return meshes.get(o)
  const g=o.geometry,{position:p,normal:n,color:c}=g.attributes
  const v=new T.Vector3(),a=v.clone(),b=v.clone(),d=v.clone(),ix=g.index.array
@@ -59,6 +59,25 @@ function primitive(o,name){
  if(c)attributes.COLOR_0=add(Float32Array.from(C),'VEC3',34962)
  const indices=add(ids.size<65535?Uint16Array.from(F):Uint32Array.from(F),'SCALAR',34963)
  const index=doc.meshes.push({name,primitives:[{attributes,indices,material:finishIndex(o.material)}]})-1
+ if(o.userData.deforms){
+  // Morph offsets use exactly the same vertex order as the indexed
+  // base geometry. Sample the working mould, including its normals.
+  const mesh=doc.meshes[index],targets=mesh.primitives[0].targets=[]
+  mesh.extras={targetNames:[]}
+  mesh.weights=[]
+  for(let step=1;step<=4;step++){
+   instrument.animate(0,step/4)
+   const delta=new Float32Array(P.length),normals=new Float32Array(N.length)
+   for(const [k,j] of ids){
+    v.fromBufferAttribute(p,k).multiplyScalar(unit).sub(a.fromArray(P,3*j)).toArray(delta,3*j)
+    v.fromBufferAttribute(n,k).normalize().sub(a.fromArray(N,3*j)).toArray(normals,3*j)
+   }
+   targets.push({POSITION:add(delta,'VEC3',34962,true),NORMAL:add(normals,'VEC3',34962)})
+   mesh.extras.targetNames.push('弯曲 '+step*25+'%')
+   mesh.weights.push(0)
+  }
+  instrument.animate(0,0)
+ }
  meshes.set(o,index)
  return index
 }
@@ -68,7 +87,7 @@ function channel(node,key,frames){
  node[key]=first
  if(!frames.some(a=>a.some((v,j)=>Math.abs(v-first[j])>1e-7)))return
  const loop=frames.concat(frames.slice(0,-1).reverse())
- const output=add(Float32Array.from(loop.flat()),key==='rotation'?'VEC4':'VEC3')
+ const output=add(Float32Array.from(loop.flat()),key==='weights'?'SCALAR':key==='rotation'?'VEC4':'VEC3')
  const sampler=clip.samplers.push({input:time,output,interpolation:'LINEAR'})-1
  clip.channels.push({sampler,target:{node:doc.nodes.indexOf(node),path:key}})
 }
@@ -84,7 +103,7 @@ for(const [i,label] of labels.entries()){
  function addNode(o,parent,instance=-1){
   const suffix=instance<0?'部件':'链节'
   const node={name:name+' · '+suffix+' '+(tracks.length+1)}
-  if(o.isMesh)node.mesh=primitive(o,node.name)
+  if(o.isMesh)node.mesh=primitive(o,node.name,instrument)
   if(instance>=0)node.extras={link:instance}
   ;(parent.children??=[]).push(doc.nodes.length);doc.nodes.push(node)
   tracks.push({o,instance,node,translation:[],rotation:[],scale:[]})
@@ -99,6 +118,10 @@ for(const [i,label] of labels.entries()){
   instrument.animate(j*dt,p,j?dt:0)
   for(const track of tracks){
    const {o,instance}=track
+   if(o.userData.deforms){
+    const weights=doc.meshes[track.node.mesh].weights
+    ;(track.weights??=[]).push(weights.map((_,k)=>Math.max(0,1-Math.abs(p*weights.length-k-1))))
+   }
    o.updateMatrix()
    if(instance>=0){o.getMatrixAt(instance,matrix);matrix.premultiply(o.matrix)}
    else matrix.copy(o.matrix)
@@ -109,7 +132,9 @@ for(const [i,label] of labels.entries()){
    track.rotation.push(q);track.scale.push(scale.toArray())
   }
  }
- for(const track of tracks)for(const k of ['translation','rotation','scale'])channel(track.node,k,track[k])
+ for(const track of tracks)for(const k of ['translation','rotation','scale','weights']){
+  if(track[k])channel(track.node,k,track[k])
+ }
 }
 const data=finish()
 fs.mkdirSync(path.dirname(out),{recursive:true})

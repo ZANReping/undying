@@ -26,7 +26,8 @@ const tools=[
  ['绳索','牵拉','点一下系绳。切换拖动拉金色绳端，再点绳结解绑。',0,0,0,0,0],
  ['针线','缝合','依次点切口两侧或横跨切口划一针。尖嘴钳可拆线。',0,0,0,0,0],
  ['夹子','夹持','轻点夹住，可同时放置多个。再点夹子取下。',5,-1,0,4,0],
- ['橡皮擦','清除','轻点移除固定物，按住滑动擦去刺青和颜料。可调范围和擦除对象。',0,0,0,0,0]
+ ['橡皮擦','清除','轻点移除固定物，按住滑动擦去刺青和颜料。可调范围和擦除对象。',0,0,0,0,0],
+ ['假阳具','柔性接触','点选阴道、口腔、手或足，上下拖动。点「调节」可选部位或手动调节勃起程度。',0,0,0,0,0]
 ]
 const clamp=(n,a=0,b=100)=>Math.min(b,Math.max(a,n))
 const initial=()=>({solvent:false,nailLoss:[],tweezerDrag:false,clinic:{},roomHidden:{},apparatus:{owned:[],active:''},coins:0,power:0,training:baseTraining(),folded:false,faceFolded:false,speechFolded:false,pain:0,mind:100,health:100,unlocked:[],pinned:[],marks:[],log:[],total:0,combo:0,last:-1,level:0,taps:0,ending:0,selected:0,sound:true,hurtVoice:true,economy:false,fastFrames:false,quality:'auto',showPerf:false,physicsSleep:true,sectionOrgans:true,motion:true,detail:true,bloodFX:false,coma:false,cycles:0,far:true,pixel:false,softness:100,mobility:100,cup:'C',outfit:'sailor',palette:0,designs:{},tights:0,footwear:barePair(),lookbook:[],blade:0,loose:{}})
@@ -92,7 +93,7 @@ function sfx(n,surface=null,event){
  if(n!==-1&&n!==-2){
   if(actionCues.tool(n,surface,event))return
   // Keep the original lightweight contact sounds for audio load failures.
-  if(n>=12&&n<19||n===24)return
+  if(n>=12&&n<19||n===24||n===25)return
  }
  const t=audio.currentTime
  function play(start,end,d,type='sine',vol=.08,wait=0){
@@ -1441,6 +1442,7 @@ el('help').onclick=()=>{
  按 N 或点器官面板中的「头部结构」，可以切换颅腔、脑部、眼眶、眼球、口腔和咽喉。后两项可切换「侧剖」查看内部。关闭不同层或拉开层间距来查看内部。模型查看器的「面部」里也可以选择「眼球」和「剖面」。<br>
  点左栏「器官」或按 B 打开器官面板，可选择头颈、眼球、胸腹等结构、隐藏胸廓和观察状态。选择「胸壁」可分层查看，层间距调到零可观察原位结构。「全部显示」可恢复所有层并关闭局部剖视。点快捷栏左上方的头像可查看面部特写。设置中可以关闭像素后期和血腥细节。Esc 可以取消操作或关闭弹窗。</p>
  <p><b>09　连接与涂绘</b><br>
+ <b>假阳具</b>　按 ] 或在「全部」里选取。点「调节」选择部位，也可以直接点选。上下拖动工具，或拉动深度、行程滑杆。默认依照接触时的往复滑动逐渐勃起。直接拖动勃起滑杆切到手动，点「摩擦自动」继续累积。点「取下」结束接触。<br>
  <b>橡皮筋</b>　依次点选两个位置，两端会互相拉近。点选颈部后，再点一次颈部就能单独套上。用「拉力」调节松紧，点「撤销」解开最近的一条。若固定位置随指节分离，连接会随对应部位一起移动。<br>
  <b>双面胶</b>　先点一个表面，再换到「拖动」，让另一表面接触贴片。若已经贴在一起，先分开再接触。调高粘力可加强局部牵拉。<br>
  <b>笔刷和刺青笔</b>　点色块或吸取画面颜色，调节笔宽和不透明度，按住拖动。刺青笔支持笔压、速度变化，落在皮肤上会增加痛觉。<br>
@@ -1472,6 +1474,7 @@ document.addEventListener('keydown',e=>{
  if(e.code==='KeyV'){openCharacter();return}
  if(e.code==='KeyN'&&avatar){openNeuro();return}
  if(e.code==='KeyB'&&avatar){openOrgans();return}
+ if(e.code==='BracketRight'){select(25);return}
  let n=e.code==='KeyT'?12:'YUIOPLFGJKXZ'.includes(e.key.toUpperCase())?13+'YUIOPLFGJKXZ'.indexOf(e.key.toUpperCase()):'1234567890-='.indexOf(e.key)
  if(n>=0)select(n)
  // Preserve native Space activation on the depth and cancel buttons.
@@ -1617,6 +1620,7 @@ function frameTrial(){
  const study=['skull','brain','orbit','optic','jaw','airway'].indexOf(focus)
  if(study!==-1)return ()=>openNeuro(study)
  if(focus==='wall')return ()=>openOrgans(null,'wall')
+ if(focus==='canal')return ()=>openOrgans(null,'canal')
  if(focus==='organs')return openOrgans
  if(focus==='soft')return ()=>openOrgans(null,query.get('part')||'bowel')
  if(['globe','blink','bite','sole','arch','hand','foot'].includes(focus))
@@ -1684,6 +1688,7 @@ function frameTrial(){
   tape:[292,440,0,214,0,0,'sailor',14],
   color:[292,442,8,260,.058,.017,'sailor',15],
   probe:[314,438,-6,380,.42,-.13,'sailor',18],
+  silicone:[246,283,-9,216,.24,-.14,'sailor',25],
   retain:[314,307,0,1152,.13,-.05,'sailor',7],
   torso:[314,202,6,441,.085,-.41,garment||'underwear',12],
   pelvis:liftTrial?[314,242,13,342,.84,1.571,garment||'gym',12]:[314,248,3,395,-.14,.285,garment||'underwear',12],
@@ -1714,7 +1719,7 @@ function frameTrial(){
  }
  if(!Object.hasOwn(shots,focus))return
  const [x,y,z,distance,tilt,turn,dress,choice]=shots[focus]
- const key=query.get('tool'),i=key!==null&&/^(?:[0-9]|1[0-9]|2[0-4])$/.test(key)?Number(key):choice
+ const key=query.get('tool'),i=key!==null&&/^(?:0|[1-9]\d*)$/.test(key)&&Number(key)<tools.length?Number(key):choice
  s.outfit=dress
  if(focus==='leg'&&i===0)s.blade=2
  if((focus==='chest'||focus==='abdomen')&&i===0)s.blade=3
@@ -1745,7 +1750,7 @@ function frameTrial(){
  }else if(focus==='pillow'){
   toggleDrag(true)
   say('拖动头部，观察枕面回弹和接触阴影。')
- }else if(['band','tape','color','probe'].includes(focus)){
+ }else if(['band','tape','color','probe','silicone'].includes(focus)){
   say(tools[i][2])
  }else if(focus==='retain'){
   s.training.retain.bought=s.training.retain.active=1

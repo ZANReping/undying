@@ -1,7 +1,8 @@
 // Extra tools use the original camera hit test, including occlusion,
 // live section charts and the scene's +Y-down coordinate transform.
-const benchTool=i=>i>=13&&i<=18||i===24
+const benchTool=i=>i>=13&&i<=18||i===24||i===25
 const workDefaults={
+ 25:{auto:true,degree:0,depth:20,stroke:50},
  24:{layer:'all',size:15},
  13:{strength:56,color:'#e89155'},14:{strength:78},
  15:{color:'#348ad1',size:12,opacity:80},16:{color:'#282447',size:1.8,opacity:95},
@@ -15,14 +16,18 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
  const blood=typeof makeBloodFX==='function'?makeBloodFX(T,model,patient,points):null
  const bath=typeof makeSolutions==='function'?makeSolutions(T,model,patient,loose,controls,points,blood):null
  const probes=typeof makeProbes==='function'?makeProbes(T,model,patient,ward.props,controls,points):null
+ const silicone=makeSilicone(T,model,patient,points)
  const eraser=makeEraser(T,ink,bonds,controls)
  const V=T.Vector3
  let i=-1,a=null,active=null,effect=null,picking=false,closed=true,flowOnly=null
  function choice(key){
-  const rows=s.workshop??={}
-  const row=rows[key]??={}
+  if(!s.workshop||typeof s.workshop!=='object'||Array.isArray(s.workshop))s.workshop={}
+  const rows=s.workshop
+  if(!rows[key]||typeof rows[key]!=='object'||Array.isArray(rows[key]))rows[key]={}
+  const row=rows[key]
   for(const [k,x] of Object.entries(workDefaults[key]||{})){
-   if(typeof row[k]!==typeof x||k==='color'&&!/^#[a-f0-9]{6}$/i.test(row[k]))row[k]=x
+   if(typeof row[k]!==typeof x||typeof x==='number'&&!Number.isFinite(row[k])||k==='color'&&!/^#[a-f0-9]{6}$/i.test(row[k]))row[k]=x
+   if(key===25&&typeof x==='number')row[k]=clamp(row[k])
   }
   return row
  }
@@ -49,6 +54,7 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
  })
  viewerAction(el('lidFree'),()=>{releaseLid();say('已松开眼睑。')})
  function show(id){
+  if(i===25&&(id!==25||a!==s.workshop?.[25]))silicone.remove()
   if(id!==12&&id!==14)releaseLid()
   if(id!==i)bonds?.cancel()
   i=id;picking=false;effect=null;guide.hidden=true
@@ -57,11 +63,12 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
   a=choice(i)
   if(i===24)eraser.set(a)
   if(i===18&&probes?.selected)probes.choose(probes.selected,a)
-  const color=!!a.color,stroke=i>=15&&i<=17,paint=i===15||i===16,fluid=i===17
+  const color=!!workDefaults[i].color,stroke=i>=15&&i<=17,paint=i===15||i===16,fluid=i===17
   let html='<div class="workRow"><button id="workFold" aria-controls="workOptions" title="收展工具调节"></button>'
   if(color)html+='<label class="colorWell" title="自定义颜色"><input id="workColor" type="color" aria-label="自定义颜色" value="'+a.color+'"></label>'
   if(stroke)html+='<button id="workPick" aria-pressed="false" title="从场景取色">吸色</button>'
-  if(i!==18)html+='<button id="workUndo" aria-label="撤销上一次'+tools[i][0]+'操作">撤销</button>'
+  if(i===25)html+='<output id="siliconeLevel" aria-live="off" aria-label="当前勃起程度"></output>'
+  else if(i!==18)html+='<button id="workUndo" aria-label="撤销上一次'+tools[i][0]+'操作">撤销</button>'
   html+='</div><div id="workOptions">'
   function slider(key,label,lo,hi,step=1,unit=''){
    a[key]=clamp(a[key],lo,hi)
@@ -75,7 +82,16 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
    }
    html+='</div>'
   }
-  if(i===24){
+  if(i===25){
+   html+='<div class="contactSites" role="group" aria-label="接触部位">'
+   for(const key of ['vagina','hand2','hand1','mouth','foot6','foot5'])
+    html+='<button data-contact="'+key+'">'+siliconeSites[key]+'</button>'
+   html+='</div><div class="workModes" role="group" aria-label="勃起模式">'+
+    '<button id="contactAuto">摩擦自动</button><button id="contactManual">手动</button><button id="contactRemove">取下</button></div>'
+   slider('degree','勃起',0,100,1,'%')
+   slider('depth','深度',0,100,1,'%')
+   slider('stroke','行程',0,100,1,'%')
+  }else if(i===24){
    slider('size','直径',2,48)
    html+='<div class="eraseLayers" role="group" aria-label="擦除对象">'
    for(const [id,name] of Object.entries(eraser.layers))
@@ -103,6 +119,12 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
   panel.querySelectorAll('[data-setting]').forEach(input=>{
    const k=input.dataset.setting,unit=input.nextElementSibling.textContent.replace(/[0-9.\-]/g,'')
    input.oninput=()=>{
+    if(i===25){
+     if(k==='degree'){a.auto=false;a.degree=+input.value;silicone.pose()}
+     else silicone.stroke(+input.value)
+     syncContact()
+     return
+    }
     a[k]=+input.value;input.nextElementSibling.value=a[k]+unit
     if(i===18)probes?.adjust(a,k)
     if(i<15)bonds?.adjust(i,a)
@@ -116,6 +138,14 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
   }
   el('workFold').onclick=()=>{closed=!closed;fold()}
   fold()
+  if(i===25){
+   for(const b of panel.querySelectorAll('[data-contact]'))b.onclick=()=>contactAt(b.dataset.contact)
+   el('contactAuto').onclick=()=>{a.auto=true;syncContact();save()}
+   el('contactManual').onclick=()=>{a.auto=false;syncContact();save()}
+   el('contactRemove').onclick=()=>{silicone.remove();syncContact();say('已取下假阳具。');save()}
+   syncContact()
+   return
+  }
   if(color){
    el('workColor').oninput=e=>colorTo(e.target.value)
    panel.querySelectorAll('[data-tone]').forEach(b=>b.onclick=()=>colorTo(b.dataset.tone))
@@ -187,6 +217,38 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
    if(i===17){flowOnly=null;bath?.undo()}
    hint(ok?'已撤销上一笔操作。':'尚无可撤销的操作。')
    save()
+  }
+ }
+ function contactAt(key){
+  const changed=key!==silicone.current?.key
+  const ok=silicone.attach(key,a)
+  if(ok&&changed)sfx(25)
+  syncContact()
+  if(changed)say(ok?siliconeSites[key]+' · 上下拖动，或点「调节」使用滑杆。':silicone.error)
+  return ok
+ }
+ function syncContact(){
+  const c=silicone.current,level=Math.round(a.degree)+'%'
+  const pct=c?.limit?Math.round(100*c.travel/c.limit):0
+  const field=el('workHint'),slider=c?.id?'stroke':'depth'
+  const status=silicone.error||(!c?'点选部位开始。拖动勃起滑杆可切到手动。':
+   !c.limit?'正在对准入口…':siliconeSites[c.key]+' · '+
+   (c.id?'上下拖动工具，或调节行程。':pct<Math.round(a.depth)?'实际深度 '+pct+'% · 已到达内壁。':'上下拖动工具，或调节深度。'))
+  if(field.textContent!==status){
+   field.textContent=status
+   if(silicone.error)say(status)
+  }
+  for(const b of panel.querySelectorAll('[data-contact]'))b.setAttribute('aria-pressed',b.dataset.contact===c?.key)
+  el('contactAuto').setAttribute('aria-pressed',a.auto)
+  el('contactManual').setAttribute('aria-pressed',!a.auto)
+  el('contactRemove').disabled=!c
+  el('siliconeLevel').value=(a.auto?'自动 ':'手动 ')+level
+  for(const input of panel.querySelectorAll('[data-setting]')){
+   const key=input.dataset.setting,value=Math.round(a[key])
+   input.parentElement.hidden=key!=='degree'&&key!==slider
+   input.disabled=key!=='degree'&&(!c||!c.limit)
+   if(+input.value!==value)input.value=value
+   input.nextElementSibling.value=value+'%'
   }
  }
  function colorTo(c){
@@ -272,6 +334,12 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
  function begin(x,y,q,e={}){
   if(i!==s.selected)show(s.selected)
   if(picking){sample(x,y,q);return true}
+  if(i===25){
+   const key=silicone.locate(q)
+   if(!key||!contactAt(key))return false
+   active={i,x,y,contact:silicone.current,depth:a.depth,stroke:a.stroke,degree:a.degree}
+   return true
+  }
   if(i===18){
    if(q?.item?.kind==='rod'){probes?.choose(q.item,a);syncRod();return false}
    const p=probes?.place(x,y,q,a)
@@ -296,6 +364,16 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
  }
  function move(x,y,q,e={}){
   if(!active)return
+  if(i===25){
+   const c=silicone.current
+   if(!c||active.contact!==c)return
+   const dy=active.y-y
+   if(!active.moved&&Math.abs(dy)<3)return
+   active.moved=true;active.y=y
+   silicone.stroke(a[c.id?'stroke':'depth']+dy*.56)
+   syncContact()
+   return
+  }
   if(i===24){
    if(q?.anchor||q?.erasable)sfx(24)
    eraser.stroke(active.x,active.y,x,y,q)
@@ -320,6 +398,14 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
   if(!op)return
   active=null
   op.sound?.stop(ok)
+  if(op.i===25){
+   if(ok)save()
+   else if(op.contact===silicone.current){
+    a.depth=op.depth;a.stroke=op.stroke;a.degree=op.degree
+    silicone.pose();syncContact()
+   }
+   return
+  }
   if(i===24){
    if(ok&&Number.isFinite(x+y)&&Math.hypot(x-op.x,y-op.y)>1.5)eraser.stroke(op.x,op.y,x,y,controls.hit(x,y,true))
    const msg=eraser.finish(ok)
@@ -360,9 +446,18 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
   patient.face.inlet=0
   if(i===17&&active?.last)bath?.pour(active,a,performance.now(),true)
   probes?.hydrate()
+  if(i===25&&silicone.current){
+   if(a!==s.workshop?.[25])show(i)
+   if(!inside)silicone.prepare()
+  }
  }
  function follow(t,inside){
   probes?.follow()
+  if(i===25&&!inside&&silicone.current){
+   const c=silicone.current,span=c.limit,amount=c.travel
+   silicone.follow()
+   if(!silicone.current||!!span!==!!c.limit||c.key==='mouth'&&Math.abs(c.travel-amount)>.01)syncContact()
+  }
   if(i===18&&!dragMode&&!inside&&!dialog.open)reportDepth()
   bath?.update(t,inside)
   blood?.update(t,inside||dialog.open,typeof actions==='undefined'?null:actions.active)
@@ -376,6 +471,6 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
   if(begin(p,p,controls.hit(p,p,true)))end(true,p,p)
  }
  show(s.selected)
- return {begin,move,end,cancel,hover,tick,follow,center,show,choice,syncRod,offerLid,releaseLid,eraser,bonds,bath,blood,probes,points,
+ return {begin,move,end,cancel,hover,tick,follow,center,show,choice,syncRod,offerLid,releaseLid,eraser,bonds,bath,blood,probes,silicone,points,
   get effect(){return effect},get active(){return active}}
 }

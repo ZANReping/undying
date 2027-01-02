@@ -26,7 +26,7 @@ const organLibrary=[
  // Append only. Existing saves index tissue contacts by their original bit.
  ['pelvis','骨盆环','骨骼','髂骨、坐骨与耻骨围成骨盆环。两侧髋臼向外凹入，下方留有闭孔。'],
  ['sacrum','骶骨与尾骨','骨骼','骶骨上接腰椎，向下逐渐变窄。前面有成对的骶孔，下端接尾骨。'],
- ['uterus','子宫与生殖道','盆腔','输卵管弯向卵巢。宫颈向下接阴道，通向前庭。阴蒂脚贴近耻骨弓，前庭球与前庭大腺位于两侧。会阴浅层肌群在外侧提供支撑。'],
+ ['uterus','子宫与生殖道','盆腔','输卵管弯向卵巢。宫颈伸入阴道上端，周围形成穹窿。阴道向下通至前庭。阴蒂脚贴近耻骨弓，前庭球与前庭大腺位于两侧。'],
  ['rightOvary','右卵巢','盆腔','位于子宫右侧，卵圆形，邻近右侧输卵管伞端。'],
  ['leftOvary','左卵巢','盆腔','位于子宫左侧，与右侧有轻微的高低差。'],
  ['rectum','直肠','盆腔','承接乙状结肠，沿骶骨前方弯曲，下段略有扩张。']
@@ -47,9 +47,9 @@ function* organBatches(T){
  const blend=(a,b,t)=>a+(b-a)*t
  const palette=new Map()
  const slot=(id)=>organLibrary.findIndex(o=>o[0]===id)
- let P,C,F,wall,cover
+ let P,C,F,wall,cover,canal
  function batch(id,draw){
-  P=[];C=[];F=[];wall=cover=null
+  P=[];C=[];F=[];wall=cover=canal=null
   draw()
   const geo=new T.BufferGeometry()
   geo.setAttribute('position',new T.Float32BufferAttribute(P,3))
@@ -61,7 +61,7 @@ function* organBatches(T){
   // pulse, expansion, inspection framing and local surface marks.
   geo.translate(-center.x,-center.y,-center.z)
   geo.computeBoundingSphere()
-  all[slot(id)]={key:id,index:slot(id),geometry:geo,center,wall}
+  all[slot(id)]={key:id,index:slot(id),geometry:geo,center,wall,canal}
  }
  function vertex(p,color,light,projected=false){
   // Rounded transverse envelope measured against the four outfits.
@@ -151,6 +151,74 @@ function* organBatches(T){
    }
    return vertex([x,y,z],color,ao,options.projected)
   },false)
+ }
+ // A single continuous shell. Start inside the uterine body, travel
+ // down the adventitia and around the rim, then follow the mucosa up
+ // through the fornices and over the cervix. The two poles belong to
+ // the cervix. There is no cap across the entrance or the middle.
+ function vaginalWall(){
+  const first=P.length/3,sides=40,rings=[]
+  const line=y=>-1.13+4.37*footSoft(249,264.3,y)
+  function ring(y,width,height,layer=1,zone='outer'){
+   rings.push({y,z:line(y),width,height,layer,zone})
+  }
+  for(let j=0;j<9;j++){
+   const a=PI*.5*j/9
+   ring(249-4.6*cos(a),3.19*sin(a),2.44*sin(a))
+  }
+  for(let j=0;j<=40;j++){
+   const y=249+15.22*j/40,w=bell((y-249)/4.13),lip=footSoft(261,264.22,y)
+   ring(y,2.63+.56*w+.15*bell((y-260)/2.8)-.45*lip,1.61+.83*w+.16*lip)
+  }
+  // The opening is elongated along the vestibule. The folded edge
+  // returns to the wall with a continuous tangent on both sides.
+  const mouth=rings.length
+  for(let j=1;j<10;j++){
+   const a=j*PI/10,k=.5+.5*cos(a)
+   ring(264.22+.46*sin(a),1.13+1.065*k,1.09+.68*k,k,'rim')
+  }
+  const inside=rings.length
+  for(let j=0;j<=96;j++){
+   const y=264.22-14.12*j/96,high=1-footSoft(250.1,254.5,y),lip=footSoft(260.8,264.22,y)
+   ring(y,1.88+.66*high-.75*lip,.74+1.14*high+.35*lip,0,'inner')
+  }
+  const fornix=rings.length
+  for(const [y,a,b] of [[249.74,2.53,1.88],[249.38,2.48,1.85],[249.11,2.37,1.77],
+    [249.02,2.19,1.62],[249.12,1.99,1.48],[249.38,1.87,1.4],[249.77,1.81,1.35]])
+   ring(y,a,b,0,'arch')
+  for(const [y,a,b] of [[250.18,1.76,1.31],[250.59,1.67,1.23],[250.98,1.48,1.11],
+    [251.34,1.23,.92],[251.56,.9,.66],[251.67,.62,.41],[251.7,.47,.23],
+    [251.6,.36,.12],[251.33,.27,.069],[251.14,0,0]])
+   ring(y,a,b,0,'cervix')
+  const end=rings.length-1
+  canal={first,sides,rings,mouth,inside,fornix,count:2+(end-1)*sides}
+  lathe(end,sides,(u,t)=>{
+   const j=Math.round(u*end),r=rings[j],{zone,y}=r
+   const c=cos(t),s=sin(t),w=abs(c)
+   const bend=bell((y-249.2)/1.3)
+   let x=r.width*c,z=r.height*s,h=y,light=.94,color=0xba6b6c
+   if(zone==='inner'){
+    // Transverse rugae stop at the anterior and posterior columns.
+    // Leave the lateral recesses wider than the middle of the lumen.
+    const lower=footSoft(251.7,255,y)*footSoft(264.22,262.5,y)
+    const column=bell(c/.203),side=bell((w-.78)/.19)
+    const phase=(y-252)*4.57+.61*sin(1.58*y)+(1.46+.38*sin(2.7*y))*w+.36*c+.49*s
+    const fold=lower*(1-.83*column)*(.5+.5*cos(phase))**1.7
+    z*=1+lower*(.21*side-.35*column-.13)-.244*fold
+    x*=1-.051*fold
+    light=.78+.18*fold+.09*column*lower-.1*bend+.023*sin(7*t+2.31*y)*lower
+    color=0xd78385
+   }else if(zone==='rim'){
+    const lip=sin((j-mouth+1)*PI/10)
+    h+=lip*(.075*cos(t*3+.4)+.031*sin(t*5))
+    light=.87+.16*lip;color=0xd18182
+   }else if(zone==='arch'||zone==='cervix'){
+    light=zone==='arch'?.67+.07*w:.94-.52*bell(r.width/.42)
+    color=zone==='arch'?0xb85c65:0xd6837f
+   }
+   if(zone!=='outer')h+=.31*s*bend
+   return vertex([x,h,r.z+z],color,light)
+  },true)
  }
  const art=0xb34841,vein=0x496489,ivory=0xd9bc91,cartilage=0xc1aea0
  const twig=(color,pts,w)=>tube(color,pts,t=>w*(1-.77*t),{edges:6,steps:pts.length*3,rough:0})
@@ -544,12 +612,7 @@ function* organBatches(T){
    p[1]-=.8*a*a
    return .983-.068*a*a+.038*sin(16*a+v*3)
   },36,30)
-  bulb(0xbc6967,0,248.44,-1.14,2.58,3.81,2.41,(p,a,v)=>{p[2]-=.47*v})
-  // The flattened muscular canal surrounds the cervix and turns
-  // forwards above the pelvic floor. Both ends have a rolled inner wall.
-  tube(0xba6b6c,[[0,247.7,-1.17],[0,251.4,-.86],[0,255.5,.66],
-   [0,260.2,2.52],[0,264.68,3.24]],u=>2.34+.61*bell(u*5)+.24*bell((u-.76)*5),
-   {lumen:true,flat:.62,fold:8,steps:36,edges:24,rough:.013})
+  vaginalWall()
   // Follow the inner surface of the pubic arch. The paired crura
   // converge anteriorly, above the independent urethral outlet.
   tube(0xb65f69,[[0,256.34,13.08],[0,257.73,14.15],[0,260.2,13.42],[0,262.8,12.54]],

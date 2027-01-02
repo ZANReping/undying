@@ -56,6 +56,7 @@ function systemCrop(keys,organs){
  return [314+center.x,center.y,center.z,Math.max(size.y*1.23,size.x*1.54,size.z*1.52)]
 }
 function organCamera(f,organs){
+ if(f.canal)return [314,254.58,1.05,26.4*f.zoom]
  if(f.wall)return [314,144.4,9+f.wall.spread*18,(100+f.wall.spread*18)*f.zoom]
  if(f.single&&f.pick){
   const part=organs.part(f.pick)
@@ -120,6 +121,10 @@ function openOrgans(returnView=null,studyKey=null){
      <button id="isolatePart" disabled>单独看</button>
      <button id="tryTissue" title="单独捏取并提起，试验不会改变病房状态" aria-pressed="false">试捏</button>
     </div>
+    <div id="canalTools" hidden>
+     <button id="canalCut" aria-pressed="false" aria-controls="canalPress">阴道剖面</button>
+     <label id="canalPress" hidden>受压范围<input id="canalDepth" type="range" min="0" max="100" step="1"><output id="canalValue" for="canalDepth"></output></label>
+    </div>
     <div id="sampleTools" hidden>
      <div class="sampleKind"><strong id="sampleName"></strong><span id="sampleTexture"></span></div>
      <p id="sampleInfo"></p>
@@ -170,6 +175,28 @@ function openOrgans(returnView=null,studyKey=null){
  const mark=(button,on)=>button.setAttribute('aria-pressed',String(!!on))
  const value=part=>Math.max(0,100-Math.round(100*part.damage))
  function fit(){f.roll=f.yaw=f.pitch=0;f.zoom=1}
+ function leaveSection(){
+  if(!f.canal)return
+  Object.assign(f,f.canal.previous)
+  f.canal=null;f.lastStill=null
+ }
+ const cut=el('canalCut'),depth=el('canalDepth')
+ function toggleSection(){
+  if(f.canal)leaveSection()
+  else if(f.pick==='uterus'&&!f.study){
+   const {yaw,pitch,roll,zoom,single}=f
+   f.canal={previous:{yaw,pitch,roll,zoom,single},depth:bodyTissue.canalDepth,radius:3*bodyTissue.shaft||2.46}
+   f.single=true;fit();f.lastStill=null
+  }
+  update()
+ }
+ viewerAction(cut,toggleSection)
+ depth.oninput=()=>{
+  if(!f.canal)return
+  f.canal.depth=+depth.value/100
+  el('canalValue').value=depth.value+'%'
+  f.lastStill=null
+ }
  function headView(){
   const key=f.extra,[name,family,mode,layer,note]=headOrgans[key]
   const {gone,affected,eye}=headOrganState(key)
@@ -205,7 +232,11 @@ function openOrgans(returnView=null,studyKey=null){
   update()
  }
  function update(){
-  el('organPanel').querySelector('.organLayer').hidden=!!f.extra
+  el('organPanel').querySelector('.organLayer').hidden=!!(f.extra||f.canal)
+  el('canalTools').hidden=f.pick!=='uterus'||!!f.study
+  mark(cut,f.canal)
+  cut.textContent=f.canal?'退出剖面':'阴道剖面'
+  el('canalPress').hidden=!f.canal
   if(f.extra){headView();return}
   bench.title='单独捏取并提起，试验不会改变病房状态'
   const part=f.pick?organs.part(f.pick):null
@@ -271,8 +302,16 @@ function openOrgans(returnView=null,studyKey=null){
   status.querySelector('p').textContent=part?(outsideBody(part.key)?'此处显示原位参考。可在病房用再生针接回。':entry[3]):f.visibleParts?
    [...f.visibleParts].map(k=>organLibrary[organs.part(k).index][1]).join('、')+'。':
    '点选部位或用左上角菜单查看各系统。双指扭转或捏合，滚轮缩放。'
+  if(f.canal){
+   depth.value=Math.round(f.canal.depth*100)
+   el('canalValue').value=depth.value+'%'
+   el('sliceName').textContent='阴道纵剖 · 示意'
+   el('organCaption').textContent='内壁 · 拖动旋转 · 双指缩放'
+   status.querySelector('p').textContent='下方为入口，上端围绕宫颈形成穹窿。拉动滑杆可观察横向皱襞随受压范围变化。剖面试调不影响场景和存档。'
+  }
  }
  function system(i){
+  leaveSection()
   if(f.extra){
    f.extra=null;f.alone=null;f.single=false;f.last=f.lastStill=null;f.camera=null
    view.width=706;view.height=856
@@ -302,6 +341,7 @@ function openOrgans(returnView=null,studyKey=null){
   f.study.dispose();f.study=null;f.lastStill=null;fit()
  }
  function enterStudy(key){
+  leaveSection()
   leaveStudy()
   const part=key&&organs.part(key)
   f.pick=part&&!organBone(part.index)?key:'bowel'
@@ -310,6 +350,7 @@ function openOrgans(returnView=null,studyKey=null){
   update()
  }
  function choose(key){
+  leaveSection()
   if(Object.hasOwn(headOrgans,key)){setExtra(key);return}
   if(f.extra){system(0);fit()}
   if(f.study){
@@ -379,7 +420,14 @@ function openOrgans(returnView=null,studyKey=null){
  viewerAction(el('wallAll'),()=>{if(f.wall){f.wall.windowed=false;f.wall.shown=15;f.cage=2;update()}})
  zones.forEach((b,i)=>viewerAction(b,()=>{system(0);f.zone=i;fit();choose('')}))
  modes.forEach((b,i)=>viewerAction(b,()=>{f.cage=i;if(f.pick==='ribs'&&i!==2)f.pick='';update()}))
- viewerAction(solo,()=>{if(f.extra){setExtra(f.extra,f.single);return}if(f.pick){if(f.study)leaveStudy();else f.single=!f.single;fit();update()}})
+ viewerAction(solo,()=>{
+  if(f.extra){setExtra(f.extra,f.single);return}
+  if(!f.pick)return
+  if(f.canal){leaveSection();f.single=false}
+  else if(f.study)leaveStudy()
+  else f.single=!f.single
+  fit();update()
+ })
  viewerAction(bench,()=>{if(f.extra){
   const key=f.extra
   releaseView();openNeuro(f.mode,()=>openOrgans(returnView,key),'器官');return
@@ -416,5 +464,6 @@ function openOrgans(returnView=null,studyKey=null){
  refreshOrganReadings(f,organs);update()
  if(Object.hasOwn(headOrgans,studyKey))setExtra(studyKey)
  else if(studyKey==='wall')showWall()
+ else if(studyKey==='canal'){choose('uterus');toggleSection()}
  else if(studyKey)enterStudy(studyKey)
 }

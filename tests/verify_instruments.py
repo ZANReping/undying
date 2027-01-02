@@ -1,4 +1,4 @@
-"""Import the 25 R29 tools and verify the editable joint demonstration."""
+"""Import all tools and verify the editable joint and shape demonstrations."""
 import json
 from math import isfinite
 from pathlib import Path
@@ -13,10 +13,10 @@ magic, version, size, length = struct.unpack_from('<4sIII', raw)
 assert magic == b'glTF' and version == 2 and size == len(raw)
 doc = json.loads(raw[20:20+length])
 assert 'R29' in doc['asset']['generator'] and doc['extras']['units'] == 'metres'
-assert len(doc['animations']) == 1 and len(doc['scenes'][0]['nodes']) == 25
+assert len(doc['animations']) == 1 and len(doc['scenes'][0]['nodes']) == 26
 clip = doc['animations'][0]
 labels = ('手术刀 尖嘴钳 铁锤 电击器 电钻 喷火器 手枪 电锯 绷带 冷却剂 镇静剂 再生针 '
-          '镊子 橡皮筋 双面胶 笔刷 刺青笔 溶液瓶 橡胶棒 砍刀 皮鞭 绳索 针线 夹子 橡皮擦').split()
+          '镊子 橡皮筋 双面胶 笔刷 刺青笔 溶液瓶 橡胶棒 砍刀 皮鞭 绳索 针线 夹子 橡皮擦 假阳具').split()
 # Verify the actual glTF normals before Blender splits them by corner.
 for geometry in doc['meshes']:
     for primitive in geometry['primitives']:
@@ -30,6 +30,9 @@ for channel in clip['channels']:
     out = clip['samplers'][channel['sampler']]
     a = doc['accessors'][out['input']]
     b = doc['accessors'][out['output']]
+    if channel['target']['path'] == 'weights':
+        assert b['type'] == 'SCALAR' and b['count'] == 4*a['count']
+        continue
     assert a['count'] == b['count'] and a['min'] == [0] and a['max'] == [2]
     assert b['type'] == ('VEC4' if channel['target']['path'] == 'rotation' else 'VEC3')
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -64,9 +67,14 @@ def distance(a, b):
 
 
 initial = states(0)
+silicone = next(o for o in roots[25].children_recursive if o.type == 'MESH')
+shapes = silicone.data.shape_keys.key_blocks
+assert len(shapes) == 5
 motion = set()
 for frame in (6, 12, 18, 24, 30, 36, 42, 48):
     current = states(frame)
+    if frame in (24, 48):
+        assert abs(shapes[-1].value - (1 if frame == 24 else 0)) < 1e-5
     assert all(isfinite(x) for row in current.values() for x in row)
     for i, root in roots.items():
         pieces = [o for o in root.children_recursive if o.type == 'MESH']
@@ -77,6 +85,6 @@ for frame in (6, 12, 18, 24, 30, 36, 42, 48):
             assert delta < 1e-5, (i, delta)
         if delta > 1e-5:
             motion.add(i)
-assert {1, 4, 7, 10, 11, 12, 17, 20, 22, 23, 24} <= motion, sorted(motion)
+assert {1, 4, 7, 10, 11, 12, 17, 20, 22, 23, 24, 25} <= motion, sorted(motion)
 print('OK', len(roots), 'tools,', len(meshes), 'meshes,', len(links), 'shared chain links,',
       len(motion), 'articulated tools,', len(clip['channels']), 'channels, closed loop')

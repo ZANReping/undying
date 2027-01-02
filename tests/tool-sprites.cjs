@@ -43,7 +43,7 @@ const init=[
 ]
 const env=vm.runInNewContext(init.join('\n;\n'),{performance,assert})
 const {toolbox,s,tools,sprite,toolSheets,el,select,shop,openInstrument,dispatch,document}=env
-assert.equal(tools.length,25)
+assert.equal(tools.length,26)
 for(const [i,name] of ['assets/instruments.webp','assets/tweezers.webp','native/ui/art/extra.webp'].entries()){
  const sheet=toolSheets[i]
  assert(sheet.src.startsWith('data:image/webp;base64,'))
@@ -52,11 +52,14 @@ for(const [i,name] of ['assets/instruments.webp','assets/tweezers.webp','native/
  assert.equal(data.readUIntLE(24,3)+1,164*sheet.cols)
  assert.equal(data.readUIntLE(27,3)+1,164*sheet.rows)
 }
+const web=Buffer.from(toolSheets[3].src.split(',')[1],'base64')
+assert.equal(web.readUIntLE(24,3)+1,164)
+assert.equal(web.readUIntLE(27,3)+1,164)
 function check(parent,id){
  const tile=parent.firstElementChild
  assert.equal(tile.className,'toolSprite')
  assert.equal(tile.getAttribute('aria-hidden'),'true')
- const img=tile.firstElementChild,{cols,rows,first,src}=toolSheets[id<12?0:id===12?1:2]
+ const img=tile.firstElementChild,{cols,rows,first,src}=toolSheets[id<12?0:id===12?1:id<25?2:3]
  assert.equal(img.tag,'img')
  assert.equal(img.draggable,false)
  assert(img.src===src)
@@ -82,9 +85,9 @@ function strip(){
  assert.equal(selected,1)
 }
 const drawer=el('tools').querySelectorAll('.tool')
-assert.equal(drawer.length,25)
+assert.equal(drawer.length,26)
 const original=drawer.map(b=>check(b,+b.dataset.tool))
-for(let i=0;i<25;i++){
+for(let i=0;i<tools.length;i++){
  select(i);strip()
  toolbox.fold(true);toolbox.fold(false)
  toolbox.quick.open(true);toolbox.quick.open(false)
@@ -94,7 +97,7 @@ assert(el('quickTools').children.some(b=>!b.hidden&&b.dataset.edge!=null))
 s.pinned=[];toolbox.sort()
 for(const img of original){img.complete=true;dispatch(img,{type:'load'})}
 for(const b of drawer)assert(check(b,+b.dataset.tool)===original[drawer.indexOf(b)])
-for(let i=24;i>=0;i--){select(i);strip()}
+for(let i=tools.length-1;i>=0;i--){select(i);strip()}
 const failed=sprite(4)
 failed.firstElementChild.onerror()
 assert.equal(failed.dataset.fallback,tools[4][0])
@@ -104,9 +107,9 @@ const merchandise=el('panel').querySelectorAll('.gearItem').filter(b=>b.firstEle
 assert.equal(merchandise.length,5)
 merchandise.forEach((b,k)=>check(b,[17,4,5,6,7][k]))
 openInstrument()
-assert.equal(el('inventoryList').children.length,25)
+assert.equal(el('inventoryList').children.length,26)
 el('inventoryList').children.forEach((b,i)=>check(b,i))
-console.log('OK 25 tools, all crops, slow image load, folds, pins, wrap, shop, catalogue and fallback')
+console.log('OK 26 tools, all crops, slow image load, folds, pins, wrap, shop, catalogue and fallback')
 const view=el('instrumentView')
 view.width=854;view.height=550
 const T=require('../three.min.js'),show=env.makeToolStudio(T,env.makeInstruments(T))
@@ -130,5 +133,5 @@ assert.equal(frames,3)
 lost=false;paint();paint()
 assert.equal(frames,4)
 for(const b of el('inventoryList').children){b.click();paint();paint()}
-assert.equal(frames,29)
-console.log('OK 25 model previews, landscape bounds, paused frame, 2D context recovery and tab return')
+assert.equal(frames,4+tools.length)
+console.log('OK 26 model previews, landscape bounds, paused frame, 2D context recovery and tab return')

@@ -138,7 +138,7 @@ def check(page, phone):
         assert centered()!=0 and ev('s.selected===0')
     assert ev('s.pinned') == [7,0,12,11,2,5,1]
     tap('#allTools')
-    assert ev("!el('toolBoxPanel').hidden&&document.querySelectorAll('#tools .tool').length===25")
+    assert ev("!el('toolBoxPanel').hidden&&document.querySelectorAll('#tools .tool').length===26")
     tap('[data-tool="12"]+.pin')
     assert 12 not in ev('s.pinned')
     tap('[data-tool="12"]+.pin')
@@ -147,7 +147,7 @@ def check(page, phone):
     assert ev('document.querySelectorAll(".toolSlot:not([hidden])").length===s.pinned.length')
     tap('#closeTools')
     tap('#allTools')
-    assert ev('document.querySelectorAll(".toolSlot:not([hidden])").length===25')
+    assert ev('document.querySelectorAll(".toolSlot:not([hidden])").length===26')
     shot(page,label+'-drawer')
     tap('.tool[data-tool="12"]')
     assert centered()==12 and ev("el('toolBoxPanel').hidden&&!el('pinchMode').hidden")

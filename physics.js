@@ -658,6 +658,12 @@ function stepDigits(c,e){
    }
    if(pose&&(!pose.pinch||i===0||thumb))
     aim=(thumb?pose.thumb:pose.bend)[j]+.055*torque
+   if(e.toolGrip&&!pose&&!pull){
+    // Give the thumb and three finger joints distinct closing moments.
+    // Leave the existing floor stop and individual fingertip drives live.
+    const wrap=thumb?(j?.56:.63):j===0?.72:j===1?1.12:.61
+    aim=lerp(aim,wrap*e.toolGrip.curl,.89-.3*contact)
+   }
    const target=(pull?pull.angles[j]:aim)+reaction*(pull?.54:1)
    const spring=pull?.339:.185-.017*j-.009*i
    if(fresh)seg.bend=j===2?(target*spring+.095*.58*chain[1].bend)/(spring+.095):target
@@ -675,6 +681,7 @@ function stepDigits(c,e){
     seg.z=H+L*(forward*f-down*g)
     return down*f+forward*g
    }
+   if(e.toolGrip&&!pose&&!pull)bend=e.toolGrip.stop(X,Y,H,seg,radius,bend,curl,sample)
    const moment=sample(curl+bend)
    const floor=digitSupport(c,seg.x,seg.y,seg.z,radius,seg)
    // A strand can support part of a fingertip without lifting all
