@@ -79,7 +79,9 @@ def check(browser, path, touch):
     tap('[data-contact="vagina"]')
     ev('stepTool(2)')
     assert ev('control.current?.key==="vagina" && bodyTissue.inlet>0')
-    ev('window.originalMould=control.mesh')
+    # Keep identity checks in the page. Returning a mesh would make
+    # Playwright serialize the scene reachable through its parent.
+    ev('void(window.originalMould=control.mesh)')
     tap('#contactLook')
     assert ev('control.current.cfg.natural && originalMould!==control.mesh && !originalMould.parent')
     assert ev('control.current.cfg.degree') == manual
@@ -267,7 +269,7 @@ def check(browser, path, touch):
             }""")
             assert min(bounds) >= -1 and not ev('el("workOptions").hidden'), (w,h,bounds)
         tap('#workFold')
-    ev('window.retained=control.current')
+    ev('void(window.retained=control.current)')
     page.keyboard.press('l')
     ev('stepTool(3)')
     assert ev('s.selected===18 && control.current===retained && control.mesh.visible && bodyTissue.inlet')
