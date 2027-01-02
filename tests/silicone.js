@@ -4,7 +4,7 @@
 {
  const V=THREE.Vector3,group=new THREE.Group(),patient=a.patient
  const points=makeTouchPoints(THREE,group,patient,a.loose,a.ward)
- const tool=makeSilicone(THREE,group,patient,points)
+ const tool=makeSilicone(THREE,group,patient,points,a.loose)
  const cfg={...workDefaults[25]}
  if(process.argv.includes('--mobile-view'))simulation.webBudget=18
  const stamp=JSON.stringify([s.health,s.mind,s.marks,s.power])
@@ -17,7 +17,7 @@
    simulate()
    tool.prepare()
    a.render(time+=68)
-   tool.follow()
+   tool.follow(time)
   }
  }
  step(8)
@@ -98,7 +98,7 @@
   tool.remove()
   assert(!tool.current&&!tool.mesh.visible&&!bodyTissue.inlet&&!bodyTissue.shaft&&!bodyTissue.canalDepth)
   for(const i of [1,2])assert(!rig[i].main.edges.at(-1).toolGrip)
-  assert.equal(group.children.length,1)
+  assert.equal(group.children.filter(o=>o.userData.silicone).length,1)
  }
  // No path length is transferred between unrelated contacts.
  Object.assign(cfg,{degree:36,auto:true,depth:85,stroke:15})
@@ -121,7 +121,9 @@
  assert(tool.attach('hand1',cfg))
  wrist.roll=0
  a.render(time+=150);tool.follow()
- assert(!tool.current&&tool.error.includes('抬起')&&!wrist.toolGrip)
+ assert(tool.current&&wrist.toolGrip&&tool.mesh.visible)
+ assert(new THREE.Box3().setFromObject(tool.mesh,true).min.z>=mattressZ-.001)
+ tool.remove()
  wrist.roll=roll
  s.outfit='none';s.motion=false
  step(2)

@@ -1,14 +1,36 @@
 // The catalogue and the contact tool share a single mould. Its local
 // +Z axis runs outwards from the rounded tip. Distances here are along
 // the centreline, so bending never pumps the shaft through a contact.
-function makeSiliconeMesh(T){
- const sides=32,rows=[],indices=[],colors=[],cx=[],cy=[]
+function makeSiliconeMesh(T,natural=false){
+ const sides=natural?48:32,rows=[],indices=[],colors=[],cx=[],cy=[]
+ const relief=[],squash=[],bias=[]
  const plum=0xa45189,rose=0xdf82ac,grape=0x583660,gold=0xffc17b
  // Each section is measured in tip radii, shaft lengths and base radii.
  function ring(t,u,r,color){
   const c=new T.Color(color),start=colors.length/3
-  rows.push({t,u,r,start})
-  for(let j=0;j<(r?sides:1);j++)colors.push(c.r,c.g,c.b)
+  rows.push({t,u,r,start,c})
+  for(let j=0;j<(r?sides:1);j++){
+   let scale=1,flat=1,shift=0,tone=1
+   if(natural){
+    const a=j*2*Math.PI/sides,x=cx[j],y=cy[j]
+    // Low relief on a continuous surface. End each groove before
+    // the rim, so motion never pulls a separate decal off the skin.
+    const body=Math.sin(Math.PI*u)**.68
+    const ridge=Math.exp(68*(Math.cos(a-.8-.49*Math.sin(5*u)-.095*Math.sin(19*u))-1))
+     +.69*Math.exp(90*(Math.cos(a+1.83+.57*Math.sin(8*u))-1))
+    const seam=Math.exp(32*(Math.sin(a)-1))
+    const crown=u===0?Math.exp(-(((t-1.71)/.47)**2)):0
+    const root=u===1?Math.sin(Math.min(1,(t+2.1)/1.68)*Math.PI*.5)**2:0
+    scale+=body*(.021*ridge+.012*seam+.009*Math.sin(2*a+8*u))
+     -crown*(.13*seam+.033*y)+root*(.13*Math.cos(2*a)-.13*seam)
+    flat-=.063*crown+.047*body+.12*root
+    shift=.18*root+.033*body
+    const slit=!u&&t<.24?Math.exp(-((x*r)**2*285+((y*r)**2)*10)):0
+    tone+=.019*Math.sin(3*a-5*u)*body-.029*body*ridge-.53*slit-.093*crown*seam
+   }
+   colors.push(c.r*tone,c.g*tone,c.b*tone)
+   relief.push(scale);squash.push(flat);bias.push(shift)
+  }
   if(!start)return
   const prev=rows.at(-2)
   for(let j=0;j<sides;j++){
@@ -21,37 +43,60 @@ function makeSiliconeMesh(T){
  for(let j=0;j<sides;j++){
   cx.push(Math.cos(2*Math.PI*j/sides));cy.push(Math.sin(2*Math.PI*j/sides))
  }
- for(let j=0;j<=9;j++){
-  const a=j*Math.PI/18
-  ring(1.28*(1-Math.cos(a)),0,.985*Math.sin(a),rose)
- }
- ring(1.6,0,1.012,rose);ring(1.81,0,1,rose)
- ring(1.94,0,.947,0xd171a2);ring(2.06,0,.904,0xbc5d93);ring(2.2,0,.902,0xc2689a)
- for(let i=0;i<=24;i++){
-  const u=i/24
-  const shade=new T.Color(0xdd80a9).lerp(new T.Color(plum),u*u)
-  ring(2.35-4.45*u,u,.914+.096*u+.032*Math.sin(Math.PI*u*2),shade)
- }
- for(const [z,r,col] of [[-1.89,1.019,plum],[-1.74,1.036,grape],[-1.69,1.055,grape],
-    [-1.65,1.06,gold],[-1.51,1.06,gold],[-1.47,1.055,grape],[-1.4,1.045,grape],
-    [-1.27,1.04,plum],[-1.12,1.07,plum],[-.93,1.17,plum],[-.76,1.34,plum],
-    [-.61,1.6,0xb75b92],[-.48,1.8,0xbc6899],[-.35,1.88,0xbc6899],[-.23,1.89,plum],
-    [-.09,1.82,grape],[0,1.67,grape],[-.01,1.47,grape],[-.16,1.31,grape],[-.31,.95,plum],[-.4,0,plum]]){
-  ring(z,1,r,col)
+ if(natural){
+  // Soft paired root, shaft, sulcus and an asymmetric corona.
+  // Retain the axial length and stop used by the contact solver.
+  for(let j=0;j<=14;j++){
+   const a=j*Math.PI/28,f=Math.sin(a)
+   ring(1.46*(1-Math.cos(a)),0,.99*f,new T.Color(0xde928c).lerp(new T.Color(0xca7478),f))
+  }
+  for(const [z,r,c] of [[1.55,1.007,0xd47d80],[1.66,1.03,0xd87f82],[1.73,1.034,0xd77d81],
+    [1.8,1.021,0xbe626e],[1.86,.985,0xab5561],[1.91,.899,0x994e55],
+    [1.99,.869,0xb56b66],[2.06,.873,0xd88c7d],[2.16,.911,0xe6a38b],[2.25,.928,0xe2a088]])
+   ring(z,0,r,c)
+  for(let i=0;i<=48;i++){
+   const u=i/48
+   const col=new T.Color(0xe6a58c).lerp(new T.Color(0xb96f62),u**1.5)
+   ring(2.32-4.42*u,u,.927+.025*Math.sin(2*Math.PI*u)+.056*u+.006*Math.sin(39*u),col)
+  }
+  for(const [z,r,c] of [[-1.93,1.021,0xc77c6b],[-1.73,1.083,0xc37b68],[-1.53,1.216,0xbf7566],
+   [-1.34,1.393,0xbc7366],[-1.12,1.504,0xb76e60],[-.91,1.54,0xb06a5e],
+   [-.68,1.504,0xb06a5e],[-.46,1.391,0xa86057],[-.29,1.215,0xa76154],
+   [-.16,.97,0x9d584f],[-.068,.65,0x995348],[-.018,.32,0x975449],[0,0,0x935046]])
+   ring(z,1,r,c)
+ }else{
+  for(let j=0;j<=9;j++){
+   const a=j*Math.PI/18
+   ring(1.28*(1-Math.cos(a)),0,.985*Math.sin(a),rose)
+  }
+  ring(1.6,0,1.012,rose);ring(1.81,0,1,rose)
+  ring(1.94,0,.947,0xd171a2);ring(2.06,0,.904,0xbc5d93);ring(2.2,0,.902,0xc2689a)
+  for(let i=0;i<=24;i++){
+   const u=i/24
+   const shade=new T.Color(0xdd80a9).lerp(new T.Color(plum),u*u)
+   ring(2.35-4.45*u,u,.914+.096*u+.032*Math.sin(Math.PI*u*2),shade)
+  }
+  for(const [z,r,col] of [[-1.89,1.019,plum],[-1.74,1.036,grape],[-1.69,1.055,grape],
+     [-1.65,1.06,gold],[-1.51,1.06,gold],[-1.47,1.055,grape],[-1.4,1.045,grape],
+     [-1.27,1.04,plum],[-1.12,1.07,plum],[-.93,1.17,plum],[-.76,1.34,plum],
+     [-.61,1.6,0xb75b92],[-.48,1.8,0xbc6899],[-.35,1.88,0xbc6899],[-.23,1.89,plum],
+     [-.09,1.82,grape],[0,1.67,grape],[-.01,1.47,grape],[-.16,1.31,grape],[-.31,.95,plum],[-.4,0,plum]]){
+   ring(z,1,r,col)
+  }
  }
  const geometry=new T.BufferGeometry()
  const position=new T.BufferAttribute(new Float32Array(colors.length),3).setUsage(T.DynamicDrawUsage)
  geometry.setAttribute('position',position)
  geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3))
  geometry.setIndex(indices)
- const mesh=new T.Mesh(geometry,new T.MeshPhongMaterial({vertexColors:true,shininess:29,specular:0x413342}))
+ const mesh=new T.Mesh(geometry,new T.MeshPhongMaterial({vertexColors:true,shininess:natural?18:29,specular:natural?0x352324:0x413342}))
  mesh.castShadow=mesh.receiveShadow=true
  mesh.userData.deforms=true
  let last=null
- function shape(length,radius,pivot,bendX,bendY,press=0,external=false){
-  if(last&&last[6]===external&&Math.abs(last[0]-length)+Math.abs(last[1]-radius)+
+ function shape(length,radius,pivot,bendX,bendY,press=0,external=false,pulse=0,confined=0){
+  if(last&&last[6]===external&&last[7]===pulse&&Math.abs(last[8]-confined)+Math.abs(last[0]-length)+Math.abs(last[1]-radius)+
      Math.abs(last[2]-pivot)+Math.abs(last[3]-bendX)+Math.abs(last[4]-bendY)+Math.abs(last[5]-press)<.0005)return
-  last=[length,radius,pivot,bendX,bendY,press,external]
+  last=[length,radius,pivot,bendX,bendY,press,external,pulse,confined]
   const arc=Math.hypot(bendX,bendY),curve=arc/length
   const dx=arc?bendX/arc:0,dy=arc?bendY/arc:0
   for(const {t,u,r,start} of rows){
@@ -61,9 +106,17 @@ function makeSiliconeMesh(T){
    const centre=a?(1-co)/curve:0,z=a?pivot+sn/curve:h
    // The narrow compression band travels with the point of support.
    const k=1-press*Math.exp(-((offset/(radius*1.64))**2))
-   const R=radius*r
+   const beat=pulse&&offset>0?.032*pulse*Math.sin(Math.PI*u)**2:0
+   const R=radius*r*(1+beat)
+   // The flexible base yields across the thighs and spreads slightly
+   // along the unconstrained axis. Keep the outer and recessed rings
+   // together, preserving the cup's wall thickness and return edge.
+   const root=confined&&u===1?Math.min(1,Math.max(0,1.68+t)):0
+   const flatten=confined*(natural?.105:.225)*root*root*(3-2*root)
    for(let j=0;j<(r?sides:1);j++){
-    const x=R*cx[j]*k,y=R*cy[j]*(external?1/k:k),dot=x*dx+y*dy
+    const i=start+j,w=R*relief[i]
+    const x=w*cx[j]*k*(1+.32*flatten)
+    const y=(w*cy[j]*squash[i]+bias[i]*radius)*(external?1/k:k)*(1-flatten),dot=x*dx+y*dy
     const shift=centre+(co-1)*dot
     position.setXYZ(start+j,x+dx*shift,y+dy*shift,z-sn*dot)
    }
@@ -73,7 +126,22 @@ function makeSiliconeMesh(T){
   geometry.computeBoundingSphere()
   if(geometry.boundingBox)geometry.computeBoundingBox()
  }
- return {mesh,shape}
+ // Evaluate the same longitudinal profile for digit stops and the
+ // section view. Stop at the end plane before the recessed suction cup.
+ function profile(h,length,radius,color){
+  if(h<0||h>length)return 0
+  let lo=0,hi=rows.length-1
+  if(!natural)hi-=4
+  while(hi-lo>1){
+   const mid=(lo+hi)>>1,q=rows[mid]
+   if(q.t*radius+q.u*length<h)lo=mid
+   else hi=mid
+  }
+  const a=rows[lo],b=rows[hi],f=(h-a.t*radius-a.u*length)/((b.t-a.t)*radius+(b.u-a.u)*length)
+  if(color)color.copy(a.c).lerp(b.c,f)
+  return radius*(a.r+(b.r-a.r)*f)
+ }
+ return {mesh,shape,profile,natural}
 }
 
 // Original bedside instruments, in the same units as the posed figure.
@@ -104,7 +172,7 @@ function makeInstruments(T){
   if(glossy)mat.customProgramCacheKey=()=> 'brushed-ward'
   return materials[kind]=mat
  }
- function build(i){
+ function build(i,natural=false){
   const root=new T.Group(),joints=[],drive=[]
   function part(x=0,y=0,z=0,parent=root){
    const node=new T.Group()
@@ -455,7 +523,7 @@ function makeInstruments(T){
    }
    drive.push((t,p)=>{tip.scale.set(1-.1*p,1+.035*p,1+.068*p);sleeve.position.x=-1.23*p})
   }else if(i===25){
-   const mould=makeSiliconeMesh(T)
+   const mould=makeSiliconeMesh(T,natural)
    base.add(mould.mesh)
    mould.mesh.rotation.y=Math.PI/2
    drive.push((t,p)=>{
@@ -758,7 +826,11 @@ function makeInstruments(T){
   root.name='Instrument '+i
   return {root,animate}
  }
- function get(i){if(!cache.has(i))cache.set(i,build(i));return cache.get(i)}
+ function get(i,natural=false){
+  const key=i===25&&natural?'25/natural':i
+  if(!cache.has(key))cache.set(key,build(i,natural))
+  return cache.get(key)
+ }
  return {get}
 }
 
@@ -779,11 +851,12 @@ function makeToolStudio(T,kit){
   const dt=clamp(t-info.last,0,65)
   info.last=t
   if(play)info.clock+=dt
-  const u=info.clock,key=[i,yaw,pitch,zoom,roll,u].join('/')
+  const natural=i===25&&typeof s!=='undefined'&&!!s.workshop?.[25]?.natural
+  const u=info.clock,key=[i,natural,yaw,pitch,zoom,roll,u].join('/')
   if(key===info.drawn)return
   const ctx=view.getContext('2d')
   if(!ctx||ctx.isContextLost?.())return
-  const model=kit.get(i),obj=model.root,owner=obj.parent
+  const model=kit.get(i,natural),obj=model.root,owner=obj.parent
   v.copy(obj.position);axis.copy(obj.quaternion)
   scene.add(obj);obj.position.set(0,0,0);obj.quaternion.identity()
   const span=view.width/view.height

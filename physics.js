@@ -1,6 +1,45 @@
 // Position-based dynamics in bed coordinates. A fixed timestep decouples the
 // spring response and constraints from the refresh rate of the display.
 const reaction={pull:0,strength:0,side:1}
+// An interaction is not a hit. Excite a short motor response only from
+// achieved motion. Leave the damage, reward and drag systems untouched.
+const contactResponse={
+ level:0,energy:0,site:'',id:0,surge:0,
+ peak(c,force){
+  if(!s.motion||isDown()||cut(0)||c.detached)return
+  this.site=c.key;this.id=c.id;this.surge=force
+  this.energy=Math.max(this.energy,1.35*force)
+  if(!grab&&!trunk.cuts.length&&!simulation.postures?.active)startLegReflex(force*.48)
+  restIsland.quiet=restIsland.slow=0
+ },
+ excite(c,distance){
+  if(!s.motion||isDown()||c.detached||cut(0)||!(distance>0))return
+  this.site=c.key;this.id=c.id
+  const weight=c.key==='vagina'?1:c.key==='mouth'?.82:c.id<3?.66:.57
+  const impulse=weight*(.42+.58*clamp(c.travel/(c.limit||1),0,1))
+  this.energy=Math.max(this.energy,Math.min(weight,this.energy+impulse*(1-Math.exp(-distance*.31))))
+  restIsland.quiet=restIsland.slow=0
+ },
+ reset(){this.level=this.energy=this.surge=0;this.site='';this.id=0},
+ step(){
+  if(!this.energy&&!this.level)return
+  if(!s.motion||isDown()||cut(0)||this.id&&rig[this.id].detached||
+     (this.site==='vagina'||this.id>=5)&&trunk.cuts.length){this.reset();return}
+  this.level+=(this.energy-this.level)*(this.energy>this.level?.36:.174)
+  this.surge*=.896
+  this.energy*=.82
+  if(this.level<.002&&this.energy<.002)this.reset()
+ },
+ express(){
+  // Use the existing expression channels. Preserve a stronger response
+  // from another interaction and let the ordinary easing restore rest.
+  const k=this.level
+  if(k&&s.motion&&!isDown()){
+   faceState.flinch=Math.max(faceState.flinch,.44*k+.37*this.surge)
+   faceState.stress=Math.max(faceState.stress,.66*k+.16*this.surge)
+  }
+ }
+}
 // One muscle activation, in fixed simulation ticks. A held tool may
 // produce many samples within a single twitch, never add their forces.
 const legReflex={level:0,drive:0,hold:0,previous:0,lateral:{},left:0,right:0}
@@ -661,8 +700,9 @@ function stepDigits(c,e){
    if(e.toolGrip&&!pose&&!pull){
     // Give the thumb and three finger joints distinct closing moments.
     // Leave the existing floor stop and individual fingertip drives live.
-    const wrap=thumb?(j?.56:.63):j===0?.72:j===1?1.12:.61
-    aim=lerp(aim,wrap*e.toolGrip.curl,.89-.3*contact)
+    const wrap=thumb?(j?.72:.67):j===0?.76+.034*i:j===1?1.31:.76
+    const pad=e.toolGrip.pads[i]
+    aim=lerp(aim,wrap*(pad+.08*contactResponse.level),(.92-.32*contact)*footSoft(0,.35,pad))
    }
    const target=(pull?pull.angles[j]:aim)+reaction*(pull?.54:1)
    const spring=pull?.339:.185-.017*j-.009*i
@@ -701,7 +741,7 @@ function stepDigits(c,e){
     if(Math.abs(step)>=limit)seg.v=step*.74
     // Dampen alternating flexion and extension as the pads settle on
     // a fold. Lifting the wrist immediately releases this resistance.
-    if(c.resting&&!pull&&!pose){
+    if(c.resting&&!pull&&!pose&&!e.toolGrip){
      const response=1-.73*clamp((c.resting.age-23)/31,0,1)
      step*=response;seg.v*=response
     }
@@ -1001,6 +1041,11 @@ function predict(c){
   if(waking.active&&arm&&!rest&&!grab&&!loose){
    const flex=waking.curl*(c.id===1?1:.74)
    height+=flex*(i===1?.96:i===2?3.46:1.24)
+  }
+  if(contactResponse.level&&!loose&&!grab&&!c.guide&&!rest&&!n.locked&&!localMount(limbBase(c.id))){
+   const centre=contactResponse.site==='vagina'||contactResponse.site==='mouth'
+   const strength=contactResponse.id===c.id?1:centre?(arm?.69:1):.32
+   height+=contactResponse.level*strength*(arm?(i===2?3.7:1.32):(i===1?5.73:1.43))
   }
   if(end&&j===i&&i>0)height=Math.min(height,(c.nodes[i-1].lift||0)+18)
   // A hanging hand or foot can rotate below the mattress plane. The
@@ -1696,7 +1741,9 @@ function advanceDigits(refit=false){
   const flex=c.id<3&&!grab?waking.curl*(c.id===1?.32:.26):0
   const flinch=c.id<3?faceState.flinch*.79:0
   const pose=c.id<3&&handTargets[e.handPose]
-  const target=pose?pose.flex:c.free?0:clamp(.09+effort+flex+flinch+Math.abs(e.lastSpeed)*.045,0,1)
+  const tone=!c.free?contactResponse.level*(c.id===contactResponse.id?.52:.31):0
+  const target=pose?pose.flex:e.toolGrip?clamp(.19+.39*e.toolGrip.curl+tone,0,1):
+   c.free?0:clamp(.09+effort+flex+flinch+tone+Math.abs(e.lastSpeed)*.045,0,1)
   if(c.id<3&&!e.digits){
    e.flex=target;e.flexSpeed=0
    e.fingers=new Float32Array(5).fill(target)
@@ -1848,7 +1895,7 @@ function sleepBlocker(idle){
  if(sim.postures?.active&&!balanced)return 'motor'
  if(dirty||s.softness!==r.softness||r.cup!==s.cup||r.layout!==sim.groups||
     r.outfit!==s.outfit||r.revision!==markRevision||!r.q)return 'layout'
- if(waking.active||legReflex.level>.001||legReflex.hold)return 'reflex'
+ if(waking.active||legReflex.level>.001||legReflex.hold||contactResponse.level>.008)return 'reflex'
  if(sim.bonds?.mask||sim.bonds?.pins?.length||sim.field?.loaded||sim.anchors?.body)return 'constraint'
  if(Object.keys(growing).length)return 'separate'
  if(neckJoint.mark||trunk.parts.length||d.gone){
@@ -2230,6 +2277,7 @@ function letGo(g,coast){
 
 function simulate(idle=false,intermediate=false){
  const sim=simulation,profiler=sim.profile
+ contactResponse.step()
  const machine=sim.machine
  if(machine?.active)machine.advance()
  const mounted=machine?.loaded
@@ -2543,6 +2591,7 @@ function advanceWeb(t,sim,step){
  }
  if(sim.profile)sim.profile.reason=restIsland.asleep?'sleep':sleepBlocker(true)||'settling'
  updateExpression(t,Math.min(dt,200))
+ contactResponse.express()
 }
 // Contact springs were tuned for 60 Hz. Never combine steps into a
 // longer integration. At 30/60 Hz or on fast devices process the usual
@@ -2573,6 +2622,7 @@ function advance(t){
  }
  sim.steps=done
  updateExpression(t,dt)
+ contactResponse.express()
 }
 function hitImpulse(p,x,y,tool,part,transmission=1,local=isolatedSite(p,y,part),cap){
  restIsland.slow=restIsland.quiet=0

@@ -2,7 +2,7 @@
 // live section charts and the scene's +Y-down coordinate transform.
 const benchTool=i=>i>=13&&i<=18||i===24||i===25
 const workDefaults={
- 25:{auto:true,degree:0,depth:20,stroke:50},
+ 25:{auto:true,degree:0,depth:20,stroke:50,natural:false},
  24:{layer:'all',size:15},
  13:{strength:56,color:'#e89155'},14:{strength:78},
  15:{color:'#348ad1',size:12,opacity:80},16:{color:'#282447',size:1.8,opacity:95},
@@ -16,7 +16,8 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
  const blood=typeof makeBloodFX==='function'?makeBloodFX(T,model,patient,points):null
  const bath=typeof makeSolutions==='function'?makeSolutions(T,model,patient,loose,controls,points,blood):null
  const probes=typeof makeProbes==='function'?makeProbes(T,model,patient,ward.props,controls,points):null
- const silicone=makeSilicone(T,model,patient,points)
+ const silicone=makeSilicone(T,model,patient,points,loose)
+ const monitor=makeCanalMonitor(T,renderer,patient,silicone,adjustDepth)
  const eraser=makeEraser(T,ink,bonds,controls)
  const V=T.Vector3
  let i=-1,a=null,active=null,effect=null,picking=false,closed=true,flowOnly=null
@@ -54,7 +55,12 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
  })
  viewerAction(el('lidFree'),()=>{releaseLid();say('已松开眼睑。')})
  function show(id){
-  if(i===25&&(id!==25||a!==s.workshop?.[25]))silicone.remove()
+  // A different selection only changes the active pointer handler.
+  // Replacing the entire save invalidates the old material anchors.
+  if(silicone.current&&silicone.current.cfg!==s.workshop?.[25]){
+   silicone.remove();silicone.stop(true)
+  }
+  monitor(false)
   if(id!==12&&id!==14)releaseLid()
   if(id!==i)bonds?.cancel()
   i=id;picking=false;effect=null;guide.hidden=true
@@ -67,7 +73,7 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
   let html='<div class="workRow"><button id="workFold" aria-controls="workOptions" title="收展工具调节"></button>'
   if(color)html+='<label class="colorWell" title="自定义颜色"><input id="workColor" type="color" aria-label="自定义颜色" value="'+a.color+'"></label>'
   if(stroke)html+='<button id="workPick" aria-pressed="false" title="从场景取色">吸色</button>'
-  if(i===25)html+='<output id="siliconeLevel" aria-live="off" aria-label="当前勃起程度"></output>'
+  if(i===25)html+='<output id="siliconeLevel" aria-live="off" aria-label="当前程度与反应"></output>'
   else if(i!==18)html+='<button id="workUndo" aria-label="撤销上一次'+tools[i][0]+'操作">撤销</button>'
   html+='</div><div id="workOptions">'
   function slider(key,label,lo,hi,step=1,unit=''){
@@ -87,10 +93,14 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
    for(const key of ['vagina','hand2','hand1','mouth','foot6','foot5'])
     html+='<button data-contact="'+key+'">'+siliconeSites[key]+'</button>'
    html+='</div><div class="workModes" role="group" aria-label="勃起模式">'+
-    '<button id="contactAuto">摩擦自动</button><button id="contactManual">手动</button><button id="contactRemove">取下</button></div>'
+    '<button id="contactAuto">摩擦自动</button><button id="contactManual">手动</button>'+
+    '<button id="contactLook" title="切换硅胶款或男性款"></button><button id="contactRemove">取下</button></div>'
    slider('degree','勃起',0,100,1,'%')
    slider('depth','深度',0,100,1,'%')
    slider('stroke','行程',0,100,1,'%')
+   html+='<div id="contactPeaks" role="group" aria-label="滑动累积或点按直接触发" hidden>'+
+    '<button id="contactActor" title="滑动累积或点按触发角色高潮">角色高潮<output></output></button>'+
+    '<button id="contactPump" title="滑动累积或点按触发模拟射精">模拟射精<output></output></button></div>'
   }else if(i===24){
    slider('size','直径',2,48)
    html+='<div class="eraseLayers" role="group" aria-label="擦除对象">'
@@ -120,7 +130,7 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
    const k=input.dataset.setting,unit=input.nextElementSibling.textContent.replace(/[0-9.\-]/g,'')
    input.oninput=()=>{
     if(i===25){
-     if(k==='degree'){a.auto=false;a.degree=+input.value;silicone.pose()}
+     if(k==='degree'){a.auto=false;a.degree=+input.value;silicone.resize()}
      else silicone.stroke(+input.value)
      syncContact()
      return
@@ -135,6 +145,7 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
    el('workFold').setAttribute('aria-expanded',!closed)
    el('workFold').textContent=closed?'调节':'收起'
    el('workOptions').hidden=closed
+   if(i===25)monitor.dock()
   }
   el('workFold').onclick=()=>{closed=!closed;fold()}
   fold()
@@ -142,7 +153,10 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
    for(const b of panel.querySelectorAll('[data-contact]'))b.onclick=()=>contactAt(b.dataset.contact)
    el('contactAuto').onclick=()=>{a.auto=true;syncContact();save()}
    el('contactManual').onclick=()=>{a.auto=false;syncContact();save()}
-   el('contactRemove').onclick=()=>{silicone.remove();syncContact();say('已取下假阳具。');save()}
+   el('contactLook').onclick=()=>{a.natural=!a.natural;silicone.resize();syncContact();save()}
+   for(const [id,q] of [['contactActor',silicone.cycle.actor],['contactPump',silicone.cycle.pump]])
+    el(id).onclick=()=>{if(silicone.trigger(q))syncPeaks()}
+   el('contactRemove').onclick=()=>{silicone.remove();monitor(false);syncContact();say('已取下假阳具。');save()}
    syncContact()
    return
   }
@@ -227,12 +241,41 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
   if(changed)say(ok?siliconeSites[key]+' · 上下拖动，或点「调节」使用滑杆。':silicone.error)
   return ok
  }
+ function adjustDepth(value){
+  if(!silicone.section)return
+  silicone.stroke(value)
+  if(i===25)syncContact()
+ }
+ function syncPeaks(){
+  const c=silicone.current,{actor,pump,allowed}=silicone.cycle
+  const active=q=>q.age>=0&&!q.cool
+  const level=el('siliconeLevel')
+  const label=active(actor)?active(pump)?'同步高潮':'角色高潮':
+   active(pump)?'模拟射精':(a.auto?'自动 ':'手动 ')+Math.round(a.degree)+'%'
+  if(level.value!==label)level.value=label
+  const row=el('contactPeaks')
+  if(row.hidden)return
+  for(const b of row.children){
+   const q=b.id==='contactActor'?actor:pump,enabled=allowed(c,q)
+   const pct=Math.round(q.value*100)+'%'
+   const reason=c?.detached?'离体':!s.motion?'已关闭':'未联动'
+   const key=!enabled?reason:q.cool?'恢复中':active(q)?'进行中':pct
+   if(b.dataset.phase===key+pct)continue
+   b.dataset.phase=key+pct
+   b.disabled=!enabled||q.age>=0
+   b.title=!enabled?(c?.detached?'离体部位仅保留局部接触':!s.motion?'在设置中开启界面动效后可用':'当前无法触发角色反应'):
+    '滑动累积或点按触发'+(q===actor?'角色高潮':'模拟射精')
+   b.firstElementChild.value=key
+   b.style.setProperty('--amount',pct)
+   b.classList.toggle('pulsing',active(q))
+  }
+ }
  function syncContact(){
-  const c=silicone.current,level=Math.round(a.degree)+'%'
+  const c=silicone.current
   const pct=c?.limit?Math.round(100*c.travel/c.limit):0
   const field=el('workHint'),slider=c?.id?'stroke':'depth'
   const status=silicone.error||(!c?'点选部位开始。拖动勃起滑杆可切到手动。':
-   !c.limit?'正在对准入口…':siliconeSites[c.key]+' · '+
+   !c.limit?'正在对准入口…':siliconeSites[c.key]+(c.detached?'（离体）':'')+' · '+
    (c.id?'上下拖动工具，或调节行程。':pct<Math.round(a.depth)?'实际深度 '+pct+'% · 已到达内壁。':'上下拖动工具，或调节深度。'))
   if(field.textContent!==status){
    field.textContent=status
@@ -241,14 +284,25 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
   for(const b of panel.querySelectorAll('[data-contact]'))b.setAttribute('aria-pressed',b.dataset.contact===c?.key)
   el('contactAuto').setAttribute('aria-pressed',a.auto)
   el('contactManual').setAttribute('aria-pressed',!a.auto)
+  const look=el('contactLook')
+  look.textContent=a.natural?'男性款':'硅胶款'
+  look.setAttribute('aria-pressed',a.natural)
+  look.setAttribute('aria-label','外观为'+look.textContent+'，切换到'+(a.natural?'硅胶款':'男性款'))
   el('contactRemove').disabled=!c
-  el('siliconeLevel').value=(a.auto?'自动 ':'手动 ')+level
+  const peaks=!!(c?.limit&&!silicone.error)
+  el('contactPeaks').hidden=!peaks
+  field.hidden=peaks
+  if(peaks)el('contactPeaks').title=status
+  syncPeaks()
   for(const input of panel.querySelectorAll('[data-setting]')){
    const key=input.dataset.setting,value=Math.round(a[key])
    input.parentElement.hidden=key!=='degree'&&key!==slider
    input.disabled=key!=='degree'&&(!c||!c.limit)
    if(+input.value!==value)input.value=value
-   input.nextElementSibling.value=value+'%'
+   const limited=key==='depth'&&c?.limit&&pct<value
+   if(key==='depth')input.parentElement.firstChild.nodeValue=limited?'到达':'深度'
+   input.nextElementSibling.value=(limited?pct:value)+'%'
+   input.setAttribute('aria-valuetext',limited?'请求 '+value+'%，实际到达 '+pct+'%':value+'%')
   }
  }
  function colorTo(c){
@@ -446,18 +500,24 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
   patient.face.inlet=0
   if(i===17&&active?.last)bath?.pour(active,a,performance.now(),true)
   probes?.hydrate()
-  if(i===25&&silicone.current){
-   if(a!==s.workshop?.[25])show(i)
+  if(silicone.current){
+   if(silicone.current.cfg!==s.workshop?.[25])show(i)
    if(!inside)silicone.prepare()
   }
  }
  function follow(t,inside){
   probes?.follow()
-  if(i===25&&!inside&&silicone.current){
-   const c=silicone.current,span=c.limit,amount=c.travel
+  silicone.advanceWall(t)
+  if(!inside&&silicone.current){
+   const c=silicone.current,span=c.limit,amount=c.travel,detached=c.detached
    silicone.follow()
-   if(!silicone.current||!!span!==!!c.limit||c.key==='mouth'&&Math.abs(c.travel-amount)>.01)syncContact()
+   if(i===25){
+    if(!silicone.current||!!span!==!!c.limit||detached!==c.detached||
+       c.key==='mouth'&&Math.abs(c.travel-amount)>.01)syncContact()
+    else syncPeaks()
+   }
   }
+  monitor(!inside&&!dialog.open&&i===25)
   if(i===18&&!dragMode&&!inside&&!dialog.open)reportDepth()
   bath?.update(t,inside)
   blood?.update(t,inside||dialog.open,typeof actions==='undefined'?null:actions.active)
@@ -471,6 +531,6 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
   if(begin(p,p,controls.hit(p,p,true)))end(true,p,p)
  }
  show(s.selected)
- return {begin,move,end,cancel,hover,tick,follow,center,show,choice,syncRod,offerLid,releaseLid,eraser,bonds,bath,blood,probes,silicone,points,
+ return {begin,move,end,cancel,hover,tick,follow,center,show,choice,syncRod,offerLid,releaseLid,eraser,bonds,bath,blood,probes,silicone,points,adjustDepth,
   get effect(){return effect},get active(){return active}}
 }

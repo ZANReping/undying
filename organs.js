@@ -173,17 +173,17 @@ function fitToThorax(mesh,center,breath,dress){
 // lengths. Transport the attained fraction between the same two
 // landmarks. Ease in ahead of the rounded tip and keep a layer
 // between the two sides of the wall even at maximum distension.
-function distendCanal(part,dst,depth,radius,base=0){
- if(!depth||!radius)return
+function distendCanal(part,dst,depth,radius,base=0,live=null){
+ if(!live&&(!depth||!radius))return
  const {first,sides,rings,fornix}=part.canal
  const source=part.geometry.attributes.position.array
  const tip=264.22-(264.22-255.5)*depth
  const rise=footSoft(0,.106,depth)
  for(let i=1;i<fornix;i++){
   const row=rings[i]
-  const contact=rise*footSoft(-1.19,2.19,Math.min(264.22,row.y)-tip)
+  const contact=live?live.pressure[i]:rise*footSoft(-1.19,2.19,Math.min(264.22,row.y)-tip)
   if(!contact)continue
-  const scale=radius+.58*row.layer,rx=Math.max(scale,row.width),rz=scale*(1-.047*row.layer)
+  const scale=(live?live.width[i]:radius)+.58*row.layer,rx=Math.max(scale,row.width),rz=scale*(1-.047*row.layer)
   const origin=row.z-part.center.z
   for(let j=0,k=3*(first+1+(i-1)*sides);j<sides;j++,k+=3){
    // Material angles are shared by the two layers. Recover them from
@@ -193,6 +193,151 @@ function distendCanal(part,dst,depth,radius,base=0){
    dst[k-base+2]+=contact*(origin+rz*Math.sin(angle)-source[k+2])
   }
  }
+}
+// Load both layers in material coordinates. Insertion and a larger
+// diameter impose unilateral constraints immediately. When the support
+// recedes each station relaxes independently, even after a fast reversal.
+function makeCanalLoad(part){
+ const {rings,fornix}=part.canal
+ const pressure=new Float64Array(fornix),width=pressure.slice()
+ const goal=pressure.slice(),size=pressure.slice()
+ let lastTime=null
+ const state={depth:0,radius:0,pressure,width,moving:false,version:0,liquid:0,wave:0,drive,step,fluid}
+ function fluid(amount,wave){
+  if(amount===state.liquid&&wave===state.wave)return
+  state.liquid=amount;state.wave=wave;state.version++
+ }
+ function drive(c,span=0,mould){
+  const depth=c?clamp(c.travel/span,0,1):0,radius=c?.radius||0,profile=mould?.profile
+  if(state.profile===profile&&state.depth===depth&&state.radius===radius&&
+     state.span===span&&state.length===c?.length&&state.loose===c?.loose)return
+  Object.assign(state,{depth,radius,profile,span,length:c?.length,loose:c?.loose??state.loose,
+   travel:c?.travel||0,tip:264.22-8.72*depth,natural:mould?.natural})
+  const rise=footSoft(0,.065,depth)
+  state.moving=false
+  for(let i=1;i<fornix;i++){
+   const y=Math.min(264.22,rings[i].y),d=y-state.tip
+   goal[i]=rise*footSoft(-1.98,1.49,d)
+   // Spread the load slightly across the folds. The shoulder of the
+   // tip leads the shaft without copying the narrow sulcus into tissue.
+   const h=Math.max(1.34*radius,d*span/8.72)
+   let mean=0
+   if(radius)for(let j=-4;j<=4;j++)mean+=profile(Math.max(1.34*radius,h+.22*j*radius),c.length,radius)
+   size[i]=radius?lerp(radius,mean/9,.64)+.034:0
+   // Apply the same release threshold as step(). Tiny changes of the
+   // carrier during breathing must not restart a completed recoil.
+   if(width[i]-size[i]<.0006)width[i]=size[i]
+   if(pressure[i]-goal[i]<.00045)pressure[i]=goal[i]
+   if(pressure[i]>goal[i]||width[i]>size[i])state.moving=true
+  }
+  state.version++
+ }
+ function step(t){
+  const dt=lastTime==null?0:clamp(t-lastTime,0,125)
+  lastTime=t
+  if(!state.moving||!dt)return
+  state.moving=false
+  for(let i=1;i<fornix;i++){
+   if(pressure[i]===goal[i]&&width[i]===size[i])continue
+   // Exponential release with a shorter relaxation at the rim.
+   // Closing the lumen must not first shrink the *outside* layer to zero.
+   const decay=Math.exp(-dt/(88+30*footSoft(264.22,255.5,rings[i].y)))
+   const p=goal[i]+decay*(pressure[i]-goal[i])
+   pressure[i]=p-goal[i]<.00045?goal[i]:p
+   if(state.profile||!pressure[i]){
+    const r=size[i]+decay*(width[i]-size[i])
+    width[i]=!state.profile||r-size[i]<.0006?size[i]:r
+   }
+   if(pressure[i]>goal[i]||width[i]>size[i])state.moving=true
+  }
+  state.version++
+ }
+ return state
+}
+// The two coordinate systems have different axial scales. Resample the
+// actual mould along the curved atlas centreline, then fit it inside the
+// deformed lumen. Use the inscribed radius of the wall polygon, including
+// the folds between the two cut edges. Do not fake a through-wall overlay.
+function makeCanalInstrument(T,part){
+ const {rings,sides,inside}=part.canal,rows=112
+ const g=new T.BufferGeometry(),I=[],C=new T.Color()
+ const count=2+rows*sides,P=new Float32Array(count*3),N=P.slice(),colors=P.slice()
+ const a=new Float64Array(sides),b=a.slice(),clearance=new Float64Array(rings.length)
+ for(let j=0;j<sides;j++){
+  a[j]=Math.cos(2*Math.PI*j/sides)
+  b[j]=Math.sin(2*Math.PI*j/sides)
+  const k=(j+1)%sides
+  I.push(0,1+j,1+k)
+  for(let i=1;i<rows;i++){
+   const l=1+(i-1)*sides
+   I.push(l+j,l+j+sides,l+k,l+k,l+j+sides,l+k+sides)
+  }
+  I.push(count-1,count-1-sides+k,count-1-sides+j)
+ }
+ g.setIndex(I)
+ for(const [name,v] of [['position',P],['normal',N],['color',colors]])
+  g.setAttribute(name,new T.BufferAttribute(v,3).setUsage(T.DynamicDrawUsage))
+ g.boundingBox=new T.Box3();g.boundingSphere=new T.Sphere()
+ const material=new T.MeshPhongMaterial({vertexColors:true,specular:0x392728,shininess:23})
+ const mesh=new T.Mesh(g,material)
+ mesh.name='纵剖 · 接触工具';mesh.raycast=()=>{}
+ const film=new T.SphereGeometry(1,16,32),home=film.attributes.position.array.slice()
+ const fluid=new T.Mesh(film,new T.MeshPhongMaterial({color:0xffefd6,specular:0x888880,shininess:48,
+  transparent:true,opacity:.89,depthWrite:false}))
+ fluid.visible=false;fluid.raycast=()=>{};fluid.renderOrder=11
+ mesh.add(fluid)
+ function fit(s,wall){
+  const {center}=part
+  for(let i=inside;rings[i].y>=(s.liquid?251.9:s.tip-.32);i++){
+   let r=Infinity
+   const z0=rings[i].z-center.z,start=3*(1+(i-1)*sides)
+   let x=wall[start+3*(sides-1)]+center.x,z=wall[start+3*(sides-1)+2]-z0
+   for(let j=0,k=start;j<sides;j++,k+=3){
+    const u=wall[k]+center.x,v=wall[k+2]-z0
+    r=Math.min(r,(x*v-z*u)/Math.hypot(u-x,v-z))
+    x=u;z=v
+   }
+   clearance[i]=r
+  }
+  const step=rings[inside].y-rings[inside+1].y
+  for(let i=0,j=0;i<=rows;i++){
+   const y=s.tip+(267.34-s.tip)*i/rows
+   const f=Math.max(0,(264.22-y)/step),k=Math.floor(f)+inside
+   const z=lerp(rings[k].z,rings[k+1].z,f%1)-center.z
+   const d=(y-s.tip)*s.span/8.72
+   const raw=s.profile(d,s.length,s.radius,C)
+   const squeeze=1-.055*footSoft(0,3,s.travel)*Math.exp(-(((d-s.travel)/(s.radius*1.64))**2))
+   const gap=lerp(clearance[k],clearance[k+1],f%1)-.043
+   const h=footSoft(264.66,265.67,y)
+   const r=lerp(Math.min(raw*squeeze,gap),raw*squeeze,h)
+   for(let m=0;m<(i?sides:1);m++,j++){
+    P[3*j]=a[m]*r-center.x;P[3*j+1]=y-center.y;P[3*j+2]=z+r*b[m]
+    C.toArray(colors,3*j)
+   }
+  }
+  P[3*count-3]=-center.x;P[3*count-2]=267.34-center.y;P[3*count-1]=rings[inside].z-center.z
+  C.multiplyScalar(.61).toArray(colors,3*(count-1))
+  g.attributes.color.needsUpdate=true
+  finishVisceralSkin(g)
+  // The flow ends inside the blind passage. Follow the same curved
+  // centreline and inscribed radii, so withdrawal cannot leave a streak
+  // through the side wall or beyond the end of the canal.
+  fluid.visible=s.liquid>0
+  if(fluid.visible){
+   const length=Math.min(s.tip-252.3,.38+5.22*s.liquid+.85*s.wave)
+   const pos=film.attributes.position
+   for(let i=0,k=0;i<pos.count;i++,k+=3){
+    const t=(1-home[k+1])*.5,y=s.tip-t*length
+    const f=(264.22-y)/step,j=inside+Math.floor(f)
+    const z=lerp(rings[j].z,rings[j+1].z,f%1)-center.z
+    const gap=lerp(clearance[j],clearance[j+1],f%1)
+    const r=Math.min(.76*gap,Math.sqrt(s.liquid)*(.32+.46*t+.16*s.wave))
+    pos.setXYZ(i,home[k]*r-center.x,y-center.y,z+home[k+2]*r)
+   }
+   pos.needsUpdate=true;film.computeVertexNormals();film.computeBoundingSphere()
+  }
+ }
+ return {mesh,fit,fluid}
 }
 // Reveal the posterior half of the *same* ring mesh in the atlas.
 // Double the cut edges so the section face has its own flat shading.
@@ -270,19 +415,26 @@ function makeCanalSection(T,part){
  }
  g.setIndex(indices);g.setDrawRange(0,indices.length)
  g.boundingBox=new T.Box3();g.boundingSphere=new T.Sphere()
- let depth=-1,radius=-1
- return function section(state){
-  if(depth===state.depth&&radius===state.radius)return g
-  depth=state.depth;radius=state.radius
+ let depth=-1,radius=-1,version=-1,drive=null
+ function section(state){
+  const live=state.live||null
+  if(live)state=live
+  if(depth===state.depth&&radius===state.radius&&drive===live&&version===state.version)return g
+  depth=state.depth;radius=state.radius;version=state.version;drive=live
   sample.set(rest)
-  distendCanal(part,sample,depth,radius,offset)
+  distendCanal(part,sample,depth,radius,offset,live)
   for(let i=0;i<map.length;i++){
    const k=map[i]*3
    coord[i*3]=sample[k];coord[i*3+1]=sample[k+1];coord[i*3+2]=sample[k+2]
   }
   finishVisceralSkin(g)
+  if(live?.profile){
+   section.tool??=makeCanalInstrument(T,part)
+   section.tool.fit(live,sample)
+  }
   return g
  }
+ return section
 }
 function makeOrgans(T,parent,sections,skin,envelope){
  const group=new T.Group(),root=new T.Group(),V=T.Vector3
@@ -575,12 +727,14 @@ function makeOrgans(T,parent,sections,skin,envelope){
   const z=.2*(left.offset.z+right.offset.z)
   const pinch=.5*(left.pinch+right.pinch),press=.5*(left.offset.y+right.offset.y)
   const tilt=.5*(right.offset.y-left.offset.y)
+  const load=part.canal?.load
+  const live=load&&!load.loose&&(load.profile||load.moving)?load:null
   const depth=part.canal?bodyTissue.canalDepth:0,radius=depth?3*bodyTissue.shaft:0
   const last=skin.userData
-  if(last.x!=null&&last.depth===depth&&last.radius===radius&&Math.abs(last.x-x)+Math.abs(last.z-z)+
+  if(last.x!=null&&last.load===live?.version&&last.depth===depth&&last.radius===radius&&Math.abs(last.x-x)+Math.abs(last.z-z)+
      Math.abs(last.pinch-pinch)+Math.abs(last.press-press)+Math.abs(last.tilt-tilt)<.0001)return skin
   last.x=x;last.z=z;last.pinch=pinch;last.press=press;last.tilt=tilt
-  last.depth=depth;last.radius=radius
+  last.depth=depth;last.radius=radius;last.load=live?.version
   const mid=part.key==='bladder'?8.48:3.24,dst=position.array
   for(let k=0;k<src.length;k+=3){
    // Fix the lateral ischial origins as well as the upper end of
@@ -596,7 +750,7 @@ function makeOrgans(T,parent,sections,skin,envelope){
    dst[k+1]=src[k+1]-.25*w*pressure
    dst[k+2]=(src[k+2]+part.center.z-mid)/scale+mid-part.center.z+w*(z-.42*pressure)
   }
-  if(depth)distendCanal(part,dst,depth,radius)
+  if(depth||live)distendCanal(part,dst,depth,radius,0,live)
   finishVisceralSkin(skin)
   return skin
  }
@@ -740,9 +894,15 @@ function makeOrgans(T,parent,sections,skin,envelope){
    unbendInterior(mesh)
    envelope?.release(mesh)
    if(key==='bladder'||key==='uterus'){
+    if(part.section?.tool)part.section.tool.mesh.visible=false
     if(view&&focus.canal&&part.canal){
      part.section??=makeCanalSection(T,part)
      mesh.geometry=part.section(focus.canal)
+     if(focus.canal.live?.profile){
+      const tool=part.section.tool.mesh
+      if(tool.parent!==mesh)mesh.add(tool)
+      tool.visible=true
+     }
     }else mesh.geometry=view?part.geometry:outlet(part)
    }
    mesh.castShadow=view&&!ghost

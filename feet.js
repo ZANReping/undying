@@ -393,7 +393,10 @@ function stepToes(c,e){
   const muscle=c.free?0:clamp(e.fingers[j]-.09,0,1)
   const relax=free*(.018+.007*j)
   const reflex=c.free||grab?.c===c?0:legReflex.level
-  const curl=relax+.61*muscle+reflex*(j===0?.38:.217+.003*j)
+  // A contact is local to this ray, even if the foot is no longer
+  // driven by the shin. A planted toe still has support priority.
+  const pad=(e.toolGrip?.pads[j]||0)*(1-.74*load)
+  const curl=relax+.61*muscle+reflex*(j===0?.38:.217+.003*j)+pad*(j===0?.69:.51)
   // Sum the moments of the phalanges distal to each joint, using
   // their posed centroids. Torque reverses as the foot turns over.
   const p=foot.points[j]

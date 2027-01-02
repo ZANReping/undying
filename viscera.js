@@ -178,7 +178,7 @@ function makeVisceralSpring(T,a){
  const span=clamp(extent.length()*.612,3.9,19.2)
  const maximum=Math.min(8.2,span*.39)*give
  let awake=false,previous=-1,forced=true,backup,held=false,precise=false
- let pressing=false
+ let pressing=false,canalVersion,expanded
  const shell=extent.length()*1.47
  function begin(h,face,fine){
   // Only one snapshot per pickup. Aborting a re-grip restores the exact
@@ -234,7 +234,16 @@ function makeVisceralSpring(T,a){
   const p=a.p,floor=a.bench?0:p.z>-91&&overEdge(p.x,p.y)<-shell?mattressZ:wardFloorZ
   const z0=floor-p.z,near=z0>-shell
   const pulse=a.pulse||0
-  if(!forced&&previous===a.compression&&!awake&&!pressing&&!near&&!a.flexing)return
+  const load=part.canal?.load
+  const live=load?.loose&&(load.profile||load.moving)?load:null
+  if(!forced&&previous===a.compression&&!awake&&!pressing&&!near&&!a.flexing&&canalVersion===live?.version)return
+  if(live&&canalVersion!==live.version){
+   expanded??=rest.slice()
+   expanded.set(rest)
+   distendCanal(part,expanded,live.depth,live.radius,0,live)
+  }
+  canalVersion=live?.version
+  const reference=live?expanded:rest
   pressing=false;previous=a.compression;forced=false
   inv.copy(mesh.quaternion).invert()
   local.copy(lag).applyQuaternion(inv).divide(mesh.scale)
@@ -250,12 +259,12 @@ function makeVisceralSpring(T,a){
   const {x:l,y:m,z:n}=axis
   const ax=a.center.x,ay=a.center.y,az=a.center.z
   for(let i=0,j=0;i<pos.length;i+=3,j++){
-   const rx=rest[i]-tip.x,ry=rest[i+1]-tip.y,rz=rest[i+2]-tip.z
+   const rx=reference[i]-tip.x,ry=reference[i+1]-tip.y,rz=reference[i+2]-tip.z
    const dist=rx*l+ry*m+rz*n
    const f=weight[j],b=neck*f*(1-.68*f)
-   let x=rest[i]+local.x*f-(rx-l*dist)*b
-   let y=rest[i+1]+local.y*f-(ry-m*dist)*b
-   let z=rest[i+2]+local.z*f-(rz-n*dist)*b
+   let x=reference[i]+local.x*f-(rx-l*dist)*b
+   let y=reference[i+1]+local.y*f-(ry-m*dist)*b
+   let z=reference[i+2]+local.z*f-(rz-n*dist)*b
    if(flatten>.00001){
     const H=(x-ax)*u+(y-ay)*v+(z-az)*w
     const r=clamp(.39-H/height,0,1)

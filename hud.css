@@ -530,6 +530,46 @@ body{
 .toneRow{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;padding:4px 1px}
 .workModes button,.eraseLayers button{flex:1}
 #siliconeLevel{align-self:center;min-width:5.35em;text-align:center;font-size:.92em;color:var(--champagne);font-variant-numeric:tabular-nums}
+#game #canalMonitor{
+ --shade:#121b2deb;--viewW:clamp(126px,21dvh,202px);position:absolute;top:var(--railTop);
+ right:calc(var(--eastEdge) + var(--railW) + 10px);width:var(--viewW);z-index:4;
+ display:flex;flex-direction:column;border-radius:17px;overflow:hidden;isolation:isolate;
+ border:1px solid #b9d6f84a;box-shadow:0 6px 21px #0004;color:#eeeaf4;touch-action:none}
+#game #canalMonitor button{width:100%;min-height:34px;justify-content:center;font-weight:500;letter-spacing:.02em;
+ font-size:12px;padding:3px 4px;white-space:nowrap;border:0;border-radius:0;color:var(--champagne);gap:6px}
+#game #canalMonitor #canalFold{justify-content:space-evenly;color:#fff3ea;background:#ffffff0d}
+#canalFold:after{content:"";width:6px;height:6px;rotate:45deg;border:solid #d3e1fa;border-width:1.5px 0 0 1.5px;margin-top:3px}
+#canalFold[aria-expanded=false]:after{rotate:225deg;margin:-4px 0 0}
+#canalReach{color:#9ee9d8;font-variant-numeric:tabular-nums}
+#canalMini{display:block;width:100%;height:auto;background:radial-gradient(#432b39,#17192a 88%);touch-action:none;cursor:ns-resize}
+#canalMini:focus-visible{outline:2px solid var(--champagne);outline-offset:-2px}
+#canalMonitor:has(#canalMini[hidden]){max-width:122px}
+@media(max-width:700px){
+ #game #canalMonitor{--viewW:clamp(108px,29vw,146px);right:calc(var(--eastEdge) + var(--railW) + 6px)}
+ #game #canalMonitor button{min-height:31px;gap:3px}
+}
+@media(max-height:610px){
+ #game #canalMonitor{--viewW:106px}
+ #game #canalMonitor button{min-height:28px;gap:3px}
+}
+@media(max-height:425px){
+ #game #canalMonitor{--viewW:99px}
+ #game #canalMonitor #canalMini{max-height:calc(100dvh - var(--railTop) - var(--keysY) - var(--keyH) - 68px);object-fit:contain}
+}
+#game #workOptions #contactLook{padding-inline:3px;min-height:39px;white-space:nowrap;color:#f4bbd3;gap:3px}
+#game #workOptions #contactLook:after{content:"⇄";font-size:14px}
+#contactPeaks{display:flex;gap:6px;min-width:0}
+#game #workOptions #contactPeaks button{
+ --liquid:#f5bbd9;position:relative;flex:1;min-width:0;min-height:36px;font-size:12px;
+ padding:3px 4px 6px;white-space:nowrap;border-radius:11px;overflow:hidden;justify-content:space-evenly}
+#game #workOptions #contactPeaks #contactPump{--liquid:#99e6dd}
+#contactPeaks output{color:var(--liquid);min-width:3.1em;text-align:right;font-variant-numeric:tabular-nums}
+#contactPeaks button:after{content:"";position:absolute;bottom:1px;left:0;width:var(--amount,0%);
+ height:3px;background:var(--liquid);transition:width .08s linear}
+#game #contactPeaks button:disabled:not(.pulsing){opacity:.68}
+#game #contactPeaks button.pulsing{color:var(--liquid);box-shadow:inset 0 0 0 1px currentColor}
+#workbench[data-active="25"] .workModes button{flex:1 1 0;white-space:nowrap}
+#game #workOptions #contactAuto,#game #workOptions #contactLook{flex:1.5 1 0}
 .contactSites{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
 #workbench[data-active="25"] .workModes{border-top:1px solid #ffffff24;margin-top:5px;padding-top:10px}
 #game #workOptions :is([data-contact],#contactAuto,#contactManual,#contactRemove){padding-inline:3px;min-height:39px}
@@ -537,15 +577,37 @@ body{
 #game #workOptions #contactRemove:disabled{opacity:.46}
 #workbench[data-active="25"] .workSlide[hidden]{display:none}
 #workbench[data-active="25"] .workSlide:has(:disabled){opacity:.54}
-@media(max-height:500px) and (min-width:540px){
+#workbench[data-active="25"] #workOptions:has(>#canalMonitor){
+ display:grid;grid-template-columns:minmax(0,1fr) 96px;gap:5px 9px;padding:12px}
+#game #workOptions #canalMonitor{
+ position:static;grid-column:2;grid-row:1/3;width:100%;height:100%;min-height:0;align-self:center;
+ border-radius:12px;box-shadow:none;--shade:#101728;backdrop-filter:none}
+#game #workOptions #canalMonitor button{font-size:11.5px;min-height:29px;padding:3px;gap:2px;border-radius:0}
+#game #workOptions #canalMonitor #canalMini{min-height:0;flex:1 1 0;height:0;max-height:none;object-fit:contain}
+#game #workOptions #canalMonitor:has(#canalMini[hidden]){height:auto}
+#workbench #workOptions:has(>#canalMonitor) :is(.workSlide,#workHint,#contactPeaks){grid-column:1/-1}
+#workbench #workOptions:has(>#canalMonitor) .workModes{
+ display:grid;grid-template-columns:1fr 1fr;gap:5px;border:0;padding:0;margin:0}
+@media(max-height:620px) and (min-width:540px){
  #workbench[data-active="25"] #workOptions{
   display:grid;width:min(570px,100vw - var(--left) - var(--right));padding:10px 12px;
   grid-template-columns:minmax(202px,1fr) minmax(0,1.25fr);grid-template-rows:repeat(3,36px);gap:4px 14px}
  #workbench[data-active="25"] .contactSites{grid-column:1;grid-row:1/3;gap:4px}
  #workbench[data-active="25"] .workModes{grid-column:1;grid-row:3;border:0;margin:0;padding:0}
+ #game #workbench[data-active="25"] .workModes button{font-size:12px;min-height:36px;padding-inline:1px}
+ #game #workOptions #contactLook:after{display:none}
  #game #workOptions :is([data-contact],#contactAuto,#contactManual,#contactRemove){min-height:36px}
  #workbench[data-active="25"] .workSlide{grid-column:2;min-height:34px;grid-template-columns:2.4em minmax(0,1fr) 3em}
  #workbench[data-active="25"] #workHint{grid-column:2;align-self:center;margin:0;line-height:1.4}
+ #workbench[data-active="25"] #contactPeaks{grid-column:2;grid-row:3}
+ #workbench[data-active="25"] #workOptions:has(>#canalMonitor){
+  grid-template-columns:minmax(181px,1fr) minmax(0,1.21fr) clamp(84px,14vw,106px);
+  width:min(672px,100vw - var(--left) - var(--right));padding:9px 10px;gap:4px 9px}
+ #workbench #workOptions:has(>#canalMonitor) :is(.workSlide,#workHint,#contactPeaks){grid-column:2}
+ #game #workbench #workOptions:has(>#canalMonitor) .workModes{display:flex;gap:3px}
+ #game #workbench #workOptions:has(>#canalMonitor) .workModes button{font-size:11.5px}
+ #game #workOptions #canalMonitor{grid-column:3;grid-row:1/4}
+ #game #workOptions #canalMonitor button{min-height:26px;font-size:11px}
 }
 #game #workOptions [data-tone]{padding:0;width:100%;min-height:0;height:auto;aspect-ratio:1;border-radius:50%;background:var(--tone);border:1px solid #ffffff50}
 #game #workOptions [data-tone][aria-pressed=true]{box-shadow:0 0 0 2px var(--gold);border:1px solid #0d162a}

@@ -123,7 +123,8 @@ function openOrgans(returnView=null,studyKey=null){
     </div>
     <div id="canalTools" hidden>
      <button id="canalCut" aria-pressed="false" aria-controls="canalPress">阴道剖面</button>
-     <label id="canalPress" hidden>受压范围<input id="canalDepth" type="range" min="0" max="100" step="1"><output id="canalValue" for="canalDepth"></output></label>
+     <button id="canalMode" aria-pressed="false" hidden></button>
+     <label id="canalPress" hidden><span id="canalLabel">受压范围</span><input id="canalDepth" type="range" min="0" max="100" step="1"><output id="canalValue" for="canalDepth"></output></label>
     </div>
     <div id="sampleTools" hidden>
      <div class="sampleKind"><strong id="sampleName"></strong><span id="sampleTexture"></span></div>
@@ -180,23 +181,60 @@ function openOrgans(returnView=null,studyKey=null){
   Object.assign(f,f.canal.previous)
   f.canal=null;f.lastStill=null
  }
- const cut=el('canalCut'),depth=el('canalDepth')
+ const cut=el('canalCut'),depth=el('canalDepth'),mode=el('canalMode'),workshop=avatar.workshop
+ const tool=workshop?.silicone
+ function sectionControls(){
+  const c=f.canal,live=c.live
+  const value=Math.round(live?tool.current.cfg.depth:c.depth*100)
+  depth.value=value
+  el('canalValue').value=value+'%'
+  el('canalLabel').textContent=live?'工具深度':'受压范围'
+  el('sliceName').textContent=live?'实时纵剖 · 到达 '+Math.round(live.depth*100)+'%':'阴道纵剖 · 示意'
+  el('organCaption').textContent=live?'拖动旋转 · 双指缩放 · 滑杆联动工具':'内壁 · 拖动旋转 · 双指缩放'
+  mode.hidden=!tool?.section
+  mark(mode,live)
+  mode.textContent=live?'独立试调':'恢复联动'
+ }
+ f.syncSection=t=>{
+  tool?.advanceWall(t,true)
+  const c=f.canal
+  if(!c?.live)return
+  if(!tool.section){c.live=null;sectionControls();f.lastStill=null;return}
+  c.live=tool.section
+  if(c.version!==c.live.version){
+   c.version=c.live.version;c.depth=c.live.depth;c.radius=c.live.radius
+   sectionControls();f.lastStill=null
+  }
+ }
  function toggleSection(){
   if(f.canal)leaveSection()
   else if(f.pick==='uterus'&&!f.study){
    const {yaw,pitch,roll,zoom,single}=f
-   f.canal={previous:{yaw,pitch,roll,zoom,single},depth:bodyTissue.canalDepth,radius:3*bodyTissue.shaft||2.46}
+   const live=tool?.section
+   f.canal={previous:{yaw,pitch,roll,zoom,single},live,depth:live?.depth??bodyTissue.canalDepth,radius:live?.radius||3*bodyTissue.shaft||2.46}
    f.single=true;fit();f.lastStill=null
   }
   update()
  }
  viewerAction(cut,toggleSection)
+ viewerAction(mode,()=>{
+  if(!f.canal||!tool?.section)return
+  const c=f.canal
+  c.live=c.live?null:tool.section
+  c.depth=tool.section.depth;c.radius=tool.section.radius
+  c.version=-1;f.lastStill=null
+  sectionControls()
+ })
  depth.oninput=()=>{
   if(!f.canal)return
-  f.canal.depth=+depth.value/100
-  el('canalValue').value=depth.value+'%'
+  if(f.canal.live){
+   workshop.adjustDepth(+depth.value)
+   f.canal.depth=tool.section.depth;f.canal.radius=tool.section.radius
+  }else f.canal.depth=+depth.value/100
+  sectionControls()
   f.lastStill=null
  }
+ depth.onchange=()=>{if(f.canal?.live)save()}
  function headView(){
   const key=f.extra,[name,family,mode,layer,note]=headOrgans[key]
   const {gone,affected,eye}=headOrganState(key)
@@ -237,6 +275,7 @@ function openOrgans(returnView=null,studyKey=null){
   mark(cut,f.canal)
   cut.textContent=f.canal?'退出剖面':'阴道剖面'
   el('canalPress').hidden=!f.canal
+  mode.hidden=!f.canal||!tool?.section
   if(f.extra){headView();return}
   bench.title='单独捏取并提起，试验不会改变病房状态'
   const part=f.pick?organs.part(f.pick):null
@@ -303,10 +342,7 @@ function openOrgans(returnView=null,studyKey=null){
    [...f.visibleParts].map(k=>organLibrary[organs.part(k).index][1]).join('、')+'。':
    '点选部位或用左上角菜单查看各系统。双指扭转或捏合，滚轮缩放。'
   if(f.canal){
-   depth.value=Math.round(f.canal.depth*100)
-   el('canalValue').value=depth.value+'%'
-   el('sliceName').textContent='阴道纵剖 · 示意'
-   el('organCaption').textContent='内壁 · 拖动旋转 · 双指缩放'
+   sectionControls()
    status.querySelector('p').textContent='下方为入口，上端围绕宫颈形成穹窿。拉动滑杆可观察横向皱襞随受压范围变化。剖面试调不影响场景和存档。'
   }
  }

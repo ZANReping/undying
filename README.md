@@ -2,7 +2,7 @@
 
 中文单人 3D 游戏，提供网页版和原生客户端。角色弥生为虚构的成年不死人。网页版含可选的成人互动。游戏有虚构血腥表现，可在设置里关闭血腥细节、音效和命中闪光。人体结构用于游戏演示。
 
-## 原生客户端 30.20.5 与网页版 3019.38
+## 原生客户端 30.20.5 与网页版 3019.39
 
 [在线游玩](https://undying-zan.zanreping.chatgpt.site)　·　[安装与迁移指南](native/INSTALL.md)　·　[原生工程与构建方法](native/README.md)　·　[校验文件](https://raw.githubusercontent.com/ZANReping/undying/build-native-30.20.5/SHA256SUMS.txt)
 
@@ -15,7 +15,7 @@
 
 客户端包含游戏资源，安装后可离线启动。游戏采用 Godot、C++ 和内嵌 V8，保留原有 Three.js 场景和 JS 玩法。应用各自保存进度。
 
-网页版 3019.38 仍用 1/60 秒的固定步长。每帧按实测耗时安排补算，触屏的参考预算为 18 毫秒，其他设备为 22 毫秒。每帧最多执行 6 次实际求解，含休眠检查最多处理 12 步。最后一次实际求解会完成接触修正，单次复杂碰撞可能超过预算。超过上限或预算的整步会丢弃，只把不足一步的时间留给下一帧。持续过载时动作可能变慢。切回前台会重置时钟。
+网页版 3019.39 仍用 1/60 秒的固定步长。每帧按实测耗时安排补算，触屏的参考预算为 18 毫秒，其他设备为 22 毫秒。每帧最多执行 6 次实际求解，含休眠检查最多处理 12 步。最后一次实际求解会完成接触修正，单次复杂碰撞可能超过预算。超过上限或预算的整步会丢弃，只把不足一步的时间留给下一帧。持续过载时动作可能变慢。切回前台会重置时钟。
 
 头部接触面按附近的实际采样范围更新，超出边界时会补齐整张接触面。头部、分段躯干和四肢的接触检测会批量处理候选点，仍按原精度计算最终接触位置。腔壁和器官贴合复用投影缓冲区。肢体分段后，衣物会按袖口或裤腿所属的关节继续批量计算。浏览器不支持 WebAssembly 时保留逐点计算。
 
@@ -32,16 +32,20 @@
 
 「接触面计算明细」中的 `surfaceMs` 与 `surfaceP95Ms` 记录生成头部接触面、头部采样、躯干采样和肢体间采样的平均值与 P95。这些时间已包含在碰撞耗时内。`work` 中的 `headWindows`、`headFull` 统计局部和完整接触面生成次数，`headExpanded` 是其中从局部扩至完整的次数。`batchPoints`、`prunedPoints`、`scalarPoints` 和 `interiorProbes` 分别记录批量处理、提前排除、逐点处理的点数与内部探测次数。`settings.freeChains` 和 `settings.bodyBands` 记录开始时的独立肢体链数和躯干分段数。
 
-### 网页版 3019.38
+### 网页版 3019.39
 
 [单独试用新工具](https://undying-zan.zanreping.chatgpt.site/?trial=30&focus=silicone) · [查看阴道纵剖面](https://undying-zan.zanreping.chatgpt.site/?trial=30&focus=canal)　两项试用均独立于正式存档。
 
-- 打开「全部 → 假阳具」，或按 `]`。点「调节」可选择阴道、口腔、左手、右手、左足或右足。也可以直接点场景里的相应部位。一次使用一个部位。
-- 上下拖动工具，或调节「深度」「行程」。默认按接触时的实际滑动距离逐渐勃起。停住、抵到尽头后继续推、切换部位都不会累积摩擦。拖动「勃起」可直接切换到手动，范围为 0% 到 100%。点「摩擦自动」从当前数值继续。
-- 阴道和口腔的可用深度受姿势和内部空间限制。下装、内裤和连裤袜会挡住下身，鞋会挡住对应的脚。手或脚贴床太紧时，先用「拖动」稍微抬起，再退出拖动模式。
-- 点「取下」或切到其他工具即可结束。存档保留调节值，重新打开时需要重新选择部位。使用此工具不增加伤害或收益。工具图鉴和离线工具模型增至 26 件。
-- 调整了前庭和入口两侧的褶皱。内壁从入口延伸到宫颈周围，带有横向皱襞、前后纵嵴和穹窿。接触时，相应区域的皱襞变浅，内外两层一起移动。模型保留原来的身体比例。
-- 点「器官 → 检视部位 → 子宫与生殖道 → 阴道剖面」可旋转、缩放，并试调受压范围。打开时读取当前接触进度。工具的深度按当前可用行程计算，剖面按通道长度显示受压范围，两个百分比可能不同。试调只影响剖面，退出后恢复原视角。结构与受力均为游戏模拟。
+- 按 `]` 或在「全部」中选「假阳具」。展开「调节」选择一个部位或直接点选场景。点「硅胶款」和「男性款」切换外观，切换时保留当前位置和调节值。
+- 上下拖动工具或调节「深度」「行程」。默认随接触时的实际滑动逐渐勃起。拖动「勃起」滑杆可手动设置 0% 到 100%，点「摩擦自动」恢复自动调节。手指和脚趾根据接触宽度弯曲，口腔的可用深度受姿势和内部空间限制。下装、内裤和连裤袜会挡住下身，鞋会挡住对应的脚。
+- 接触阴道时，上下拖动剖面小窗即可调节深度。点小窗顶部可以折叠，点「放大剖面」可以旋转和缩放。也可以从「器官 → 检视部位 → 子宫与生殖道 → 阴道剖面」进入。工具与剖面共用实际行程和受压状态，退出时内壁逐段回弹。「工具深度」按可用行程计算，「到达」按通道全长计算。点「独立试调」可单独观察内壁，「恢复联动」会重新跟随工具。
+- 接触和移动会带动角色动作与神态。「角色高潮」和「模拟射精」分别按实际滑动距离累积，蓄满自动触发，也可以直接点按触发。两者单独恢复。内部流动可在剖面里观察，外部液滴会逐渐消退。关闭设置里的界面动效可停用角色反应。
+- 切换工具会保留接触，重新选回后点「取下」即可结束。阴道、口腔、双手和双足在部位断离后仍能保持或重新建立接触。离体部位不触发角色反应。部位被回收或被衣物遮挡时，失效的接触会解除。
+- 存档保留调节值和外观。重新载入后需再选一次接触部位，临时反应与液滴不写入存档。工具本身不增加伤害或收益。结构、接触与反应均为游戏模拟。
+
+### 网页版 3019.38
+
+- 首次加入假阳具的六处接触、摩擦自动与手动调节，以及独立阴道纵剖面。工具图鉴和离线工具模型增至 26 件。
 
 ### 网页版 3019.37
 
@@ -267,7 +271,7 @@
 
 ### 网页版和模型下载
 
-[下载离线 HTML](https://github.com/ZANReping/undying/raw/backup-r30-3019.38/play/Undying.html) · [轻量包](https://github.com/ZANReping/undying/raw/backup-r30-3019.38/play/Undying-R30-lite.zip) · [模型及全部发布文件的还原说明](https://github.com/ZANReping/undying/tree/backup-r30-3019.38)
+[下载离线 HTML](https://github.com/ZANReping/undying/raw/backup-r30-3019.39/play/Undying.html) · [轻量包](https://github.com/ZANReping/undying/raw/backup-r30-3019.39/play/Undying-R30-lite.zip) · [模型及全部发布文件的还原说明](https://github.com/ZANReping/undying/tree/backup-r30-3019.39)
 
 在本地开发服务器打开 [实机指南](changes-r30.html)，可以先看动作和造型，再进入独立的试用存档。下载后游玩请直接打开 `Undying.html`。原来的角色、进度和衣橱搭配均可继续使用。
 
@@ -377,6 +381,12 @@ node tests/clear-view.cjs
 node tests/dressing.cjs
 node tests/tool-sprites.cjs
 node tests/continuity.cjs --canal
+node tests/continuity.cjs --live-canal
+node tests/continuity.cjs --silicone-live
+node tests/continuity.cjs --silicone-live --mobile-view
+node tests/continuity.cjs --silicone-clearance
+node tests/continuity.cjs --silicone-clearance --sweep
+node tests/continuity.cjs --silicone-clearance --pads
 node tests/continuity.cjs --silicone
 node tests/continuity.cjs --silicone --mobile-view
 node tests/continuity.cjs --chest-fit
@@ -415,7 +425,7 @@ python3 tests/portable30.py dist --browser
 工程源码在 `main`，可用 `git clone --single-branch --branch main https://github.com/ZANReping/undying.git` 单独下载。发布文件在 `backups`。每次完成更新，先验证本地发布文件，再提交和推送源码及同名版本标签。执行下列命令时把版本号换成新版本，保留前一版标签。最后一步需要有该仓库写权限的 GitHub CLI 登录状态。它只上传选定的发布目录，校验远端内容并创建对应的 `backup-版本号` 标签。
 
 ```sh
-version=r30-3019.38
+version=r30-3019.39
 python3 tools/backup/release.py "$version" dist --verify-local
 git tag "$version"
 git push --atomic origin main "refs/tags/$version"

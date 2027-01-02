@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="zh-CN" data-version="3019.38">
+<html lang="zh-CN" data-version="3019.39">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#060a13">
 <title>不死实验 · UNDYING</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiI+PHJlY3Qgd2lkdGg9IjMyIiBoZWlnaHQ9IjMyIiByeD0iNiIgZmlsbD0iIzFiMjAyYyIvPjxwYXRoIGQ9Ik0xNCA1SDhMMyAxNWw3IDExaDVMMjggNk0xOCAyN2g2bDUtMTAtNi0xMGgtNUw1IDI2IiBmaWxsPSJub25lIiBzdHJva2U9IiNmYTc3NzYiIHN0cm9rZS13aWR0aD0iMyIvPjwvc3ZnPg==">
-<link rel="stylesheet" href="style.css?v=301938">
-<link rel="stylesheet" href="hud.css?v=301938">
+<link rel="stylesheet" href="style.css?v=301939">
+<link rel="stylesheet" href="hud.css?v=301939">
 </head>
 <body>
 <section id="loading" aria-labelledby="loadTitle" aria-describedby="loadCharacter">
@@ -118,6 +118,12 @@ const wardLoader=(()=>{
   </div>
   <button id="target" aria-label="对躯干使用工具"></button>
   <div id="viewBounds" aria-hidden="true"></div>
+  <aside id="canalMonitor" class="glass" hidden aria-label="阴道剖面实时联动">
+   <button id="canalFold" aria-expanded="true" aria-controls="canalMini canalOpen"><span>剖面</span><output id="canalReach"></output></button>
+   <canvas id="canalMini" width="276" height="358" tabindex="0" role="slider" aria-orientation="vertical"
+    aria-label="上下拖动调节深度" aria-valuemin="0" aria-valuemax="100"></canvas>
+   <button id="canalOpen" title="打开可旋转和缩放的纵剖面">放大剖面 ↗</button>
+  </aside>
   <div id="aimFrame">
   <div id="brushGuide" hidden></div>
    <div id="gripLine" aria-hidden="true" hidden><i></i></div>
@@ -327,11 +333,11 @@ const wardLoader=(()=>{
 <script src="kernels.js?v=301937"></script>
 <script src="figure.js?v=301925"></script>
 <script src="segments.js?v=301937"></script>
-<script src="body-tissue.js?v=301938"></script>
+<script src="body-tissue.js?v=301939"></script>
 <script src="neck.js?v=301929"></script>
 <script src="portrait.js?v=301930"></script>
-<script src="physics.js?v=301938"></script>
-<script src="feet.js?v=301913"></script>
+<script src="physics.js?v=301939"></script>
+<script src="feet.js?v=301939"></script>
 <script src="articulation.js?v=301908"></script>
 <script src="collision.js?v=301928"></script>
 <script src="interior-contact.js?v=301914"></script>
@@ -380,12 +386,12 @@ const wardLoader=(()=>{
 <script src="blouses.js?v=301908"></script>
 <script src="bottoms.js?v=301920"></script>
 <script src="organ-model.js?v=301938"></script>
-<script src="viscera.js?v=301908"></script>
+<script src="viscera.js?v=301939"></script>
 <script src="intestinal.js?v=301918"></script>
 <script src="chest-wall.js?v=301915"></script>
 <script src="cavities.js?v=301915"></script>
 <script src="envelope.js?v=301917"></script>
-<script src="organs.js?v=301938"></script>
+<script src="organs.js?v=301939"></script>
 <script src="loose.js?v=301933"></script>
 <script src="opening.js?v=301908"></script>
 <script src="tissue.js?v=301928"></script>
@@ -420,10 +426,10 @@ const wardLoader=(()=>{
 <script src="drape.js?v=301922"></script>
 <script src="patterns.js?v=301922"></script>
 <script src="cutwork.js?v=301917"></script>
-<script src="tailor.js?v=301937"></script>
+<script src="tailor.js?v=301939"></script>
 <script src="knit.js?v=301938"></script>
 <script>wardLoader.progress('tools')</script>
-<script src="instruments.js?v=301938"></script>
+<script src="instruments.js?v=301939"></script>
 <script src="instrument-fx.js?v=301933"></script>
 <script src="touchpoints.js?v=301908"></script>
 <script src="pins.js?v=301930"></script>
@@ -436,21 +442,21 @@ const wardLoader=(()=>{
 <script src="etch.js?v=301908"></script>
 <script src="solutions.js?v=301932"></script>
 <script src="probes.js?v=301908"></script>
-<script src="silicone.js?v=301938"></script>
+<script src="silicone.js?v=301939"></script>
 <script src="eraser.js?v=301932"></script>
-<script src="workshop.js?v=301938"></script>
+<script src="workshop.js?v=301939"></script>
 <script src="field-kit.js?v=301933"></script>
-<script src="model.js?v=301933"></script>
+<script src="model.js?v=301939"></script>
 <script src="handles.js?v=301908"></script>
 <script src="actions.js?v=301933"></script>
 <script src="specimen.js?v=301908"></script>
-<script src="organ-screen.js?v=301938"></script>
+<script src="organ-screen.js?v=301939"></script>
 <script src="training.js?v=301908"></script>
 <script src="cue-bank.js?v=301908"></script>
 <script src="cues.js?v=301938"></script>
 <script src="hud.js?v=301932"></script>
 <script src="apparatus-ui.js?v=301929"></script>
 <script src="benchmark.js?v=301915"></script>
-<script src="game.js?v=301938"></script>
+<script src="game.js?v=301939"></script>
 </body>
 </html>

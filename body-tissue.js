@@ -127,10 +127,10 @@ function makeBodyTissue(){
  // two sides share a centre course, but only the thigh on the loaded
  // side may displace its adductor pad. Measure in the pelvis frame.
  let inlet=0,shaft=0,canalDepth=0
- const pelvic=[-1,1].map(sign=>({sign,body:null,drive:0,load:0,flex:0,spread:0,pinch:0,pinchV:0,contactRange:0,
+ const pelvic=[-1,1].map(sign=>({sign,body:null,drive:0,load:0,flex:0,spread:0,adduct:0,ventral:0,pinch:0,pinchV:0,contactRange:0,
   offset:new THREE.Vector3(),speed:new THREE.Vector3(),prev:new THREE.Vector3(),v:new THREE.Vector3()}))
  function clearPad(p){
-  p.body=null;p.load=p.flex=p.spread=p.pinch=p.pinchV=p.drive=p.contactRange=0
+  p.body=null;p.adduct=p.ventral=p.load=p.flex=p.spread=p.pinch=p.pinchV=p.drive=p.contactRange=0
   p.offset.setScalar(0);p.speed.setScalar(0)
  }
  const femur={}
@@ -150,6 +150,10 @@ function makeBodyTissue(){
    const gap=Math.hypot(22.8+18*out,18*along-15,18*front-4.7)
    const closing=footSoft(23.2,18.3,gap)
    p.spread=footSoft(.025,.7,out)
+   // A folded femur carries the contact outwards. Adduction also
+   // narrows the free lateral swing before the flared end is loaded.
+   p.adduct=footSoft(-.04,-.34,out)
+   p.ventral=footSoft(.33,-.47,along)*footSoft(.41,.82,front)*footSoft(.4,-.28,out)
    p.flex=footSoft(.14,.82,front)*footSoft(.96,.16,along)
    // A deeply folded or crossed thigh has already rolled off this
    // strip. Do not pull the returning surface through the seam.
@@ -1049,6 +1053,7 @@ function makeBodyTissue(){
   }
  }
  return {patches,advance,mount,sample,reset,resize,fitFront,evalPatch,patchU,patchV,startLoads,capture,resolveLoads,pressureAt,cells,pelvic,
+  seatThighs:null,
   get inlet(){return inlet},get shaft(){return shaft},get canalDepth(){return canalDepth},
   setInlet(v,r,depth=0){inlet=clamp(v,0,1);shaft=clamp(r,0,1);canalDepth=clamp(depth,0,1)}}
 }

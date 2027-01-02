@@ -2354,6 +2354,49 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
   // Smoothing across the shared row here would tow the other leg.
   relaxPatch(stencil,20*bend*(1-opening),.71)
  }
+ // Include the original scan beyond the last fitted ring. An index
+ // on both sides of the join must receive its displacement only once.
+ let legRings
+ function touchBands(){
+  if(!legRings){
+   legRings={}
+   for(const id of [5,6]){
+    const indices=new Set()
+    for(let i=0;i<base;i++){
+     if(region[i]===id&&bind[i*3+1]>305&&bind[i*3+1]<376&&Math.abs(bind[i*3]-314)<46)indices.add(i)
+    }
+    for(const row of pattern.legBands[id])for(const i of row)indices.delete(i)
+    legRings[id]=[...pattern.legBands[id],Array.from(indices)]
+   }
+  }
+  return legRings
+ }
+ // Reproject the contact after the seam relaxation. The first ring is
+ // welded, so the load starts at zero there. Use a broad return along
+ // the thigh to take up the larger radius of a flexible base.
+ let contactBanks
+ function fitContactBanks(){
+  const [a,b]=bodyTissue.pelvic
+  const load=2.15*bodyTissue.shaft*Math.min(a.contactRange,b.contactRange)
+  if(!load)return
+  contactBanks??=[5,6].map(id=>{
+   const rings=pattern.legBands[id],pairs=[]
+   for(let h=1;h<rings.length;h++){
+    const f=smooth(0,6,h)*smooth(rings.length-1,26,h)*(1+.51*smooth(9,22,h))
+    for(const vertex of rings[h]){
+     const k=3*vertex,x=abs(rest[k]),y=rest[k+1],z=rest[k+2]
+     if(x>22||z< -15||z>23)continue
+     const w=f*smooth(22,5,x)*Math.exp(-(((z-4.04-.161*(y-284))/9.7)**2))
+     if(w>.00001)pairs.push(k,side(id)*w)
+    }
+   }
+   return Float32Array.from(pairs)
+  })
+  for(let i=0;i<2;i++){
+   const bank=contactBanks[i],gain=load*(1-bodyTissue.pelvic[i].spread)
+   for(let j=0;j<bank.length;j+=2)p[bank[j]]+=gain*bank[j+1]
+  }
+ }
  const unfold=makeArmSweep(pattern,bind,p)
  const posterior=makeBackSurface(rows,base,p)
  let cachedLegs=false
@@ -2471,10 +2514,12 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
     supportHip(left,5,opening,false,false);supportHip(right,6,opening,false,false)
    }
    settleOutlet(frames,paired,opening)
+   if(bodyTissue.shaft)fitContactBanks()
   }
   // Fair the weld once, after both sides of the original mesh
   // have received the contact displacement for this frame.
   join.thigh(frames,pattern.visibleBottom)
+  if(bare&&bodyTissue.shaft)bodyTissue.seatThighs?.(p,touchBands())
   normals()
   join.shade()
   for(let id=1;id<=2;id++)if(raised[id])join.round(id,raised[id],true)

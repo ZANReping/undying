@@ -1,10 +1,183 @@
+// Orthographic intervals of the actual bent, squeezed mesh. The bin
+// index changes only with the local shape, never as the contact moves.
+// Query either along local X for a palm/sole, or Y for a thigh.
+function makeMouldEnvelope(){
+ const bins=[],result={fit,interval,lo:0,hi:0}
+ let cache,version=-1,mode=-1,P,I,U,X
+ function fit(geometry,lateral=false){
+  const attr=geometry.attributes.position
+  if(cache===attr&&version===attr.version&&mode===lateral)return
+  cache=attr;version=attr.version;mode=lateral
+  P=attr.array;I=geometry.index.array
+  X=lateral?1:0;U=1-X
+  for(const b of bins)if(b)b.length=0
+  for(let k=0;k<I.length;k+=3){
+   const i=3*I[k],j=3*I[k+1],l=3*I[k+2]
+   const a=P[i+U],b=P[j+U],c=P[l+U]
+   const d=P[i+2],e=P[j+2],f=P[l+2]
+   const first=Math.floor(Math.min(a,b,c))+24,last=Math.floor(Math.max(a,b,c))+24
+   for(let v=Math.floor(Math.min(d,e,f))+4,end=Math.floor(Math.max(d,e,f))+4;v<=end;v++){
+    for(let u=first;u<=last;u++)(bins[48*v+u]??=[]).push(k)
+   }
+  }
+ }
+ function interval(u,v){
+  if(Math.abs(u)>23||v< -3||v>52)return false
+  const bin=bins[48*(Math.floor(v)+4)+Math.floor(u)+24]
+  if(!bin?.length)return false
+  let lo=Infinity,hi=-Infinity
+  for(let h=0;h<bin.length;h++){
+   const k=bin[h],i=3*I[k],j=3*I[k+1],l=3*I[k+2]
+   const a=P[i+U],b=P[j+U],c=P[l+U]
+   if(a>u&&b>u&&c>u||a<u&&b<u&&c<u)continue
+   const d=P[i+2],e=P[j+2],f=P[l+2]
+   if(d>v&&e>v&&f>v||d<v&&e<v&&f<v)continue
+   const det=(b-a)*(f-d)-(c-a)*(e-d)
+   if(Math.abs(det)<1e-10)continue
+   const s=((u-a)*(f-d)-(v-d)*(c-a))/det
+   const t=((v-d)*(b-a)-(u-a)*(e-d))/det
+   if(s<0||t<0||s+t>1)continue
+   const x=P[i+X]+s*(P[j+X]-P[i+X])+t*(P[l+X]-P[i+X])
+   if(x<lo)lo=x
+   if(x>hi)hi=x
+  }
+  result.lo=lo;result.hi=hi
+  return hi>lo
+ }
+ return result
+}
+
 // Guided silicone tool. Store controls in the workbench and retain
 // physical anchors only for the current interaction.
 const siliconeSites={vagina:'阴道',mouth:'口腔',hand2:'左手',hand1:'右手',foot6:'左足',foot5:'右足'}
-function makeSilicone(T,model,patient,points){
+// Two independent envelopes. Friction is measured at the live contact;
+// a display update, a change of size or a blocked stroke supplies none.
+function makeContactCycle(emit){
+ const make=(beats,recovery)=>({beats,recovery,value:0,age:-1,next:0,wave:0,cool:false})
+ const actor=make([0,508,1092,1760,2510],4540)
+ const pump=make([0,305,682,1164,1750],3510)
+ const channels=[actor,pump]
+ let idle=0,last=null
+ function allowed(c,channel){
+  return !!c?.limit&&(channel===pump||!c.detached&&s.motion&&!isDown()&&!cut(0))
+ }
+ function reset(q){
+  q.value=q.wave=q.next=0;q.age=-1;q.cool=false
+ }
+ function clear(){
+  reset(actor);reset(pump);idle=0;last=null
+ }
+ function trigger(c,q){
+  if(q.age>=0||!allowed(c,q))return false
+  q.age=q.next=0;q.value=1;q.cool=false
+  return true
+ }
+ function slide(c,d){
+  if(!(d>0))return
+  idle=0
+  const progress=c.travel/(c.limit||1)
+  for(const q of channels){
+   if(q.age>=0||!allowed(c,q))continue
+   const gain=q===pump?.71+.29*c.cfg.degree/100:
+    (c.key==='vagina'?1:c.key==='mouth'?.84:c.id<3?.54:.4)*(.76+.38*progress)
+   q.value=Math.min(1,q.value+gain*d/(q===actor?162:231))
+   if(q.value===1)trigger(c,q)
+  }
+ }
+ function step(t,c){
+  const dt=last==null?0:clamp(t-last,0,150)
+  last=t;idle+=dt
+  for(const q of channels){
+   if(!allowed(c,q)){reset(q);continue}
+   if(q.age<0){
+    if(idle>1650)q.value=Math.max(0,q.value-dt*(q===actor?.000068:.000047))
+    continue
+   }
+   q.age+=dt
+   if(q.age>=q.recovery){reset(q);continue}
+   const duration=q===actor?455:254
+   while(q.next<q.beats.length&&q.age>=q.beats[q.next]){
+    const amplitude=1-.137*q.next++
+    if(q===actor)contactResponse.peak(c,amplitude)
+    else emit(c,amplitude)
+   }
+   const u=clamp((q.age-q.beats[q.next-1])/duration,0,1)
+   q.wave=Math.sin(Math.PI*u)**2*(1-.137*(q.next-1))
+   q.cool=q.age>=q.beats.at(-1)+duration
+   q.value=1-q.age/q.recovery
+  }
+  return dt
+ }
+ return {actor,pump,channels,allowed,trigger,clear,slide,step,
+  get active(){return actor.age>=0||pump.age>=0}}
+}
+function makeSilicone(T,model,patient,points,loose){
  const V=T.Vector3,axis=new V(),normal=new V(),cross=new V(),centre=new V()
  const up=new V(),along=new V(),target=new V(),basis=new T.Matrix4()
- let mould=null,contact=null,hand=null,error=''
+ const moulds=[],edgeDir=new V()
+ let mould=null,contact=null,hand=null,error='',load=null
+ const cycle=makeContactCycle(release)
+ const source={pos:new V(),normal:new V()}
+ const tint={color:'#fff2d5',opacity:94,mu:.82,jet:true}
+ let runoff=null,reservoir=0,film=0,flowStep=0
+ function spurt(amount){
+  if(!runoff){
+   // Keep this short-lived fluid separate from the solution tool,
+   // its reservoirs, dyes, corrosives, undo history and save data.
+   runoff=makeRunoff(T,patient,points,model,null,null,{capacity:25,life:.46})
+  }
+  for(let i=0;i<4;i++){
+   const drop=runoff.emit(source,tint,amount*(.036-.006*i),null,true)
+   if(!drop)continue
+   drop.skip=0
+   const speed=(1.12+amount*2.84)*(1-i*.135)
+   drop.v.multiplyScalar(.124).addScaledVector(source.normal,speed)
+   drop.pos.addScaledVector(source.normal,.184*(3-i))
+  }
+ }
+ function release(c,amount){
+  if(!mould?.mesh.visible)return
+  if(!c.id){
+   // An enclosed tip cannot spray into the room. The section owns
+   // the intraluminal flow. Only excess at a rim can run outwards.
+   reservoir=Math.min(1,reservoir+.31*amount)
+   return
+  }
+  const m=mould.mesh,P=m.geometry.attributes.position
+  source.pos.fromBufferAttribute(P,0).applyQuaternion(m.quaternion).add(m.position)
+  // Follow the tangent of the bent tip, not the grip's axis.
+  const r=Math.hypot(c.bx,c.by)||1,a=r*c.amount/c.length
+  source.normal.set(c.bx*Math.sin(a)/r,c.by*Math.sin(a)/r,-Math.cos(a))
+   .applyQuaternion(m.quaternion).normalize()
+  spurt(amount)
+ }
+ function trigger(q){
+  if(!cycle.trigger(contact,q))return false
+  wake()
+  return true
+ }
+ function pulse(t,inside=false){
+  const c=contact
+  if(!c&&!runoff?.active.length&&!runoff?.sheet.films)return
+  const dt=cycle.step(t,c)
+  if(c&&!c.id&&(reservoir||film)){
+   const exposed=footSoft(c.radius*1.65,0,c.travel)
+   if(exposed&&reservoir>.09&&!inside&&t>=flowStep){
+    const dose=Math.min(reservoir,.18)*exposed
+    if(dose>.018){
+     source.normal.copy(axis).multiplyScalar(.38).addScaledVector(normal,-.72).normalize()
+     source.pos.copy(centre).addScaledVector(source.normal,c.radius+.35)
+     spurt(dose*1.15);reservoir-=dose;flowStep=t+195
+    }
+   }
+   reservoir=Math.max(0,reservoir-dt*.000074)
+   film=lerp(film,reservoir,1-Math.exp(-dt/123))
+   if(film<.001&&!reservoir)film=0
+   if(c.key==='vagina')load.fluid(film,cycle.pump.wave)
+  }
+  if(runoff&&!inside&&(runoff.active.length||runoff.sheet.films||runoff.drops.visible))
+   runoff.update(dt,null)
+ }
  const unavailable='此部位当前无法接触。'
  function wake(){
   // Re-pose the affected area once. A parked grip must still allow
@@ -14,16 +187,30 @@ function makeSilicone(T,model,patient,points){
   restIsland.epoch++
  }
  function tissue(k,r=0,depth=0){
+  bodyTissue.seatThighs=r?seatThighs:null
   if(bodyTissue.inlet===k&&bodyTissue.shaft===r&&bodyTissue.canalDepth===depth)return
   bodyTissue.setInlet(k,r,depth)
   restIsland.epoch++
  }
- function hold(edge){
-  if(hand===edge)return
-  if(hand)delete hand.toolGrip
-  hand=edge
-  if(edge)edge.toolGrip={curl:.56,stop:fingerStop}
-  wake()
+ function hold(edge,c){
+  if(hand!==edge){
+   if(hand)delete hand.toolGrip
+   hand=edge
+   if(edge)edge.toolGrip={curl:0,stop:fingerStop,pads:new Float32Array(5)}
+   wake()
+  }
+  if(!edge)return
+  const grip=edge.toolGrip
+  // Cover the actual span of the five rays, not a single grip radius.
+  // The tip can slide clear of the index while the other fingers hold.
+  for(let i=0;i<5;i++){
+   const root=c.id<3?c.roots?.[i]:edge.foot?.contacts[i][0]
+   const h=c.amount+(root?target.subVectors(root,centre).dot(axis):0)
+   const width=mould.profile(h,c.length,c.radius)
+   const cover=footSoft(-2,2,h)*footSoft(c.length+2,c.length-2,h)
+   grip.pads[i]=lerp(.28,clamp(1.21-.104*width,.56,1),cover)
+  }
+  grip.curl=clamp(1.14-c.radius*.118,.68,.94)
  }
  function fingerStop(X,Y,Z,seg,r,bend,curl,sample){
   if(!contact||bend<=-.1)return bend
@@ -33,11 +220,13 @@ function makeSilicone(T,model,patient,points){
    let nearest=Infinity
    // Test both the pad and its phalanx. An endpoint alone can pass
    // to the far side of the shaft while the bone crosses its centre.
-   for(let f=.45;f<=1.01;f+=.55){
+   for(let f=.25;f<=1;f+=.25){
     const x=lerp(X,seg.x,f)-centre.x,y=lerp(Y,seg.y,f)-centre.y,z=lerp(Z,seg.z,f)-centre.z
-    const d=clamp(x*axis.x+y*axis.y+z*axis.z,radius-amount,length-amount-radius)
-    const w=d>length-amount-1.5*radius?1.42:1
-    nearest=Math.min(nearest,Math.hypot(x-d*axis.x,y-d*axis.y,z-d*axis.z)-w*radius-.94*r)
+    const d=clamp(x*axis.x+y*axis.y+z*axis.z,.42*radius-amount,length-amount-.4*radius)
+    const w=mould.profile(d+amount,length,radius)
+    const a=normal.x*x+normal.y*y+normal.z*z-contact.bx*.5*d*d/length
+    const b=cross.x*x+cross.y*y+cross.z*z-contact.by*.5*d*d/length
+    nearest=Math.min(nearest,Math.hypot(a/.94,b*.94,x*axis.x+y*axis.y+z*axis.z-d)-w-1.11*r)
    }
    return nearest
   }
@@ -56,15 +245,22 @@ function makeSilicone(T,model,patient,points){
  }
  function remove(reason=''){
   if(contact){
-   if(contact.key==='vagina')tissue(0)
+   if(contact.key==='vagina'){tissue(0);load?.drive(null)}
    if(contact.key==='mouth')wake()
    if(hand)hold(null)
    if(mould)mould.mesh.visible=false
   }
+  stop()
   contact=null;error=reason
  }
+ function stop(reset=false){
+  cycle.clear();reservoir=film=flowStep=0
+  load?.fluid(0,0)
+  if(reset){runoff?.clear();contactResponse.reset()}
+ }
  function locate(q){
-  if(!q||q.item||q.loose||q.cap)return ''
+  if(!q||q.item||q.cap)return ''
+  if(q.loose)return q.loose.key==='uterus'?'vagina':''
   if(q.silicone)return contact?.key||''
   const {x,y,region:id}=q
   if((id===1||id===2)&&y>=joints[id][2]-1)return 'hand'+id
@@ -75,60 +271,79 @@ function makeSilicone(T,model,patient,points){
  }
  function blocked(key,id){
   if(key==='vagina'){
+   if(outsideBody('uterus'))return s.loose?.uterus&&!s.loose.uterus.gone&&loose?.pieces.get('uterus')?'':unavailable
    if(dressFit(s.outfit).visibleBottom!=='none'||s.tights)return '请先在「服装」中脱下下装、内裤和连裤袜。'
    const d=bodyShift(278)
-   if(!d||d.gone||bodyShift(252)!==d||outsideBody('uterus'))return unavailable
+   if(!d||d.gone||bodyShift(252)!==d)return unavailable
   }else if(id){
-   const c=rig[id]?.main
-   if(!c||c.free||c.gone||c.nodes.at(-1)?.by!==joints[id][3])return unavailable
+   const c=rig[id]?.parts.at(-1)
+   if(!c||c.gone||c.nodes.at(-1)?.by!==joints[id][3])return unavailable
    const piece=s.footwear?.[id-5]
    if(id>=5&&piece?.shoe&&piece.shoe!=='none')return '请先在「服装」中脱下这只脚的鞋。'
   }
   return ''
  }
+ function padAnchor(id){
+  // The distal chain changes owner at a cut, but this material
+  // coordinate stays on the same palm, metatarsals or pelvic floor.
+  if(!id)target.set(314,280,3.24)
+  else{
+   const by=joints[id][2],x=bindX(id,by)
+   if(id<3)target.set(x+side(id),by+22,-5)
+   else target.set(x,by+54,13)
+  }
+  const q=points.closest(target,9,region=>region===(id||3),true)
+  return q&&points.contact(q)
+ }
+ function useMould(natural){
+  const i=+!!natural
+  if(mould&&mould===moulds[i])return
+  if(mould){mould.mesh.visible=false;model.remove(mould.mesh)}
+  mould=moulds[i]??=makeSiliconeMesh(T,!!i)
+  const {mesh}=mould
+  mesh.userData.silicone=true
+  mesh.userData.pick=()=>({silicone:true})
+  mesh.name='假阳具';mesh.visible=false
+  model.add(mesh)
+ }
  function attach(key,cfg){
   if(!Object.hasOwn(siliconeSites,key))return false
   const id=Number(key.slice(-1))||0,reason=blocked(key,id)
-  if(reason){remove(reason);return false}
+  if(reason){error=reason;return false}
+  error=''
   if(contact?.key===key)return true
-  remove()
   let anchor
-  if(key!=='mouth'){
-   // Acquire the pad in the bind atlas once. Keep using the material
-   // triangle as the palm, metatarsals or pelvis turn in world space.
-   if(!id)target.set(314,280,3.24)
-   else{
-    const w=rig[id].main.edges.at(-1).a
-    if(id<3)target.set(w.bx+side(id),w.by+22,-5)
-    else target.set(w.bx,w.by+54,13)
-   }
-   const q=points.closest(target,9,region=>region===(id||3),true)
-   anchor=q&&points.contact(q)
-   if(!anchor){remove(unavailable);return false}
+  const out=key==='vagina'&&outsideBody('uterus')
+  if(key!=='mouth'&&!out){
+   anchor=padAnchor(id)
+   if(!anchor){error=unavailable;return false}
   }
-  if(!mould){
-   mould=makeSiliconeMesh(T)
-   mould.mesh.userData.silicone=true
-   mould.mesh.userData.pick=()=>({silicone:true})
-   mould.mesh.name='假阳具'
-   mould.mesh.visible=false
-   model.add(mould.mesh)
+  remove()
+  if(key==='vagina'){
+   const part=patient.organs.part('uterus')
+   load=part.canal.load??=makeCanalLoad(part)
   }
-  contact={key,id,anchor,cfg,amount:0,limit:0,travel:0,waiting:0}
+  contact={key,id,anchor,cfg,amount:0,limit:0,travel:0,waiting:0,loose:out,bx:0,by:0}
   if(key==='mouth')wake()
   pose()
+  if(contact&&contact.limit)contactResponse.excite(contact,1.1)
   return !!contact
  }
  function prepare(){
   if(contact?.key==='mouth'){
    // Use the same opening request as a seated probe. The live interior
    // supplies its frame, clearance and the first solid along this path.
-   const size=.88+.12*contact.cfg.degree/100
+   const c=contact,k=c.cfg.degree/100,r=2.13+.95*k
+   const at=mould.profile(Math.min(c.length,c.travel+.36*r),c.length,r)
+   const target=clamp(.51+.17*at+.038*footSoft(0,6,c.travel)+.027*cycle.actor.wave,.64,1)
+   c.opening=lerp(c.opening??(.81+.14*k),target,.52)
+   const size=c.opening
    patient.face.inlet=Math.max(patient.face.inlet||0,size)
   }
  }
  function oral(c,radius){
   const I=patient.interior,p=I?.find('mouth')
+  c.detached=!!cut(0)
   if(!p){
    mould.mesh.visible=false
    c.travel=c.amount=c.limit=0
@@ -140,43 +355,183 @@ function makeSilicone(T,model,patient,points){
   normal.copy(p.y)
   // Allow a small radial compression. Never ignore the actual stop
   // when the opening narrows or the moving interior obstructs it.
-  c.radius=Math.max(radius*.86,Math.min(radius,cap-.075))
+  const peak=mould.natural?1.039:1.014
+  c.radius=Math.max(radius*.84,Math.min(radius,(cap-.075)/peak))
   c.limit=Math.min(12,p.limit)
-  c.travel=I.travel(p,centre,axis,c.radius,c.limit*c.cfg.depth/100)
+  c.travel=I.travel(p,centre,axis,c.radius*peak,c.limit*c.cfg.depth/100)
   c.amount=c.travel
   return true
  }
+ function compression(){
+  const [a,b]=bodyTissue.pelvic
+  return Math.min(a.contactRange*(1-a.spread),b.contactRange*(1-b.spread))
+ }
+ function flexLimit(){
+  const [a,b]=bodyTissue.pelvic
+  return 1-.8*Math.max(a.adduct,b.adduct)
+ }
+ function ventralLift(){
+  const [l,r]=bodyTissue.pelvic
+  return 4.5*Math.max(l.ventral,r.ventral)
+ }
  function pelvic(c,radius){
   const d=bodyShift(278),[left,right]=bodyTissue.pelvic
-  centre.copy(c.anchor.pos)
+  c.detached=c.loose||d!==trunk.upper
   // The inner end follows the muscular canal in organ-model.js. Stop
   // short of the cervix. The external portion can bend at the rim.
-  const shift=.16*(left.offset.x+right.offset.x)+.24*(left.pinch-right.pinch)
-  bodyPoint(target,d,314+shift,255.5,.66+.2*(left.offset.z+right.offset.z))
+  if(c.loose){
+   const {mesh,part}=loose.pieces.get('uterus')
+   const {center}=part
+   centre.set(0,264.22,3.24).sub(center).applyMatrix4(mesh.matrix)
+   target.set(0,255.5,.56).sub(center).applyMatrix4(mesh.matrix)
+   normal.set(0,0,1).transformDirection(mesh.matrix)
+  }else{
+   centre.copy(c.anchor.pos)
+   const shift=.16*(left.offset.x+right.offset.x)+.24*(left.pinch-right.pinch)
+   bodyPoint(target,d,314+shift,255.5,.66+.2*(left.offset.z+right.offset.z))
+   bodyVector(normal,d,0,0,1,false,278);centre.addScaledVector(normal,ventralLift())
+  }
   axis.subVectors(centre,target)
-  const span=axis.length()
+  const span=Math.max(.01,axis.length())
   c.limit=clamp(span,0,Math.min(28,c.length-5.4*radius))
   axis.normalize()
-  bodyVector(normal,d,0,0,1,false,278)
-  const pinch=.5*(left.pinch+right.pinch)
-  c.radius=Math.min(radius,2.88-.23*pinch)
+  const pinch=c.loose?0:.5*(left.pinch+right.pinch)
+  c.radius=Math.min(radius,2.88-.23*pinch)*(1-.039*cycle.actor.wave)
   c.travel=c.amount=c.limit*c.cfg.depth/100
-  tissue(c.radius/3*footSoft(0,3.1,c.travel),c.radius/3,c.travel/Math.max(.01,span))
+  if(c.loose)tissue(0)
+  else tissue(c.radius/3*footSoft(0,3.1,c.travel),c.radius/3,c.travel/span)
+  load.drive(c,span,mould)
  }
 
+
+ // The collision pass caches the finger roots in world space. A loose
+ // hand can be moved by the last constraint, or dragged between physics
+ // steps. Read the joint coordinates in the current wrist frame instead.
+ function palmRoots(c,edge){
+  if(!edge.contacts)return
+  const {a,b,id}=edge
+  const z=nodeHeight(id,a),dz=nodeHeight(id,b)-z
+  const roll=(edge.roll??c.anchor.chain.roll??0)+(edge.mount||0)
+  const cr=Math.cos(roll),sr=Math.sin(roll)
+  edgeDir.set(along.y,-along.x,0)
+  if(edgeDir.lengthSq()<1e-8)edgeDir.set(1,0,0)
+  edgeDir.normalize()
+  up.crossVectors(edgeDir,along)
+  const roots=c.roots??=Array.from({length:5},()=>new V())
+  for(let i=0;i<5;i++){
+   const p=edge.contacts[i].root
+   roots[i].set(lerp(a.x,b.x,p.k),lerp(a.y,b.y,p.k),z+dz*p.k)
+    .addScaledVector(edgeDir,p.u*cr-p.v*sr).addScaledVector(up,p.u*sr+p.v*cr)
+  }
+  return roots
+ }
+ // The clothing solver has just welded both sides. Its coordinates
+ // include the carrier offset, but not the final pelvic rotation.
+ const guide={origin:new V(),u:new V(),v:new V(),w:new V(),gravity:new V(),samples:new Float64Array(4*52)}
+ function seatThighs(P,bands){
+  const c=contact
+  if(!c||c.key!=='vagina'||c.loose||!c.anchor?.anchor||!mould)return
+  const d=bodyShift(278),[l,r]=bodyTissue.pelvic
+  if(!d||d.gone)return
+  const {origin,u,v,w,gravity,samples}=guide
+  points.place(c.anchor.anchor,P,origin);origin.z+=ventralLift()
+  const shift=.16*(l.offset.x+r.offset.x)+.24*(l.pinch-r.pinch)
+  w.set(314+shift+d.x,255.5+d.y,.66+.2*(l.offset.z+r.offset.z)+d.z)
+  w.subVectors(origin,w)
+  const k=c.cfg.degree/100,R=Math.min(2.13+.95*k,2.88-.115*(l.pinch+r.pinch))*(1-.039*cycle.actor.wave)
+  const length=32+14*k,amount=Math.min(w.length(),28,length-5.4*(2.13+.95*k))*c.cfg.depth/100
+  w.normalize()
+  u.set(0,0,1).projectOnPlane(w).normalize()
+  v.crossVectors(w,u)
+  bodyVector(gravity,d,0,0,1,true,278)
+  const flex=.1+.65*(1-k)**2,bx=Math.max(.11,.47-u.dot(gravity)*flex),by=-v.dot(gravity)*flex*flexLimit()
+  const confined=compression()
+  mould.shape(length,R,amount,bx,by,footSoft(0,3,amount)*.055,false,cycle.pump.wave,confined)
+  envelope.fit(mould.mesh.geometry,true)
+  for(const id of [5,6]){
+   const strip=bands[id],sign=side(id)
+   const fold=footSoft(.57,.94,bodyTissue.pelvic[id-5].flex)
+   const size=lerp(1444,820,fold),fade=lerp(12,7,fold)
+   // Keep the largest reaction at each axial station. A dense ring
+   // of vertices must not exert a larger force than a sparse one.
+   samples.fill(0)
+   let start=52,end=0
+   for(let h=1;h<strip.length;h++){
+    const row=strip[h]
+    for(let j=0;j<row.length;j++){
+     const i=row[j]*3,dx=P[i]-origin.x,dy=P[i+1]-origin.y,dz=P[i+2]-origin.z
+     const y=dx*v.x+dy*v.y+dz*v.z
+     if(Math.abs(y)>18)continue
+     const z=dx*w.x+dy*w.y+dz*w.z
+     if(z<2.2||z>length-amount+2)continue
+     const x=dx*u.x+dy*u.y+dz*u.z
+     if(!envelope.interval(x,z+amount))continue
+     if(sign*y>(sign>0?envelope.hi:-envelope.lo)+.1)continue
+     const need=.248+sign*((sign>0?envelope.hi:envelope.lo)-y)
+     const n=Math.floor(z),s=4*n
+     if(need<=samples[s])continue
+     samples[s]=Math.min(19,need);samples[s+1]=P[i];samples[s+2]=P[i+1];samples[s+3]=P[i+2]
+     start=Math.min(start,n);end=Math.max(end,n)
+    }
+   }
+   if(start>end)continue
+   // Spread the response over a smooth patch. Taper to zero at the
+   // shared stitch so the two sides can never pull the seam apart.
+   for(let h=1;h<strip.length;h++){
+    const row=strip[h]
+    for(let j=0;j<row.length;j++){
+     const i=3*row[j],x=P[i],y=P[i+1],z=P[i+2]
+     if(Math.abs((x-origin.x)*v.x+(y-origin.y)*v.y+(z-origin.z)*v.z)>41)continue
+     let load=0
+     for(let n=start*4;n<=end*4;n+=4){
+      if(samples[n]<=load)continue
+      const dx=x-samples[n+1],dy=y-samples[n+2],dz=z-samples[n+3]
+      const a=Math.max(0,1-(dx*dx+dy*dy+dz*dz)/size)
+      load=Math.max(load,samples[n]*a*a*a)
+     }
+     if(!load)continue
+     const f=sign*load*footSoft(0,fade,h)
+     P[i]+=v.x*f;P[i+1]+=v.y*f;P[i+2]+=v.z*f
+    }
+   }
+  }
+ }
+
+
  function pad(c,length,radius){
-  const id=c.id,isHand=id<3,edge=rig[id].main.edges.at(-1)
+  const id=c.id,isHand=id<3,chain=c.anchor.chain,edge=chain.edges.at(-1)
+  c.detached=isolatedSite(id,edge.b.by,chain)
   const {a,b}=edge
   normal.copy(c.anchor.normal)
   along.set(b.x-a.x,b.y-a.y,nodeHeight(id,b)-nodeHeight(id,a)).normalize()
-  if(!isHand){
-   // The virtual ankle axis runs obliquely through the sole. Use
-   // the axis of the metatarsal row even at full ankle extension.
-   const support=edge.foot?.ball
-   if(support?.length>1){
-    const l=support[0],r=support.at(-1)
-    if(l.a&&r.a)along.subVectors(r.a,l.a).cross(normal).normalize()
+  // Derive the transverse axis from the first and last digit roots.
+  // A single triangle can point down the wrist after a large roll.
+  const roots=isHand?palmRoots(c,edge):edge.foot?.contacts
+  if(roots?.length){
+   const index=isHand?roots[0]:roots[0][0]
+   const outer=isHand?roots[3]:roots[4][0]
+   edgeDir.subVectors(index,outer).normalize()
+   if(isHand){
+    const palm=up.crossVectors(along,edgeDir).normalize()
+    if(palm.dot(normal)<0)palm.negate()
+    if(palm.lengthSq()>.9)normal.copy(palm)
+    along.projectOnPlane(edgeDir).normalize()
+   }else{
+    along.crossVectors(edgeDir,normal).normalize()
+    if(along.dot(up.subVectors(roots[2][1],roots[2][0]))<0)along.negate()
    }
+  }
+  const pos=c.anchor.pos
+  const floor=belowBed(pos.x,pos.y,pos.z)?wardFloorZ:Math.max(mattressZ,footBed(pos.x,pos.y))
+  // A palm or sole pressed flat leaves no space underneath. Roll the
+  // support to the free side before the surface touches the mattress.
+  const sole=!isHand&&normal.z<-.45
+  const flat=footSoft((sole?4.48:2.31)*radius,(sole?3.43:.77)*radius,pos.z-floor+.9*radius*normal.z)
+  if(flat){
+   edgeDir.set(along.y,-along.x,0).normalize().multiplyScalar(side(id))
+   if(edgeDir.lengthSq()<.9)edgeDir.set(side(id),0,0)
+   if(edgeDir.dot(normal)<-.1)edgeDir.negate()
+   normal.lerp(edgeDir,flat).normalize()
   }
   axis.crossVectors(along,normal).normalize()
   if(axis.lengthSq()<.9)axis.set(1,0,0).projectOnPlane(normal).normalize()
@@ -192,55 +547,96 @@ function makeSilicone(T,model,patient,points){
   c.travel=c.limit*c.cfg.stroke/100
   c.amount=start+c.travel
   const sock=s.footwear?.[id-5]?.sock
-  const cloth=isHand?0:sock&&sock!=='none'?.54:s.tights?.21:0
+  const cloth=c.layer=isHand?0:sock&&sock!=='none'?.54:s.tights?.21:0
   centre.copy(c.anchor.pos).addScaledVector(normal,.9*radius+cloth)
+  if(!isHand&&roots?.length)centre.addScaledVector(along,2.83)
   // Roll the tangent away from the mattress before the tip can slip
   // below it. The contact remains on the original material point.
+  if(isHand&&roots?.length&&!flat){
+   centre.copy(roots[1]).lerp(roots[2],.5).addScaledVector(along,4.6)
+   centre.addScaledVector(normal,3.05+.94*radius)
+  }
   const level=belowBed(centre.x,centre.y,centre.z)?wardFloorZ:Math.max(mattressZ,footBed(centre.x,centre.y))
   const gap=c.gap=centre.z-level
   // Keep the same tangent through the whole stroke. Reserve space
   // for the rounded flared base when it is the lower end.
-  const room=Math.max(0,gap-(axis.z<0?2:1.16)*3.08)
-  const reach=isHand&&axis.z>0?16:38
+  const room=Math.max(0,gap-(axis.z<0?1.86:.48)*radius)
+  if(isHand&&axis.z>.12){
+   // Limit the stroke before rotating a shaft across the knuckles.
+   c.limit=Math.min(c.limit,Math.max(5.7,room/axis.z-start))
+   c.travel=c.limit*c.cfg.stroke/100;c.amount=start+c.travel
+  }
+  const reach=axis.z>0?start+c.limit:length-start
   if(Math.abs(axis.z)*reach>room){
    up.set(0,0,1).projectOnPlane(normal).normalize()
    along.crossVectors(normal,up).normalize()
+   if(along.lengthSq()<.9)along.copy(axis)
    if(along.dot(axis)<0)along.negate()
    const k=Math.sign(axis.z)*clamp(room/Math.max(.001,reach*up.z),0,1)
    axis.copy(up).multiplyScalar(k).addScaledVector(along,Math.sqrt(1-k*k)).normalize()
   }
-  if(isHand)hold(edge)
+  c.edge=edge
  }
  // A tangent through the middle of a cupped palm can pass through a
  // knuckle or the heel of the hand. Find the outer support of the
  // posed pad along the contact normal, including the flared stop.
- function palmSupport(c,bx,by){
-  const {handStart,handCount}=scanRefinement
-  const start=handStart+(c.id-1)*handCount/2
+ function padSupport(c,bx,by){
+  const {handStart,handCount,footStart,footCount}=scanRefinement
+  const palm=c.id<3,count=palm?handCount:footCount
+  const start=palm?handStart+(c.id-1)*count/2:footStart+(c.id-5)*count/2
   const P=patient.mesh.geometry.attributes.position.array
   const B=patient.mesh.geometry.attributes.bindPoint.array
   const length=c.length,r=c.radius
   let support=0
-  for(let j=3*start,end=j+1.5*handCount;j<end;j+=3){
-   if(B[j+1]>297)continue // leave the distal joints free to curl around the shaft
+  for(let j=3*start,end=j+1.5*count;j<end;j+=3){
+   if(palm&&B[j+1]>294||B[j+1]<c.anchor.chain.start)continue
    const dx=P[j]-centre.x,dy=P[j+1]-centre.y,dz=P[j+2]-centre.z
    const t=axis.x*dx+axis.y*dy+axis.z*dz,h=c.amount+t
    if(h<0||h>length)continue
    const bend=.5*t*t/length
    const y=cross.x*dx+cross.y*dy+cross.z*dz-by*bend
-   const stop=footSoft(1.19,.28,(length-h)/r)
-   const width=r*(.9+.93*stop)*Math.sqrt(footSoft(0,1,h/r))
+   if(Math.abs(y)>2.12*r)continue
+   const width=mould.profile(h,length,r)*(1+.088*Math.exp(-((t/(r*1.64))**2)))
    if(Math.abs(y)>=width)continue
    const x=normal.x*dx+normal.y*dy+normal.z*dz-bx*bend
-   const depth=x+Math.sqrt(width*width-y*y)
+   if(palm&&x>1.4)continue
+   const depth=x+Math.sqrt(width*width-y*y)*(1-.16*Math.exp(-((t/(r*1.64))**2)))
    if(depth>support)support=depth
   }
-  centre.addScaledVector(normal,clamp(support-.21,0,2.9*r))
+  centre.addScaledVector(normal,clamp(support-.022,0,5*r))
  }
+ const envelope=makeMouldEnvelope()
+ // Refine the rounded support against the actual triangles, including
+ // the tip, the asymmetric base and the layer between tool and foot.
+ function seatPad(mesh,c){
+  const palm=c.id<3,{handStart,handCount,footStart,footCount}=scanRefinement
+  const count=(palm?handCount:footCount)/2
+  const first=palm?handStart+(c.id-1)*count:footStart+(c.id-5)*count
+  const attrs=patient.mesh.geometry.attributes,P=attrs.position.array,B=attrs.bindPoint.array
+  const end=3*(first+count),p=mesh.position
+  envelope.fit(mesh.geometry)
+  let shift=-Infinity
+  for(let j=3*first;j<end;j+=3){
+   if(palm&&B[j+1]>295.8||B[j+1]<c.anchor.chain.start)continue
+   const dx=P[j]-p.x,dy=P[j+1]-p.y,dz=P[j+2]-p.z
+   const x=normal.x*dx+normal.y*dy+normal.z*dz
+   if(Math.abs(x)>2.2*c.radius)continue
+   const y=cross.x*dx+cross.y*dy+cross.z*dz
+   const z=axis.x*dx+axis.y*dy+axis.z*dz
+   if(!envelope.interval(y,z))continue
+   if(palm&&x>1.4)continue
+   shift=Math.max(shift,x-envelope.lo+.037+c.layer)
+  }
+  if(shift===-Infinity)return 0
+  const advance=clamp(shift,palm?0:-1.14*c.radius,palm?.87:1.8*c.radius)
+  centre.addScaledVector(normal,advance)
+  p.addScaledVector(normal,advance)
+  return advance
+ }
+
  function onSupport(mesh,c){
   // Check the actual bent surface, including the wider base. A small
-  // clearance error is taken up by the pad. Release a trapped tool
-  // instead of displacing the whole hand or passing through a bed.
+  // clearance error is taken up by the pad, never by moving the limb.
   const p=mesh.position,vertices=mesh.geometry.attributes.position.array
   if(c.gap>c.length+3*c.radius)return true
   let lift=0
@@ -251,7 +647,6 @@ function makeSilicone(T,model,patient,points){
    const x=p.x+normal.x*a+cross.x*b+axis.x*d
    const y=p.y+normal.y*a+cross.y*b+axis.y*d
    const need=(belowBed(x,y,z)?wardFloorZ:mattressZ)-z
-   if(need>1.6)return false
    lift=Math.max(lift,need)
   }
   p.z+=lift;centre.z+=lift
@@ -260,8 +655,17 @@ function makeSilicone(T,model,patient,points){
  function pose(){
   const c=contact
   if(!c)return
-  const {key,id,cfg,anchor}=c,why=blocked(key,id)
-  if(why||anchor&&!points.read(anchor)){remove(why||unavailable);return}
+  const {key,id,cfg}=c,why=blocked(key,id)
+  if(why){remove(why);return}
+  if(key==='vagina'){
+   c.loose=outsideBody('uterus')
+   if(c.loose)c.anchor=null
+  }
+  if(id||key==='vagina'&&!c.loose){
+   if(!c.anchor||!points.read(c.anchor)||id&&c.anchor.chain!==rig[id].parts.at(-1))c.anchor=padAnchor(id)
+   if(!c.anchor||id&&!c.anchor.chain){remove(unavailable);return}
+  }
+  useMould(cfg.natural)
   const k=cfg.degree/100,length=c.length=32+14*k,radius=2.13+.95*k
   if(id)pad(c,length,radius)
   else if(key==='vagina')pelvic(c,radius)
@@ -289,17 +693,30 @@ function makeSilicone(T,model,patient,points){
     x+=d*normal.z;y+=d*cross.z
    }
   }
-  if(key==='vagina')x=Math.max(.11,x+.47)
-  if(palm)palmSupport(c,x,y)
+  if(key==='vagina'){x=Math.max(.11,x+.47);if(!c.loose)y*=flexLimit()}
+  c.bx=x;c.by=y
+  if(id)padSupport(c,x,y)
   mesh.position.copy(centre).addScaledVector(axis,-c.amount)
   const press=id?.085:footSoft(0,3,c.amount)*.055
-  mould.shape(length,c.radius,c.amount,x,y,press,!!id)
-  if(id&&!onSupport(mesh,c)){
-   remove('空间不足，请用「拖动」抬起'+siliconeSites[key]+'再试。')
-   return
+  const confined=key==='vagina'&&!c.loose?compression():0
+  mould.shape(length,c.radius,c.amount,x,y,press,!!id,cycle.pump.wave,confined)
+  if(id){
+   onSupport(mesh,c)
+   // Seating on the pad can lower the opposite end into the bed.
+   // Project the two constraints once more if that end moved down.
+   if(seatPad(mesh,c)*normal.z<0){
+    onSupport(mesh,c);seatPad(mesh,c);onSupport(mesh,c)
+   }
+   hold(c.edge,c)
   }
   mesh.visible=true
   mesh.updateWorldMatrix(true,false)
+ }
+ function resize(){
+  if(!contact)return
+  const before=contact.radius
+  pose();wake()
+  if(contact)contactResponse.excite(contact,Math.abs(before-contact.radius)*2.3)
  }
  function stroke(value){
   const c=contact
@@ -312,18 +729,151 @@ function makeSilicone(T,model,patient,points){
   // Integrate only the achieved relative travel in this input step.
   // Reposing, attachment, changes of size and stationary pressure do
   // not contribute. Keeping the unrounded value preserves fine input.
-  if(!cfg.auto||!contact||!mould.mesh.visible)return
+  if(!contact||!mould.mesh.visible)return
   const distance=Math.abs(c.travel-prev)
+  if(distance>0){
+   wake()
+   contactResponse.excite(c,distance)
+   cycle.slide(c,distance)
+  }
+  if(!cfg.auto)return
   if(distance>0&&cfg.degree<100){
    cfg.degree=clamp(cfg.degree+distance*(!c.id?.47:c.id<3?.61:.38))
    pose()
   }
  }
- function follow(){
+ function advanceWall(t,inside=false){
+  load?.step(t)
+  pulse(t,inside)
+  if(inside&&contact?.key==='vagina'&&cycle.active)pose()
+ }
+ function follow(t){
+  if(Number.isFinite(t))advanceWall(t)
   if(!contact)return
   pose()
   if(contact&&!mould.mesh.visible&&++contact.waiting>12)remove(unavailable)
  }
- return {attach,remove,locate,prepare,pose,stroke,follow,
+ return {attach,remove,locate,prepare,pose,stroke,follow,advanceWall,resize,cycle,trigger,stop,
+  get section(){return contact?.key==='vagina'?load:null},
+  get moving(){return !!(load?.moving||cycle.active||film||reservoir||runoff?.active.length||runoff?.sheet.films)},
+  get fluid(){return runoff},
   get mesh(){return mould?.mesh},get current(){return contact},get error(){return error}}
+}
+
+// The monitor has a private scene with just two meshes. It shares the
+// ward's WebGL context and the chart buffers. No copy of the patient,
+// extra camera on the ward or per-frame renderer is needed.
+function makeCanalMonitor(T,renderer,patient,tool,adjust){
+ const panel=el('canalMonitor'),fold=el('canalFold'),open=el('canalOpen')
+ const view=el('canalMini'),value=el('canalReach')
+ const home=panel.parentElement,next=panel.nextSibling
+ const compact=window.matchMedia('(max-height:799px) and (max-width:960px), (max-height:530px)')
+ let folded=false,drag=null,draw=null,last=-1
+ // Move the same canvas into the controls on short screens. Never
+ // leave it in a workbench that is about to replace its contents.
+ function dock(enabled=true){
+  const options=el('workOptions')
+  if(enabled&&tool.section&&compact.matches&&options&&!options.hidden){
+   if(panel.parentElement!==options)options.append(panel)
+  }else if(panel.parentElement!==home)home.insertBefore(panel,next)
+ }
+ compact.addEventListener?.('change',()=>dock(!panel.hidden))
+ function build(){
+  const part=patient.organs.part('uterus')
+  const section=part.section??=makeCanalSection(T,part)
+  const scene=new T.Scene(),span=18.35,half=span*view.width/view.height/2
+  scene.name='CanalMonitor'
+  const camera=new T.OrthographicCamera(-half,half,.5*span,-.5*span,1,135)
+  camera.position.set(0,-258.54,60)
+  const light=new T.DirectionalLight(0xffe9df,2.4)
+  light.position.set(-.64,.52,1)
+  const edge=new T.DirectionalLight(0xffbcac,.64)
+  edge.position.set(.76,-.4,.15)
+  const root=new T.Group()
+  root.scale.y=-1
+  scene.add(light,edge,new T.HemisphereLight(0xfff4eb,0xc8cbe9,1.52),root)
+  const mat=part.mesh.material.clone()
+  mat.onBeforeCompile=part.mesh.material.onBeforeCompile
+  mat.stencilWrite=false;mat.transparent=false;mat.opacity=1;mat.depthWrite=true
+  const viewport=new T.Vector4(),scissor=new T.Vector4()
+  const ctx=view.getContext('2d')
+  let skin,flow
+  return live=>{
+   const geometry=section({live})
+   if(!skin){
+    skin=new T.Mesh(geometry,mat)
+    skin.position.copy(part.center)
+    const gauge=section.tool.mesh
+    const shaft=new T.Mesh(gauge.geometry,gauge.material)
+    flow=section.tool.fluid.clone()
+    shaft.add(flow);skin.add(shaft)
+    root.add(skin)
+   }
+   flow.visible=section.tool.fluid.visible
+   const r=renderer,buffer=r.domElement
+   const w=Math.min(buffer.width,view.width,Math.floor(buffer.height*view.width/view.height))
+   const h=Math.round(w*view.height/view.width)
+   if(!w||!h)return
+   const clip=r.getScissorTest(),refresh=r.shadowMap.needsUpdate
+   r.getViewport(viewport);r.getScissor(scissor)
+   try{
+    r.setViewport(0,0,w,h);r.setScissor(0,0,w+2,h+2);r.setScissorTest(true)
+    r.shadowMap.needsUpdate=false
+    r.render(scene,camera)
+    ctx.clearRect(0,0,view.width,view.height)
+    ctx.drawImage(buffer,0,buffer.height-h,w,h,0,0,view.width,view.height)
+   }finally{
+    r.setViewport(viewport);r.setScissor(scissor);r.setScissorTest(clip)
+    r.shadowMap.needsUpdate=refresh
+   }
+  }
+ }
+ fold.onclick=()=>{
+  folded=!folded
+  fold.setAttribute('aria-expanded',!folded)
+  view.hidden=open.hidden=folded
+  last=-1
+ }
+ open.onclick=()=>{if(tool.section)openOrgans(null,'canal')}
+ view.onpointerdown=e=>{
+  if(!tool.section||drag||e.button!==0)return
+  drag={id:e.pointerId,y:e.clientY,c:tool.current,depth:tool.current.cfg.depth,height:view.clientHeight}
+  view.setPointerCapture(e.pointerId)
+  e.preventDefault()
+ }
+ view.onpointermove=e=>{
+  if(drag?.id===e.pointerId&&drag.c===tool.current)
+   adjust(drag.depth+(drag.y-e.clientY)*115/Math.max(74,drag.height))
+ }
+ view.onlostpointercapture=()=>{
+  if(drag&&drag.c===tool.current)save()
+  drag=null
+ }
+ view.onkeydown=e=>{
+  if(!tool.section)return
+  const d=tool.current.cfg.depth
+  const n={ArrowUp:d+2,ArrowDown:d-2,ArrowLeft:d-2,ArrowRight:d+2,Home:0,End:100}[e.key]
+  if(n==null)return
+  e.preventDefault();e.stopPropagation()
+  adjust(n);save()
+ }
+ function update(enabled){
+  const live=tool.section
+  const hide=!enabled||!live
+  if(panel.hidden!==hide)panel.hidden=hide
+  if(hide){dock(false);last=-1;drag=null;return}
+  dock()
+  if(last===live.version)return
+  const reach=Math.round(100*live.depth)+'%'
+  value.value=reach
+  view.setAttribute('aria-valuenow',Math.round(tool.current.cfg.depth))
+  view.setAttribute('aria-valuetext','已达通道 '+reach)
+  if(!folded){
+   draw??=build()
+   draw(live)
+  }
+  last=live.version
+ }
+ update.dock=dock
+ return update
 }

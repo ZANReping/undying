@@ -27,7 +27,7 @@ const tools=[
  ['针线','缝合','依次点切口两侧或横跨切口划一针。尖嘴钳可拆线。',0,0,0,0,0],
  ['夹子','夹持','轻点夹住，可同时放置多个。再点夹子取下。',5,-1,0,4,0],
  ['橡皮擦','清除','轻点移除固定物，按住滑动擦去刺青和颜料。可调范围和擦除对象。',0,0,0,0,0],
- ['假阳具','柔性接触','点选阴道、口腔、手或足，上下拖动。点「调节」可选部位或手动调节勃起程度。',0,0,0,0,0]
+ ['假阳具','柔性接触','点选接触部位，上下拖动。点「调节」可切换外观、调节勃起程度或触发反应。切换工具后仍会保留，点「取下」结束。',0,0,0,0,0]
 ]
 const clamp=(n,a=0,b=100)=>Math.min(b,Math.max(a,n))
 const initial=()=>({solvent:false,nailLoss:[],tweezerDrag:false,clinic:{},roomHidden:{},apparatus:{owned:[],active:''},coins:0,power:0,training:baseTraining(),folded:false,faceFolded:false,speechFolded:false,pain:0,mind:100,health:100,unlocked:[],pinned:[],marks:[],log:[],total:0,combo:0,last:-1,level:0,taps:0,ending:0,selected:0,sound:true,hurtVoice:true,economy:false,fastFrames:false,quality:'auto',showPerf:false,physicsSleep:true,sectionOrgans:true,motion:true,detail:true,bloodFX:false,coma:false,cycles:0,far:true,pixel:false,softness:100,mobility:100,cup:'C',outfit:'sailor',palette:0,designs:{},tights:0,footwear:barePair(),lookbook:[],blade:0,loose:{}})
@@ -405,6 +405,7 @@ function recover(source){
  avatar?.workshop?.eraser.reset()
  avatar?.workshop?.bonds?.removeLids()
  avatar?.workshop?.bath?.clearSurface()
+ avatar?.workshop?.silicone?.stop(true)
  avatar?.field?.reset()
  const now=performance.now()
  const mounted=avatar?.ward.machine?.loaded
@@ -998,7 +999,8 @@ function animate(t){
  if(document.hidden)return
  const sweep=webBenchmark?.active&&webBenchmark.before(t)
  const busy=!!(sweep||grab||actions.active||avatar.controls.moving||avatar.controls.carrying||
-  avatar.workshop?.active||avatar.ward?.machine?.moving||waking.active||atlasOpening||dirty||heal||t-hitAt<470)
+  avatar.workshop?.active||avatar.workshop?.silicone?.moving||contactResponse.level>.008||
+  avatar.ward?.machine?.moving||waking.active||atlasOpening||dirty||heal||t-hitAt<470)
  const settled=restIsland.still&&restIsland.quiet>=8&&!avatar.loose.moving&&!simulation.props?.moving&&
   !avatar.coats?.moving&&!avatar.patient.footwear?.moving&&!avatar.workshop?.bath?.moving&&
   !avatar.workshop?.blood?.moving&&!Object.keys(growing).length
@@ -1442,7 +1444,8 @@ el('help').onclick=()=>{
  按 N 或点器官面板中的「头部结构」，可以切换颅腔、脑部、眼眶、眼球、口腔和咽喉。后两项可切换「侧剖」查看内部。关闭不同层或拉开层间距来查看内部。模型查看器的「面部」里也可以选择「眼球」和「剖面」。<br>
  点左栏「器官」或按 B 打开器官面板，可选择头颈、眼球、胸腹等结构、隐藏胸廓和观察状态。选择「胸壁」可分层查看，层间距调到零可观察原位结构。「全部显示」可恢复所有层并关闭局部剖视。点快捷栏左上方的头像可查看面部特写。设置中可以关闭像素后期和血腥细节。Esc 可以取消操作或关闭弹窗。</p>
  <p><b>09　连接与涂绘</b><br>
- <b>假阳具</b>　按 ] 或在「全部」里选取。点「调节」选择部位，也可以直接点选。上下拖动工具，或拉动深度、行程滑杆。默认依照接触时的往复滑动逐渐勃起。直接拖动勃起滑杆切到手动，点「摩擦自动」继续累积。点「取下」结束接触。<br>
+ <b>假阳具</b>　按 ] 或在「全部」里选取。点「调节」选择部位，点「硅胶款」切换外观。上下拖动或使用滑杆。默认随摩擦逐渐勃起，拖动勃起滑杆可切到手动。切换工具后仍保留，点「取下」结束。<br>
+ <b>反应与剖面</b>　「角色高潮」和「模拟射精」各自按实际滑动距离累积，也可点按触发。离体部位保留接触，角色不联动。上下拖动剖面小窗可调节深度，点「放大剖面」可旋转查看。「独立试调」只改变剖面。<br>
  <b>橡皮筋</b>　依次点选两个位置，两端会互相拉近。点选颈部后，再点一次颈部就能单独套上。用「拉力」调节松紧，点「撤销」解开最近的一条。若固定位置随指节分离，连接会随对应部位一起移动。<br>
  <b>双面胶</b>　先点一个表面，再换到「拖动」，让另一表面接触贴片。若已经贴在一起，先分开再接触。调高粘力可加强局部牵拉。<br>
  <b>笔刷和刺青笔</b>　点色块或吸取画面颜色，调节笔宽和不透明度，按住拖动。刺青笔支持笔压、速度变化，落在皮肤上会增加痛觉。<br>

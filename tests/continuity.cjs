@@ -47,6 +47,9 @@ const {position,rest,normal}=g.attributes,idsByPosition=new Map(),seams=[]
  process.argv.includes('--coat-folds')?fs.readFileSync(require('node:path').join(__dirname,'coat-folds.js'),'utf8'):
  process.argv.includes('--coat-contact')?fs.readFileSync(require('node:path').join(__dirname,'coat-contact.js'),'utf8'):
  process.argv.includes('--blood')?fs.readFileSync(require('node:path').join(__dirname,'blood.js'),'utf8'):
+ process.argv.includes('--live-canal')?fs.readFileSync(require('node:path').join(__dirname,'live-canal.js'),'utf8'):
+ process.argv.includes('--silicone-live')?fs.readFileSync(require('node:path').join(__dirname,'silicone-live.js'),'utf8'):
+ process.argv.includes('--silicone-clearance')?fs.readFileSync(require('node:path').join(__dirname,'silicone-clearance.js'),'utf8'):
  process.argv.includes('--canal')?fs.readFileSync(require('node:path').join(__dirname,'canal.js'),'utf8'):
  process.argv.includes('--silicone')?fs.readFileSync(require('node:path').join(__dirname,'silicone.js'),'utf8'):
  process.argv.includes('--bare-tissue')?fs.readFileSync(require('node:path').join(__dirname,'bare-tissue.js'),'utf8'):

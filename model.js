@@ -451,6 +451,7 @@ function* assembleAvatar(stage=makeWardScene()){
    refreshOrganReadings(f,organs)
    inspectNeuro(view,f);return
   }
+  f.syncSection?.(t)
   organs.update(t,0,f,0)
   loose.update(t,true)
   refreshOrganReadings(f,organs)
