@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-version="3019.38">
+<html lang="zh-CN" data-version="3019.39">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#060a13">
@@ -198,7 +198,9 @@ dialog:has(#organView){width:min(790px,96vw);max-height:95dvh}
 .organLayer,.organSelect{display:flex;gap:10px;align-items:center}
 #canalTools:not([hidden]),#canalPress:not([hidden]){display:flex;align-items:center;gap:7px;min-width:0}
 #canalTools{flex-wrap:wrap}
-#canalTools #canalCut{flex:none;padding-inline:9px;font-size:13px}
+#canalTools #canalMode{color:#b7e9dc;border-color:#507f77}
+#canalMode:not([hidden])~#canalPress{flex-basis:100%}
+#canalTools :is(#canalCut,#canalMode){flex:none;padding-inline:9px;font-size:13px}
 #canalTools #canalCut[aria-pressed=true]{color:#ffe3b3;border-color:#bf9872;background:#543931}
 #canalPress{flex:1 1 216px;color:#d4c6ca;white-space:nowrap;font-size:12px}
 #canalDepth{min-width:40px;flex:1;width:0;height:34px;margin:0;accent-color:#efb099}
@@ -1514,7 +1516,9 @@ body{
 #game [hidden],#game button[hidden],.srOnly[hidden]{display:none!important}
 .srOnly{width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;position:absolute;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #bay,#unit,#target,#unit>canvas{position:absolute;inset:0;width:100%;height:100%}
-#bay{overflow:hidden;background:var(--night);isolation:isolate}
+/* The projection chart intentionally extends beyond the viewport.
+   Focusing a control must never scroll that chart beneath the pointer. */
+#bay{overflow:hidden;overflow:clip;background:var(--night);isolation:isolate}
 #unit{pointer-events:none;overflow:hidden}
 #unit>canvas{display:block;image-rendering:auto}
 #unit>#wardView{top:auto;right:auto;transform-origin:0 100%}
@@ -2008,6 +2012,46 @@ body{
 .toneRow{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;padding:4px 1px}
 .workModes button,.eraseLayers button{flex:1}
 #siliconeLevel{align-self:center;min-width:5.35em;text-align:center;font-size:.92em;color:var(--champagne);font-variant-numeric:tabular-nums}
+#game #canalMonitor{
+ --shade:#121b2deb;--viewW:clamp(126px,21dvh,202px);position:absolute;top:var(--railTop);
+ right:calc(var(--eastEdge) + var(--railW) + 10px);width:var(--viewW);z-index:4;
+ display:flex;flex-direction:column;border-radius:17px;overflow:hidden;isolation:isolate;
+ border:1px solid #b9d6f84a;box-shadow:0 6px 21px #0004;color:#eeeaf4;touch-action:none}
+#game #canalMonitor button{width:100%;min-height:34px;justify-content:center;font-weight:500;letter-spacing:.02em;
+ font-size:12px;padding:3px 4px;white-space:nowrap;border:0;border-radius:0;color:var(--champagne);gap:6px}
+#game #canalMonitor #canalFold{justify-content:space-evenly;color:#fff3ea;background:#ffffff0d}
+#canalFold:after{content:"";width:6px;height:6px;rotate:45deg;border:solid #d3e1fa;border-width:1.5px 0 0 1.5px;margin-top:3px}
+#canalFold[aria-expanded=false]:after{rotate:225deg;margin:-4px 0 0}
+#canalReach{color:#9ee9d8;font-variant-numeric:tabular-nums}
+#canalMini{display:block;width:100%;height:auto;background:radial-gradient(#432b39,#17192a 88%);touch-action:none;cursor:ns-resize}
+#canalMini:focus-visible{outline:2px solid var(--champagne);outline-offset:-2px}
+#canalMonitor:has(#canalMini[hidden]){max-width:122px}
+@media(max-width:700px){
+ #game #canalMonitor{--viewW:clamp(108px,29vw,146px);right:calc(var(--eastEdge) + var(--railW) + 6px)}
+ #game #canalMonitor button{min-height:31px;gap:3px}
+}
+@media(max-height:610px){
+ #game #canalMonitor{--viewW:106px}
+ #game #canalMonitor button{min-height:28px;gap:3px}
+}
+@media(max-height:425px){
+ #game #canalMonitor{--viewW:99px}
+ #game #canalMonitor #canalMini{max-height:calc(100dvh - var(--railTop) - var(--keysY) - var(--keyH) - 68px);object-fit:contain}
+}
+#game #workOptions #contactLook{padding-inline:3px;min-height:39px;white-space:nowrap;color:#f4bbd3;gap:3px}
+#game #workOptions #contactLook:after{content:"⇄";font-size:14px}
+#contactPeaks{display:flex;gap:6px;min-width:0}
+#game #workOptions #contactPeaks button{
+ --liquid:#f5bbd9;position:relative;flex:1;min-width:0;min-height:36px;font-size:12px;
+ padding:3px 4px 6px;white-space:nowrap;border-radius:11px;overflow:hidden;justify-content:space-evenly}
+#game #workOptions #contactPeaks #contactPump{--liquid:#99e6dd}
+#contactPeaks output{color:var(--liquid);min-width:3.1em;text-align:right;font-variant-numeric:tabular-nums}
+#contactPeaks button:after{content:"";position:absolute;bottom:1px;left:0;width:var(--amount,0%);
+ height:3px;background:var(--liquid);transition:width .08s linear}
+#game #contactPeaks button:disabled:not(.pulsing){opacity:.68}
+#game #contactPeaks button.pulsing{color:var(--liquid);box-shadow:inset 0 0 0 1px currentColor}
+#workbench[data-active="25"] .workModes button{flex:1 1 0;white-space:nowrap}
+#game #workOptions #contactAuto,#game #workOptions #contactLook{flex:1.5 1 0}
 .contactSites{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
 #workbench[data-active="25"] .workModes{border-top:1px solid #ffffff24;margin-top:5px;padding-top:10px}
 #game #workOptions :is([data-contact],#contactAuto,#contactManual,#contactRemove){padding-inline:3px;min-height:39px}
@@ -2015,15 +2059,37 @@ body{
 #game #workOptions #contactRemove:disabled{opacity:.46}
 #workbench[data-active="25"] .workSlide[hidden]{display:none}
 #workbench[data-active="25"] .workSlide:has(:disabled){opacity:.54}
-@media(max-height:500px) and (min-width:540px){
+#workbench[data-active="25"] #workOptions:has(>#canalMonitor){
+ display:grid;grid-template-columns:minmax(0,1fr) 96px;gap:5px 9px;padding:12px}
+#game #workOptions #canalMonitor{
+ position:static;grid-column:2;grid-row:1/3;width:100%;height:100%;min-height:0;align-self:center;
+ border-radius:12px;box-shadow:none;--shade:#101728;backdrop-filter:none}
+#game #workOptions #canalMonitor button{font-size:11.5px;min-height:29px;padding:3px;gap:2px;border-radius:0}
+#game #workOptions #canalMonitor #canalMini{min-height:0;flex:1 1 0;height:0;max-height:none;object-fit:contain}
+#game #workOptions #canalMonitor:has(#canalMini[hidden]){height:auto}
+#workbench #workOptions:has(>#canalMonitor) :is(.workSlide,#workHint,#contactPeaks){grid-column:1/-1}
+#workbench #workOptions:has(>#canalMonitor) .workModes{
+ display:grid;grid-template-columns:1fr 1fr;gap:5px;border:0;padding:0;margin:0}
+@media(max-height:620px) and (min-width:540px){
  #workbench[data-active="25"] #workOptions{
   display:grid;width:min(570px,100vw - var(--left) - var(--right));padding:10px 12px;
   grid-template-columns:minmax(202px,1fr) minmax(0,1.25fr);grid-template-rows:repeat(3,36px);gap:4px 14px}
  #workbench[data-active="25"] .contactSites{grid-column:1;grid-row:1/3;gap:4px}
  #workbench[data-active="25"] .workModes{grid-column:1;grid-row:3;border:0;margin:0;padding:0}
+ #game #workbench[data-active="25"] .workModes button{font-size:12px;min-height:36px;padding-inline:1px}
+ #game #workOptions #contactLook:after{display:none}
  #game #workOptions :is([data-contact],#contactAuto,#contactManual,#contactRemove){min-height:36px}
  #workbench[data-active="25"] .workSlide{grid-column:2;min-height:34px;grid-template-columns:2.4em minmax(0,1fr) 3em}
  #workbench[data-active="25"] #workHint{grid-column:2;align-self:center;margin:0;line-height:1.4}
+ #workbench[data-active="25"] #contactPeaks{grid-column:2;grid-row:3}
+ #workbench[data-active="25"] #workOptions:has(>#canalMonitor){
+  grid-template-columns:minmax(181px,1fr) minmax(0,1.21fr) clamp(84px,14vw,106px);
+  width:min(672px,100vw - var(--left) - var(--right));padding:9px 10px;gap:4px 9px}
+ #workbench #workOptions:has(>#canalMonitor) :is(.workSlide,#workHint,#contactPeaks){grid-column:2}
+ #game #workbench #workOptions:has(>#canalMonitor) .workModes{display:flex;gap:3px}
+ #game #workbench #workOptions:has(>#canalMonitor) .workModes button{font-size:11.5px}
+ #game #workOptions #canalMonitor{grid-column:3;grid-row:1/4}
+ #game #workOptions #canalMonitor button{min-height:26px;font-size:11px}
 }
 #game #workOptions [data-tone]{padding:0;width:100%;min-height:0;height:auto;aspect-ratio:1;border-radius:50%;background:var(--tone);border:1px solid #ffffff50}
 #game #workOptions [data-tone][aria-pressed=true]{box-shadow:0 0 0 2px var(--gold);border:1px solid #0d162a}
@@ -2750,6 +2816,12 @@ const wardLoader=(()=>{
   </div>
   <button id="target" aria-label="对躯干使用工具"></button>
   <div id="viewBounds" aria-hidden="true"></div>
+  <aside id="canalMonitor" class="glass" hidden aria-label="阴道剖面实时联动">
+   <button id="canalFold" aria-expanded="true" aria-controls="canalMini canalOpen"><span>剖面</span><output id="canalReach"></output></button>
+   <canvas id="canalMini" width="276" height="358" tabindex="0" role="slider" aria-orientation="vertical"
+    aria-label="上下拖动调节深度" aria-valuemin="0" aria-valuemax="100"></canvas>
+   <button id="canalOpen" title="打开可旋转和缩放的纵剖面">放大剖面 ↗</button>
+  </aside>
   <div id="aimFrame">
   <div id="brushGuide" hidden></div>
    <div id="gripLine" aria-hidden="true" hidden><i></i></div>
@@ -5804,10 +5876,10 @@ function makeBodyTissue(){
  // two sides share a centre course, but only the thigh on the loaded
  // side may displace its adductor pad. Measure in the pelvis frame.
  let inlet=0,shaft=0,canalDepth=0
- const pelvic=[-1,1].map(sign=>({sign,body:null,drive:0,load:0,flex:0,spread:0,pinch:0,pinchV:0,contactRange:0,
+ const pelvic=[-1,1].map(sign=>({sign,body:null,drive:0,load:0,flex:0,spread:0,adduct:0,ventral:0,pinch:0,pinchV:0,contactRange:0,
   offset:new THREE.Vector3(),speed:new THREE.Vector3(),prev:new THREE.Vector3(),v:new THREE.Vector3()}))
  function clearPad(p){
-  p.body=null;p.load=p.flex=p.spread=p.pinch=p.pinchV=p.drive=p.contactRange=0
+  p.body=null;p.adduct=p.ventral=p.load=p.flex=p.spread=p.pinch=p.pinchV=p.drive=p.contactRange=0
   p.offset.setScalar(0);p.speed.setScalar(0)
  }
  const femur={}
@@ -5827,6 +5899,10 @@ function makeBodyTissue(){
    const gap=Math.hypot(22.8+18*out,18*along-15,18*front-4.7)
    const closing=footSoft(23.2,18.3,gap)
    p.spread=footSoft(.025,.7,out)
+   // A folded femur carries the contact outwards. Adduction also
+   // narrows the free lateral swing before the flared end is loaded.
+   p.adduct=footSoft(-.04,-.34,out)
+   p.ventral=footSoft(.33,-.47,along)*footSoft(.41,.82,front)*footSoft(.4,-.28,out)
    p.flex=footSoft(.14,.82,front)*footSoft(.96,.16,along)
    // A deeply folded or crossed thigh has already rolled off this
    // strip. Do not pull the returning surface through the seam.
@@ -6726,6 +6802,7 @@ function makeBodyTissue(){
   }
  }
  return {patches,advance,mount,sample,reset,resize,fitFront,evalPatch,patchU,patchV,startLoads,capture,resolveLoads,pressureAt,cells,pelvic,
+  seatThighs:null,
   get inlet(){return inlet},get shaft(){return shaft},get canalDepth(){return canalDepth},
   setInlet(v,r,depth=0){inlet=clamp(v,0,1);shaft=clamp(r,0,1);canalDepth=clamp(depth,0,1)}}
 }
@@ -7756,6 +7833,45 @@ function updateExpression(t,dt){
 <script>// Position-based dynamics in bed coordinates. A fixed timestep decouples the
 // spring response and constraints from the refresh rate of the display.
 const reaction={pull:0,strength:0,side:1}
+// An interaction is not a hit. Excite a short motor response only from
+// achieved motion. Leave the damage, reward and drag systems untouched.
+const contactResponse={
+ level:0,energy:0,site:'',id:0,surge:0,
+ peak(c,force){
+  if(!s.motion||isDown()||cut(0)||c.detached)return
+  this.site=c.key;this.id=c.id;this.surge=force
+  this.energy=Math.max(this.energy,1.35*force)
+  if(!grab&&!trunk.cuts.length&&!simulation.postures?.active)startLegReflex(force*.48)
+  restIsland.quiet=restIsland.slow=0
+ },
+ excite(c,distance){
+  if(!s.motion||isDown()||c.detached||cut(0)||!(distance>0))return
+  this.site=c.key;this.id=c.id
+  const weight=c.key==='vagina'?1:c.key==='mouth'?.82:c.id<3?.66:.57
+  const impulse=weight*(.42+.58*clamp(c.travel/(c.limit||1),0,1))
+  this.energy=Math.max(this.energy,Math.min(weight,this.energy+impulse*(1-Math.exp(-distance*.31))))
+  restIsland.quiet=restIsland.slow=0
+ },
+ reset(){this.level=this.energy=this.surge=0;this.site='';this.id=0},
+ step(){
+  if(!this.energy&&!this.level)return
+  if(!s.motion||isDown()||cut(0)||this.id&&rig[this.id].detached||
+     (this.site==='vagina'||this.id>=5)&&trunk.cuts.length){this.reset();return}
+  this.level+=(this.energy-this.level)*(this.energy>this.level?.36:.174)
+  this.surge*=.896
+  this.energy*=.82
+  if(this.level<.002&&this.energy<.002)this.reset()
+ },
+ express(){
+  // Use the existing expression channels. Preserve a stronger response
+  // from another interaction and let the ordinary easing restore rest.
+  const k=this.level
+  if(k&&s.motion&&!isDown()){
+   faceState.flinch=Math.max(faceState.flinch,.44*k+.37*this.surge)
+   faceState.stress=Math.max(faceState.stress,.66*k+.16*this.surge)
+  }
+ }
+}
 // One muscle activation, in fixed simulation ticks. A held tool may
 // produce many samples within a single twitch, never add their forces.
 const legReflex={level:0,drive:0,hold:0,previous:0,lateral:{},left:0,right:0}
@@ -8416,8 +8532,9 @@ function stepDigits(c,e){
    if(e.toolGrip&&!pose&&!pull){
     // Give the thumb and three finger joints distinct closing moments.
     // Leave the existing floor stop and individual fingertip drives live.
-    const wrap=thumb?(j?.56:.63):j===0?.72:j===1?1.12:.61
-    aim=lerp(aim,wrap*e.toolGrip.curl,.89-.3*contact)
+    const wrap=thumb?(j?.72:.67):j===0?.76+.034*i:j===1?1.31:.76
+    const pad=e.toolGrip.pads[i]
+    aim=lerp(aim,wrap*(pad+.08*contactResponse.level),(.92-.32*contact)*footSoft(0,.35,pad))
    }
    const target=(pull?pull.angles[j]:aim)+reaction*(pull?.54:1)
    const spring=pull?.339:.185-.017*j-.009*i
@@ -8456,7 +8573,7 @@ function stepDigits(c,e){
     if(Math.abs(step)>=limit)seg.v=step*.74
     // Dampen alternating flexion and extension as the pads settle on
     // a fold. Lifting the wrist immediately releases this resistance.
-    if(c.resting&&!pull&&!pose){
+    if(c.resting&&!pull&&!pose&&!e.toolGrip){
      const response=1-.73*clamp((c.resting.age-23)/31,0,1)
      step*=response;seg.v*=response
     }
@@ -8756,6 +8873,11 @@ function predict(c){
   if(waking.active&&arm&&!rest&&!grab&&!loose){
    const flex=waking.curl*(c.id===1?1:.74)
    height+=flex*(i===1?.96:i===2?3.46:1.24)
+  }
+  if(contactResponse.level&&!loose&&!grab&&!c.guide&&!rest&&!n.locked&&!localMount(limbBase(c.id))){
+   const centre=contactResponse.site==='vagina'||contactResponse.site==='mouth'
+   const strength=contactResponse.id===c.id?1:centre?(arm?.69:1):.32
+   height+=contactResponse.level*strength*(arm?(i===2?3.7:1.32):(i===1?5.73:1.43))
   }
   if(end&&j===i&&i>0)height=Math.min(height,(c.nodes[i-1].lift||0)+18)
   // A hanging hand or foot can rotate below the mattress plane. The
@@ -9451,7 +9573,9 @@ function advanceDigits(refit=false){
   const flex=c.id<3&&!grab?waking.curl*(c.id===1?.32:.26):0
   const flinch=c.id<3?faceState.flinch*.79:0
   const pose=c.id<3&&handTargets[e.handPose]
-  const target=pose?pose.flex:c.free?0:clamp(.09+effort+flex+flinch+Math.abs(e.lastSpeed)*.045,0,1)
+  const tone=!c.free?contactResponse.level*(c.id===contactResponse.id?.52:.31):0
+  const target=pose?pose.flex:e.toolGrip?clamp(.19+.39*e.toolGrip.curl+tone,0,1):
+   c.free?0:clamp(.09+effort+flex+flinch+tone+Math.abs(e.lastSpeed)*.045,0,1)
   if(c.id<3&&!e.digits){
    e.flex=target;e.flexSpeed=0
    e.fingers=new Float32Array(5).fill(target)
@@ -9603,7 +9727,7 @@ function sleepBlocker(idle){
  if(sim.postures?.active&&!balanced)return 'motor'
  if(dirty||s.softness!==r.softness||r.cup!==s.cup||r.layout!==sim.groups||
     r.outfit!==s.outfit||r.revision!==markRevision||!r.q)return 'layout'
- if(waking.active||legReflex.level>.001||legReflex.hold)return 'reflex'
+ if(waking.active||legReflex.level>.001||legReflex.hold||contactResponse.level>.008)return 'reflex'
  if(sim.bonds?.mask||sim.bonds?.pins?.length||sim.field?.loaded||sim.anchors?.body)return 'constraint'
  if(Object.keys(growing).length)return 'separate'
  if(neckJoint.mark||trunk.parts.length||d.gone){
@@ -9985,6 +10109,7 @@ function letGo(g,coast){
 
 function simulate(idle=false,intermediate=false){
  const sim=simulation,profiler=sim.profile
+ contactResponse.step()
  const machine=sim.machine
  if(machine?.active)machine.advance()
  const mounted=machine?.loaded
@@ -10298,6 +10423,7 @@ function advanceWeb(t,sim,step){
  }
  if(sim.profile)sim.profile.reason=restIsland.asleep?'sleep':sleepBlocker(true)||'settling'
  updateExpression(t,Math.min(dt,200))
+ contactResponse.express()
 }
 // Contact springs were tuned for 60 Hz. Never combine steps into a
 // longer integration. At 30/60 Hz or on fast devices process the usual
@@ -10328,6 +10454,7 @@ function advance(t){
  }
  sim.steps=done
  updateExpression(t,dt)
+ contactResponse.express()
 }
 function hitImpulse(p,x,y,tool,part,transmission=1,local=isolatedSite(p,y,part),cap){
  restIsland.slow=restIsland.quiet=0
@@ -10773,7 +10900,10 @@ function stepToes(c,e){
   const muscle=c.free?0:clamp(e.fingers[j]-.09,0,1)
   const relax=free*(.018+.007*j)
   const reflex=c.free||grab?.c===c?0:legReflex.level
-  const curl=relax+.61*muscle+reflex*(j===0?.38:.217+.003*j)
+  // A contact is local to this ray, even if the foot is no longer
+  // driven by the shin. A planted toe still has support priority.
+  const pad=(e.toolGrip?.pads[j]||0)*(1-.74*load)
+  const curl=relax+.61*muscle+reflex*(j===0?.38:.217+.003*j)+pad*(j===0?.69:.51)
   // Sum the moments of the phalanges distal to each joint, using
   // their posed centroids. Torque reverses as the foot turns over.
   const p=foot.points[j]
@@ -35376,7 +35506,7 @@ function makeVisceralSpring(T,a){
  const span=clamp(extent.length()*.612,3.9,19.2)
  const maximum=Math.min(8.2,span*.39)*give
  let awake=false,previous=-1,forced=true,backup,held=false,precise=false
- let pressing=false
+ let pressing=false,canalVersion,expanded
  const shell=extent.length()*1.47
  function begin(h,face,fine){
   // Only one snapshot per pickup. Aborting a re-grip restores the exact
@@ -35432,7 +35562,16 @@ function makeVisceralSpring(T,a){
   const p=a.p,floor=a.bench?0:p.z>-91&&overEdge(p.x,p.y)<-shell?mattressZ:wardFloorZ
   const z0=floor-p.z,near=z0>-shell
   const pulse=a.pulse||0
-  if(!forced&&previous===a.compression&&!awake&&!pressing&&!near&&!a.flexing)return
+  const load=part.canal?.load
+  const live=load?.loose&&(load.profile||load.moving)?load:null
+  if(!forced&&previous===a.compression&&!awake&&!pressing&&!near&&!a.flexing&&canalVersion===live?.version)return
+  if(live&&canalVersion!==live.version){
+   expanded??=rest.slice()
+   expanded.set(rest)
+   distendCanal(part,expanded,live.depth,live.radius,0,live)
+  }
+  canalVersion=live?.version
+  const reference=live?expanded:rest
   pressing=false;previous=a.compression;forced=false
   inv.copy(mesh.quaternion).invert()
   local.copy(lag).applyQuaternion(inv).divide(mesh.scale)
@@ -35448,12 +35587,12 @@ function makeVisceralSpring(T,a){
   const {x:l,y:m,z:n}=axis
   const ax=a.center.x,ay=a.center.y,az=a.center.z
   for(let i=0,j=0;i<pos.length;i+=3,j++){
-   const rx=rest[i]-tip.x,ry=rest[i+1]-tip.y,rz=rest[i+2]-tip.z
+   const rx=reference[i]-tip.x,ry=reference[i+1]-tip.y,rz=reference[i+2]-tip.z
    const dist=rx*l+ry*m+rz*n
    const f=weight[j],b=neck*f*(1-.68*f)
-   let x=rest[i]+local.x*f-(rx-l*dist)*b
-   let y=rest[i+1]+local.y*f-(ry-m*dist)*b
-   let z=rest[i+2]+local.z*f-(rz-n*dist)*b
+   let x=reference[i]+local.x*f-(rx-l*dist)*b
+   let y=reference[i+1]+local.y*f-(ry-m*dist)*b
+   let z=reference[i+2]+local.z*f-(rz-n*dist)*b
    if(flatten>.00001){
     const H=(x-ax)*u+(y-ay)*v+(z-az)*w
     const r=clamp(.39-H/height,0,1)
@@ -37746,17 +37885,17 @@ function fitToThorax(mesh,center,breath,dress){
 // lengths. Transport the attained fraction between the same two
 // landmarks. Ease in ahead of the rounded tip and keep a layer
 // between the two sides of the wall even at maximum distension.
-function distendCanal(part,dst,depth,radius,base=0){
- if(!depth||!radius)return
+function distendCanal(part,dst,depth,radius,base=0,live=null){
+ if(!live&&(!depth||!radius))return
  const {first,sides,rings,fornix}=part.canal
  const source=part.geometry.attributes.position.array
  const tip=264.22-(264.22-255.5)*depth
  const rise=footSoft(0,.106,depth)
  for(let i=1;i<fornix;i++){
   const row=rings[i]
-  const contact=rise*footSoft(-1.19,2.19,Math.min(264.22,row.y)-tip)
+  const contact=live?live.pressure[i]:rise*footSoft(-1.19,2.19,Math.min(264.22,row.y)-tip)
   if(!contact)continue
-  const scale=radius+.58*row.layer,rx=Math.max(scale,row.width),rz=scale*(1-.047*row.layer)
+  const scale=(live?live.width[i]:radius)+.58*row.layer,rx=Math.max(scale,row.width),rz=scale*(1-.047*row.layer)
   const origin=row.z-part.center.z
   for(let j=0,k=3*(first+1+(i-1)*sides);j<sides;j++,k+=3){
    // Material angles are shared by the two layers. Recover them from
@@ -37766,6 +37905,151 @@ function distendCanal(part,dst,depth,radius,base=0){
    dst[k-base+2]+=contact*(origin+rz*Math.sin(angle)-source[k+2])
   }
  }
+}
+// Load both layers in material coordinates. Insertion and a larger
+// diameter impose unilateral constraints immediately. When the support
+// recedes each station relaxes independently, even after a fast reversal.
+function makeCanalLoad(part){
+ const {rings,fornix}=part.canal
+ const pressure=new Float64Array(fornix),width=pressure.slice()
+ const goal=pressure.slice(),size=pressure.slice()
+ let lastTime=null
+ const state={depth:0,radius:0,pressure,width,moving:false,version:0,liquid:0,wave:0,drive,step,fluid}
+ function fluid(amount,wave){
+  if(amount===state.liquid&&wave===state.wave)return
+  state.liquid=amount;state.wave=wave;state.version++
+ }
+ function drive(c,span=0,mould){
+  const depth=c?clamp(c.travel/span,0,1):0,radius=c?.radius||0,profile=mould?.profile
+  if(state.profile===profile&&state.depth===depth&&state.radius===radius&&
+     state.span===span&&state.length===c?.length&&state.loose===c?.loose)return
+  Object.assign(state,{depth,radius,profile,span,length:c?.length,loose:c?.loose??state.loose,
+   travel:c?.travel||0,tip:264.22-8.72*depth,natural:mould?.natural})
+  const rise=footSoft(0,.065,depth)
+  state.moving=false
+  for(let i=1;i<fornix;i++){
+   const y=Math.min(264.22,rings[i].y),d=y-state.tip
+   goal[i]=rise*footSoft(-1.98,1.49,d)
+   // Spread the load slightly across the folds. The shoulder of the
+   // tip leads the shaft without copying the narrow sulcus into tissue.
+   const h=Math.max(1.34*radius,d*span/8.72)
+   let mean=0
+   if(radius)for(let j=-4;j<=4;j++)mean+=profile(Math.max(1.34*radius,h+.22*j*radius),c.length,radius)
+   size[i]=radius?lerp(radius,mean/9,.64)+.034:0
+   // Apply the same release threshold as step(). Tiny changes of the
+   // carrier during breathing must not restart a completed recoil.
+   if(width[i]-size[i]<.0006)width[i]=size[i]
+   if(pressure[i]-goal[i]<.00045)pressure[i]=goal[i]
+   if(pressure[i]>goal[i]||width[i]>size[i])state.moving=true
+  }
+  state.version++
+ }
+ function step(t){
+  const dt=lastTime==null?0:clamp(t-lastTime,0,125)
+  lastTime=t
+  if(!state.moving||!dt)return
+  state.moving=false
+  for(let i=1;i<fornix;i++){
+   if(pressure[i]===goal[i]&&width[i]===size[i])continue
+   // Exponential release with a shorter relaxation at the rim.
+   // Closing the lumen must not first shrink the *outside* layer to zero.
+   const decay=Math.exp(-dt/(88+30*footSoft(264.22,255.5,rings[i].y)))
+   const p=goal[i]+decay*(pressure[i]-goal[i])
+   pressure[i]=p-goal[i]<.00045?goal[i]:p
+   if(state.profile||!pressure[i]){
+    const r=size[i]+decay*(width[i]-size[i])
+    width[i]=!state.profile||r-size[i]<.0006?size[i]:r
+   }
+   if(pressure[i]>goal[i]||width[i]>size[i])state.moving=true
+  }
+  state.version++
+ }
+ return state
+}
+// The two coordinate systems have different axial scales. Resample the
+// actual mould along the curved atlas centreline, then fit it inside the
+// deformed lumen. Use the inscribed radius of the wall polygon, including
+// the folds between the two cut edges. Do not fake a through-wall overlay.
+function makeCanalInstrument(T,part){
+ const {rings,sides,inside}=part.canal,rows=112
+ const g=new T.BufferGeometry(),I=[],C=new T.Color()
+ const count=2+rows*sides,P=new Float32Array(count*3),N=P.slice(),colors=P.slice()
+ const a=new Float64Array(sides),b=a.slice(),clearance=new Float64Array(rings.length)
+ for(let j=0;j<sides;j++){
+  a[j]=Math.cos(2*Math.PI*j/sides)
+  b[j]=Math.sin(2*Math.PI*j/sides)
+  const k=(j+1)%sides
+  I.push(0,1+j,1+k)
+  for(let i=1;i<rows;i++){
+   const l=1+(i-1)*sides
+   I.push(l+j,l+j+sides,l+k,l+k,l+j+sides,l+k+sides)
+  }
+  I.push(count-1,count-1-sides+k,count-1-sides+j)
+ }
+ g.setIndex(I)
+ for(const [name,v] of [['position',P],['normal',N],['color',colors]])
+  g.setAttribute(name,new T.BufferAttribute(v,3).setUsage(T.DynamicDrawUsage))
+ g.boundingBox=new T.Box3();g.boundingSphere=new T.Sphere()
+ const material=new T.MeshPhongMaterial({vertexColors:true,specular:0x392728,shininess:23})
+ const mesh=new T.Mesh(g,material)
+ mesh.name='纵剖 · 接触工具';mesh.raycast=()=>{}
+ const film=new T.SphereGeometry(1,16,32),home=film.attributes.position.array.slice()
+ const fluid=new T.Mesh(film,new T.MeshPhongMaterial({color:0xffefd6,specular:0x888880,shininess:48,
+  transparent:true,opacity:.89,depthWrite:false}))
+ fluid.visible=false;fluid.raycast=()=>{};fluid.renderOrder=11
+ mesh.add(fluid)
+ function fit(s,wall){
+  const {center}=part
+  for(let i=inside;rings[i].y>=(s.liquid?251.9:s.tip-.32);i++){
+   let r=Infinity
+   const z0=rings[i].z-center.z,start=3*(1+(i-1)*sides)
+   let x=wall[start+3*(sides-1)]+center.x,z=wall[start+3*(sides-1)+2]-z0
+   for(let j=0,k=start;j<sides;j++,k+=3){
+    const u=wall[k]+center.x,v=wall[k+2]-z0
+    r=Math.min(r,(x*v-z*u)/Math.hypot(u-x,v-z))
+    x=u;z=v
+   }
+   clearance[i]=r
+  }
+  const step=rings[inside].y-rings[inside+1].y
+  for(let i=0,j=0;i<=rows;i++){
+   const y=s.tip+(267.34-s.tip)*i/rows
+   const f=Math.max(0,(264.22-y)/step),k=Math.floor(f)+inside
+   const z=lerp(rings[k].z,rings[k+1].z,f%1)-center.z
+   const d=(y-s.tip)*s.span/8.72
+   const raw=s.profile(d,s.length,s.radius,C)
+   const squeeze=1-.055*footSoft(0,3,s.travel)*Math.exp(-(((d-s.travel)/(s.radius*1.64))**2))
+   const gap=lerp(clearance[k],clearance[k+1],f%1)-.043
+   const h=footSoft(264.66,265.67,y)
+   const r=lerp(Math.min(raw*squeeze,gap),raw*squeeze,h)
+   for(let m=0;m<(i?sides:1);m++,j++){
+    P[3*j]=a[m]*r-center.x;P[3*j+1]=y-center.y;P[3*j+2]=z+r*b[m]
+    C.toArray(colors,3*j)
+   }
+  }
+  P[3*count-3]=-center.x;P[3*count-2]=267.34-center.y;P[3*count-1]=rings[inside].z-center.z
+  C.multiplyScalar(.61).toArray(colors,3*(count-1))
+  g.attributes.color.needsUpdate=true
+  finishVisceralSkin(g)
+  // The flow ends inside the blind passage. Follow the same curved
+  // centreline and inscribed radii, so withdrawal cannot leave a streak
+  // through the side wall or beyond the end of the canal.
+  fluid.visible=s.liquid>0
+  if(fluid.visible){
+   const length=Math.min(s.tip-252.3,.38+5.22*s.liquid+.85*s.wave)
+   const pos=film.attributes.position
+   for(let i=0,k=0;i<pos.count;i++,k+=3){
+    const t=(1-home[k+1])*.5,y=s.tip-t*length
+    const f=(264.22-y)/step,j=inside+Math.floor(f)
+    const z=lerp(rings[j].z,rings[j+1].z,f%1)-center.z
+    const gap=lerp(clearance[j],clearance[j+1],f%1)
+    const r=Math.min(.76*gap,Math.sqrt(s.liquid)*(.32+.46*t+.16*s.wave))
+    pos.setXYZ(i,home[k]*r-center.x,y-center.y,z+home[k+2]*r)
+   }
+   pos.needsUpdate=true;film.computeVertexNormals();film.computeBoundingSphere()
+  }
+ }
+ return {mesh,fit,fluid}
 }
 // Reveal the posterior half of the *same* ring mesh in the atlas.
 // Double the cut edges so the section face has its own flat shading.
@@ -37843,19 +38127,26 @@ function makeCanalSection(T,part){
  }
  g.setIndex(indices);g.setDrawRange(0,indices.length)
  g.boundingBox=new T.Box3();g.boundingSphere=new T.Sphere()
- let depth=-1,radius=-1
- return function section(state){
-  if(depth===state.depth&&radius===state.radius)return g
-  depth=state.depth;radius=state.radius
+ let depth=-1,radius=-1,version=-1,drive=null
+ function section(state){
+  const live=state.live||null
+  if(live)state=live
+  if(depth===state.depth&&radius===state.radius&&drive===live&&version===state.version)return g
+  depth=state.depth;radius=state.radius;version=state.version;drive=live
   sample.set(rest)
-  distendCanal(part,sample,depth,radius,offset)
+  distendCanal(part,sample,depth,radius,offset,live)
   for(let i=0;i<map.length;i++){
    const k=map[i]*3
    coord[i*3]=sample[k];coord[i*3+1]=sample[k+1];coord[i*3+2]=sample[k+2]
   }
   finishVisceralSkin(g)
+  if(live?.profile){
+   section.tool??=makeCanalInstrument(T,part)
+   section.tool.fit(live,sample)
+  }
   return g
  }
+ return section
 }
 function makeOrgans(T,parent,sections,skin,envelope){
  const group=new T.Group(),root=new T.Group(),V=T.Vector3
@@ -38148,12 +38439,14 @@ function makeOrgans(T,parent,sections,skin,envelope){
   const z=.2*(left.offset.z+right.offset.z)
   const pinch=.5*(left.pinch+right.pinch),press=.5*(left.offset.y+right.offset.y)
   const tilt=.5*(right.offset.y-left.offset.y)
+  const load=part.canal?.load
+  const live=load&&!load.loose&&(load.profile||load.moving)?load:null
   const depth=part.canal?bodyTissue.canalDepth:0,radius=depth?3*bodyTissue.shaft:0
   const last=skin.userData
-  if(last.x!=null&&last.depth===depth&&last.radius===radius&&Math.abs(last.x-x)+Math.abs(last.z-z)+
+  if(last.x!=null&&last.load===live?.version&&last.depth===depth&&last.radius===radius&&Math.abs(last.x-x)+Math.abs(last.z-z)+
      Math.abs(last.pinch-pinch)+Math.abs(last.press-press)+Math.abs(last.tilt-tilt)<.0001)return skin
   last.x=x;last.z=z;last.pinch=pinch;last.press=press;last.tilt=tilt
-  last.depth=depth;last.radius=radius
+  last.depth=depth;last.radius=radius;last.load=live?.version
   const mid=part.key==='bladder'?8.48:3.24,dst=position.array
   for(let k=0;k<src.length;k+=3){
    // Fix the lateral ischial origins as well as the upper end of
@@ -38169,7 +38462,7 @@ function makeOrgans(T,parent,sections,skin,envelope){
    dst[k+1]=src[k+1]-.25*w*pressure
    dst[k+2]=(src[k+2]+part.center.z-mid)/scale+mid-part.center.z+w*(z-.42*pressure)
   }
-  if(depth)distendCanal(part,dst,depth,radius)
+  if(depth||live)distendCanal(part,dst,depth,radius,0,live)
   finishVisceralSkin(skin)
   return skin
  }
@@ -38313,9 +38606,15 @@ function makeOrgans(T,parent,sections,skin,envelope){
    unbendInterior(mesh)
    envelope?.release(mesh)
    if(key==='bladder'||key==='uterus'){
+    if(part.section?.tool)part.section.tool.mesh.visible=false
     if(view&&focus.canal&&part.canal){
      part.section??=makeCanalSection(T,part)
      mesh.geometry=part.section(focus.canal)
+     if(focus.canal.live?.profile){
+      const tool=part.section.tool.mesh
+      if(tool.parent!==mesh)mesh.add(tool)
+      tool.visible=true
+     }
     }else mesh.geometry=view?part.geometry:outlet(part)
    }
    mesh.castShadow=view&&!ghost
@@ -66421,6 +66720,49 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
   // Smoothing across the shared row here would tow the other leg.
   relaxPatch(stencil,20*bend*(1-opening),.71)
  }
+ // Include the original scan beyond the last fitted ring. An index
+ // on both sides of the join must receive its displacement only once.
+ let legRings
+ function touchBands(){
+  if(!legRings){
+   legRings={}
+   for(const id of [5,6]){
+    const indices=new Set()
+    for(let i=0;i<base;i++){
+     if(region[i]===id&&bind[i*3+1]>305&&bind[i*3+1]<376&&Math.abs(bind[i*3]-314)<46)indices.add(i)
+    }
+    for(const row of pattern.legBands[id])for(const i of row)indices.delete(i)
+    legRings[id]=[...pattern.legBands[id],Array.from(indices)]
+   }
+  }
+  return legRings
+ }
+ // Reproject the contact after the seam relaxation. The first ring is
+ // welded, so the load starts at zero there. Use a broad return along
+ // the thigh to take up the larger radius of a flexible base.
+ let contactBanks
+ function fitContactBanks(){
+  const [a,b]=bodyTissue.pelvic
+  const load=2.15*bodyTissue.shaft*Math.min(a.contactRange,b.contactRange)
+  if(!load)return
+  contactBanks??=[5,6].map(id=>{
+   const rings=pattern.legBands[id],pairs=[]
+   for(let h=1;h<rings.length;h++){
+    const f=smooth(0,6,h)*smooth(rings.length-1,26,h)*(1+.51*smooth(9,22,h))
+    for(const vertex of rings[h]){
+     const k=3*vertex,x=abs(rest[k]),y=rest[k+1],z=rest[k+2]
+     if(x>22||z< -15||z>23)continue
+     const w=f*smooth(22,5,x)*Math.exp(-(((z-4.04-.161*(y-284))/9.7)**2))
+     if(w>.00001)pairs.push(k,side(id)*w)
+    }
+   }
+   return Float32Array.from(pairs)
+  })
+  for(let i=0;i<2;i++){
+   const bank=contactBanks[i],gain=load*(1-bodyTissue.pelvic[i].spread)
+   for(let j=0;j<bank.length;j+=2)p[bank[j]]+=gain*bank[j+1]
+  }
+ }
  const unfold=makeArmSweep(pattern,bind,p)
  const posterior=makeBackSurface(rows,base,p)
  let cachedLegs=false
@@ -66538,10 +66880,12 @@ function makeTailor(pattern,geo,bind,rest,local,p,N,region,pool){
     supportHip(left,5,opening,false,false);supportHip(right,6,opening,false,false)
    }
    settleOutlet(frames,paired,opening)
+   if(bodyTissue.shaft)fitContactBanks()
   }
   // Fair the weld once, after both sides of the original mesh
   // have received the contact displacement for this frame.
   join.thigh(frames,pattern.visibleBottom)
+  if(bare&&bodyTissue.shaft)bodyTissue.seatThighs?.(p,touchBands())
   normals()
   join.shade()
   for(let id=1;id<=2;id++)if(raised[id])join.round(id,raised[id],true)
@@ -68120,14 +68464,36 @@ vec3 tailored(vec3 p,vec3 panel,float style,out float gloss,out float rise,out f
 <script>// The catalogue and the contact tool share a single mould. Its local
 // +Z axis runs outwards from the rounded tip. Distances here are along
 // the centreline, so bending never pumps the shaft through a contact.
-function makeSiliconeMesh(T){
- const sides=32,rows=[],indices=[],colors=[],cx=[],cy=[]
+function makeSiliconeMesh(T,natural=false){
+ const sides=natural?48:32,rows=[],indices=[],colors=[],cx=[],cy=[]
+ const relief=[],squash=[],bias=[]
  const plum=0xa45189,rose=0xdf82ac,grape=0x583660,gold=0xffc17b
  // Each section is measured in tip radii, shaft lengths and base radii.
  function ring(t,u,r,color){
   const c=new T.Color(color),start=colors.length/3
-  rows.push({t,u,r,start})
-  for(let j=0;j<(r?sides:1);j++)colors.push(c.r,c.g,c.b)
+  rows.push({t,u,r,start,c})
+  for(let j=0;j<(r?sides:1);j++){
+   let scale=1,flat=1,shift=0,tone=1
+   if(natural){
+    const a=j*2*Math.PI/sides,x=cx[j],y=cy[j]
+    // Low relief on a continuous surface. End each groove before
+    // the rim, so motion never pulls a separate decal off the skin.
+    const body=Math.sin(Math.PI*u)**.68
+    const ridge=Math.exp(68*(Math.cos(a-.8-.49*Math.sin(5*u)-.095*Math.sin(19*u))-1))
+     +.69*Math.exp(90*(Math.cos(a+1.83+.57*Math.sin(8*u))-1))
+    const seam=Math.exp(32*(Math.sin(a)-1))
+    const crown=u===0?Math.exp(-(((t-1.71)/.47)**2)):0
+    const root=u===1?Math.sin(Math.min(1,(t+2.1)/1.68)*Math.PI*.5)**2:0
+    scale+=body*(.021*ridge+.012*seam+.009*Math.sin(2*a+8*u))
+     -crown*(.13*seam+.033*y)+root*(.13*Math.cos(2*a)-.13*seam)
+    flat-=.063*crown+.047*body+.12*root
+    shift=.18*root+.033*body
+    const slit=!u&&t<.24?Math.exp(-((x*r)**2*285+((y*r)**2)*10)):0
+    tone+=.019*Math.sin(3*a-5*u)*body-.029*body*ridge-.53*slit-.093*crown*seam
+   }
+   colors.push(c.r*tone,c.g*tone,c.b*tone)
+   relief.push(scale);squash.push(flat);bias.push(shift)
+  }
   if(!start)return
   const prev=rows.at(-2)
   for(let j=0;j<sides;j++){
@@ -68140,37 +68506,60 @@ function makeSiliconeMesh(T){
  for(let j=0;j<sides;j++){
   cx.push(Math.cos(2*Math.PI*j/sides));cy.push(Math.sin(2*Math.PI*j/sides))
  }
- for(let j=0;j<=9;j++){
-  const a=j*Math.PI/18
-  ring(1.28*(1-Math.cos(a)),0,.985*Math.sin(a),rose)
- }
- ring(1.6,0,1.012,rose);ring(1.81,0,1,rose)
- ring(1.94,0,.947,0xd171a2);ring(2.06,0,.904,0xbc5d93);ring(2.2,0,.902,0xc2689a)
- for(let i=0;i<=24;i++){
-  const u=i/24
-  const shade=new T.Color(0xdd80a9).lerp(new T.Color(plum),u*u)
-  ring(2.35-4.45*u,u,.914+.096*u+.032*Math.sin(Math.PI*u*2),shade)
- }
- for(const [z,r,col] of [[-1.89,1.019,plum],[-1.74,1.036,grape],[-1.69,1.055,grape],
-    [-1.65,1.06,gold],[-1.51,1.06,gold],[-1.47,1.055,grape],[-1.4,1.045,grape],
-    [-1.27,1.04,plum],[-1.12,1.07,plum],[-.93,1.17,plum],[-.76,1.34,plum],
-    [-.61,1.6,0xb75b92],[-.48,1.8,0xbc6899],[-.35,1.88,0xbc6899],[-.23,1.89,plum],
-    [-.09,1.82,grape],[0,1.67,grape],[-.01,1.47,grape],[-.16,1.31,grape],[-.31,.95,plum],[-.4,0,plum]]){
-  ring(z,1,r,col)
+ if(natural){
+  // Soft paired root, shaft, sulcus and an asymmetric corona.
+  // Retain the axial length and stop used by the contact solver.
+  for(let j=0;j<=14;j++){
+   const a=j*Math.PI/28,f=Math.sin(a)
+   ring(1.46*(1-Math.cos(a)),0,.99*f,new T.Color(0xde928c).lerp(new T.Color(0xca7478),f))
+  }
+  for(const [z,r,c] of [[1.55,1.007,0xd47d80],[1.66,1.03,0xd87f82],[1.73,1.034,0xd77d81],
+    [1.8,1.021,0xbe626e],[1.86,.985,0xab5561],[1.91,.899,0x994e55],
+    [1.99,.869,0xb56b66],[2.06,.873,0xd88c7d],[2.16,.911,0xe6a38b],[2.25,.928,0xe2a088]])
+   ring(z,0,r,c)
+  for(let i=0;i<=48;i++){
+   const u=i/48
+   const col=new T.Color(0xe6a58c).lerp(new T.Color(0xb96f62),u**1.5)
+   ring(2.32-4.42*u,u,.927+.025*Math.sin(2*Math.PI*u)+.056*u+.006*Math.sin(39*u),col)
+  }
+  for(const [z,r,c] of [[-1.93,1.021,0xc77c6b],[-1.73,1.083,0xc37b68],[-1.53,1.216,0xbf7566],
+   [-1.34,1.393,0xbc7366],[-1.12,1.504,0xb76e60],[-.91,1.54,0xb06a5e],
+   [-.68,1.504,0xb06a5e],[-.46,1.391,0xa86057],[-.29,1.215,0xa76154],
+   [-.16,.97,0x9d584f],[-.068,.65,0x995348],[-.018,.32,0x975449],[0,0,0x935046]])
+   ring(z,1,r,c)
+ }else{
+  for(let j=0;j<=9;j++){
+   const a=j*Math.PI/18
+   ring(1.28*(1-Math.cos(a)),0,.985*Math.sin(a),rose)
+  }
+  ring(1.6,0,1.012,rose);ring(1.81,0,1,rose)
+  ring(1.94,0,.947,0xd171a2);ring(2.06,0,.904,0xbc5d93);ring(2.2,0,.902,0xc2689a)
+  for(let i=0;i<=24;i++){
+   const u=i/24
+   const shade=new T.Color(0xdd80a9).lerp(new T.Color(plum),u*u)
+   ring(2.35-4.45*u,u,.914+.096*u+.032*Math.sin(Math.PI*u*2),shade)
+  }
+  for(const [z,r,col] of [[-1.89,1.019,plum],[-1.74,1.036,grape],[-1.69,1.055,grape],
+     [-1.65,1.06,gold],[-1.51,1.06,gold],[-1.47,1.055,grape],[-1.4,1.045,grape],
+     [-1.27,1.04,plum],[-1.12,1.07,plum],[-.93,1.17,plum],[-.76,1.34,plum],
+     [-.61,1.6,0xb75b92],[-.48,1.8,0xbc6899],[-.35,1.88,0xbc6899],[-.23,1.89,plum],
+     [-.09,1.82,grape],[0,1.67,grape],[-.01,1.47,grape],[-.16,1.31,grape],[-.31,.95,plum],[-.4,0,plum]]){
+   ring(z,1,r,col)
+  }
  }
  const geometry=new T.BufferGeometry()
  const position=new T.BufferAttribute(new Float32Array(colors.length),3).setUsage(T.DynamicDrawUsage)
  geometry.setAttribute('position',position)
  geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3))
  geometry.setIndex(indices)
- const mesh=new T.Mesh(geometry,new T.MeshPhongMaterial({vertexColors:true,shininess:29,specular:0x413342}))
+ const mesh=new T.Mesh(geometry,new T.MeshPhongMaterial({vertexColors:true,shininess:natural?18:29,specular:natural?0x352324:0x413342}))
  mesh.castShadow=mesh.receiveShadow=true
  mesh.userData.deforms=true
  let last=null
- function shape(length,radius,pivot,bendX,bendY,press=0,external=false){
-  if(last&&last[6]===external&&Math.abs(last[0]-length)+Math.abs(last[1]-radius)+
+ function shape(length,radius,pivot,bendX,bendY,press=0,external=false,pulse=0,confined=0){
+  if(last&&last[6]===external&&last[7]===pulse&&Math.abs(last[8]-confined)+Math.abs(last[0]-length)+Math.abs(last[1]-radius)+
      Math.abs(last[2]-pivot)+Math.abs(last[3]-bendX)+Math.abs(last[4]-bendY)+Math.abs(last[5]-press)<.0005)return
-  last=[length,radius,pivot,bendX,bendY,press,external]
+  last=[length,radius,pivot,bendX,bendY,press,external,pulse,confined]
   const arc=Math.hypot(bendX,bendY),curve=arc/length
   const dx=arc?bendX/arc:0,dy=arc?bendY/arc:0
   for(const {t,u,r,start} of rows){
@@ -68180,9 +68569,17 @@ function makeSiliconeMesh(T){
    const centre=a?(1-co)/curve:0,z=a?pivot+sn/curve:h
    // The narrow compression band travels with the point of support.
    const k=1-press*Math.exp(-((offset/(radius*1.64))**2))
-   const R=radius*r
+   const beat=pulse&&offset>0?.032*pulse*Math.sin(Math.PI*u)**2:0
+   const R=radius*r*(1+beat)
+   // The flexible base yields across the thighs and spreads slightly
+   // along the unconstrained axis. Keep the outer and recessed rings
+   // together, preserving the cup's wall thickness and return edge.
+   const root=confined&&u===1?Math.min(1,Math.max(0,1.68+t)):0
+   const flatten=confined*(natural?.105:.225)*root*root*(3-2*root)
    for(let j=0;j<(r?sides:1);j++){
-    const x=R*cx[j]*k,y=R*cy[j]*(external?1/k:k),dot=x*dx+y*dy
+    const i=start+j,w=R*relief[i]
+    const x=w*cx[j]*k*(1+.32*flatten)
+    const y=(w*cy[j]*squash[i]+bias[i]*radius)*(external?1/k:k)*(1-flatten),dot=x*dx+y*dy
     const shift=centre+(co-1)*dot
     position.setXYZ(start+j,x+dx*shift,y+dy*shift,z-sn*dot)
    }
@@ -68192,7 +68589,22 @@ function makeSiliconeMesh(T){
   geometry.computeBoundingSphere()
   if(geometry.boundingBox)geometry.computeBoundingBox()
  }
- return {mesh,shape}
+ // Evaluate the same longitudinal profile for digit stops and the
+ // section view. Stop at the end plane before the recessed suction cup.
+ function profile(h,length,radius,color){
+  if(h<0||h>length)return 0
+  let lo=0,hi=rows.length-1
+  if(!natural)hi-=4
+  while(hi-lo>1){
+   const mid=(lo+hi)>>1,q=rows[mid]
+   if(q.t*radius+q.u*length<h)lo=mid
+   else hi=mid
+  }
+  const a=rows[lo],b=rows[hi],f=(h-a.t*radius-a.u*length)/((b.t-a.t)*radius+(b.u-a.u)*length)
+  if(color)color.copy(a.c).lerp(b.c,f)
+  return radius*(a.r+(b.r-a.r)*f)
+ }
+ return {mesh,shape,profile,natural}
 }
 
 // Original bedside instruments, in the same units as the posed figure.
@@ -68223,7 +68635,7 @@ function makeInstruments(T){
   if(glossy)mat.customProgramCacheKey=()=> 'brushed-ward'
   return materials[kind]=mat
  }
- function build(i){
+ function build(i,natural=false){
   const root=new T.Group(),joints=[],drive=[]
   function part(x=0,y=0,z=0,parent=root){
    const node=new T.Group()
@@ -68574,7 +68986,7 @@ function makeInstruments(T){
    }
    drive.push((t,p)=>{tip.scale.set(1-.1*p,1+.035*p,1+.068*p);sleeve.position.x=-1.23*p})
   }else if(i===25){
-   const mould=makeSiliconeMesh(T)
+   const mould=makeSiliconeMesh(T,natural)
    base.add(mould.mesh)
    mould.mesh.rotation.y=Math.PI/2
    drive.push((t,p)=>{
@@ -68877,7 +69289,11 @@ function makeInstruments(T){
   root.name='Instrument '+i
   return {root,animate}
  }
- function get(i){if(!cache.has(i))cache.set(i,build(i));return cache.get(i)}
+ function get(i,natural=false){
+  const key=i===25&&natural?'25/natural':i
+  if(!cache.has(key))cache.set(key,build(i,natural))
+  return cache.get(key)
+ }
  return {get}
 }
 
@@ -68898,11 +69314,12 @@ function makeToolStudio(T,kit){
   const dt=clamp(t-info.last,0,65)
   info.last=t
   if(play)info.clock+=dt
-  const u=info.clock,key=[i,yaw,pitch,zoom,roll,u].join('/')
+  const natural=i===25&&typeof s!=='undefined'&&!!s.workshop?.[25]?.natural
+  const u=info.clock,key=[i,natural,yaw,pitch,zoom,roll,u].join('/')
   if(key===info.drawn)return
   const ctx=view.getContext('2d')
   if(!ctx||ctx.isContextLost?.())return
-  const model=kit.get(i),obj=model.root,owner=obj.parent
+  const model=kit.get(i,natural),obj=model.root,owner=obj.parent
   v.copy(obj.position);axis.copy(obj.quaternion)
   scene.add(obj);obj.position.set(0,0,0);obj.quaternion.identity()
   const span=view.width/view.height
@@ -74597,13 +75014,251 @@ function makeProbes(T,model,patient,props,controls,touch){
  return {place,choose,toggle,remove,discard,adjust,hydrate,follow,ids,get selected(){return selected}}
 }
 </script>
-<script>// Guided silicone tool. Store controls in the workbench and retain
+<script>// Orthographic intervals of the actual bent, squeezed mesh. The bin
+// index changes only with the local shape, never as the contact moves.
+// Query either along local X for a palm/sole, or Y for a thigh.
+function makeMouldEnvelope(){
+ const bins=[],result={fit,interval,overlap,lo:0,hi:0}
+ const d={},e={},f={},front=new Float64Array(48*57),back=front.slice()
+ let stamp=0,visited=new Uint32Array()
+ let cache,version=-1,mode=-1,P,I,U,X
+ function fit(geometry,lateral=false){
+  const attr=geometry.attributes.position
+  if(cache===attr&&version===attr.version&&mode===lateral)return
+  cache=attr;version=attr.version;mode=lateral
+  P=attr.array;I=geometry.index.array
+  if(visited.length<I.length)visited=new Uint32Array(I.length)
+  X=lateral?1:0;U=1-X
+  for(const b of bins)if(b)b.length=0
+  front.fill(-Infinity);back.fill(-Infinity)
+  for(let k=0;k<I.length;k+=3){
+   const i=3*I[k],j=3*I[k+1],l=3*I[k+2]
+   const a=P[i+U],b=P[j+U],c=P[l+U]
+   const d=P[i+2],e=P[j+2],f=P[l+2]
+   const far=Math.max(P[i+X],P[j+X],P[l+X]),near=-Math.min(P[i+X],P[j+X],P[l+X])
+   const first=Math.floor(Math.min(a,b,c))+24,last=Math.floor(Math.max(a,b,c))+24
+   for(let v=Math.floor(Math.min(d,e,f))+4,end=Math.floor(Math.max(d,e,f))+4;v<=end;v++){
+    for(let u=first;u<=last;u++){
+     const cell=48*v+u
+     const bin=bins[cell]??=[]
+     bin.push(k)
+     if(far>front[cell])front[cell]=far
+     if(near>back[cell])back[cell]=near
+    }
+   }
+  }
+ }
+ function interval(u,v){
+  if(Math.abs(u)>23||v< -3||v>52)return false
+  const bin=bins[48*(Math.floor(v)+4)+Math.floor(u)+24]
+  if(!bin?.length)return false
+  let lo=Infinity,hi=-Infinity
+  for(let h=0;h<bin.length;h++){
+   const k=bin[h],i=3*I[k],j=3*I[k+1],l=3*I[k+2]
+   const a=P[i+U],b=P[j+U],c=P[l+U]
+   if(a>u&&b>u&&c>u||a<u&&b<u&&c<u)continue
+   const d=P[i+2],e=P[j+2],f=P[l+2]
+   if(d>v&&e>v&&f>v||d<v&&e<v&&f<v)continue
+   const det=(b-a)*(f-d)-(c-a)*(e-d)
+   if(Math.abs(det)<1e-10)continue
+   const s=((u-a)*(f-d)-(v-d)*(c-a))/det
+   const t=((v-d)*(b-a)-(u-a)*(e-d))/det
+   if(s<0||t<0||s+t>1)continue
+   const x=P[i+X]+s*(P[j+X]-P[i+X])+t*(P[l+X]-P[i+X])
+   if(x<lo)lo=x
+   if(x>hi)hi=x
+  }
+  result.lo=lo;result.hi=hi
+  return hi>lo
+ }
+ // A curved support can enter the centre of a coarse face without
+ // enclosing a vertex. Project both faces along the contact normal.
+ // Separation is linear over the common polygon. Its extrema occur
+ // at a contained corner or at the crossing of two projected edges.
+ function corner(p,a,b,c,sign){
+  const by=b.y-a.y,bz=b.z-a.z,cy=c.y-a.y,cz=c.z-a.z
+  const det=by*cz-bz*cy
+  if(Math.abs(det)<1e-10)return -Infinity
+  const y=p.y-a.y,z=p.z-a.z
+  const s=(y*cz-z*cy)/det,t=(by*z-bz*y)/det
+  if(s<0||t<0||s+t>1)return -Infinity
+  return sign*(a.x-p.x+s*(b.x-a.x)+t*(c.x-a.x))
+ }
+ function crossing(a,b,d,e,sign){
+  const y=b.y-a.y,z=b.z-a.z,u=e.y-d.y,v=e.z-d.z
+  const det=y*v-z*u
+  if(Math.abs(det)<1e-10)return -Infinity
+  const dy=d.y-a.y,dz=d.z-a.z
+  const s=(dy*v-dz*u)/det,t=(dy*z-dz*y)/det
+  if(s<0||s>1||t<0||t>1)return -Infinity
+  return sign*(d.x-a.x+t*(e.x-d.x)-s*(b.x-a.x))
+ }
+ function edge(a,b,sign){
+  return Math.max(crossing(a,b,d,e,sign),crossing(a,b,e,f,sign),crossing(a,b,f,d,sign))
+ }
+ function read(p,k){p.x=P[k+X];p.y=P[k+U];p.z=P[k+2]}
+ function overlap(a,b,c,sign,best){
+  const lo=Math.min(a.y,b.y,c.y),hi=Math.max(a.y,b.y,c.y)
+  const min=Math.min(a.z,b.z,c.z),max=Math.max(a.z,b.z,c.z)
+  const near=Math.min(sign*a.x,sign*b.x,sign*c.x)
+  const horizon=sign>0?front:back
+  const u0=Math.max(0,24+Math.floor(lo)),u1=Math.min(47,24+Math.floor(hi))
+  const v0=Math.max(0,4+Math.floor(min)),v1=Math.min(56,4+Math.floor(max))
+  if(++stamp>0xffffffff){visited.fill(0);stamp=1}
+  for(let v=v0;v<=v1;v++)for(let u=u0;u<=u1;u++){
+   const cell=48*v+u
+   if(horizon[cell]-near<=best)continue
+   const bin=bins[cell]
+   for(let h=0;h<bin.length;h++){
+    const k=bin[h]
+    if(visited[k]===stamp)continue
+    visited[k]=stamp
+    const i=3*I[k],j=3*I[k+1],l=3*I[k+2]
+    if(Math.max(sign*P[i+X],sign*P[j+X],sign*P[l+X])-near<=best)continue
+    read(d,i);read(e,j);read(f,l)
+    if(Math.max(d.y,e.y,f.y)<lo||Math.min(d.y,e.y,f.y)>hi||
+       Math.max(d.z,e.z,f.z)<min||Math.min(d.z,e.z,f.z)>max)continue
+    best=Math.max(best,corner(a,d,e,f,sign),corner(b,d,e,f,sign),corner(c,d,e,f,sign),
+     corner(d,a,b,c,-sign),corner(e,a,b,c,-sign),corner(f,a,b,c,-sign),
+     edge(a,b,sign),edge(b,c,sign),edge(c,a,sign))
+   }
+  }
+  return best
+ }
+ return result
+}
+
+// Guided silicone tool. Store controls in the workbench and retain
 // physical anchors only for the current interaction.
 const siliconeSites={vagina:'阴道',mouth:'口腔',hand2:'左手',hand1:'右手',foot6:'左足',foot5:'右足'}
-function makeSilicone(T,model,patient,points){
+// Two independent envelopes. Friction is measured at the live contact;
+// a display update, a change of size or a blocked stroke supplies none.
+function makeContactCycle(emit){
+ const make=(beats,recovery)=>({beats,recovery,value:0,age:-1,next:0,wave:0,cool:false})
+ const actor=make([0,508,1092,1760,2510],4540)
+ const pump=make([0,305,682,1164,1750],3510)
+ const channels=[actor,pump]
+ let idle=0,last=null
+ function allowed(c,channel){
+  return !!c?.limit&&(channel===pump||!c.detached&&s.motion&&!isDown()&&!cut(0))
+ }
+ function reset(q){
+  q.value=q.wave=q.next=0;q.age=-1;q.cool=false
+ }
+ function clear(){
+  reset(actor);reset(pump);idle=0;last=null
+ }
+ function trigger(c,q){
+  if(q.age>=0||!allowed(c,q))return false
+  q.age=q.next=0;q.value=1;q.cool=false
+  return true
+ }
+ function slide(c,d){
+  if(!(d>0))return
+  idle=0
+  const progress=c.travel/(c.limit||1)
+  for(const q of channels){
+   if(q.age>=0||!allowed(c,q))continue
+   const gain=q===pump?.71+.29*c.cfg.degree/100:
+    (c.key==='vagina'?1:c.key==='mouth'?.84:c.id<3?.54:.4)*(.76+.38*progress)
+   q.value=Math.min(1,q.value+gain*d/(q===actor?162:231))
+   if(q.value===1)trigger(c,q)
+  }
+ }
+ function step(t,c){
+  const dt=last==null?0:clamp(t-last,0,150)
+  last=t;idle+=dt
+  for(const q of channels){
+   if(!allowed(c,q)){reset(q);continue}
+   if(q.age<0){
+    if(idle>1650)q.value=Math.max(0,q.value-dt*(q===actor?.000068:.000047))
+    continue
+   }
+   q.age+=dt
+   if(q.age>=q.recovery){reset(q);continue}
+   const duration=q===actor?455:254
+   while(q.next<q.beats.length&&q.age>=q.beats[q.next]){
+    const amplitude=1-.137*q.next++
+    if(q===actor)contactResponse.peak(c,amplitude)
+    else emit(c,amplitude)
+   }
+   const u=clamp((q.age-q.beats[q.next-1])/duration,0,1)
+   q.wave=Math.sin(Math.PI*u)**2*(1-.137*(q.next-1))
+   q.cool=q.age>=q.beats.at(-1)+duration
+   q.value=1-q.age/q.recovery
+  }
+  return dt
+ }
+ return {actor,pump,channels,allowed,trigger,clear,slide,step,
+  get active(){return actor.age>=0||pump.age>=0}}
+}
+function makeSilicone(T,model,patient,points,loose){
  const V=T.Vector3,axis=new V(),normal=new V(),cross=new V(),centre=new V()
  const up=new V(),along=new V(),target=new V(),basis=new T.Matrix4()
- let mould=null,contact=null,hand=null,error=''
+ const moulds=[],edgeDir=new V()
+ let mould=null,contact=null,hand=null,error='',load=null
+ const cycle=makeContactCycle(release)
+ const source={pos:new V(),normal:new V()}
+ const tint={color:'#fff2d5',opacity:94,mu:.82,jet:true}
+ let runoff=null,reservoir=0,film=0,flowStep=0
+ function spurt(amount){
+  if(!runoff){
+   // Keep this short-lived fluid separate from the solution tool,
+   // its reservoirs, dyes, corrosives, undo history and save data.
+   runoff=makeRunoff(T,patient,points,model,null,null,{capacity:25,life:.46})
+  }
+  for(let i=0;i<4;i++){
+   const drop=runoff.emit(source,tint,amount*(.036-.006*i),null,true)
+   if(!drop)continue
+   drop.skip=0
+   const speed=(1.12+amount*2.84)*(1-i*.135)
+   drop.v.multiplyScalar(.124).addScaledVector(source.normal,speed)
+   drop.pos.addScaledVector(source.normal,.184*(3-i))
+  }
+ }
+ function release(c,amount){
+  if(!mould?.mesh.visible)return
+  if(!c.id){
+   // An enclosed tip cannot spray into the room. The section owns
+   // the intraluminal flow. Only excess at a rim can run outwards.
+   reservoir=Math.min(1,reservoir+.31*amount)
+   return
+  }
+  const m=mould.mesh,P=m.geometry.attributes.position
+  source.pos.fromBufferAttribute(P,0).applyQuaternion(m.quaternion).add(m.position)
+  // Follow the tangent of the bent tip, not the grip's axis.
+  const r=Math.hypot(c.bx,c.by)||1,a=r*c.amount/c.length
+  source.normal.set(c.bx*Math.sin(a)/r,c.by*Math.sin(a)/r,-Math.cos(a))
+   .applyQuaternion(m.quaternion).normalize()
+  spurt(amount)
+ }
+ function trigger(q){
+  if(!cycle.trigger(contact,q))return false
+  wake()
+  return true
+ }
+ function pulse(t,inside=false){
+  const c=contact
+  if(!c&&!runoff?.active.length&&!runoff?.sheet.films)return
+  const dt=cycle.step(t,c)
+  if(c&&!c.id&&(reservoir||film)){
+   const exposed=footSoft(c.radius*1.65,0,c.travel)
+   if(exposed&&reservoir>.09&&!inside&&t>=flowStep){
+    const dose=Math.min(reservoir,.18)*exposed
+    if(dose>.018){
+     source.normal.copy(axis).multiplyScalar(.38).addScaledVector(normal,-.72).normalize()
+     source.pos.copy(centre).addScaledVector(source.normal,c.radius+.35)
+     spurt(dose*1.15);reservoir-=dose;flowStep=t+195
+    }
+   }
+   reservoir=Math.max(0,reservoir-dt*.000074)
+   film=lerp(film,reservoir,1-Math.exp(-dt/123))
+   if(film<.001&&!reservoir)film=0
+   if(c.key==='vagina')load.fluid(film,cycle.pump.wave)
+  }
+  if(runoff&&!inside&&(runoff.active.length||runoff.sheet.films||runoff.drops.visible))
+   runoff.update(dt,null)
+ }
  const unavailable='此部位当前无法接触。'
  function wake(){
   // Re-pose the affected area once. A parked grip must still allow
@@ -74613,16 +75268,30 @@ function makeSilicone(T,model,patient,points){
   restIsland.epoch++
  }
  function tissue(k,r=0,depth=0){
+  bodyTissue.seatThighs=r?seatThighs:null
   if(bodyTissue.inlet===k&&bodyTissue.shaft===r&&bodyTissue.canalDepth===depth)return
   bodyTissue.setInlet(k,r,depth)
   restIsland.epoch++
  }
- function hold(edge){
-  if(hand===edge)return
-  if(hand)delete hand.toolGrip
-  hand=edge
-  if(edge)edge.toolGrip={curl:.56,stop:fingerStop}
-  wake()
+ function hold(edge,c){
+  if(hand!==edge){
+   if(hand)delete hand.toolGrip
+   hand=edge
+   if(edge)edge.toolGrip={curl:0,stop:fingerStop,pads:new Float32Array(5)}
+   wake()
+  }
+  if(!edge)return
+  const grip=edge.toolGrip
+  // Cover the actual span of the five rays, not a single grip radius.
+  // The tip can slide clear of the index while the other fingers hold.
+  for(let i=0;i<5;i++){
+   const root=c.id<3?c.roots?.[i]:edge.foot?.contacts[i][0]
+   const h=c.amount+(root?target.subVectors(root,centre).dot(axis):0)
+   const width=mould.profile(h,c.length,c.radius)
+   const cover=footSoft(-2,2,h)*footSoft(c.length+2,c.length-2,h)
+   grip.pads[i]=lerp(.28,clamp(1.21-.104*width,.56,1),cover)
+  }
+  grip.curl=clamp(1.14-c.radius*.118,.68,.94)
  }
  function fingerStop(X,Y,Z,seg,r,bend,curl,sample){
   if(!contact||bend<=-.1)return bend
@@ -74632,11 +75301,13 @@ function makeSilicone(T,model,patient,points){
    let nearest=Infinity
    // Test both the pad and its phalanx. An endpoint alone can pass
    // to the far side of the shaft while the bone crosses its centre.
-   for(let f=.45;f<=1.01;f+=.55){
+   for(let f=.25;f<=1;f+=.25){
     const x=lerp(X,seg.x,f)-centre.x,y=lerp(Y,seg.y,f)-centre.y,z=lerp(Z,seg.z,f)-centre.z
-    const d=clamp(x*axis.x+y*axis.y+z*axis.z,radius-amount,length-amount-radius)
-    const w=d>length-amount-1.5*radius?1.42:1
-    nearest=Math.min(nearest,Math.hypot(x-d*axis.x,y-d*axis.y,z-d*axis.z)-w*radius-.94*r)
+    const d=clamp(x*axis.x+y*axis.y+z*axis.z,.42*radius-amount,length-amount-.4*radius)
+    const w=mould.profile(d+amount,length,radius)
+    const a=normal.x*x+normal.y*y+normal.z*z-contact.bx*.5*d*d/length
+    const b=cross.x*x+cross.y*y+cross.z*z-contact.by*.5*d*d/length
+    nearest=Math.min(nearest,Math.hypot(a/.94,b*.94,x*axis.x+y*axis.y+z*axis.z-d)-w-1.11*r)
    }
    return nearest
   }
@@ -74655,15 +75326,22 @@ function makeSilicone(T,model,patient,points){
  }
  function remove(reason=''){
   if(contact){
-   if(contact.key==='vagina')tissue(0)
+   if(contact.key==='vagina'){tissue(0);load?.drive(null)}
    if(contact.key==='mouth')wake()
    if(hand)hold(null)
    if(mould)mould.mesh.visible=false
   }
+  stop()
   contact=null;error=reason
  }
+ function stop(reset=false){
+  cycle.clear();reservoir=film=flowStep=0
+  load?.fluid(0,0)
+  if(reset){runoff?.clear();contactResponse.reset()}
+ }
  function locate(q){
-  if(!q||q.item||q.loose||q.cap)return ''
+  if(!q||q.item||q.cap)return ''
+  if(q.loose)return q.loose.key==='uterus'?'vagina':''
   if(q.silicone)return contact?.key||''
   const {x,y,region:id}=q
   if((id===1||id===2)&&y>=joints[id][2]-1)return 'hand'+id
@@ -74674,60 +75352,79 @@ function makeSilicone(T,model,patient,points){
  }
  function blocked(key,id){
   if(key==='vagina'){
+   if(outsideBody('uterus'))return s.loose?.uterus&&!s.loose.uterus.gone&&loose?.pieces.get('uterus')?'':unavailable
    if(dressFit(s.outfit).visibleBottom!=='none'||s.tights)return '请先在「服装」中脱下下装、内裤和连裤袜。'
    const d=bodyShift(278)
-   if(!d||d.gone||bodyShift(252)!==d||outsideBody('uterus'))return unavailable
+   if(!d||d.gone||bodyShift(252)!==d)return unavailable
   }else if(id){
-   const c=rig[id]?.main
-   if(!c||c.free||c.gone||c.nodes.at(-1)?.by!==joints[id][3])return unavailable
+   const c=rig[id]?.parts.at(-1)
+   if(!c||c.gone||c.nodes.at(-1)?.by!==joints[id][3])return unavailable
    const piece=s.footwear?.[id-5]
    if(id>=5&&piece?.shoe&&piece.shoe!=='none')return '请先在「服装」中脱下这只脚的鞋。'
   }
   return ''
  }
+ function padAnchor(id){
+  // The distal chain changes owner at a cut, but this material
+  // coordinate stays on the same palm, metatarsals or pelvic floor.
+  if(!id)target.set(314,280,3.24)
+  else{
+   const by=joints[id][2],x=bindX(id,by)
+   if(id<3)target.set(x+side(id),by+22,-5)
+   else target.set(x,by+54,13)
+  }
+  const q=points.closest(target,9,region=>region===(id||3),true)
+  return q&&points.contact(q)
+ }
+ function useMould(natural){
+  const i=+!!natural
+  if(mould&&mould===moulds[i])return
+  if(mould){mould.mesh.visible=false;model.remove(mould.mesh)}
+  mould=moulds[i]??=makeSiliconeMesh(T,!!i)
+  const {mesh}=mould
+  mesh.userData.silicone=true
+  mesh.userData.pick=()=>({silicone:true})
+  mesh.name='假阳具';mesh.visible=false
+  model.add(mesh)
+ }
  function attach(key,cfg){
   if(!Object.hasOwn(siliconeSites,key))return false
   const id=Number(key.slice(-1))||0,reason=blocked(key,id)
-  if(reason){remove(reason);return false}
+  if(reason){error=reason;return false}
+  error=''
   if(contact?.key===key)return true
-  remove()
   let anchor
-  if(key!=='mouth'){
-   // Acquire the pad in the bind atlas once. Keep using the material
-   // triangle as the palm, metatarsals or pelvis turn in world space.
-   if(!id)target.set(314,280,3.24)
-   else{
-    const w=rig[id].main.edges.at(-1).a
-    if(id<3)target.set(w.bx+side(id),w.by+22,-5)
-    else target.set(w.bx,w.by+54,13)
-   }
-   const q=points.closest(target,9,region=>region===(id||3),true)
-   anchor=q&&points.contact(q)
-   if(!anchor){remove(unavailable);return false}
+  const out=key==='vagina'&&outsideBody('uterus')
+  if(key!=='mouth'&&!out){
+   anchor=padAnchor(id)
+   if(!anchor){error=unavailable;return false}
   }
-  if(!mould){
-   mould=makeSiliconeMesh(T)
-   mould.mesh.userData.silicone=true
-   mould.mesh.userData.pick=()=>({silicone:true})
-   mould.mesh.name='假阳具'
-   mould.mesh.visible=false
-   model.add(mould.mesh)
+  remove()
+  if(key==='vagina'){
+   const part=patient.organs.part('uterus')
+   load=part.canal.load??=makeCanalLoad(part)
   }
-  contact={key,id,anchor,cfg,amount:0,limit:0,travel:0,waiting:0}
+  contact={key,id,anchor,cfg,amount:0,limit:0,travel:0,waiting:0,loose:out,bx:0,by:0}
   if(key==='mouth')wake()
   pose()
+  if(contact&&contact.limit)contactResponse.excite(contact,1.1)
   return !!contact
  }
  function prepare(){
   if(contact?.key==='mouth'){
    // Use the same opening request as a seated probe. The live interior
    // supplies its frame, clearance and the first solid along this path.
-   const size=.88+.12*contact.cfg.degree/100
+   const c=contact,k=c.cfg.degree/100,r=2.13+.95*k
+   const at=mould.profile(Math.min(c.length,c.travel+.36*r),c.length,r)
+   const target=clamp(.51+.17*at+.038*footSoft(0,6,c.travel)+.027*cycle.actor.wave,.64,1)
+   c.opening=lerp(c.opening??(.81+.14*k),target,.52)
+   const size=c.opening
    patient.face.inlet=Math.max(patient.face.inlet||0,size)
   }
  }
  function oral(c,radius){
   const I=patient.interior,p=I?.find('mouth')
+  c.detached=!!cut(0)
   if(!p){
    mould.mesh.visible=false
    c.travel=c.amount=c.limit=0
@@ -74739,43 +75436,246 @@ function makeSilicone(T,model,patient,points){
   normal.copy(p.y)
   // Allow a small radial compression. Never ignore the actual stop
   // when the opening narrows or the moving interior obstructs it.
-  c.radius=Math.max(radius*.86,Math.min(radius,cap-.075))
+  const peak=mould.natural?1.039:1.014
+  c.radius=Math.max(radius*.84,Math.min(radius,(cap-.075)/peak))
   c.limit=Math.min(12,p.limit)
-  c.travel=I.travel(p,centre,axis,c.radius,c.limit*c.cfg.depth/100)
+  c.travel=I.travel(p,centre,axis,c.radius*peak,c.limit*c.cfg.depth/100)
   c.amount=c.travel
   return true
  }
+ function compression(){
+  const [a,b]=bodyTissue.pelvic
+  return Math.min(a.contactRange*(1-a.spread),b.contactRange*(1-b.spread))
+ }
+ function flexLimit(){
+  const [a,b]=bodyTissue.pelvic
+  return 1-.8*Math.max(a.adduct,b.adduct)
+ }
+ function ventralLift(){
+  const [l,r]=bodyTissue.pelvic
+  return 4.5*Math.max(l.ventral,r.ventral)
+ }
  function pelvic(c,radius){
   const d=bodyShift(278),[left,right]=bodyTissue.pelvic
-  centre.copy(c.anchor.pos)
+  c.detached=c.loose||d!==trunk.upper
   // The inner end follows the muscular canal in organ-model.js. Stop
   // short of the cervix. The external portion can bend at the rim.
-  const shift=.16*(left.offset.x+right.offset.x)+.24*(left.pinch-right.pinch)
-  bodyPoint(target,d,314+shift,255.5,.66+.2*(left.offset.z+right.offset.z))
+  if(c.loose){
+   const {mesh,part}=loose.pieces.get('uterus')
+   const {center}=part
+   centre.set(0,264.22,3.24).sub(center).applyMatrix4(mesh.matrix)
+   target.set(0,255.5,.56).sub(center).applyMatrix4(mesh.matrix)
+   normal.set(0,0,1).transformDirection(mesh.matrix)
+  }else{
+   centre.copy(c.anchor.pos)
+   const shift=.16*(left.offset.x+right.offset.x)+.24*(left.pinch-right.pinch)
+   bodyPoint(target,d,314+shift,255.5,.66+.2*(left.offset.z+right.offset.z))
+   bodyVector(normal,d,0,0,1,false,278);centre.addScaledVector(normal,ventralLift())
+  }
   axis.subVectors(centre,target)
-  const span=axis.length()
+  const span=Math.max(.01,axis.length())
   c.limit=clamp(span,0,Math.min(28,c.length-5.4*radius))
   axis.normalize()
-  bodyVector(normal,d,0,0,1,false,278)
-  const pinch=.5*(left.pinch+right.pinch)
-  c.radius=Math.min(radius,2.88-.23*pinch)
+  const pinch=c.loose?0:.5*(left.pinch+right.pinch)
+  c.radius=Math.min(radius,2.88-.23*pinch)*(1-.039*cycle.actor.wave)
   c.travel=c.amount=c.limit*c.cfg.depth/100
-  tissue(c.radius/3*footSoft(0,3.1,c.travel),c.radius/3,c.travel/Math.max(.01,span))
+  if(c.loose)tissue(0)
+  else tissue(c.radius/3*footSoft(0,3.1,c.travel),c.radius/3,c.travel/span)
+  load.drive(c,span,mould)
  }
 
+
+ // The collision pass caches the finger roots in world space. A loose
+ // hand can be moved by the last constraint, or dragged between physics
+ // steps. Read the joint coordinates in the current wrist frame instead.
+ function palmRoots(c,edge){
+  if(!edge.contacts)return
+  const {a,b,id}=edge
+  const z=nodeHeight(id,a),dz=nodeHeight(id,b)-z
+  const roll=(edge.roll??c.anchor.chain.roll??0)+(edge.mount||0)
+  const cr=Math.cos(roll),sr=Math.sin(roll)
+  edgeDir.set(along.y,-along.x,0)
+  if(edgeDir.lengthSq()<1e-8)edgeDir.set(1,0,0)
+  edgeDir.normalize()
+  up.crossVectors(edgeDir,along)
+  const roots=c.roots??=Array.from({length:5},()=>new V())
+  for(let i=0;i<5;i++){
+   const p=edge.contacts[i].root
+   roots[i].set(lerp(a.x,b.x,p.k),lerp(a.y,b.y,p.k),z+dz*p.k)
+    .addScaledVector(edgeDir,p.u*cr-p.v*sr).addScaledVector(up,p.u*sr+p.v*cr)
+  }
+  return roots
+ }
+ // The clothing solver has just welded both sides. Its coordinates
+ // include the carrier offset, but not the final pelvic rotation.
+ // Cache only faces belonging to this support. A cut, a change of
+ // clothing or a new distal chain may replace the surface indices.
+ const patches=[]
+ function patch(id,strip,first,end){
+  const surface=patient.surfaceIndex,key=strip?id+7:id
+  let bank=patches[key]
+  if(bank?.version===surface.version&&bank.strip===strip)return bank
+  const vertices=[],faces=[],index=new Map(),indices=surface.triangles
+  const allowed=strip?new Set():null
+  if(strip)for(const row of strip)for(const i of row)allowed.add(i)
+  // The toes and heel meet an older, coarser sole. Include the
+  // connecting triangles on both sides of that row of vertices.
+  const bind=patient.mesh.geometry.attributes.bindPoint
+  const inside=i=>{
+   if(allowed)return allowed.has(i)
+   const h=bind.getY(i)
+   return (id>=5||h<=295.8)&&(i>=first&&i<end||h>=joints[id][2]-2)
+  }
+  function point(i){
+   let p=index.get(i)
+   if(!p){
+    p={k:3*i,x:0,y:0,z:0,mask:0}
+    vertices.push(p);index.set(i,p)
+   }
+   return p
+  }
+  for(const bin of surface.bins())if(bin.id===id)for(const j of bin.list){
+   const a=indices[j],b=indices[j+1],c=indices[j+2]
+   if(inside(a)||inside(b)||inside(c))faces.push(point(a),point(b),point(c))
+  }
+  return patches[key]={version:surface.version,strip,vertices,faces}
+ }
+ function project(bank,P,p,x,y,z,from,to,width){
+  const {vertices}=bank
+  let changed=false
+  for(let i=0;i<vertices.length;i++){
+   const a=vertices[i],k=a.k,dx=P[k]-p.x,dy=P[k+1]-p.y,dz=P[k+2]-p.z
+   const u=x.x*dx+x.y*dy+x.z*dz,v=y.x*dx+y.y*dy+y.z*dz,w=z.x*dx+z.y*dy+z.z*dz
+   if(a.x!==u||a.y!==v||a.z!==w)changed=true
+   a.x=u;a.y=v;a.z=w
+   a.mask=(a.z<from?1:a.z>to?2:0)|(a.y< -width?4:a.y>width?8:0)
+  }
+  return changed
+ }
+ const guide={origin:new V(),u:new V(),v:new V(),w:new V(),gravity:new V(),samples:new Float64Array(4*52)}
+ function seatThighs(P,bands){
+  const c=contact
+  if(!c||c.key!=='vagina'||c.loose||!c.anchor?.anchor||!mould)return
+  const d=bodyShift(278),[l,r]=bodyTissue.pelvic
+  if(!d||d.gone)return
+  const {origin,u,v,w,gravity,samples}=guide
+  points.place(c.anchor.anchor,P,origin);origin.z+=ventralLift()
+  const shift=.16*(l.offset.x+r.offset.x)+.24*(l.pinch-r.pinch)
+  w.set(314+shift+d.x,255.5+d.y,.66+.2*(l.offset.z+r.offset.z)+d.z)
+  w.subVectors(origin,w)
+  const k=c.cfg.degree/100,R=Math.min(2.13+.95*k,2.88-.115*(l.pinch+r.pinch))*(1-.039*cycle.actor.wave)
+  const length=32+14*k,amount=Math.min(w.length(),28,length-5.4*(2.13+.95*k))*c.cfg.depth/100
+  w.normalize()
+  u.set(0,0,1).projectOnPlane(w).normalize()
+  v.crossVectors(w,u)
+  bodyVector(gravity,d,0,0,1,true,278)
+  const flex=.1+.65*(1-k)**2,bx=Math.max(.11,.47-u.dot(gravity)*flex),by=-v.dot(gravity)*flex*flexLimit()
+  const confined=compression()
+  mould.shape(length,R,amount,bx,by,footSoft(0,3,amount)*.055,false,cycle.pump.wave,confined)
+  envelope.fit(mould.mesh.geometry,true)
+  for(const id of [5,6]){
+   const strip=bands[id],sign=side(id)
+   const fold=footSoft(.57,.94,bodyTissue.pelvic[id-5].flex)
+   // Either thigh can rotate the shared inlet towards the opposite
+   // side. Shorten both transitions, retaining an immobile first row.
+   const size=lerp(1444,820,fold),fade=lerp(12,7,footSoft(.57,.94,Math.max(l.flex,r.flex)))
+   // Keep the largest reaction at each axial station. A dense ring
+   // of vertices must not exert a larger force than a sparse one.
+   samples.fill(0)
+   let start=52,end=0
+   for(let h=1;h<strip.length;h++){
+    const row=strip[h]
+    for(let j=0;j<row.length;j++){
+     const i=row[j]*3,dx=P[i]-origin.x,dy=P[i+1]-origin.y,dz=P[i+2]-origin.z
+     const y=dx*v.x+dy*v.y+dz*v.z
+     if(Math.abs(y)>18)continue
+     const z=dx*w.x+dy*w.y+dz*w.z
+     if(z<2.2||z>length-amount+2)continue
+     const x=dx*u.x+dy*u.y+dz*u.z
+     if(!envelope.interval(x,z+amount))continue
+     if(sign*y>(sign>0?envelope.hi:-envelope.lo)+.1)continue
+     const need=.248+sign*((sign>0?envelope.hi:envelope.lo)-y)
+     const n=Math.floor(z),s=4*n
+     if(need<=samples[s])continue
+     samples[s]=Math.min(19,need);samples[s+1]=P[i];samples[s+2]=P[i+1];samples[s+3]=P[i+2]
+     start=Math.min(start,n);end=Math.max(end,n)
+    }
+   }
+   const bank=patch(id,strip),{faces}=bank
+   const base=target.copy(origin).addScaledVector(w,-amount)
+   project(bank,P,base,v,u,w,amount+2.2,length+2,2.5*R+length*Math.abs(bx)*.5)
+   for(let j=0;j<faces.length;j+=3){
+    const a=faces[j],b=faces[j+1],c=faces[j+2]
+    if(a.mask&b.mask&c.mask||Math.min(sign*a.x,sign*b.x,sign*c.x)>18)continue
+    const z=(a.z+b.z+c.z)/3-amount
+    if(z<2.2||z>length-amount+2)continue
+    const n=Math.floor(z),s=4*n
+    const limit=Math.max(-.1,samples[s]-.18)
+    const gap=envelope.overlap(a,b,c,sign,limit)
+    if(gap<=limit)continue
+    const need=gap+.18
+    samples[s]=Math.min(19,need)
+    for(let k=0;k<3;k++)samples[s+k+1]=(P[a.k+k]+P[b.k+k]+P[c.k+k])/3
+    start=Math.min(start,n);end=Math.max(end,n)
+   }
+   if(start>end)continue
+   // Spread the response over a smooth patch. Taper to zero at the
+   // shared stitch so the two sides can never pull the seam apart.
+   for(let h=1;h<strip.length;h++){
+    const row=strip[h]
+    for(let j=0;j<row.length;j++){
+     const i=3*row[j],x=P[i],y=P[i+1],z=P[i+2]
+     if(Math.abs((x-origin.x)*v.x+(y-origin.y)*v.y+(z-origin.z)*v.z)>41)continue
+     let load=0
+     for(let n=start*4;n<=end*4;n+=4){
+      if(samples[n]<=load)continue
+      const dx=x-samples[n+1],dy=y-samples[n+2],dz=z-samples[n+3]
+      const a=Math.max(0,1-(dx*dx+dy*dy+dz*dz)/size)
+      load=Math.max(load,samples[n]*a*a*a)
+     }
+     if(!load)continue
+     const f=sign*load*footSoft(0,fade,h)
+     P[i]+=v.x*f;P[i+1]+=v.y*f;P[i+2]+=v.z*f
+    }
+   }
+  }
+ }
+
+
  function pad(c,length,radius){
-  const id=c.id,isHand=id<3,edge=rig[id].main.edges.at(-1)
+  const id=c.id,isHand=id<3,chain=c.anchor.chain,edge=chain.edges.at(-1)
+  c.detached=isolatedSite(id,edge.b.by,chain)
   const {a,b}=edge
   normal.copy(c.anchor.normal)
   along.set(b.x-a.x,b.y-a.y,nodeHeight(id,b)-nodeHeight(id,a)).normalize()
-  if(!isHand){
-   // The virtual ankle axis runs obliquely through the sole. Use
-   // the axis of the metatarsal row even at full ankle extension.
-   const support=edge.foot?.ball
-   if(support?.length>1){
-    const l=support[0],r=support.at(-1)
-    if(l.a&&r.a)along.subVectors(r.a,l.a).cross(normal).normalize()
+  // Derive the transverse axis from the first and last digit roots.
+  // A single triangle can point down the wrist after a large roll.
+  const roots=isHand?palmRoots(c,edge):edge.foot?.contacts
+  if(roots?.length){
+   const index=isHand?roots[0]:roots[0][0]
+   const outer=isHand?roots[3]:roots[4][0]
+   edgeDir.subVectors(index,outer).normalize()
+   if(isHand){
+    const palm=up.crossVectors(along,edgeDir).normalize()
+    if(palm.dot(normal)<0)palm.negate()
+    if(palm.lengthSq()>.9)normal.copy(palm)
+    along.projectOnPlane(edgeDir).normalize()
+   }else{
+    along.crossVectors(edgeDir,normal).normalize()
+    if(along.dot(up.subVectors(roots[2][1],roots[2][0]))<0)along.negate()
    }
+  }
+  const pos=c.anchor.pos
+  const floor=belowBed(pos.x,pos.y,pos.z)?wardFloorZ:Math.max(mattressZ,footBed(pos.x,pos.y))
+  // A palm or sole pressed flat leaves no space underneath. Roll the
+  // support to the free side before the surface touches the mattress.
+  const sole=!isHand&&normal.z<-.45
+  const flat=footSoft((sole?4.48:2.31)*radius,(sole?3.43:.77)*radius,pos.z-floor+.9*radius*normal.z)
+  if(flat){
+   edgeDir.set(along.y,-along.x,0).normalize().multiplyScalar(side(id))
+   if(edgeDir.lengthSq()<.9)edgeDir.set(side(id),0,0)
+   if(edgeDir.dot(normal)<-.1)edgeDir.negate()
+   normal.lerp(edgeDir,flat).normalize()
   }
   axis.crossVectors(along,normal).normalize()
   if(axis.lengthSq()<.9)axis.set(1,0,0).projectOnPlane(normal).normalize()
@@ -74791,57 +75691,106 @@ function makeSilicone(T,model,patient,points){
   c.travel=c.limit*c.cfg.stroke/100
   c.amount=start+c.travel
   const sock=s.footwear?.[id-5]?.sock
-  const cloth=isHand?0:sock&&sock!=='none'?.54:s.tights?.21:0
+  const cloth=c.layer=isHand?0:sock&&sock!=='none'?.54:s.tights?.21:0
   centre.copy(c.anchor.pos).addScaledVector(normal,.9*radius+cloth)
+  if(!isHand&&roots?.length)centre.addScaledVector(along,2.83)
   // Roll the tangent away from the mattress before the tip can slip
   // below it. The contact remains on the original material point.
+  if(isHand&&roots?.length&&!flat){
+   centre.copy(roots[1]).lerp(roots[2],.5).addScaledVector(along,4.6)
+   centre.addScaledVector(normal,3.05+.94*radius)
+  }
   const level=belowBed(centre.x,centre.y,centre.z)?wardFloorZ:Math.max(mattressZ,footBed(centre.x,centre.y))
   const gap=c.gap=centre.z-level
   // Keep the same tangent through the whole stroke. Reserve space
   // for the rounded flared base when it is the lower end.
-  const room=Math.max(0,gap-(axis.z<0?2:1.16)*3.08)
-  const reach=isHand&&axis.z>0?16:38
+  const room=Math.max(0,gap-(axis.z<0?1.86:.48)*radius)
+  if(isHand&&axis.z>.12){
+   // Limit the stroke before rotating a shaft across the knuckles.
+   c.limit=Math.min(c.limit,Math.max(5.7,room/axis.z-start))
+   c.travel=c.limit*c.cfg.stroke/100;c.amount=start+c.travel
+  }
+  const reach=axis.z>0?start+c.limit:length-start
   if(Math.abs(axis.z)*reach>room){
    up.set(0,0,1).projectOnPlane(normal).normalize()
    along.crossVectors(normal,up).normalize()
+   if(along.lengthSq()<.9)along.copy(axis)
    if(along.dot(axis)<0)along.negate()
    const k=Math.sign(axis.z)*clamp(room/Math.max(.001,reach*up.z),0,1)
    axis.copy(up).multiplyScalar(k).addScaledVector(along,Math.sqrt(1-k*k)).normalize()
   }
-  if(isHand)hold(edge)
+  c.edge=edge
  }
  // A tangent through the middle of a cupped palm can pass through a
  // knuckle or the heel of the hand. Find the outer support of the
  // posed pad along the contact normal, including the flared stop.
- function palmSupport(c,bx,by){
-  const {handStart,handCount}=scanRefinement
-  const start=handStart+(c.id-1)*handCount/2
+ function padSupport(c,bx,by){
+  const {handStart,handCount,footStart,footCount}=scanRefinement
+  const palm=c.id<3,count=palm?handCount:footCount
+  const start=palm?handStart+(c.id-1)*count/2:footStart+(c.id-5)*count/2
   const P=patient.mesh.geometry.attributes.position.array
   const B=patient.mesh.geometry.attributes.bindPoint.array
   const length=c.length,r=c.radius
   let support=0
-  for(let j=3*start,end=j+1.5*handCount;j<end;j+=3){
-   if(B[j+1]>297)continue // leave the distal joints free to curl around the shaft
+  for(let j=3*start,end=j+1.5*count;j<end;j+=3){
+   if(palm&&B[j+1]>294||B[j+1]<c.anchor.chain.start)continue
    const dx=P[j]-centre.x,dy=P[j+1]-centre.y,dz=P[j+2]-centre.z
    const t=axis.x*dx+axis.y*dy+axis.z*dz,h=c.amount+t
    if(h<0||h>length)continue
    const bend=.5*t*t/length
    const y=cross.x*dx+cross.y*dy+cross.z*dz-by*bend
-   const stop=footSoft(1.19,.28,(length-h)/r)
-   const width=r*(.9+.93*stop)*Math.sqrt(footSoft(0,1,h/r))
+   if(Math.abs(y)>2.12*r)continue
+   const width=mould.profile(h,length,r)*(1+.088*Math.exp(-((t/(r*1.64))**2)))
    if(Math.abs(y)>=width)continue
    const x=normal.x*dx+normal.y*dy+normal.z*dz-bx*bend
-   const depth=x+Math.sqrt(width*width-y*y)
+   if(palm&&x>1.4)continue
+   const depth=x+Math.sqrt(width*width-y*y)*(1-.16*Math.exp(-((t/(r*1.64))**2)))
    if(depth>support)support=depth
   }
-  centre.addScaledVector(normal,clamp(support-.21,0,2.9*r))
+  centre.addScaledVector(normal,clamp(support-.022,0,5*r))
  }
+ const envelope=makeMouldEnvelope()
+ // Refine the rounded support against the actual triangles, including
+ // the tip, the asymmetric base and the layer between tool and foot.
+ function seatPad(mesh,c){
+  const palm=c.id<3,{handStart,handCount,footStart,footCount}=scanRefinement
+  const count=(palm?handCount:footCount)/2
+  const first=palm?handStart+(c.id-1)*count:footStart+(c.id-5)*count
+  const attrs=patient.mesh.geometry.attributes,P=attrs.position.array,B=attrs.bindPoint.array
+  const p=mesh.position,shape=mesh.geometry.attributes.position,start=c.anchor.chain.start
+  const bank=patch(c.id,null,first,first+count),{faces}=bank
+  const moved=project(bank,P,p,normal,cross,axis,-2,c.length+2,2.5*c.radius+c.length*Math.abs(c.by)*.5)
+  // Reuse a stationary support only while every projected corner,
+  // the contact chain and the deformed tool are identical.
+  if(moved||bank.shape!==shape||bank.revision!==shape.version||bank.start!==start){
+   envelope.fit(mesh.geometry)
+   // The hand can open out, but a clear finger on the far side
+   // must never pull the tool backwards through the palm.
+   let shift=palm?-.037:-Infinity
+   for(let j=0;j<faces.length;j+=3){
+    const a=faces[j],b=faces[j+1],d=faces[j+2]
+    if(a.mask&b.mask&d.mask||Math.max(a.x,b.x,d.x)< -2.4*c.radius)continue
+    if(Math.max(B[a.k+1],B[b.k+1],B[d.k+1])<start)continue
+    if(palm&&Math.min(a.x,b.x,d.x)>1.4)continue
+    shift=envelope.overlap(a,b,d,-1,shift)
+   }
+   bank.shape=shape;bank.revision=shape.version;bank.start=start;bank.clearance=shift
+  }
+  if(bank.clearance===-Infinity)return 0
+  const shift=bank.clearance+.037+c.layer
+  // When the foot lies flat the flare must roll to its free edge.
+  // The required clearance can exceed the radius of the flare itself.
+  const advance=clamp(shift,palm?0:-1.14*c.radius,palm?.87:4*c.radius)
+  centre.addScaledVector(normal,advance)
+  p.addScaledVector(normal,advance)
+  return advance
+ }
+
  function onSupport(mesh,c){
   // Check the actual bent surface, including the wider base. A small
-  // clearance error is taken up by the pad. Release a trapped tool
-  // instead of displacing the whole hand or passing through a bed.
+  // clearance error is taken up by the pad, never by moving the limb.
   const p=mesh.position,vertices=mesh.geometry.attributes.position.array
-  if(c.gap>c.length+3*c.radius)return true
+  if(c.gap>c.length+3*c.radius)return false
   let lift=0
   for(let i=0;i<vertices.length;i+=3){
    const a=vertices[i],b=vertices[i+1],d=vertices[i+2]
@@ -74850,17 +75799,25 @@ function makeSilicone(T,model,patient,points){
    const x=p.x+normal.x*a+cross.x*b+axis.x*d
    const y=p.y+normal.y*a+cross.y*b+axis.y*d
    const need=(belowBed(x,y,z)?wardFloorZ:mattressZ)-z
-   if(need>1.6)return false
    lift=Math.max(lift,need)
   }
   p.z+=lift;centre.z+=lift
-  return true
+  return lift>0
  }
  function pose(){
   const c=contact
   if(!c)return
-  const {key,id,cfg,anchor}=c,why=blocked(key,id)
-  if(why||anchor&&!points.read(anchor)){remove(why||unavailable);return}
+  const {key,id,cfg}=c,why=blocked(key,id)
+  if(why){remove(why);return}
+  if(key==='vagina'){
+   c.loose=outsideBody('uterus')
+   if(c.loose)c.anchor=null
+  }
+  if(id||key==='vagina'&&!c.loose){
+   if(!c.anchor||!points.read(c.anchor)||id&&c.anchor.chain!==rig[id].parts.at(-1))c.anchor=padAnchor(id)
+   if(!c.anchor||id&&!c.anchor.chain){remove(unavailable);return}
+  }
+  useMould(cfg.natural)
   const k=cfg.degree/100,length=c.length=32+14*k,radius=2.13+.95*k
   if(id)pad(c,length,radius)
   else if(key==='vagina')pelvic(c,radius)
@@ -74888,17 +75845,30 @@ function makeSilicone(T,model,patient,points){
     x+=d*normal.z;y+=d*cross.z
    }
   }
-  if(key==='vagina')x=Math.max(.11,x+.47)
-  if(palm)palmSupport(c,x,y)
+  if(key==='vagina'){x=Math.max(.11,x+.47);if(!c.loose)y*=flexLimit()}
+  c.bx=x;c.by=y
+  if(id)padSupport(c,x,y)
   mesh.position.copy(centre).addScaledVector(axis,-c.amount)
   const press=id?.085:footSoft(0,3,c.amount)*.055
-  mould.shape(length,c.radius,c.amount,x,y,press,!!id)
-  if(id&&!onSupport(mesh,c)){
-   remove('空间不足，请用「拖动」抬起'+siliconeSites[key]+'再试。')
-   return
+  const confined=key==='vagina'&&!c.loose?compression():0
+  mould.shape(length,c.radius,c.amount,x,y,press,!!id,cycle.pump.wave,confined)
+  if(id){
+   onSupport(mesh,c)
+   // Seating on the pad can lower the opposite end into the bed.
+   // Project the two constraints once more if that end moved down.
+   if(seatPad(mesh,c)*normal.z<0&&onSupport(mesh,c)){
+    seatPad(mesh,c);onSupport(mesh,c)
+   }
+   hold(c.edge,c)
   }
   mesh.visible=true
   mesh.updateWorldMatrix(true,false)
+ }
+ function resize(){
+  if(!contact)return
+  const before=contact.radius
+  pose();wake()
+  if(contact)contactResponse.excite(contact,Math.abs(before-contact.radius)*2.3)
  }
  function stroke(value){
   const c=contact
@@ -74911,20 +75881,153 @@ function makeSilicone(T,model,patient,points){
   // Integrate only the achieved relative travel in this input step.
   // Reposing, attachment, changes of size and stationary pressure do
   // not contribute. Keeping the unrounded value preserves fine input.
-  if(!cfg.auto||!contact||!mould.mesh.visible)return
+  if(!contact||!mould.mesh.visible)return
   const distance=Math.abs(c.travel-prev)
+  if(distance>0){
+   wake()
+   contactResponse.excite(c,distance)
+   cycle.slide(c,distance)
+  }
+  if(!cfg.auto)return
   if(distance>0&&cfg.degree<100){
    cfg.degree=clamp(cfg.degree+distance*(!c.id?.47:c.id<3?.61:.38))
    pose()
   }
  }
- function follow(){
+ function advanceWall(t,inside=false){
+  load?.step(t)
+  pulse(t,inside)
+  if(inside&&contact?.key==='vagina'&&cycle.active)pose()
+ }
+ function follow(t){
+  if(Number.isFinite(t))advanceWall(t)
   if(!contact)return
   pose()
   if(contact&&!mould.mesh.visible&&++contact.waiting>12)remove(unavailable)
  }
- return {attach,remove,locate,prepare,pose,stroke,follow,
+ return {attach,remove,locate,prepare,pose,stroke,follow,advanceWall,resize,cycle,trigger,stop,
+  get section(){return contact?.key==='vagina'?load:null},
+  get moving(){return !!(load?.moving||cycle.active||film||reservoir||runoff?.active.length||runoff?.sheet.films)},
+  get fluid(){return runoff},
   get mesh(){return mould?.mesh},get current(){return contact},get error(){return error}}
+}
+
+// The monitor has a private scene with just two meshes. It shares the
+// ward's WebGL context and the chart buffers. No copy of the patient,
+// extra camera on the ward or per-frame renderer is needed.
+function makeCanalMonitor(T,renderer,patient,tool,adjust){
+ const panel=el('canalMonitor'),fold=el('canalFold'),open=el('canalOpen')
+ const view=el('canalMini'),value=el('canalReach')
+ const home=panel.parentElement,next=panel.nextSibling
+ const compact=window.matchMedia('(max-height:799px) and (max-width:960px), (max-height:530px)')
+ let folded=false,drag=null,draw=null,last=-1
+ // Move the same canvas into the controls on short screens. Never
+ // leave it in a workbench that is about to replace its contents.
+ function dock(enabled=true){
+  const options=el('workOptions')
+  if(enabled&&tool.section&&compact.matches&&options&&!options.hidden){
+   if(panel.parentElement!==options)options.append(panel)
+  }else if(panel.parentElement!==home)home.insertBefore(panel,next)
+ }
+ compact.addEventListener?.('change',()=>dock(!panel.hidden))
+ function build(){
+  const part=patient.organs.part('uterus')
+  const section=part.section??=makeCanalSection(T,part)
+  const scene=new T.Scene(),span=18.35,half=span*view.width/view.height/2
+  scene.name='CanalMonitor'
+  const camera=new T.OrthographicCamera(-half,half,.5*span,-.5*span,1,135)
+  camera.position.set(0,-258.54,60)
+  const light=new T.DirectionalLight(0xffe9df,2.4)
+  light.position.set(-.64,.52,1)
+  const edge=new T.DirectionalLight(0xffbcac,.64)
+  edge.position.set(.76,-.4,.15)
+  const root=new T.Group()
+  root.scale.y=-1
+  scene.add(light,edge,new T.HemisphereLight(0xfff4eb,0xc8cbe9,1.52),root)
+  const mat=part.mesh.material.clone()
+  mat.onBeforeCompile=part.mesh.material.onBeforeCompile
+  mat.stencilWrite=false;mat.transparent=false;mat.opacity=1;mat.depthWrite=true
+  const viewport=new T.Vector4(),scissor=new T.Vector4()
+  const ctx=view.getContext('2d')
+  let skin,flow
+  return live=>{
+   const geometry=section({live})
+   if(!skin){
+    skin=new T.Mesh(geometry,mat)
+    skin.position.copy(part.center)
+    const gauge=section.tool.mesh
+    const shaft=new T.Mesh(gauge.geometry,gauge.material)
+    flow=section.tool.fluid.clone()
+    shaft.add(flow);skin.add(shaft)
+    root.add(skin)
+   }
+   flow.visible=section.tool.fluid.visible
+   const r=renderer,buffer=r.domElement
+   const w=Math.min(buffer.width,view.width,Math.floor(buffer.height*view.width/view.height))
+   const h=Math.round(w*view.height/view.width)
+   if(!w||!h)return
+   const clip=r.getScissorTest(),refresh=r.shadowMap.needsUpdate
+   r.getViewport(viewport);r.getScissor(scissor)
+   try{
+    r.setViewport(0,0,w,h);r.setScissor(0,0,w+2,h+2);r.setScissorTest(true)
+    r.shadowMap.needsUpdate=false
+    r.render(scene,camera)
+    ctx.clearRect(0,0,view.width,view.height)
+    ctx.drawImage(buffer,0,buffer.height-h,w,h,0,0,view.width,view.height)
+   }finally{
+    r.setViewport(viewport);r.setScissor(scissor);r.setScissorTest(clip)
+    r.shadowMap.needsUpdate=refresh
+   }
+  }
+ }
+ fold.onclick=()=>{
+  folded=!folded
+  fold.setAttribute('aria-expanded',!folded)
+  view.hidden=open.hidden=folded
+  last=-1
+ }
+ open.onclick=()=>{if(tool.section)openOrgans(null,'canal')}
+ view.onpointerdown=e=>{
+  if(!tool.section||drag||e.button!==0)return
+  drag={id:e.pointerId,y:e.clientY,c:tool.current,depth:tool.current.cfg.depth,height:view.clientHeight}
+  view.setPointerCapture(e.pointerId)
+  e.preventDefault()
+ }
+ view.onpointermove=e=>{
+  if(drag?.id===e.pointerId&&drag.c===tool.current)
+   adjust(drag.depth+(drag.y-e.clientY)*115/Math.max(74,drag.height))
+ }
+ view.onlostpointercapture=()=>{
+  if(drag&&drag.c===tool.current)save()
+  drag=null
+ }
+ view.onkeydown=e=>{
+  if(!tool.section)return
+  const d=tool.current.cfg.depth
+  const n={ArrowUp:d+2,ArrowDown:d-2,ArrowLeft:d-2,ArrowRight:d+2,Home:0,End:100}[e.key]
+  if(n==null)return
+  e.preventDefault();e.stopPropagation()
+  adjust(n);save()
+ }
+ function update(enabled){
+  const live=tool.section
+  const hide=!enabled||!live
+  if(panel.hidden!==hide)panel.hidden=hide
+  if(hide){dock(false);last=-1;drag=null;return}
+  dock()
+  if(last===live.version)return
+  const reach=Math.round(100*live.depth)+'%'
+  value.value=reach
+  view.setAttribute('aria-valuenow',Math.round(tool.current.cfg.depth))
+  view.setAttribute('aria-valuetext','已达通道 '+reach)
+  if(!folded){
+   draw??=build()
+   draw(live)
+  }
+  last=live.version
+ }
+ update.dock=dock
+ return update
 }
 </script>
 <script>// A gesture owns one ink mask and any attachments it crossed. Keep
@@ -75092,7 +76195,7 @@ function makeEraser(T,ink,bonds,controls){
 // live section charts and the scene's +Y-down coordinate transform.
 const benchTool=i=>i>=13&&i<=18||i===24||i===25
 const workDefaults={
- 25:{auto:true,degree:0,depth:20,stroke:50},
+ 25:{auto:true,degree:0,depth:20,stroke:50,natural:false},
  24:{layer:'all',size:15},
  13:{strength:56,color:'#e89155'},14:{strength:78},
  15:{color:'#348ad1',size:12,opacity:80},16:{color:'#282447',size:1.8,opacity:95},
@@ -75106,7 +76209,8 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
  const blood=typeof makeBloodFX==='function'?makeBloodFX(T,model,patient,points):null
  const bath=typeof makeSolutions==='function'?makeSolutions(T,model,patient,loose,controls,points,blood):null
  const probes=typeof makeProbes==='function'?makeProbes(T,model,patient,ward.props,controls,points):null
- const silicone=makeSilicone(T,model,patient,points)
+ const silicone=makeSilicone(T,model,patient,points,loose)
+ const monitor=makeCanalMonitor(T,renderer,patient,silicone,adjustDepth)
  const eraser=makeEraser(T,ink,bonds,controls)
  const V=T.Vector3
  let i=-1,a=null,active=null,effect=null,picking=false,closed=true,flowOnly=null
@@ -75144,7 +76248,12 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
  })
  viewerAction(el('lidFree'),()=>{releaseLid();say('已松开眼睑。')})
  function show(id){
-  if(i===25&&(id!==25||a!==s.workshop?.[25]))silicone.remove()
+  // A different selection only changes the active pointer handler.
+  // Replacing the entire save invalidates the old material anchors.
+  if(silicone.current&&silicone.current.cfg!==s.workshop?.[25]){
+   silicone.remove();silicone.stop(true)
+  }
+  monitor(false)
   if(id!==12&&id!==14)releaseLid()
   if(id!==i)bonds?.cancel()
   i=id;picking=false;effect=null;guide.hidden=true
@@ -75157,7 +76266,7 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
   let html='<div class="workRow"><button id="workFold" aria-controls="workOptions" title="收展工具调节"></button>'
   if(color)html+='<label class="colorWell" title="自定义颜色"><input id="workColor" type="color" aria-label="自定义颜色" value="'+a.color+'"></label>'
   if(stroke)html+='<button id="workPick" aria-pressed="false" title="从场景取色">吸色</button>'
-  if(i===25)html+='<output id="siliconeLevel" aria-live="off" aria-label="当前勃起程度"></output>'
+  if(i===25)html+='<output id="siliconeLevel" aria-live="off" aria-label="当前程度与反应"></output>'
   else if(i!==18)html+='<button id="workUndo" aria-label="撤销上一次'+tools[i][0]+'操作">撤销</button>'
   html+='</div><div id="workOptions">'
   function slider(key,label,lo,hi,step=1,unit=''){
@@ -75177,10 +76286,14 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
    for(const key of ['vagina','hand2','hand1','mouth','foot6','foot5'])
     html+='<button data-contact="'+key+'">'+siliconeSites[key]+'</button>'
    html+='</div><div class="workModes" role="group" aria-label="勃起模式">'+
-    '<button id="contactAuto">摩擦自动</button><button id="contactManual">手动</button><button id="contactRemove">取下</button></div>'
+    '<button id="contactAuto">摩擦自动</button><button id="contactManual">手动</button>'+
+    '<button id="contactLook" title="切换硅胶款或男性款"></button><button id="contactRemove">取下</button></div>'
    slider('degree','勃起',0,100,1,'%')
    slider('depth','深度',0,100,1,'%')
    slider('stroke','行程',0,100,1,'%')
+   html+='<div id="contactPeaks" role="group" aria-label="滑动累积或点按直接触发" hidden>'+
+    '<button id="contactActor" title="滑动累积或点按触发角色高潮">角色高潮<output></output></button>'+
+    '<button id="contactPump" title="滑动累积或点按触发模拟射精">模拟射精<output></output></button></div>'
   }else if(i===24){
    slider('size','直径',2,48)
    html+='<div class="eraseLayers" role="group" aria-label="擦除对象">'
@@ -75210,7 +76323,7 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
    const k=input.dataset.setting,unit=input.nextElementSibling.textContent.replace(/[0-9.\-]/g,'')
    input.oninput=()=>{
     if(i===25){
-     if(k==='degree'){a.auto=false;a.degree=+input.value;silicone.pose()}
+     if(k==='degree'){a.auto=false;a.degree=+input.value;silicone.resize()}
      else silicone.stroke(+input.value)
      syncContact()
      return
@@ -75225,6 +76338,7 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
    el('workFold').setAttribute('aria-expanded',!closed)
    el('workFold').textContent=closed?'调节':'收起'
    el('workOptions').hidden=closed
+   if(i===25)monitor.dock()
   }
   el('workFold').onclick=()=>{closed=!closed;fold()}
   fold()
@@ -75232,7 +76346,10 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
    for(const b of panel.querySelectorAll('[data-contact]'))b.onclick=()=>contactAt(b.dataset.contact)
    el('contactAuto').onclick=()=>{a.auto=true;syncContact();save()}
    el('contactManual').onclick=()=>{a.auto=false;syncContact();save()}
-   el('contactRemove').onclick=()=>{silicone.remove();syncContact();say('已取下假阳具。');save()}
+   el('contactLook').onclick=()=>{a.natural=!a.natural;silicone.resize();syncContact();save()}
+   for(const [id,q] of [['contactActor',silicone.cycle.actor],['contactPump',silicone.cycle.pump]])
+    el(id).onclick=()=>{if(silicone.trigger(q))syncPeaks()}
+   el('contactRemove').onclick=()=>{silicone.remove();monitor(false);syncContact();say('已取下假阳具。');save()}
    syncContact()
    return
   }
@@ -75317,12 +76434,41 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
   if(changed)say(ok?siliconeSites[key]+' · 上下拖动，或点「调节」使用滑杆。':silicone.error)
   return ok
  }
+ function adjustDepth(value){
+  if(!silicone.section)return
+  silicone.stroke(value)
+  if(i===25)syncContact()
+ }
+ function syncPeaks(){
+  const c=silicone.current,{actor,pump,allowed}=silicone.cycle
+  const active=q=>q.age>=0&&!q.cool
+  const level=el('siliconeLevel')
+  const label=active(actor)?active(pump)?'同步高潮':'角色高潮':
+   active(pump)?'模拟射精':(a.auto?'自动 ':'手动 ')+Math.round(a.degree)+'%'
+  if(level.value!==label)level.value=label
+  const row=el('contactPeaks')
+  if(row.hidden)return
+  for(const b of row.children){
+   const q=b.id==='contactActor'?actor:pump,enabled=allowed(c,q)
+   const pct=Math.round(q.value*100)+'%'
+   const reason=c?.detached?'离体':!s.motion?'已关闭':'未联动'
+   const key=!enabled?reason:q.cool?'恢复中':active(q)?'进行中':pct
+   if(b.dataset.phase===key+pct)continue
+   b.dataset.phase=key+pct
+   b.disabled=!enabled||q.age>=0
+   b.title=!enabled?(c?.detached?'离体部位仅保留局部接触':!s.motion?'在设置中开启界面动效后可用':'当前无法触发角色反应'):
+    '滑动累积或点按触发'+(q===actor?'角色高潮':'模拟射精')
+   b.firstElementChild.value=key
+   b.style.setProperty('--amount',pct)
+   b.classList.toggle('pulsing',active(q))
+  }
+ }
  function syncContact(){
-  const c=silicone.current,level=Math.round(a.degree)+'%'
+  const c=silicone.current
   const pct=c?.limit?Math.round(100*c.travel/c.limit):0
   const field=el('workHint'),slider=c?.id?'stroke':'depth'
   const status=silicone.error||(!c?'点选部位开始。拖动勃起滑杆可切到手动。':
-   !c.limit?'正在对准入口…':siliconeSites[c.key]+' · '+
+   !c.limit?'正在对准入口…':siliconeSites[c.key]+(c.detached?'（离体）':'')+' · '+
    (c.id?'上下拖动工具，或调节行程。':pct<Math.round(a.depth)?'实际深度 '+pct+'% · 已到达内壁。':'上下拖动工具，或调节深度。'))
   if(field.textContent!==status){
    field.textContent=status
@@ -75331,14 +76477,25 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
   for(const b of panel.querySelectorAll('[data-contact]'))b.setAttribute('aria-pressed',b.dataset.contact===c?.key)
   el('contactAuto').setAttribute('aria-pressed',a.auto)
   el('contactManual').setAttribute('aria-pressed',!a.auto)
+  const look=el('contactLook')
+  look.textContent=a.natural?'男性款':'硅胶款'
+  look.setAttribute('aria-pressed',a.natural)
+  look.setAttribute('aria-label','外观为'+look.textContent+'，切换到'+(a.natural?'硅胶款':'男性款'))
   el('contactRemove').disabled=!c
-  el('siliconeLevel').value=(a.auto?'自动 ':'手动 ')+level
+  const peaks=!!(c?.limit&&!silicone.error)
+  el('contactPeaks').hidden=!peaks
+  field.hidden=peaks
+  if(peaks)el('contactPeaks').title=status
+  syncPeaks()
   for(const input of panel.querySelectorAll('[data-setting]')){
    const key=input.dataset.setting,value=Math.round(a[key])
    input.parentElement.hidden=key!=='degree'&&key!==slider
    input.disabled=key!=='degree'&&(!c||!c.limit)
    if(+input.value!==value)input.value=value
-   input.nextElementSibling.value=value+'%'
+   const limited=key==='depth'&&c?.limit&&pct<value
+   if(key==='depth')input.parentElement.firstChild.nodeValue=limited?'到达':'深度'
+   input.nextElementSibling.value=(limited?pct:value)+'%'
+   input.setAttribute('aria-valuetext',limited?'请求 '+value+'%，实际到达 '+pct+'%':value+'%')
   }
  }
  function colorTo(c){
@@ -75536,18 +76693,24 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
   patient.face.inlet=0
   if(i===17&&active?.last)bath?.pour(active,a,performance.now(),true)
   probes?.hydrate()
-  if(i===25&&silicone.current){
-   if(a!==s.workshop?.[25])show(i)
+  if(silicone.current){
+   if(silicone.current.cfg!==s.workshop?.[25])show(i)
    if(!inside)silicone.prepare()
   }
  }
  function follow(t,inside){
   probes?.follow()
-  if(i===25&&!inside&&silicone.current){
-   const c=silicone.current,span=c.limit,amount=c.travel
+  silicone.advanceWall(t)
+  if(!inside&&silicone.current){
+   const c=silicone.current,span=c.limit,amount=c.travel,detached=c.detached
    silicone.follow()
-   if(!silicone.current||!!span!==!!c.limit||c.key==='mouth'&&Math.abs(c.travel-amount)>.01)syncContact()
+   if(i===25){
+    if(!silicone.current||!!span!==!!c.limit||detached!==c.detached||
+       c.key==='mouth'&&Math.abs(c.travel-amount)>.01)syncContact()
+    else syncPeaks()
+   }
   }
+  monitor(!inside&&!dialog.open&&i===25)
   if(i===18&&!dragMode&&!inside&&!dialog.open)reportDepth()
   bath?.update(t,inside)
   blood?.update(t,inside||dialog.open,typeof actions==='undefined'?null:actions.active)
@@ -75561,7 +76724,7 @@ function makeWorkshop(T,scene,model,patient,loose,ward,controls,renderer){
   if(begin(p,p,controls.hit(p,p,true)))end(true,p,p)
  }
  show(s.selected)
- return {begin,move,end,cancel,hover,tick,follow,center,show,choice,syncRod,offerLid,releaseLid,eraser,bonds,bath,blood,probes,silicone,points,
+ return {begin,move,end,cancel,hover,tick,follow,center,show,choice,syncRod,offerLid,releaseLid,eraser,bonds,bath,blood,probes,silicone,points,adjustDepth,
   get effect(){return effect},get active(){return active}}
 }
 </script>
@@ -76966,6 +78129,7 @@ function* assembleAvatar(stage=makeWardScene()){
    refreshOrganReadings(f,organs)
    inspectNeuro(view,f);return
   }
+  f.syncSection?.(t)
   organs.update(t,0,f,0)
   loose.update(t,true)
   refreshOrganReadings(f,organs)
@@ -79503,7 +80667,8 @@ function openOrgans(returnView=null,studyKey=null){
     </div>
     <div id="canalTools" hidden>
      <button id="canalCut" aria-pressed="false" aria-controls="canalPress">阴道剖面</button>
-     <label id="canalPress" hidden>受压范围<input id="canalDepth" type="range" min="0" max="100" step="1"><output id="canalValue" for="canalDepth"></output></label>
+     <button id="canalMode" aria-pressed="false" hidden></button>
+     <label id="canalPress" hidden><span id="canalLabel">受压范围</span><input id="canalDepth" type="range" min="0" max="100" step="1"><output id="canalValue" for="canalDepth"></output></label>
     </div>
     <div id="sampleTools" hidden>
      <div class="sampleKind"><strong id="sampleName"></strong><span id="sampleTexture"></span></div>
@@ -79560,23 +80725,60 @@ function openOrgans(returnView=null,studyKey=null){
   Object.assign(f,f.canal.previous)
   f.canal=null;f.lastStill=null
  }
- const cut=el('canalCut'),depth=el('canalDepth')
+ const cut=el('canalCut'),depth=el('canalDepth'),mode=el('canalMode'),workshop=avatar.workshop
+ const tool=workshop?.silicone
+ function sectionControls(){
+  const c=f.canal,live=c.live
+  const value=Math.round(live?tool.current.cfg.depth:c.depth*100)
+  depth.value=value
+  el('canalValue').value=value+'%'
+  el('canalLabel').textContent=live?'工具深度':'受压范围'
+  el('sliceName').textContent=live?'实时纵剖 · 到达 '+Math.round(live.depth*100)+'%':'阴道纵剖 · 示意'
+  el('organCaption').textContent=live?'拖动旋转 · 双指缩放 · 滑杆联动工具':'内壁 · 拖动旋转 · 双指缩放'
+  mode.hidden=!tool?.section
+  mark(mode,live)
+  mode.textContent=live?'独立试调':'恢复联动'
+ }
+ f.syncSection=t=>{
+  tool?.advanceWall(t,true)
+  const c=f.canal
+  if(!c?.live)return
+  if(!tool.section){c.live=null;sectionControls();f.lastStill=null;return}
+  c.live=tool.section
+  if(c.version!==c.live.version){
+   c.version=c.live.version;c.depth=c.live.depth;c.radius=c.live.radius
+   sectionControls();f.lastStill=null
+  }
+ }
  function toggleSection(){
   if(f.canal)leaveSection()
   else if(f.pick==='uterus'&&!f.study){
    const {yaw,pitch,roll,zoom,single}=f
-   f.canal={previous:{yaw,pitch,roll,zoom,single},depth:bodyTissue.canalDepth,radius:3*bodyTissue.shaft||2.46}
+   const live=tool?.section
+   f.canal={previous:{yaw,pitch,roll,zoom,single},live,depth:live?.depth??bodyTissue.canalDepth,radius:live?.radius||3*bodyTissue.shaft||2.46}
    f.single=true;fit();f.lastStill=null
   }
   update()
  }
  viewerAction(cut,toggleSection)
+ viewerAction(mode,()=>{
+  if(!f.canal||!tool?.section)return
+  const c=f.canal
+  c.live=c.live?null:tool.section
+  c.depth=tool.section.depth;c.radius=tool.section.radius
+  c.version=-1;f.lastStill=null
+  sectionControls()
+ })
  depth.oninput=()=>{
   if(!f.canal)return
-  f.canal.depth=+depth.value/100
-  el('canalValue').value=depth.value+'%'
+  if(f.canal.live){
+   workshop.adjustDepth(+depth.value)
+   f.canal.depth=tool.section.depth;f.canal.radius=tool.section.radius
+  }else f.canal.depth=+depth.value/100
+  sectionControls()
   f.lastStill=null
  }
+ depth.onchange=()=>{if(f.canal?.live)save()}
  function headView(){
   const key=f.extra,[name,family,mode,layer,note]=headOrgans[key]
   const {gone,affected,eye}=headOrganState(key)
@@ -79617,6 +80819,7 @@ function openOrgans(returnView=null,studyKey=null){
   mark(cut,f.canal)
   cut.textContent=f.canal?'退出剖面':'阴道剖面'
   el('canalPress').hidden=!f.canal
+  mode.hidden=!f.canal||!tool?.section
   if(f.extra){headView();return}
   bench.title='单独捏取并提起，试验不会改变病房状态'
   const part=f.pick?organs.part(f.pick):null
@@ -79683,10 +80886,7 @@ function openOrgans(returnView=null,studyKey=null){
    [...f.visibleParts].map(k=>organLibrary[organs.part(k).index][1]).join('、')+'。':
    '点选部位或用左上角菜单查看各系统。双指扭转或捏合，滚轮缩放。'
   if(f.canal){
-   depth.value=Math.round(f.canal.depth*100)
-   el('canalValue').value=depth.value+'%'
-   el('sliceName').textContent='阴道纵剖 · 示意'
-   el('organCaption').textContent='内壁 · 拖动旋转 · 双指缩放'
+   sectionControls()
    status.querySelector('p').textContent='下方为入口，上端围绕宫颈形成穹窿。拉动滑杆可观察横向皱襞随受压范围变化。剖面试调不影响场景和存档。'
   }
  }
@@ -81649,7 +82849,7 @@ const tools=[
  ['针线','缝合','依次点切口两侧或横跨切口划一针。尖嘴钳可拆线。',0,0,0,0,0],
  ['夹子','夹持','轻点夹住，可同时放置多个。再点夹子取下。',5,-1,0,4,0],
  ['橡皮擦','清除','轻点移除固定物，按住滑动擦去刺青和颜料。可调范围和擦除对象。',0,0,0,0,0],
- ['假阳具','柔性接触','点选阴道、口腔、手或足，上下拖动。点「调节」可选部位或手动调节勃起程度。',0,0,0,0,0]
+ ['假阳具','柔性接触','点选接触部位，上下拖动。点「调节」可切换外观、调节勃起程度或触发反应。切换工具后仍会保留，点「取下」结束。',0,0,0,0,0]
 ]
 const clamp=(n,a=0,b=100)=>Math.min(b,Math.max(a,n))
 const initial=()=>({solvent:false,nailLoss:[],tweezerDrag:false,clinic:{},roomHidden:{},apparatus:{owned:[],active:''},coins:0,power:0,training:baseTraining(),folded:false,faceFolded:false,speechFolded:false,pain:0,mind:100,health:100,unlocked:[],pinned:[],marks:[],log:[],total:0,combo:0,last:-1,level:0,taps:0,ending:0,selected:0,sound:true,hurtVoice:true,economy:false,fastFrames:false,quality:'auto',showPerf:false,physicsSleep:true,sectionOrgans:true,motion:true,detail:true,bloodFX:false,coma:false,cycles:0,far:true,pixel:false,softness:100,mobility:100,cup:'C',outfit:'sailor',palette:0,designs:{},tights:0,footwear:barePair(),lookbook:[],blade:0,loose:{}})
@@ -82027,6 +83227,7 @@ function recover(source){
  avatar?.workshop?.eraser.reset()
  avatar?.workshop?.bonds?.removeLids()
  avatar?.workshop?.bath?.clearSurface()
+ avatar?.workshop?.silicone?.stop(true)
  avatar?.field?.reset()
  const now=performance.now()
  const mounted=avatar?.ward.machine?.loaded
@@ -82620,7 +83821,8 @@ function animate(t){
  if(document.hidden)return
  const sweep=webBenchmark?.active&&webBenchmark.before(t)
  const busy=!!(sweep||grab||actions.active||avatar.controls.moving||avatar.controls.carrying||
-  avatar.workshop?.active||avatar.ward?.machine?.moving||waking.active||atlasOpening||dirty||heal||t-hitAt<470)
+  avatar.workshop?.active||avatar.workshop?.silicone?.moving||contactResponse.level>.008||
+  avatar.ward?.machine?.moving||waking.active||atlasOpening||dirty||heal||t-hitAt<470)
  const settled=restIsland.still&&restIsland.quiet>=8&&!avatar.loose.moving&&!simulation.props?.moving&&
   !avatar.coats?.moving&&!avatar.patient.footwear?.moving&&!avatar.workshop?.bath?.moving&&
   !avatar.workshop?.blood?.moving&&!Object.keys(growing).length
@@ -83064,7 +84266,8 @@ el('help').onclick=()=>{
  按 N 或点器官面板中的「头部结构」，可以切换颅腔、脑部、眼眶、眼球、口腔和咽喉。后两项可切换「侧剖」查看内部。关闭不同层或拉开层间距来查看内部。模型查看器的「面部」里也可以选择「眼球」和「剖面」。<br>
  点左栏「器官」或按 B 打开器官面板，可选择头颈、眼球、胸腹等结构、隐藏胸廓和观察状态。选择「胸壁」可分层查看，层间距调到零可观察原位结构。「全部显示」可恢复所有层并关闭局部剖视。点快捷栏左上方的头像可查看面部特写。设置中可以关闭像素后期和血腥细节。Esc 可以取消操作或关闭弹窗。</p>
  <p><b>09　连接与涂绘</b><br>
- <b>假阳具</b>　按 ] 或在「全部」里选取。点「调节」选择部位，也可以直接点选。上下拖动工具，或拉动深度、行程滑杆。默认依照接触时的往复滑动逐渐勃起。直接拖动勃起滑杆切到手动，点「摩擦自动」继续累积。点「取下」结束接触。<br>
+ <b>假阳具</b>　按 ] 或在「全部」里选取。点「调节」选择部位，点「硅胶款」切换外观。上下拖动或使用滑杆。默认随摩擦逐渐勃起，拖动勃起滑杆可切到手动。切换工具后仍保留，点「取下」结束。<br>
+ <b>反应与剖面</b>　「角色高潮」和「模拟射精」各自按实际滑动距离累积，也可点按触发。离体部位保留接触，角色不联动。上下拖动剖面小窗可调节深度，点「放大剖面」可旋转查看。「独立试调」只改变剖面。<br>
  <b>橡皮筋</b>　依次点选两个位置，两端会互相拉近。点选颈部后，再点一次颈部就能单独套上。用「拉力」调节松紧，点「撤销」解开最近的一条。若固定位置随指节分离，连接会随对应部位一起移动。<br>
  <b>双面胶</b>　先点一个表面，再换到「拖动」，让另一表面接触贴片。若已经贴在一起，先分开再接触。调高粘力可加强局部牵拉。<br>
  <b>笔刷和刺青笔</b>　点色块或吸取画面颜色，调节笔宽和不透明度，按住拖动。刺青笔支持笔压、速度变化，落在皮肤上会增加痛觉。<br>
