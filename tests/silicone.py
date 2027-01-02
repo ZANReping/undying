@@ -126,9 +126,17 @@ def check(browser, path, touch):
       const p=avatar.patient.organs.part('uterus')
       return p.mesh.geometry!==p.geometry && p.mesh.geometry===p.section(organFocus.canal)
     }""")
-    page.locator('#canalDepth').scroll_into_view_if_needed()
-    box = page.locator('#canalDepth').bounding_box()
-    assert box and box['width'] >= 40
+    bar = page.locator('#canalDepth')
+    if touch:
+        for w, h in [(320,640), (568,320), (844,390), (768,1024), (390,844)]:
+            page.set_viewport_size(dict(width=w,height=h))
+            bar.scroll_into_view_if_needed()
+            box = bar.bounding_box()
+            assert box and box['width'] >= 116, (w, h, box)
+            assert ev('el("canalTools").scrollWidth<=el("canalTools").clientWidth+1')
+    bar.scroll_into_view_if_needed()
+    box = bar.bounding_box()
+    assert box and box['width'] >= 116
     drag(box['x']+box['width']*.65, box['y']+box['height']/2, -box['width']*.63, 0)
     ev('stepTool()')
     assert ev('organFocus.canal.depth<.2')

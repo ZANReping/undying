@@ -190,15 +190,12 @@ dialog:has(#organView){width:min(790px,96vw);max-height:95dvh}
 #pulseDot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#7de5bd;vertical-align:middle;margin-right:6px;box-shadow:0 0 8px #7de5bd99;opacity:var(--impulse)}
 .organLayer,.organSelect{display:flex;gap:10px;align-items:center}
 #canalTools:not([hidden]),#canalPress:not([hidden]){display:flex;align-items:center;gap:7px;min-width:0}
+#canalTools{flex-wrap:wrap}
 #canalTools #canalCut{flex:none;padding-inline:9px;font-size:13px}
 #canalTools #canalCut[aria-pressed=true]{color:#ffe3b3;border-color:#bf9872;background:#543931}
-#canalPress{flex:1;color:#d4c6ca;white-space:nowrap;font-size:12px}
+#canalPress{flex:1 1 216px;color:#d4c6ca;white-space:nowrap;font-size:12px}
 #canalDepth{min-width:40px;flex:1;width:0;height:34px;margin:0;accent-color:#efb099}
 #canalValue{color:#ffdfb6;font-variant-numeric:tabular-nums;text-align:right;min-width:3.1em}
-@media(max-width:620px) and (orientation:landscape){
- #canalTools{flex-wrap:wrap}
- #canalPress{flex-basis:132px}
-}
 #ribsMode{flex:1}
 .organChoose{margin-bottom:-8px}
 #organList{flex:1;min-width:0;background-color:#191b24;color:#f0e5d6;border:1px solid #675e60;padding:6px 9px;border-radius:4px;font:inherit;height:39px;cursor:pointer}
